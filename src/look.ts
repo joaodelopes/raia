@@ -1,8 +1,37 @@
 import {
   Scene, Color3, Color4, Vector3, HemisphericLight, DirectionalLight, CascadedShadowGenerator, ShadowGenerator,
   DefaultRenderingPipeline, ImageProcessingConfiguration, Camera, Mesh, MeshBuilder, StandardMaterial, DynamicTexture,
-  Texture, AbstractMesh, ColorCurves, VertexData, SSAO2RenderingPipeline
+  Texture, AbstractMesh, ColorCurves, VertexData, SSAO2RenderingPipeline, ArcRotateCamera, Effect, PostProcess
 } from '@babylonjs/core';
+
+/** Raio máximo (px a 720p) do desfoque ao longe no efeito miniatura (?dof= para afinar). */
+const MINIATURE = Number(new URLSearchParams(location.search).get('dof')) || 9;
+
+/** Desfoque por profundidade só para lá do alvo: disco de 24 amostras, sem puxar cor dos objetos nítidos. */
+const MINIATURE_FS = `
+precision highp float;
+varying vec2 vUV;
+uniform sampler2D textureSampler;
+uniform sampler2D depthSampler;
+uniform vec2 texelSize;
+uniform float focus;
+uniform float strength;
+float depthAt(vec2 uv) { float d = texture2D(depthSampler, uv).r; return d < 1.0 ? 1e5 : d; }
+float cocAt(float d) { return clamp((d - focus * 1.2) / (focus * 2.2), 0.0, 1.0); }
+void main(void) {
+  vec4 c = texture2D(textureSampler, vUV);
+  float coc = cocAt(depthAt(vUV));
+  if (coc < 0.02) { gl_FragColor = c; return; }
+  vec3 acc = c.rgb; float ws = 1.0;
+  for (int i = 0; i < 24; i++) {
+    float r = sqrt((float(i) + 0.5) / 24.0);
+    float a = float(i) * 2.39996;
+    vec2 uv = vUV + vec2(cos(a), sin(a)) * r * coc * strength * texelSize;
+    float w = max(0.05, cocAt(depthAt(uv)));
+    acc += texture2D(textureSampler, uv).rgb * w; ws += w;
+  }
+  gl_FragColor = vec4(acc / ws, c.a);
+}`;
 import { hash2 } from './noise';
 
 /**
@@ -29,16 +58,16 @@ export function setupLook(scene: Scene, high: boolean): Look {
   scene.ambientColor = new Color3(0.25, 0.25, 0.28);
 
   const hemi = new HemisphericLight('ceu', new Vector3(0.2, 1, 0.1), scene);
-  hemi.diffuse = new Color3(0.82, 0.85, 0.95);
-  hemi.groundColor = new Color3(0.62, 0.54, 0.4); // luz refletida pelo chão ensolarado
+  hemi.diffuse = new Color3(0.74, 0.82, 1.0);     // céu azul: as sombras ficam frescas e azuladas
+  hemi.groundColor = new Color3(0.6, 0.52, 0.36); // luz refletida pelo chão ensolarado
   hemi.specular = Color3.Black();
-  hemi.intensity = 0.85; // sombras claras e legíveis, como num diorama pintado
+  hemi.intensity = 0.8; // sombras claras e legíveis, como num diorama pintado
 
   // Sol baixo a poente (sudoeste), para sombras compridas que dão volume.
   const sun = new DirectionalLight('sol', new Vector3(0.62, -0.55, 0.56).normalize(), scene);
-  sun.diffuse = new Color3(1.0, 0.86, 0.66);
+  sun.diffuse = new Color3(1.0, 0.84, 0.6);  // sol dourado de fim de tarde
   sun.specular = new Color3(0.3, 0.25, 0.2);
-  sun.intensity = 1.4;
+  sun.intensity = 1.55;
   sun.position = new Vector3(-2000, 2000, -2000);
 
   // Correção de cor feita nos próprios materiais: barata, serve também para telemóvel.
@@ -46,10 +75,10 @@ export function setupLook(scene: Scene, high: boolean): Look {
   ip.toneMappingEnabled = true;
   ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
   ip.exposure = 1.25;
-  ip.contrast = 1.12;
+  ip.contrast = 1.18;
   ip.colorCurvesEnabled = true;
   const curves = new ColorCurves();
-  curves.globalSaturation = high ? 28 : 8; // sem sombras, o modo leve fica demasiado saturado
+  curves.globalSaturation = high ? 36 : 12; // sem sombras, o modo leve fica demasiado saturado
   curves.highlightsHue = 40; curves.highlightsDensity = 12; curves.highlightsSaturation = 20; // realces ligeiramente dourados
   curves.shadowsHue = 220; curves.shadowsDensity = 10; curves.shadowsSaturation = 25;          // sombras azuladas
   ip.colorCurves = curves;
@@ -89,8 +118,8 @@ export function setupLook(scene: Scene, high: boolean): Look {
       pipe.imageProcessingEnabled = false; // já tratado nos materiais
       pipe.fxaaEnabled = true;
       pipe.bloomEnabled = true;
-      pipe.bloomThreshold = 0.8;
-      pipe.bloomWeight = 0.2;
+      pipe.bloomThreshold = 0.75;
+      pipe.bloomWeight = 0.28;
       pipe.bloomKernel = 48;
       pipe.bloomScale = 0.5;
       // Oclusão de ambiente: escurece cantos, beirais e o pé das paredes, o que dá o ar de maqueta.
@@ -102,6 +131,18 @@ export function setupLook(scene: Scene, high: boolean): Look {
       ao.maxZ = 900;
       ao.minZAspect = 0.5;
       ao.expensiveBlur = true;
+      // Efeito miniatura (como nos jogos de construção de reinos): nítido do alvo da câmara para a
+      // frente, desfocado ao longe, no alto do ecrã. A focagem acompanha a distância ao alvo.
+      const depth = scene.enableDepthRenderer(camera, false, true, Texture.BILINEAR_SAMPLINGMODE, true).getDepthMap();
+      Effect.ShadersStore.miniaturaFragmentShader = MINIATURE_FS;
+      const pp = new PostProcess('miniatura', 'miniatura', ['texelSize', 'focus', 'strength'], ['depthSampler'], 1.0, camera);
+      pp.onApply = eff => {
+        const t = (camera as ArcRotateCamera).target;
+        eff.setTexture('depthSampler', depth);
+        eff.setFloat2('texelSize', 1 / pp.width, 1 / pp.height);
+        eff.setFloat('focus', t ? Vector3.Distance(camera.position, t) : 300);
+        eff.setFloat('strength', MINIATURE * pp.height / 720);
+      };
     }
   };
 }
