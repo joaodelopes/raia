@@ -54,7 +54,7 @@ export function setupLook(scene: Scene, high: boolean): Look {
   scene.clearColor = new Color4(HORIZON.r, HORIZON.g, HORIZON.b, 1);
   scene.fogMode = Scene.FOGMODE_EXP2;
   scene.fogColor = HORIZON.scale(0.97);
-  scene.fogDensity = high ? 0.00011 : 0.00018;
+  scene.fogDensity = high ? 0.00016 : 0.0002; // perspetiva aérea: o longe esbate-se no ar quente
   scene.ambientColor = new Color3(0.25, 0.25, 0.28);
 
   const hemi = new HemisphericLight('ceu', new Vector3(0.2, 1, 0.1), scene);

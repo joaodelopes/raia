@@ -35,18 +35,19 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `src/game/townlife.ts`, `src/game/birds.ts`, `src/game/animals.ts` | Gente a passear nas ruas das vilas, cegonhas a planar sobre os montes, porcos, ovelhas e galinhas |
 | `src/game/sparks.ts` | Faíscas da bigorna, lascas de lenha e de cortiça, pó e lascas de pedra e torrões de terra, soltos a cada golpe dos trabalhadores |
 | `src/streets.ts` | Ruas e becos calcetados das vilas: fitas de calçada de granito estendidas sobre o relevo |
+| `src/fields.ts` | Mosaico de parcelas à volta das vilas (seara, lavrado, pousio com flores, pasto, vinha) em Voronoi deformado, e os muros de pedra seca nas suas fronteiras, com sebes encostadas |
 | `tests/` | Testes da simulação (Vitest) |
 | `src/terrain.ts` | Relevo real (Copernicus DEM 30 m) e pesos das texturas do solo por vértice |
-| `src/terrainMaterial.ts` | Mistura de texturas do terreno (erva, erva seca, terra, rocha) em duas escalas, com relevo de cada textura (qualidade alta), rajadas de vento a varrer a erva e sombras de nuvens a passar |
+| `src/terrainMaterial.ts` | Mistura de texturas do terreno (erva, erva seca, terra, rocha) em duas escalas, com relevo de cada textura (qualidade alta), rajadas de vento a varrer a erva, sombras de nuvens a passar e o desenho das parcelas (regos, restolho, flores, linhas de vinha) |
 | `src/look.ts` | Luz, sombras, céu, cor e pós-processamento (sombras e oclusão só em qualidade alta) |
 | `src/builder.ts`, `src/textures.ts` | Malhas juntas com UV em metros e um material por textura (cal, telha, granito, madeira, folhagem) |
-| `src/vegetation.ts` | Montado (sobreiro, azinheira), castinçal, olival em linhas, esteva e rochas, por instâncias em quadrículas |
+| `src/vegetation.ts` | Montado (sobreiro, azinheira), castinçal, olival em linhas, mato em flor (esteva, giesta, rosmaninho), sebes e rochas, por instâncias em quadrículas |
 | `src/settlement.ts` | Vila amuralhada gerada a partir do planalto real: muralha, cubelos, castelo, torre de menagem, cisterna, igreja, casario caiado |
 | `src/architecture.ts` | Casa alentejana (cunhais, cimalha, telhado com beirado e cumeeira, janelas com portadas, chaminé), versão leve para longe |
 | `src/rivers.ts` | Sever e ribeiras: leito escavado no relevo, água com reflexo do céu e ondas, freixos nas margens |
 | `src/clutter.ts` | Tufos de erva e flores do campo junto à câmara (qualidade alta) |
 | `src/models.ts` | Carrega os modelos do Blender: casas e edifícios (instâncias com a cor da barra por casa), módulos das muralhas e do castelo, e árvores (casca e cachos de folhas recortados) |
-| `src/camera.ts` | Câmara de estratégia (arrastar, pinça, rodar) |
+| `src/camera.ts` | Câmara de estratégia (arrastar, pinça, rodar), que inclina com o zoom |
 | `src/i18n.ts` | Português e inglês |
 | `public/data/terrain.*` | Recorte do relevo (gerado por `tools/dem.py`) |
 | `public/data/rios.json` | Linhas de água traçadas do relevo por `tools/rivers.py` (enchimento de depressões, escoamento D8, área drenada) |

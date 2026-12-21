@@ -23,8 +23,17 @@ export function createRtsCamera(scene: Scene, canvas: HTMLCanvasElement, terrain
   cam.angularSensibilityX = 1500;
   cam.angularSensibilityY = 1500;
 
+  // Inclinação que acompanha o zoom, como nos jogos de construção de reinos: de perto vê-se a vila
+  // quase de lado (casas, gente, horizonte), de longe o mapa fica mais de cima para se ler.
+  let lastR = cam.radius;
+  const tiltFor = (r: number) => {
+    const s = Math.min(1, Math.max(0, (r - 60) / 840));
+    return 0.58 + 0.5 * (1 - s * s * (3 - 2 * s));
+  };
   // Sensibilidade do arrastar proporcional ao zoom, para o mapa "seguir o dedo".
   scene.onBeforeRenderObservable.add(() => {
+    if (Math.abs(cam.radius - lastR) > lastR * 0.002) cam.beta += (tiltFor(cam.radius) - cam.beta) * 0.12;
+    lastR = cam.radius;
     cam.panningSensibility = 4000 / cam.radius;
     const tg = cam.target;
     tg.x = Math.max(terrain.xMin + 200, Math.min(terrain.xMax - 200, tg.x));

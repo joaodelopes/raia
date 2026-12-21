@@ -109,7 +109,7 @@ function liteModel(sp: Species, scene: Scene): Mesh {
 
 export interface Exclusion { x: number; z: number; r: number; }
 
-function insidePoly(poly: { x: number; z: number }[], x: number, z: number, margin: number) {
+export function insidePoly(poly: { x: number; z: number }[], x: number, z: number, margin: number) {
   let c = false, d = Infinity;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const a = poly[i], b = poly[j];
@@ -130,6 +130,10 @@ export interface VegetationOptions {
   /** Contornos de muralhas: sem árvores lá dentro nem encostadas a elas. */
   walls?: { x: number; z: number }[][];
   villages: { x: number; z: number }[]; // onde há olival à volta
+  /** Parcelas cultivadas (seara, lavrado, vinha): sem árvores nem mato. */
+  cultivated?: (x: number, z: number) => boolean;
+  /** Pontos junto aos muros dos campos onde crescem sebes. */
+  hedges?: { x: number; z: number }[];
   /** Rios: sem árvores na água e galeria de freixos nas margens. */
   rivers?: { lines: { x: number; z: number; w: number }[][]; distToWater(x: number, z: number): number };
   /** Árvores modeladas no Blender (se carregaram). */
@@ -148,6 +152,8 @@ export class Vegetation {
   casters: Mesh[] = [];
   private pairs: { near: Mesh; far: Mesh | null; mats: Float32Array }[] = [];
   count = 0;
+  /** Outras coisas a cortar no mesmo sítio (ex.: muros dos campos). */
+  onClear: ((x: number, z: number, r: number) => void)[] = [];
 
   constructor(private scene: Scene, private terrain: Terrain, private opt: VegetationOptions) {}
 
@@ -169,7 +175,7 @@ export class Vegetation {
     const nx = Math.ceil(t.meta.widthM / cs), nz = Math.ceil(t.meta.depthM / cs);
     const buckets = new Map<string, number[]>();
     const colorBuckets = new Map<string, number[]>();
-    const add = (sp: Species, x: number, z: number, scale: number, rot: number) => {
+    const add = (sp: Species, x: number, z: number, scale: number, rot: number, color?: [number, number, number]) => {
       const cx = Math.floor((x - t.xMin) / cs), cz = Math.floor((z - t.zMin) / cs);
       const key = `${sp}:${cx}:${cz}`;
       let arr = buckets.get(key);
@@ -182,14 +188,22 @@ export class Vegetation {
       const tint = 0.86 + rng.next() * 0.28, warm = (rng.next() - 0.5) * 0.12;
       let carr = colorBuckets.get(key);
       if (!carr) { carr = []; colorBuckets.set(key, carr); }
-      carr.push(tint * (1 + warm), tint, tint * (1 - warm), 1);
+      if (color) carr.push(color[0] * tint, color[1] * tint, color[2] * tint, 1);
+      else carr.push(tint * (1 + warm), tint, tint * (1 - warm), 1);
       this.count++;
     };
     const excluded = (x: number, z: number) => o.exclusions.some(e => (x - e.x) ** 2 + (z - e.z) ** 2 < e.r * e.r)
       || (o.walls ?? []).some(w => insidePoly(w, x, z, 30))
-      || (o.rivers ? o.rivers.distToWater(x, z) < 15 : false);
+      || (o.rivers ? o.rivers.distToWater(x, z) < 15 : false)
+      || (o.cultivated ? o.cultivated(x, z) : false);
     const range = t.meta.maxH - t.meta.minH;
     const rng = new Rng(1234);
+    // Mato em flor: esteva (branca), giesta (amarela) e rosmaninho (roxo), em manchas de cada um.
+    const GIESTA: [number, number, number] = [1.75, 1.4, 0.3], ROSMANINHO: [number, number, number] = [1.1, 0.72, 1.45];
+    const bush = (x: number, z: number, scale: number, rot: number) => {
+      const k = fbm(x / 260, z / 260, 2, 77);
+      add('esteva', x, z, scale, rot, k > 0.58 ? GIESTA : k < 0.36 ? ROSMANINHO : undefined);
+    };
 
     // 1) Montado, castinçal, mato e rochas numa grelha com desvio aleatório.
     const step = 26 / Math.sqrt(o.density);
@@ -202,11 +216,11 @@ export class Vegetation {
         const r = rng.next();
         if (s > 0.55) { if (r < 0.35) add('rocha', px, pz, rng.range(0.8, 2.2), r * 40); continue; }
         if (s > 0.38) {
-          if (r < 0.5) add('esteva', px, pz, rng.range(0.8, 1.5), r * 40);
+          if (r < 0.5) bush(px, pz, rng.range(0.8, 1.5), r * 40);
           else if (r < 0.62) add('rocha', px, pz, rng.range(0.6, 1.6), r * 40);
           continue;
         }
-        if (cover < 0.42) { if (r < 0.05) add('esteva', px, pz, rng.range(0.8, 1.3), r * 40); continue; }
+        if (cover < 0.42) { if (r < 0.07) bush(px, pz, rng.range(0.8, 1.3), r * 40); continue; }
         // Castanheiros na serra alta; sobreiros a meia encosta; azinheiras no baixo, mais seco.
         const pCast = smoothstep(0.62, 0.8, h);
         const pSob = smoothstep(0.15, 0.35, h) * (1 - pCast);
@@ -214,7 +228,7 @@ export class Vegetation {
         const sp: Species = pick < pCast ? 'castanheiro' : pick < pCast + pSob ? 'sobreiro' : 'azinheira';
         const dens = sp === 'castanheiro' ? 0.75 : 0.45 * smoothstep(0.42, 0.6, cover) + 0.15;
         if (r < dens) add(sp, px, pz, rng.range(0.75, 1.25), r * 50);
-        else if (r < dens + 0.08) add('esteva', px, pz, rng.range(0.7, 1.2), r * 50);
+        else if (r < dens + 0.1) bush(px, pz, rng.range(0.7, 1.2), r * 50);
       }
     }
 
@@ -232,6 +246,15 @@ export class Vegetation {
           add('oliveira', x + rng.range(-0.6, 0.6), z + rng.range(-0.6, 0.6), rng.range(0.8, 1.15), rng.next() * 6);
         }
       }
+    }
+
+    // 2a) Sebes ao longo dos muros dos campos: mato em flor e uma ou outra árvore encostada à pedra.
+    for (const hp of o.hedges ?? []) {
+      if (excluded(hp.x, hp.z) && !(o.cultivated?.(hp.x, hp.z))) continue;
+      const r = rng.next();
+      if (r < 0.22) add(t.heightAt(hp.x, hp.z) / range > 0.55 ? 'castanheiro' : 'sobreiro', hp.x, hp.z, rng.range(0.7, 1.05), r * 60);
+      else if (r < 0.28) add('rocha', hp.x, hp.z, rng.range(0.5, 1.0), r * 60);
+      else bush(hp.x, hp.z, rng.range(0.8, 1.3), r * 60);
     }
 
     // 2b) Galeria ribeirinha: freixos e alguns sobreiros ao longo das margens.
@@ -280,6 +303,7 @@ export class Vegetation {
 
   /** Corta as árvores num círculo (ex.: onde se constrói um edifício). */
   clearAround(x: number, z: number, r: number) {
+    for (const f of this.onClear) f(x, z, r);
     for (const p of this.pairs) {
       const c = p.near.getBoundingInfo().boundingSphere;
       if (Math.hypot(c.centerWorld.x - x, c.centerWorld.z - z) > c.radiusWorld + r) continue;

@@ -2,6 +2,8 @@ import { Engine, Scene } from '@babylonjs/core';
 import { setupLook } from './look';
 import { createTerrainMaterial } from './terrainMaterial';
 import { buildStreets, onStreet } from './streets';
+import { Fields, FieldWalls } from './fields';
+import { insidePoly } from './vegetation';
 import { setBuilderQuality } from './builder';
 import { Terrain } from './terrain';
 import { Rivers } from './rivers';
@@ -55,8 +57,6 @@ async function main() {
   const tmesh = terrain.build(scene);
   const water = rivers.build(scene, high, terrain.meta.widthM / (terrain.meta.n - 1));
   look.addReceiver(water);
-  tmesh.material?.dispose();
-  tmesh.material = createTerrainMaterial(scene, high);
   look.addReceiver(tmesh);
 
   kitRef.kit = kit;
@@ -66,6 +66,14 @@ async function main() {
   for (const tw of towns) terrain.paintPolygon(tw.wall, [0.2, 0.22, 0.08]); // erva entre as casas, com terra batida e pouca rocha
   const streetCells = new Set<string>();
   for (const tw of towns) { const st = buildStreets(scene, terrain, tw.streets, tw.streetW, streetCells); if (st) look.addReceiver(st); }
+  // Campos em mosaico com muros de pedra seca; o terreno pinta cada parcela (seara, lavrado, pousio, vinha).
+  const fields = new Fields(terrain, { towns: towns.map(s => s.wall), water: rivers });
+  tmesh.material?.dispose();
+  tmesh.material = createTerrainMaterial(scene, high, { tex: fields.texture(scene), grid: fields.grid, size: fields.size });
+  const outer = towns.flatMap(tw => tw.outer);
+  const fwalls = new FieldWalls(scene, terrain, fields, (x, z) =>
+    towns.some(tw => insidePoly(tw.wall, x, z, 25)) || rivers.distToWater(x, z) < 10 || outer.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < 110));
+  for (const c of fwalls.casters) { look.addCaster(c); look.addReceiver(c); }
   for (const tw of towns) for (const m of [tw.mesh, tw.housesNear, ...tw.housesNear.getChildMeshes(), tw.housesFar, ...(tw.fort?.getChildMeshes() ?? []), ...(tw.landmarks?.getChildMeshes() ?? [])]) { look.addCaster(m); look.addReceiver(m); }
 
   const veg = new Vegetation(scene, terrain, {
@@ -78,8 +86,11 @@ async function main() {
     rivers,
     villages: towns.map(s => ({ x: s.center.x, z: s.center.z })),
     trees,
-    props: edif
+    props: edif,
+    cultivated: (x, z) => fields.cultivated(x, z),
+    hedges: fwalls.hedges
   });
+  veg.onClear.push((x, z, r) => fwalls.clearAround(x, z, r));
   // A vegetação é criada depois do primeiro frame: assim o mapa aparece logo e as árvores entram a seguir.
   scene.onAfterRenderObservable.addOnce(() => {
     veg.build();
@@ -92,9 +103,10 @@ async function main() {
   look.attachCamera(cam);
   const cullDist = high ? 4200 : 2600;
   // Tufos de erva e flores ao perto (só em qualidade alta).
-  const clutter = high ? new GroundClutter(scene, terrain, (x, z) => rivers.distToWater(x, z) < 9 || onStreet(streetCells, x, z)) : null;
+  const clutter = high ? new GroundClutter(scene, terrain, (x, z) => rivers.distToWater(x, z) < 9 || onStreet(streetCells, x, z) || fields.cultivated(x, z)) : null;
   scene.onBeforeRenderObservable.add(() => {
     veg.cull(cam.target, cullDist + cam.radius * 0.5);
+    fwalls.cull(cam.target, Math.min(1500, 650 + cam.radius * 0.8));
     clutter?.update(cam.target, cam.radius);
     // Casario com pormenor só quando a câmara está perto da vila.
     for (const tw of towns) {

@@ -38,6 +38,8 @@ export interface Settlement {
   streets: { x: number; z: number }[][];
   /** Largura de cada rua (m): ruas largas onde ficou uma fila sem casas, becos estreitos entre filas. */
   streetW: number[];
+  /** Casas do arrabalde, fora de portas (para os muros dos campos não lhes passarem por cima). */
+  outer: { x: number; z: number }[];
 }
 
 /**
@@ -219,11 +221,13 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
     }
   }
   // Arrabalde fora de portas, nas encostas suaves.
+  const outer: { x: number; z: number }[] = [];
   for (let k = 0; k < def.outerHouses; k++) {
     const a = rng.next() * Math.PI * 2, r = rng.range(1, 2.2) * al + rng.range(60, 260);
     const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
     if (inside(x, z, -6) || t.slopeAt(x, z) > 0.4) continue;
     houses.push({ x, z, rot: a + Math.PI / 2 });
+    outer.push({ x, z });
   }
   // O casario é feito duas vezes: com pormenor (perto) e simples (longe). Com pormenor, as casas
   // são os modelos do Blender (variante sorteada, ligeiramente esticada); o simples usa as mesmas medidas.
@@ -260,7 +264,7 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
   const radius = Math.max(...sm) + 40;
   const fortMesh = fort ? fort.build(`forte_${def.id}`, scene, F) : undefined;
   const landmarks = edif && E.length ? edif.build(`marcos_${def.id}`, scene, E) : undefined;
-  return { def, center: v(cx, ground(cx, cz), cz), summit, radius, mesh, housesNear, housesFar, wall: poly, fort: fortMesh, landmarks, streets, streetW };
+  return { def, center: v(cx, ground(cx, cz), cz), summit, radius, mesh, housesNear, housesFar, wall: poly, fort: fortMesh, landmarks, streets, streetW, outer };
 }
 
 type G = (x: number, z: number) => number;

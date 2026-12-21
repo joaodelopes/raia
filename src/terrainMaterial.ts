@@ -8,21 +8,22 @@ import { tex } from './textures';
  * pelos três eixos nas encostas (só em qualidade alta).
  */
 class SplatPlugin extends MaterialPluginBase {
-  constructor(material: StandardMaterial, private t: Texture[], private high: boolean, private nt: Texture[] = []) {
-    super(material, 'Splat', 200, { SPLAT: false, SPLAT_HIGH: false });
+  constructor(material: StandardMaterial, private t: Texture[], private high: boolean, private nt: Texture[] = [], private fields?: TerrainFields) {
+    super(material, 'Splat', 200, { SPLAT: false, SPLAT_HIGH: false, SPLAT_FIELDS: false });
     this._enable(true);
   }
   getClassName() { return 'SplatPlugin'; }
-  prepareDefines(defines: Record<string, unknown>) { defines.SPLAT = true; defines.SPLAT_HIGH = this.high; }
+  prepareDefines(defines: Record<string, unknown>) { defines.SPLAT = true; defines.SPLAT_HIGH = this.high; defines.SPLAT_FIELDS = !!this.fields; }
   getAttributes(attributes: string[]) { attributes.push('splat'); }
   getSamplers(samplers: string[]) {
     samplers.push('spGrass', 'spDry', 'spDirt', 'spRock');
     if (this.high) samplers.push('spGrassN', 'spDryN', 'spDirtN', 'spRockN');
+    if (this.fields) samplers.push('fdTex');
   }
   getUniforms() {
     return {
-      ubo: [{ name: 'spScale', size: 4, type: 'vec4' }, { name: 'spTime', size: 1, type: 'float' }],
-      fragment: '#ifdef SPLAT\nuniform vec4 spScale;\nuniform float spTime;\n#endif\n'
+      ubo: [{ name: 'spScale', size: 4, type: 'vec4' }, { name: 'spTime', size: 1, type: 'float' }, { name: 'fdGrid', size: 4, type: 'vec4' }, { name: 'fdSize', size: 4, type: 'vec4' }],
+      fragment: '#ifdef SPLAT\nuniform vec4 spScale;\nuniform float spTime;\nuniform vec4 fdGrid;\nuniform vec4 fdSize;\n#endif\n'
     };
   }
   bindForSubMesh(ubo: UniformBuffer) {
@@ -32,6 +33,11 @@ class SplatPlugin extends MaterialPluginBase {
     ubo.setTexture('spDry', this.t[1]);
     ubo.setTexture('spDirt', this.t[2]);
     ubo.setTexture('spRock', this.t[3]);
+    if (this.fields) {
+      ubo.setTexture('fdTex', this.fields.tex);
+      ubo.updateFloat4('fdGrid', ...this.fields.grid);
+      ubo.updateFloat4('fdSize', ...this.fields.size);
+    }
     if (this.high) {
       ubo.setTexture('spGrassN', this.nt[0]);
       ubo.setTexture('spDryN', this.nt[1]);
@@ -66,6 +72,37 @@ vec3 spTwo(sampler2D s, vec2 p) {
   return mix(a, b, 0.45);
 }
 float spLum(vec3 c) { return dot(c, vec3(0.3, 0.55, 0.15)); }
+#ifdef SPLAT_FIELDS
+uniform sampler2D fdTex;
+// Parcela em p (metros): x = tipo, y = tom, z = ângulo dos regos, w = distância à fronteira (m).
+float fdS(float x, float per) { return mod(x, per * 6.2831853) / per; }
+vec4 fdField(vec2 p0) {
+  // mesma deformação que warp() em fields.ts (argumentos reduzidos para o seno ser exato em float)
+  vec2 p = p0 + vec2(9.0 * sin(fdS(p0.y, 41.0) + 1.3) + 3.2 * sin(fdS(p0.x, 13.0) + fdS(p0.y, 17.0)),
+                     9.0 * sin(fdS(p0.x, 37.0) + 0.7) + 3.2 * sin(fdS(p0.y, 11.0) - fdS(p0.x, 15.0)));
+  vec2 g = (p - fdGrid.xy) / fdGrid.z;
+  vec2 c = floor(g);
+  float d1 = 1e9, d2 = 1e9;
+  vec2 p1 = vec2(0.0), p2 = vec2(0.0);
+  vec4 t1 = vec4(0.0);
+  for (int dj = -1; dj <= 1; dj++) {
+    for (int di = -1; di <= 1; di++) {
+      vec2 ij = c + vec2(float(di), float(dj));
+      if (ij.x < 0.0 || ij.y < 0.0 || ij.x >= fdSize.x || ij.y >= fdSize.y) continue;
+      vec4 t = texture2D(fdTex, (ij + 0.5) * fdSize.zw);
+      vec2 q = ij + 0.15 + 0.7 * t.rg;
+      vec2 dv = q - g;
+      float d = dot(dv, dv);
+      if (d < d1) { d2 = d1; p2 = p1; d1 = d; p1 = q; t1 = t; }
+      else if (d < d2) { d2 = d; p2 = q; }
+    }
+  }
+  float edge = dot(g - (p1 + p2) * 0.5, normalize(p1 - p2)) * fdGrid.z;
+  float b = floor(t1.b * 255.0 + 0.5);
+  float type = floor(b / 16.0 + 0.01);
+  return vec4(type, b - type * 16.0, t1.a * 3.14159, edge);
+}
+#endif
 float spHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float spNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
@@ -102,8 +139,53 @@ float spNoise(vec2 p) {
   w = max(vec4(0.0), w + h * 0.6 - 0.25);
   w = w * w * w;
   w /= max(1e-4, w.x + w.y + w.z + w.w);
-  baseColor.rgb *= (g * w.x + d * w.y + e * w.z + r * w.w) * spScale.w;
+  vec3 mixC = g * w.x + d * w.y + e * w.z + r * w.w;
   float spNear = 1.0 - smoothstep(70.0, 320.0, length(vSpPos - vEyePosition.xyz));
+  float fType = 0.0, fk = 0.0, fu = 0.0;
+  vec2 fdir = vec2(1.0, 0.0);
+#ifdef SPLAT_FIELDS
+  {
+    // Campos em mosaico: cada parcela com a sua cultura e regos; orla de erva junto ao muro.
+    vec4 fd = fdField(p);
+    fType = fd.x;
+    fk = smoothstep(1.3, 3.4, fd.w) * (1.0 - smoothstep(0.25, 0.5, vSplat.z)) * (1.0 - smoothstep(0.32, 0.55, vSplat.y));
+    if (fType > 0.5 && fk > 0.0) {
+      fdir = vec2(cos(fd.z), sin(fd.z));
+      fu = dot(p, fdir);
+      float fv = dot(p, vec2(-fdir.y, fdir.x));
+      float lumG = spLum(g);
+      vec3 fc = mixC;
+      if (fType < 1.5) {
+        fc = g * vec3(0.9, 1.12, 0.84);                                   // pasto viçoso
+      } else if (fType < 2.5) {
+        float aa = clamp(fwidth(fu) / 1.3, 0.0, 1.0);
+        float st = mix(0.5 + 0.5 * sin(fu * 6.2832 / 1.3), 0.5, smoothstep(0.25, 0.6, aa));
+        fc = d * vec3(1.2, 1.1, 0.7) * mix(0.86, 1.1, st);              // seara com regos
+        fc = mix(fc, fc * vec3(0.92, 1.0, 0.8), smoothstep(0.35, 0.8, spNoise(p / 16.0 + fd.y)) * 0.5);
+      } else if (fType < 3.5) {
+        float aa = clamp(fwidth(fu) / 0.95, 0.0, 1.0);
+        float st = mix(sin(fu * 6.2832 / 0.95), 0.0, smoothstep(0.25, 0.6, aa));
+        fc = e * vec3(0.96, 0.9, 0.84) * (0.72 + 0.38 * smoothstep(-0.7, 0.9, st));  // lavrado
+        fc = mix(fc, g * 0.9, smoothstep(0.55, 0.9, spNoise(p / 9.0 + fd.y)) * 0.35);  // erva a nascer
+      } else if (fType < 4.5) {
+        vec3 fl = fd.y < 7.0 ? vec3(1.0, 0.84, 0.16) : (fd.y < 12.0 ? vec3(0.68, 0.42, 0.9) : vec3(1.0, 0.98, 0.94));
+        float cover = smoothstep(0.25, 0.65, spNoise(p * 0.09 + fd.y));
+        float speck = smoothstep(0.58, 0.7, spNoise(p * 2.4 + fd.y * 3.1));
+        float flower = mix(0.22, speck, spNear) * cover;                  // malmequeres, rosmaninho, margaças
+        fc = mix(g * vec3(1.0, 1.08, 0.82), fl * (0.85 + 0.3 * lumG), flower * 0.8);
+      } else {
+        float dr = abs(fract(fu / 2.4) - 0.5) * 2.4;
+        float dv = abs(fract(fv / 1.3) - 0.5) * 1.3;
+        float plant = (1.0 - smoothstep(0.28, 0.46, dr)) * mix(0.55, 1.0, 1.0 - smoothstep(0.3, 0.55, dv));
+        fc = mix(e * vec3(1.08, 0.9, 0.74), vec3(0.34, 0.52, 0.14) * (0.8 + 0.4 * lumG), plant);  // vinha
+      }
+      fc *= 0.92 + fd.y * 0.012;                                         // cada parcela com o seu tom
+      fc = mix(vec3(dot(fc, vec3(0.3, 0.55, 0.15))), fc, 0.78);          // menos berrante que o pasto
+      mixC = mix(mixC, fc, fk);
+    }
+  }
+#endif
+  baseColor.rgb *= mixC * spScale.w;
 #ifdef SPLAT_HIGH
   // Relevo de cada textura (erva, terra, pedra) para o sol pegar nos tufos e nas pedras; some ao longe.
   vec3 nt = (texture2D(spGrassN, p * spScale.x).xyz * 2.0 - 1.0) * w.x
@@ -113,6 +195,10 @@ float spNoise(vec2 p) {
   vec3 spT = normalize(vec3(1.0, 0.0, 0.0) - normalW * normalW.x);
   vec3 spB = cross(spT, normalW);
   normalW = normalize(normalW + (spT * nt.x + spB * nt.y) * 1.1 * spNear);
+  // regos em relevo no lavrado e na seara
+  float fur = fType > 2.5 && fType < 3.5 ? 0.5 : (fType > 1.5 && fType < 2.5 ? 0.18 : 0.0);
+  float per = fType > 2.5 ? 0.95 : 1.3;
+  normalW = normalize(normalW + vec3(fdir.x, 0.0, fdir.y) * (-cos(fu * 6.2832 / per)) * fur * fk * spNear);
 #endif
   // Vento: rajadas a varrer a erva, em faixas mais claras que passam depressa.
   vec2 wp = p + vec2(-9.0, -5.8) * spTime;
@@ -130,12 +216,15 @@ float spNoise(vec2 p) {
   }
 }
 
-export function createTerrainMaterial(scene: Scene, high: boolean): StandardMaterial {
+/** Tabela das parcelas dos campos (ver fields.ts). */
+export interface TerrainFields { tex: Texture; grid: [number, number, number, number]; size: [number, number, number, number] }
+
+export function createTerrainMaterial(scene: Scene, high: boolean, fields?: TerrainFields): StandardMaterial {
   const m = new StandardMaterial('terreno', scene);
   m.specularColor = Color3.Black();
   m.diffuseColor = Color3.White();
   const t = ['erva', 'erva_seca', 'terra', 'rocha'].map(n => tex(n, scene));
   const nt = high ? ['erva_n', 'erva_seca_n', 'terra_n', 'rocha_n'].map(n => tex(n, scene)) : [];
-  new SplatPlugin(m, t, high, nt);
+  new SplatPlugin(m, t, high, nt, fields);
   return m;
 }
