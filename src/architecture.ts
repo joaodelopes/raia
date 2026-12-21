@@ -23,7 +23,7 @@ export interface HouseSpec {
 export function houseSpec(rng: Rng, x: number, z: number, y: number, rot: number, w?: number, d?: number, h?: number): HouseSpec {
   const W = w ?? rng.range(6, 9), D = d ?? rng.range(6.5, 8.5), Hh = h ?? rng.range(3.6, 6.2);
   const t = rng.next();
-  const trim: RGB = t < 0.5 ? C.barraAzul : t < 0.8 ? C.barraOcre : tag([0.62, 0.6, 0.56], 'cal');
+  const trim: RGB = t < 0.45 ? C.barraAzul : t < 0.72 ? C.barraOcre : t < 0.88 ? C.barraAlmagre : tag([0.62, 0.6, 0.56], 'cal');
   return {
     x, z, y, rot, w: W, d: D, h: Hh, rh: rng.range(1.3, 2.0), trim,
     shutter: SHUTTERS[Math.floor(rng.next() * SHUTTERS.length)],

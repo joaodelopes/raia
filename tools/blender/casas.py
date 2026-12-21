@@ -14,21 +14,85 @@ import sys, os, math, json, random, time
 sys.path.insert(0, os.path.dirname(__file__))
 from common import *
 from PIL import Image
+from geo2 import tube, lathe, ellipsoid, beam
 
 SIZE = int(os.environ.get('RAIA_TEX', '1024'))
 
 # material slots (alto pormenor)
 CAL, TRIM, TILE, STONE, WOOD, DARK, SOFFIT = range(7)
 
+# Cores vivas, de livro ilustrado: portadas e portas pintadas, sardinheiras, cegonhas nalgumas chaminés.
+GREEN, BLUE, RED, OCHRE, BROWN = (0.06, 0.46, 0.2), (0.08, 0.3, 0.72), (0.7, 0.1, 0.07), (0.9, 0.62, 0.12), (0.55, 0.28, 0.1)
 VARIANTS = [
-    # w (cumeeira), d, h (parede), rh (altura do telhado), andares, chaminé (x) ou None, portadas
-    dict(w=6.6, d=6.6, h=3.7, rh=1.5, storeys=1, chimney=1.4, shutter=(0.16, 0.36, 0.24)),
-    dict(w=8.2, d=7.0, h=4.1, rh=1.7, storeys=1, chimney=-2.2, shutter=(0.42, 0.26, 0.15)),
-    dict(w=11.0, d=6.4, h=3.8, rh=1.5, storeys=1, chimney=3.6, shutter=(0.16, 0.36, 0.24)),
-    dict(w=7.2, d=7.4, h=6.1, rh=1.8, storeys=2, chimney=-1.6, shutter=(0.18, 0.3, 0.52)),
-    dict(w=9.0, d=7.2, h=6.3, rh=1.9, storeys=2, chimney=2.4, shutter=(0.42, 0.26, 0.15)),
-    dict(w=7.6, d=8.0, h=4.8, rh=1.8, storeys=1, chimney=None, shutter=(0.46, 0.14, 0.1)),
+    # w (cumeeira), d, h (parede), rh (altura do telhado), andares, chaminé (x) ou None, portadas, porta,
+    # vasos (janelas da frente com vasos), cegonha (ninho na chaminé), vasos grandes à porta
+    dict(w=6.6, d=6.6, h=3.7, rh=1.8, storeys=1, chimney=1.4, shutter=GREEN, door=BLUE, pots=2, stork=False, doorpots=True),
+    dict(w=8.2, d=7.0, h=4.1, rh=2.0, storeys=1, chimney=-2.2, shutter=BROWN, door=GREEN, pots=2, stork=False, doorpots=False),
+    dict(w=11.0, d=6.4, h=3.8, rh=1.8, storeys=1, chimney=3.6, shutter=GREEN, door=RED, pots=3, stork=True, doorpots=True),
+    dict(w=7.2, d=7.4, h=6.1, rh=2.2, storeys=2, chimney=-1.6, shutter=BLUE, door=OCHRE, pots=4, stork=False, doorpots=False),
+    dict(w=9.0, d=7.2, h=6.3, rh=2.3, storeys=2, chimney=2.4, shutter=BROWN, door=BLUE, pots=2, stork=True, doorpots=True),
+    dict(w=7.6, d=8.0, h=4.8, rh=2.2, storeys=1, chimney=None, shutter=RED, door=GREEN, pots=2, stork=False, doorpots=True),
 ]
+
+POT = (0.8, 0.38, 0.2)
+FLOWERS = [(0.95, 0.1, 0.12), (0.98, 0.32, 0.6), (0.97, 0.95, 0.9), (0.92, 0.16, 0.36), (0.98, 0.5, 0.12)]
+LEAF = (0.2, 0.5, 0.14)
+
+
+def flowerpot(G, x, y, z, high, rng, s=1.0):
+    """Vaso de barro com sardinheira em flor, assente em (x, y, z)."""
+    h = 0.17 * s
+    if high:
+        lathe(G, (x, y, z), [(0.0, 0), (0.075 * s, 0), (0.1 * s, h - 0.03 * s), (0.118 * s, h - 0.02 * s), (0.118 * s, h + 0.01 * s), (0.1 * s, h + 0.01 * s), (0.0, h - 0.01 * s)], 10, DARK, POT)
+        for k in range(9):
+            a = rng.uniform(0, 6.283); r = rng.uniform(0.02, 0.16) * s
+            ellipsoid(G, (x + math.cos(a) * r, y + math.sin(a) * r, z + h + rng.uniform(0.02, 0.1) * s), 0.07 * s, 0.07 * s, 0.045 * s, DARK,
+                      tuple(c * rng.uniform(0.8, 1.15) for c in LEAF), n=6, m=3)
+        fc = rng.choice(FLOWERS)
+        for k in range(rng.randint(4, 6)):
+            a = rng.uniform(0, 6.283); r = rng.uniform(0.0, 0.13) * s
+            ellipsoid(G, (x + math.cos(a) * r, y + math.sin(a) * r, z + h + rng.uniform(0.1, 0.2) * s), 0.05 * s, 0.05 * s, 0.045 * s, DARK,
+                      tuple(min(1, c * rng.uniform(0.9, 1.1)) for c in fc), n=6, m=3)
+    else:
+        lathe(G, (x, y, z), [(0.08 * s, 0), (0.118 * s, h + 0.01 * s)], 5, DARK, POT, smooth=False)
+        ellipsoid(G, (x, y, z + h + 0.01 * s), 0.2 * s, 0.2 * s, 0.24 * s, DARK, LEAF, n=6, m=2, bottom=0.0)
+
+
+def stork_nest(G, x, y, z, high, rng):
+    """Ninho de cegonha (ramos) com uma cegonha de pé, em cima de (x, y, z)."""
+    STICK = (0.46, 0.34, 0.2)
+    if high:
+        for k in range(60):
+            a = rng.uniform(0, 6.283); r = rng.uniform(0.35, 0.72); zz = z + rng.uniform(0.0, 0.38)
+            t = Vector((-math.sin(a), math.cos(a), rng.uniform(-0.3, 0.3))).normalized() * rng.uniform(0.35, 0.6)
+            c = Vector((x + math.cos(a) * r, y + math.sin(a) * r, zz))
+            beam(G, c - t, c + t, 0.05, 0.05, WOOD, tuple(v * rng.uniform(0.75, 1.2) for v in STICK))
+        lathe(G, (x, y, z), [(0.0, 0.05), (0.55, 0.05), (0.68, 0.3), (0.5, 0.34), (0.0, 0.26)], 12, WOOD, STICK)
+    else:
+        lathe(G, (x, y, z), [(0.52, 0.0), (0.76, 0.36), (0.0, 0.3)], 7, WOOD, STICK, smooth=False)
+    # cegonha: corpo branco, asas pretas, bico e patas vermelhos
+    zc = z + 0.3
+    a = rng.uniform(0, 6.283); fwd = Vector((math.cos(a), math.sin(a), 0)); side = Vector((-fwd.y, fwd.x, 0))
+    WHITE, BLACK_, RED_ = (0.98, 0.97, 0.94), (0.08, 0.08, 0.09), (0.9, 0.22, 0.1)
+    body = Vector((x, y, zc + 0.62 * 1.7))
+    sub = Geo()
+    ellipsoid(sub, (0, 0, 0), 0.34, 0.17, 0.2, DARK, WHITE, n=8 if high else 6, m=4 if high else 3)
+    if high:
+        for sgn in (-1, 1):
+            ellipsoid(sub, (-0.1, sgn * 0.14, 0.03), 0.3, 0.05, 0.14, DARK, BLACK_, n=8, m=3)
+        tube(sub, (0.25, 0, 0.08), (0.36, 0, 0.42), 0.055, 6, DARK, WHITE)
+        ellipsoid(sub, (0.38, 0, 0.47), 0.08, 0.065, 0.07, DARK, WHITE, n=8, m=4)
+        tube(sub, (0.44, 0, 0.46), (0.68, 0, 0.36), 0.03, 6, DARK, RED_, r1=0.004)
+        for sgn in (-1, 1):
+            tube(sub, (0.0, sgn * 0.07, -0.12), (0.0, sgn * 0.08, -0.62), 0.018, 5, DARK, RED_)
+    else:
+        tube(sub, (0.25, 0, 0.08), (0.38, 0, 0.5), 0.06, 4, DARK, WHITE)
+        tube(sub, (0.4, 0, 0.47), (0.68, 0, 0.36), 0.04, 3, DARK, RED_, r1=0.0, caps=False)
+        tube(sub, (0.0, 0, -0.12), (0.0, 0, -0.62), 0.05, 3, DARK, RED_, caps=False)
+    R = Matrix.Rotation(a, 3, 'Z')
+    base = len(G.v)
+    for q in sub.v: G.v.append(tuple(body + R @ (Vector(q) * 1.7)))  # cegonha exagerada, para se ver de cima
+    for idx, m_, col_, sm in sub.f: G.f.append(([i + base for i in idx], m_, col_, sm))
 
 
 def openings(V, rng):
@@ -84,7 +148,7 @@ def house(V, rng, high):
         for o in [o for o in ops if o[0] == side]:
             yi = side * (D2 - recess)
             if o[5] == 'door':
-                G.quad_out([(o[1], yi, o[2]), (o[3], yi, o[2]), (o[3], yi, o[4]), (o[1], yi, o[4])], (0, side, 0), WOOD, (0.48, 0.32, 0.2))
+                G.quad_out([(o[1], yi, o[2]), (o[3], yi, o[2]), (o[3], yi, o[4]), (o[1], yi, o[4])], (0, side, 0), WOOD, V['door'])
             else:
                 G.quad_out([(o[1], yi, o[2]), (o[3], yi, o[2]), (o[3], yi, o[4]), (o[1], yi, o[4])], (0, side, 0), DARK, (0.08, 0.09, 0.1))
                 if high:  # caixilho de madeira com cruz
@@ -95,7 +159,7 @@ def house(V, rng, high):
                     G.box((cx, yi + side * 0.03, o[2] + 0.03), (o[3] - o[1], 0.04, 0.06), WOOD, (0.85, 0.82, 0.76))
             if high and o[5] == 'door':  # almofadas e tábuas da porta
                 for k in range(3):
-                    G.box((o[1] + 0.18 + k * (o[3] - o[1] - 0.36) / 2, yi + side * 0.02, (o[2] + o[4]) / 2), (0.05, 0.03, o[4] - o[2] - 0.2), WOOD, (0.3, 0.2, 0.12))
+                    G.box((o[1] + 0.18 + k * (o[3] - o[1] - 0.36) / 2, yi + side * 0.02, (o[2] + o[4]) / 2), (0.05, 0.03, o[4] - o[2] - 0.2), WOOD, tuple(c * 0.7 for c in V['door']))
     for sx in (-1, 1):  # paredes das empenas
         G.quad_out([(sx * w / 2, -D2, -2), (sx * w / 2, D2, -2), (sx * w / 2, D2, 0), (sx * w / 2, -D2, 0)], (sx, 0, 0), CAL)
         G.quad_out([(sx * w / 2, -D2, 0), (sx * w / 2, D2, 0), (sx * w / 2, D2, h), (sx * w / 2, -D2, h)], (sx, 0, 0), CAL)
@@ -110,6 +174,20 @@ def house(V, rng, high):
                 G.box((cx + s * (ww / 2 + 0.17 + 0.05), y + side * 0.045, (o[2] + o[4]) / 2), (ww / 2 + 0.06, 0.06, o[4] - o[2] + 0.04), WOOD, V['shutter'])
         else:
             G.box((cx, y + side * 0.2, 0.06), (ww + 0.4, 0.42, 0.12), STONE, (0.7, 0.69, 0.66))
+
+    # Sardinheiras nos peitoris da frente e vasos grandes ao lado da porta.
+    prng = random.Random(int(V['w'] * 31 + V['h'] * 7))
+    front = [o for o in ops if o[0] == -1 and o[5] == 'win']
+    front.sort(key=lambda o: (o[2], abs((o[1] + o[3]) / 2)))
+    for o in front[:V['pots']]:
+        cx = (o[1] + o[3]) / 2; ww = o[3] - o[1]
+        for k in (-1, 1):
+            flowerpot(G, cx + k * ww * 0.27, -D2 - 0.12, o[2], high, prng, s=1.3)
+    if V['doorpots']:
+        for o in ops:
+            if o[5] != 'door': continue
+            for k in (-1, 1):
+                flowerpot(G, (o[1] + o[3]) / 2 + k * ((o[3] - o[1]) / 2 + 0.45), -D2 - 0.32, 0.0, high, prng, s=2.2)
 
     if high:
         # Barra, cunhais e molduras ligeiramente salientes (pintados: máscara de tinta).
@@ -139,7 +217,10 @@ def house(V, rng, high):
         top = h + rh * (1 - cy / D2) + 1.9
         G.box((cx, cy, (h + top) / 2), (1.35, 1.05, top - h), CAL, (0.97, 0.97, 0.95), skip=('-z',))
         G.box((cx, cy, top + 0.12), (1.6, 1.3, 0.24), CAL, (0.97, 0.97, 0.95))
-        G.box((cx, cy, top + 0.42), (0.7, 0.6, 0.36), CAL, (0.97, 0.97, 0.95), skip=('-z',))
+        if V['stork']:
+            stork_nest(G, cx, cy, top + 0.24, high, random.Random(int(V['w'] * 17)))
+        else:
+            G.box((cx, cy, top + 0.42), (0.7, 0.6, 0.36), CAL, (0.97, 0.97, 0.95), skip=('-z',))
         if high:
             for s in (-1, 1):
                 G.box((cx, cy + s * 0.53, top - 0.45), (0.9, 0.02, 0.32), DARK, (0.06, 0.06, 0.06))
@@ -148,7 +229,7 @@ def house(V, rng, high):
 
 
 def roof(G, w, d, h, rh, high, rng):
-    oe, og, t = 0.45, 0.28, 0.2
+    oe, og, t = 0.62, 0.42, 0.26   # beirados fundos e grossos: telhado de brinquedo
     X, Z = w / 2 + og, d / 2 + oe
     tan = rh / (d / 2)
     yE = h + rh - Z * tan
@@ -206,9 +287,9 @@ def tiles(G, X, Z, h, rh, yE, s, rng):
             base = Vector((x, 0, h + rh))
             p0 = base + dirv * t0; p1 = base + dirv * t1
             g = rng.uniform(0.78, 1.12)
-            col = (0.78 * g + rng.uniform(-0.04, 0.04), 0.4 * g + rng.uniform(-0.03, 0.03), 0.22 * g)
+            col = (0.84 * g + rng.uniform(-0.04, 0.04), 0.38 * g + rng.uniform(-0.03, 0.03), 0.18 * g)
             u = rng.random()
-            if u < 0.035: col = (0.6, 0.56, 0.4)  # líquen
+            if u < 0.015: col = (0.78, 0.62, 0.26)  # líquen amarelo
             elif u < 0.12: col = (col[0] * 0.72, col[1] * 0.68, col[2] * 0.66)  # telha velha, escurecida
             rad0, rad1 = Wc * 0.55, Wc * 0.62
             lift = 0.06 if cover else -0.02
@@ -228,7 +309,7 @@ def tiles(G, X, Z, h, rh, yE, s, rng):
 def mats_high():
     return [
         # cal: a textura tem média ~0,91; o ganho põe a parede caiada em ~0,96 (cal fresca)
-        image_node_mat('cal', 'cal', 1 / 3.2, gain=1.05),
+        image_node_mat('cal', 'cal', 1 / 3.2, gain=(1.08, 1.04, 0.95)),  # cal creme, quente ao sol
         image_node_mat('tinta', 'cal', 1 / 3.2, gain=1.05),
         image_node_mat('telha', None, 1.0, 0.0),
         image_node_mat('pedra', 'rocha', 1 / 2.0, 0.0),
@@ -264,6 +345,7 @@ def paint_mask(P, N, V, ops):
 def make(i, V, size):
     """Constrói, coze e devolve (malha leve, rgba, normal)."""
     reset()
+    STYLE.update(wobble=0.07, lean=0.006, seed=i * 7 + 3, ramp=1.2, bevel=0.045)
     hi = house(V, random.Random(100 + i), True).build('alto', mats_high())
     target = [bake_target_mat(f'alvo{k}', None) for k in range(7)]
     lo = house(V, random.Random(100 + i), False).build('leve', target)
@@ -279,8 +361,8 @@ def make(i, V, size):
     mask = paint_mask(P, N, V, ops).astype(np.float32)
     # Sujidade junto ao chão nas paredes (salpicos da chuva) e um pouco por baixo do beiral.
     wallish = np.abs(N[..., 2]) < 0.3
-    grime = 1 - 0.22 * np.clip(1 - P[..., 2] / 0.7, 0, 1) * wallish
-    rgb = c * (0.38 + 0.62 * a[..., None]) * grime[..., None]
+    grime = 1 - 0.16 * np.clip(1 - P[..., 2] / 0.7, 0, 1) * wallish
+    rgb = stylize(c, a, n) * grime[..., None]
     # Alfa = 0,5 + 0,5 × máscara: nunca transparente, para os browsers que pré-multiplicam o alfa
     # ao descodificar não estragarem a cor (o jogo lê a máscara como 2a - 1).
     rgba = np.dstack([np.clip(rgb, 0, 1), 0.5 + 0.5 * mask])
@@ -301,7 +383,11 @@ def main():
         nm.save(os.path.join(OUT, f'casa_{i}_n.jpg'), quality=90)
         im.resize((SIZE // 2, SIZE // 2), Image.LANCZOS).save(os.path.join(OUT, f'casa_{i}_s.webp'), quality=85, method=5, exact=True)
         tris = export_mesh(lo, os.path.join(OUT, f'casa_{i}.bin'))
-        info.append(dict(i=i, w=V['w'], d=V['d'], h=V['h'], rh=V['rh'], chimney=V['chimney'], tris=tris))
+        e = dict(i=i, w=V['w'], d=V['d'], h=V['h'], rh=V['rh'], chimney=V['chimney'], tris=tris)
+        if V['chimney'] is not None and not V['stork']:
+            top = V['h'] + V['rh'] * (1 - 0.9 / (V['d'] / 2)) + 1.9
+            e['smoke'] = [V['chimney'], round(top + 0.7, 3), 0.9]
+        info.append(e)
         print(f'casa {i}: {tris} triângulos, {time.time() - t0:.1f} s', flush=True)
     if only is None:
         json.dump(info, open(os.path.join(OUT, 'casas.json'), 'w'), indent=1)

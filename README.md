@@ -49,12 +49,14 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `public/models/casa_*` | Casas alentejanas modeladas no Blender por `tools/blender/casas.py`: telha de canudo uma a uma, molduras, portadas e chaminé, cozidas (cor, sombra e relevo) para uma malha leve |
 | `public/models/forte_*` | Muralhas e castelo em módulos de `tools/blender/muralhas.py` (pano com adarve e ameias, cubelo, torre com balcão de matacães, torre de menagem, porta em arco quebrado), com cantaria de granito cozida; o jogo junta-os ao longo das muralhas, em degraus a seguir o relevo |
 | `public/models/arv_*`, `folhas.webp`, `casca.jpg` | Árvores de `tools/blender/arvores.py` (ramos que crescem por espécie, oclusão por raios) e folhas e casca de `tools/blender/folhas.py` |
-| `public/models/edif_*`, `edificios.json` | Tudo o resto, de `tools/blender/edificios.py` (com peças comuns em `geo2.py`): igreja e cisterna de Marvão, os edifícios do jogador (lenhador, pedreira, quinta, moinho com velas que giram, padaria com forno, corticeiro, mercado com pelourinho, armeiro, quartel, torre), as pessoas (colono, soldado da Ordem de Cristo, castelhano, carregador), estevas em flor e penedos de granito |
+| `public/models/edif_*`, `edificios.json` | Tudo o resto, de `tools/blender/edificios.py` (com peças comuns em `geo2.py`): igreja e cisterna de Marvão, os edifícios do jogador (lenhador, pedreira, quinta, moinho com velas que giram, padaria com forno, corticeiro, mercado com pelourinho, armeiro, quartel, torre), as pessoas (colono, soldado da Ordem de Cristo, castelhano, carregador), os bichos (porco preto, ovelha merina, galinha), o marco da fronteira com a bandeira, estevas em flor e penedos de granito |
 | `public/models/seara.*` | Textura de seara que se repete (espigas, papoilas e centáureas), cozida por `edificios.py` e estendida sobre o relevo à volta das quintas |
 
 ## Modelos do Blender
 
-Os modelos são gerados por scripts, sem abrir o Blender (o Blender corre como módulo de Python):
+Os modelos são gerados por scripts, sem abrir o Blender (o Blender corre como módulo de Python).
+O estilo é o de um livro ilustrado: `STYLE` em `common.py` entorta um pouco as paredes e arredonda as arestas no relevo cozido, e `stylize()` dá o acabamento pintado à mão (cor mais viva, sombra quente, arestas claras e frinchas escuras).
+
 
 ```sh
 python3 -m venv ~/bpyenv && ~/bpyenv/bin/pip install bpy pillow

@@ -58,29 +58,29 @@ export function setupLook(scene: Scene, high: boolean): Look {
   scene.ambientColor = new Color3(0.25, 0.25, 0.28);
 
   const hemi = new HemisphericLight('ceu', new Vector3(0.2, 1, 0.1), scene);
-  hemi.diffuse = new Color3(0.74, 0.82, 1.0);     // céu azul: as sombras ficam frescas e azuladas
-  hemi.groundColor = new Color3(0.6, 0.52, 0.36); // luz refletida pelo chão ensolarado
+  hemi.diffuse = new Color3(0.9, 0.88, 1.0);      // céu: as sombras ficam claras, num lilás suave
+  hemi.groundColor = new Color3(0.74, 0.62, 0.44); // luz quente refletida pelo chão ensolarado
   hemi.specular = Color3.Black();
-  hemi.intensity = 0.8; // sombras claras e legíveis, como num diorama pintado
+  hemi.intensity = 0.95; // sombras claras e alegres, como num livro ilustrado
 
   // Sol baixo a poente (sudoeste), para sombras compridas que dão volume.
   const sun = new DirectionalLight('sol', new Vector3(0.62, -0.55, 0.56).normalize(), scene);
-  sun.diffuse = new Color3(1.0, 0.84, 0.6);  // sol dourado de fim de tarde
+  sun.diffuse = new Color3(1.0, 0.88, 0.66);  // sol dourado
   sun.specular = new Color3(0.3, 0.25, 0.2);
-  sun.intensity = 1.55;
+  sun.intensity = 1.5;
   sun.position = new Vector3(-2000, 2000, -2000);
 
   // Correção de cor feita nos próprios materiais: barata, serve também para telemóvel.
   const ip = scene.imageProcessingConfiguration;
   ip.toneMappingEnabled = true;
   ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
-  ip.exposure = 1.25;
-  ip.contrast = 1.18;
+  ip.exposure = 1.3;
+  ip.contrast = 1.12;
   ip.colorCurvesEnabled = true;
   const curves = new ColorCurves();
   curves.globalSaturation = high ? 36 : 12; // sem sombras, o modo leve fica demasiado saturado
   curves.highlightsHue = 40; curves.highlightsDensity = 12; curves.highlightsSaturation = 20; // realces ligeiramente dourados
-  curves.shadowsHue = 220; curves.shadowsDensity = 10; curves.shadowsSaturation = 25;          // sombras azuladas
+  curves.shadowsHue = 265; curves.shadowsDensity = 8; curves.shadowsSaturation = 20;           // sombras lilases, não cinzentas
   ip.colorCurves = curves;
   ip.vignetteEnabled = high;
   ip.vignetteWeight = 1.6;

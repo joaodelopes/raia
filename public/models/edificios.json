@@ -2,7 +2,7 @@
  {
   "i": 0,
   "name": "igreja",
-  "tris": 3093
+  "tris": 3159
  },
  {
   "i": 1,
@@ -12,10 +12,10 @@
  {
   "i": 2,
   "name": "lenhador",
-  "tris": 796,
+  "tris": 864,
   "smoke": [
    -3.6,
-   6.564,
+   6.724,
    2.3
   ]
  },
@@ -27,10 +27,10 @@
  {
   "i": 4,
   "name": "quinta",
-  "tris": 1372,
+  "tris": 1644,
   "smoke": [
    -10.8,
-   7.094,
+   7.306,
    1.9
   ]
  },
@@ -52,7 +52,7 @@
  {
   "i": 7,
   "name": "padaria",
-  "tris": 1158,
+  "tris": 1362,
   "smoke": [
    3.4,
    3.5,
@@ -72,12 +72,12 @@
  {
   "i": 9,
   "name": "mercado",
-  "tris": 2922
+  "tris": 3314
  },
  {
   "i": 10,
   "name": "armeiro",
-  "tris": 1302,
+  "tris": 1370,
   "smoke": [
    -4.0,
    5.7,
@@ -87,10 +87,10 @@
  {
   "i": 11,
   "name": "quartel",
-  "tris": 1548,
+  "tris": 1752,
   "smoke": [
    3.8,
-   10.4,
+   10.7,
    3.1
   ]
  },
@@ -128,5 +128,25 @@
   "i": 18,
   "name": "penedo",
   "tris": 480
+ },
+ {
+  "i": 19,
+  "name": "porco",
+  "tris": 140
+ },
+ {
+  "i": 20,
+  "name": "ovelha",
+  "tris": 120
+ },
+ {
+  "i": 21,
+  "name": "galinha",
+  "tris": 96
+ },
+ {
+  "i": 22,
+  "name": "marco",
+  "tris": 84
  }
 ]

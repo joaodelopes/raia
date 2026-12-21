@@ -7,8 +7,22 @@ import { BUILDINGS, BuildingType } from '../sim/data';
 import { Terrain } from '../terrain';
 import { buildingModel, scaffoldModel, figureModel, cargoModel } from './models';
 import { kitRef } from '../models';
+import { Animals, AnimalKind } from './animals';
 
 const FIG_SCALE = 2.6;
+/** Cores das túnicas dos colonos (cada um a sua, como numa feira). */
+const TUNICS: [number, number, number][] = [
+  [0.85, 0.2, 0.14], [0.18, 0.4, 0.85], [0.26, 0.62, 0.24], [0.97, 0.72, 0.18], [0.9, 0.48, 0.16],
+  [0.58, 0.3, 0.62], [0.14, 0.58, 0.62], [1, 1, 1], [0.75, 0.16, 0.36]
+];
+/** Bichos à volta de cada edifício pronto: espécie, quantos, raio do pasto, distância ao edifício. */
+const HERDS: Partial<Record<BuildingType, [AnimalKind, number, number, number][]>> = {
+  quinta: [['ovelha', 7, 9, 26], ['galinha', 5, 4, 9]],
+  corticeiro: [['porco', 5, 8, 18]],
+  padaria: [['galinha', 4, 3.5, 8]],
+  casa: [['galinha', 3, 3, 8]],
+  lenhador: [['porco', 3, 6, 14]]
+};
 /** Edifícios com lume aceso: fumo na chaminé quando trabalham (posição local da chaminé). */
 const SMOKE: Partial<Record<BuildingType, [number, number, number]>> = {
   padaria: [4.5, 5.2, 0], armeiro: [3, 7.8, 1.5], quinta: [-10, 7.2, 0], casa: [2, 8.4, 0.9]
@@ -18,11 +32,14 @@ const SMOKE: Partial<Record<BuildingType, [number, number, number]>> = {
 export class GameView {
   private templates = new Map<BuildingType, Mesh>();
   private scaffold: Mesh;
-  private meshes = new Map<number, { body: Mesh; scaffold?: Mesh; built: boolean; smoke?: ParticleSystem }>();
+  private meshes = new Map<number, { body: Mesh; scaffold?: Mesh; built: boolean; smoke?: ParticleSystem; herds?: number[] }>();
+  private animals: Animals;
+  private tunics = new Float32Array(3 * 1024);
   private smokeTex: Texture;
   private time = 0;
   private carriers: Mesh; private cargo: Mesh; private raiders: Mesh; private soldiers: Mesh;
   private border?: LinesMesh;
+  private posts?: Mesh;
   private borderKey = '';
   private roads = new Map<number, Mesh>();
   private roadMat: StandardMaterial;
@@ -52,6 +69,17 @@ export class GameView {
       look.addCaster(m);
     }
     this.carriers.thinInstanceSetBuffer('matrix', this.buf.car, 16, false);
+    this.carriers.thinInstanceSetBuffer('tint', this.tunics, 3, false);
+    this.animals = new Animals(scene, terrain, look);
+    const km = kitRef.edif?.index('marco') ?? -1;
+    if (kitRef.edif && km >= 0) {
+      this.posts = kitRef.edif.single(km, [1, 1, 1], scene, 'marcos_fronteira');
+      this.posts.isPickable = false;
+      this.posts.thinInstanceSetBuffer('matrix', new Float32Array(16), 16, true);
+      this.posts.thinInstanceCount = 0;
+      look.addCaster(this.posts);
+    }
+    this.ambientHerds();
     this.cargo.thinInstanceSetBuffer('matrix', this.buf.crg, 16, false);
     this.raiders.thinInstanceSetBuffer('matrix', this.buf.rai, 16, false);
     this.soldiers.thinInstanceSetBuffer('matrix', this.buf.sol, 16, false);
@@ -162,10 +190,13 @@ export class GameView {
   /** Figuras exageradas ao longe (para se verem) e quase à escala ao perto. */
   private figScale = FIG_SCALE;
 
+  private dtFig = 0;
+
   sync(realDt: number) {
     this.time += realDt;
+    this.dtFig = realDt;
     const cam = this.scene.activeCamera as { radius?: number } | null;
-    this.figScale = Math.max(1.15, Math.min(FIG_SCALE, (cam?.radius ?? 300) / 110));
+    this.figScale = Math.max(1.3, Math.min(FIG_SCALE, (cam?.radius ?? 300) / 100));
     const s = this.game.s;
     const alive = new Set<number>();
     for (const b of s.buildings) {
@@ -188,7 +219,7 @@ export class GameView {
         // Terreiro de terra batida à volta do edifício (a seara fica com erva seca).
         this.veg?.clearAround(b.x, b.z, BUILDINGS[b.type].footprint + 6);
         if (b.type === 'quinta' && kitRef.edif) this.makeField(body);
-        this.terrain.paint(b.x, b.z, BUILDINGS[b.type].footprint * 0.5 + 8, b.type === 'quinta' ? [0.7, 0.25, 0] : [0.05, 0.6, 0.05]);
+        this.terrain.paint(b.x, b.z, BUILDINGS[b.type].footprint * 0.5 + 4, b.type === 'quinta' ? [0.5, 0.2, 0] : [0.15, 0.4, 0.03]);
       }
       // A obra sobe do chão.
       if (b.built < 1) {
@@ -200,6 +231,10 @@ export class GameView {
         this.makeRoad(b.id, b.x, b.z);
         const sm = SMOKE[b.type];
         if (sm) e.smoke = this.makeSmoke(e.body, sm);
+        e.herds = (HERDS[b.type] ?? []).map(([kind, n, r, dist], i) => {
+          const a = b.rot + 2.2 + i * 2.1 + (b.id % 5) * 0.4; // à volta, sem cair em cima do edifício
+          return this.animals.addHerd(kind, b.x + Math.sin(a) * dist, b.z + Math.cos(a) * dist, n, r);
+        });
       }
       // Fumo só quando há lume: casas sempre, oficinas enquanto trabalham.
       if (e.smoke) e.smoke.emitRate = b.type === 'casa' || b.working ? 6 : 0;
@@ -211,6 +246,7 @@ export class GameView {
     }
     for (const [id, e] of this.meshes) if (!alive.has(id)) {
       e.smoke?.dispose(); e.body.dispose(); e.scaffold?.dispose(); this.meshes.delete(id);
+      for (const h of e.herds ?? []) this.animals.removeHerd(h);
       this.roads.get(id)?.dispose(); this.roads.delete(id);
     }
     this.syncFigures();
@@ -227,17 +263,39 @@ export class GameView {
     out[o + 12] = x; out[o + 13] = y; out[o + 14] = z; out[o + 15] = 1;
   }
 
+  /** Rebanhos no campo à volta da vila, desde o início: ovelhas nas pastagens e porcos no montado. */
+  private ambientHerds() {
+    const c = this.castleDisplay;
+    let st = 12345;
+    const rnd = () => { st = (Math.imul(st, 1664525) + 1013904223) >>> 0; return st / 4294967296; };
+    const flat = (x: number, z: number) => {
+      const h = [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12]].map(([dx, dz]) => this.ground(x + dx, z + dz));
+      return Math.max(...h) - Math.min(...h) < 7;
+    };
+    let placed = 0;
+    for (let tries = 0; tries < 200 && placed < 12; tries++) {
+      const a = rnd() * Math.PI * 2, d = 260 + rnd() * 320;
+      const x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d;
+      if (!flat(x, z)) continue;
+      const pigs = placed % 3 === 2;
+      this.animals.addHerd(pigs ? 'porco' : 'ovelha', x, z, pigs ? 5 : 8 + Math.floor(rnd() * 5), pigs ? 10 : 14);
+      placed++;
+    }
+  }
+
   private syncFigures() {
+    this.animals.sync(this.dtFig, this.figScale * 1.2);
     const s = this.game.s;
     let n = 0, k = 0;
     for (const c of s.carriers) {
       if (n >= 1024) break;
       const x = c.from.x + (c.to.x - c.from.x) * c.t, z = c.from.z + (c.to.z - c.from.z) * c.t;
       const yaw = Math.atan2(c.to.x - c.from.x, c.to.z - c.from.z);
+      this.tunics.set(TUNICS[c.id % TUNICS.length], n * 3);
       this.compose(this.buf.car, n++, x, z, yaw, this.figScale, c.id);
       if (c.cargo) this.compose(this.buf.crg, k++, x, z, yaw, this.figScale, c.id);
     }
-    this.carriers.thinInstanceCount = n; this.carriers.thinInstanceBufferUpdated('matrix');
+    this.carriers.thinInstanceCount = n; this.carriers.thinInstanceBufferUpdated('matrix'); this.carriers.thinInstanceBufferUpdated('tint');
     this.cargo.thinInstanceCount = k; this.cargo.thinInstanceBufferUpdated('matrix');
 
     let r = 0;
@@ -320,6 +378,7 @@ export class GameView {
     const lines: Vector3[][] = [];
     const colors: Color4[][] = [];
     const col = new Color4(0.95, 0.95, 1, 1);
+    const posts: number[] = [];
     for (const o of owners) {
       const R = BUILDINGS[o.type].territory!;
       const N = Math.ceil((2 * Math.PI * R) / 12);
@@ -334,7 +393,16 @@ export class GameView {
         if (inside) continue;
         lines.push([new Vector3(p.x, this.ground(p.x, p.z) + 2, p.z), new Vector3(q.x, this.ground(q.x, q.z) + 2, q.z)]);
         colors.push([col, col]);
+        // Um marco com a bandeira a cada quatro traços, com a bandeira ao longo da fronteira.
+        if (i % 8 === 0) posts.push(p.x, p.z, -((i / N) * Math.PI * 2 + Math.PI / 2));
       }
+    }
+    if (this.posts) {
+      const n = posts.length / 3, m = new Float32Array(Math.max(1, n) * 16), S = 1.4;
+      for (let j = 0; j < n; j++) this.compose(m, j, posts[j * 3], posts[j * 3 + 1], posts[j * 3 + 2], S);
+      this.posts.thinInstanceSetBuffer('matrix', m, 16, true);
+      this.posts.thinInstanceCount = n;
+      this.posts.thinInstanceRefreshBoundingInfo(false);
     }
     this.border = MeshBuilder.CreateLineSystem('fronteira', { lines, colors }, this.scene);
     this.border.isPickable = false;

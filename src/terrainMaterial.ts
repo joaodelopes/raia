@@ -76,6 +76,8 @@ float spNoise(vec2 p) {
   float m1 = spNoise(p / 70.0) * 0.65 + spNoise(p / 23.0) * 0.35;
   float m2 = spNoise(p / 31.0 + 7.3) * 0.7 + spNoise(p / 9.0 + 3.1) * 0.3;
   g *= mix(vec3(0.84, 0.98, 0.9), vec3(1.14, 1.06, 0.8), m1);
+  r *= vec3(1.14, 1.07, 0.98);   // granito quente e claro, não cinzento-esverdeado
+  e *= vec3(1.12, 0.98, 0.84);   // terra avermelhada do Alentejo
   d *= mix(vec3(0.95, 0.95, 0.98), vec3(1.06, 1.02, 0.9), m1);
   float dry = smoothstep(0.56, 0.78, m2) * 0.75;
   w.y += w.x * dry; w.x *= 1.0 - dry;

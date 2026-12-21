@@ -255,6 +255,8 @@ def igreja(high, rng):
         pinnacle(G, b.x + (0.15 if b.x > tx else -0.15), b.y + (0.15 if b.y > ty else -0.15), HB + 0.4, 0.55)
     beam(G, apex - Vector((0, 0, 0.2)), apex + Vector((0, 0, 1.5)), 0.07, 0.07, METAL, IRON)
     beam(G, apex + Vector((-0.38, 0, 1.05)), apex + Vector((0.38, 0, 1.05)), 0.06, 0.06, METAL, IRON)
+    # cegonha no ninho, no cimo da empena de trás (como em tantas igrejas do Alentejo)
+    casas.stork_nest(G, -W / 2 + 0.45, 0.0, H + RH - 0.3, high, random.Random(5))
     out = Geo()
     merge(out, G, 2.8, 2.3)
     return out
@@ -322,7 +324,7 @@ def cisterna(high, rng):
 
 def house(G, x, y, V, high, rng, granite=False, rz=0.0):
     """Casa de casas.py (caiada; ou de granito, sem tinta) colocada em (x, y)."""
-    V = dict(dict(storeys=1, chimney=None, shutter=(0.2, 0.42, 0.28)), **V)
+    V = dict(dict(storeys=1, chimney=None, shutter=casas.GREEN, door=casas.BLUE, pots=2, stork=False, doorpots=False), **V)
     merge(G, casas.house(V, rng, high), x, y, 0, rz, remap=GRANITE_REMAP if granite else None)
 
 
@@ -336,7 +338,7 @@ def posts(G, pts, z1, r=0.1, base=True):
         if base: G.box((x, y, 0.12), (0.34, 0.34, 0.24), GRANITE, (1.05, 1.03, 0.98), skip=('-z',))
 
 
-V_LENH = dict(w=5.8, d=5.0, h=3.1, rh=1.35, chimney=-1.4, shutter=(0.2, 0.42, 0.28))
+V_LENH = dict(w=5.8, d=5.0, h=3.1, rh=1.6, chimney=-1.4, shutter=casas.GREEN, door=casas.OCHRE, pots=1)
 
 
 def lenhador(high, rng):
@@ -471,7 +473,7 @@ def seara_tile(size=512, T=4.0):
     print('seara: ladrilho', size, flush=True)
 
 
-V_QUINTA = dict(w=12.0, d=6.2, h=3.5, rh=1.4, chimney=-4.3, shutter=(0.2, 0.42, 0.28))
+V_QUINTA = dict(w=12.0, d=6.2, h=3.5, rh=1.7, chimney=-4.3, shutter=casas.BLUE, door=casas.GREEN, pots=3, doorpots=True)
 
 
 def quinta(high, rng):
@@ -591,7 +593,7 @@ def velas(high, rng):
     return G
 
 
-V_PAD = dict(w=7.4, d=6.4, h=3.7, rh=1.5, chimney=None, shutter=(0.42, 0.26, 0.15))
+V_PAD = dict(w=7.4, d=6.4, h=3.7, rh=1.8, chimney=None, shutter=casas.RED, door=casas.BLUE, pots=2, doorpots=True)
 
 
 def padaria(high, rng):
@@ -770,10 +772,33 @@ def mercado(high, rng):
     barrel(G, (-2.4, 4.0, 0.0)); barrel(G, (-1.75, 4.3, 0.0))
     sack(G, (-2.6, -4.1, 0.0)); sack(G, (-2.1, -4.4, 0.0), rz=0.6)
     cart(G, (7.0, 0.0, 0.0), math.pi / 2, high, load='sacks')
+    # bandeirinhas de festa do pelourinho às bancas
+    flags = [(0.9, 0.12, 0.1), (0.98, 0.78, 0.12), (0.12, 0.38, 0.8), (0.2, 0.6, 0.22), (0.97, 0.95, 0.9)]
+    for k, (x, y) in enumerate(((-4.1, -2.2), (4.1, -2.2), (-4.1, 2.2), (4.1, 2.2))):
+        bunting(G, (0.0, 0.0, 4.4), (x, y, 2.55), 7, flags[k:] + flags[:k])
     return G
 
 
-V_ARM = dict(w=7.4, d=6.2, h=3.8, rh=1.6, chimney=2.2, shutter=(0.42, 0.26, 0.15))
+def bunting(G, p0, p1, n, cols, sag=0.55):
+    """Fio com bandeirinhas triangulares de cores alternadas, com uma barriga a meio."""
+    p0, p1 = Vector(p0), Vector(p1)
+    pts = []
+    for k in range(n + 1):
+        t = k / n
+        p = p0.lerp(p1, t); p.z -= sag * 4 * t * (1 - t)
+        pts.append(p)
+    for a, b in zip(pts[:-1], pts[1:]):
+        beam(G, a, b, 0.03, 0.03, ROUGH, (0.86, 0.8, 0.68))
+    for k, (a, b) in enumerate(zip(pts[:-1], pts[1:])):
+        m = (a + b) / 2; d = (b - a).normalized() * 0.22; tip = m + Vector((0, 0, -0.48))
+        nrm = d.cross(tip - m).normalized() * 0.012
+        col = cols[k % len(cols)]
+        for sgn in (1, -1):  # duas faces afastadas, para a cozedura não as confundir
+            o = nrm * sgn
+            face_out(G, [m - d + o, m + d + o, tip + o], o, CLOTH, col)
+
+
+V_ARM = dict(w=7.4, d=6.2, h=3.8, rh=1.9, chimney=2.2, shutter=casas.BROWN, door=casas.RED, pots=1)
 
 
 def rack(G, c, rz, n=6, shields=True):
@@ -853,7 +878,7 @@ def flag(G, x0, z0, w, h, y, high):
         rect(u - 0.05, v - 0.09, u + 0.05, v + 0.09, blue, 0.008)
 
 
-V_QUART = dict(w=12.4, d=7.2, h=6.3, rh=2.0, storeys=2, chimney=3.8, shutter=(0.18, 0.3, 0.52))
+V_QUART = dict(w=12.4, d=7.2, h=6.3, rh=2.4, storeys=2, chimney=3.8, shutter=casas.BLUE, door=casas.RED, pots=3)
 
 
 def quartel(high, rng):
@@ -922,7 +947,7 @@ def torre(high, rng):
 SKIN = (0.86, 0.64, 0.5)
 
 
-def person(G, high, tunic, trousers, sleeves=None, hat='palha', hair=(0.28, 0.18, 0.11), stride=0.13, arms='swing'):
+def person(G, high, tunic, trousers, sleeves=None, hat='palha', hair=(0.28, 0.18, 0.11), stride=0.13, arms='swing', tunic_mat=CLOTH):
     """Figura atarracada (cabeça grande, para se ler de longe), virada para +y, com 2,3 m de altura no modelo."""
     sleeves = sleeves or tunic
     boot = (0.3, 0.2, 0.13)
@@ -930,7 +955,7 @@ def person(G, high, tunic, trousers, sleeves=None, hat='palha', hair=(0.28, 0.18
         x = s * 0.15; y = f * stride
         ellipsoid(G, (x, y + 0.05, 0.0), 0.12, 0.19, 0.16, ROUGH, boot, 7, 3, bottom=0.0)
         tube(G, (x, y, 0.12), (s * 0.14, f * stride * 0.3, 0.74), 0.11, 7, CLOTH, trousers, r1=0.13)
-    lathe(G, (0, 0, 0), [(0.0, 0.6), (0.33, 0.6), (0.38, 0.72), (0.35, 1.05), (0.36, 1.3), (0.3, 1.5), (0.15, 1.6), (0.0, 1.62)], 10, CLOTH, tunic, sy=0.78)
+    lathe(G, (0, 0, 0), [(0.0, 0.6), (0.33, 0.6), (0.38, 0.72), (0.35, 1.05), (0.36, 1.3), (0.3, 1.5), (0.15, 1.6), (0.0, 1.62)], 10, tunic_mat, tunic, sy=0.78)
     lathe(G, (0, 0, 0), [(0.365, 0.95), (0.365, 1.05)], 10, ROUGH, (0.32, 0.2, 0.12), sy=0.8)
     if high:
         G.box((0, 0.29, 1.0), (0.1, 0.03, 0.08), METAL, (0.7, 0.62, 0.35))
@@ -962,7 +987,8 @@ def person(G, high, tunic, trousers, sleeves=None, hat='palha', hair=(0.28, 0.18
 
 def colono(high, rng):
     G = Geo()
-    person(G, high, (0.55, 0.38, 0.24), (0.3, 0.27, 0.22), sleeves=(0.9, 0.88, 0.8))
+    # túnica pintável: o jogo dá a cada colono a sua cor (vermelho, azul, verde, ocre...)
+    person(G, high, (0.95, 0.93, 0.9), (0.36, 0.26, 0.18), sleeves=(0.95, 0.92, 0.84), tunic_mat=TRIM)
     return G
 
 
@@ -1077,6 +1103,84 @@ def penedo(high, rng):
 
 # ------------------------------------------------------------------ pipeline
 
+def porco(high, rng):
+    """Porco preto alentejano (de montado), virado para +y."""
+    G = Geo()
+    C_, SN = (0.21, 0.18, 0.19), (0.44, 0.32, 0.33)
+    ellipsoid(G, (0, 0, 0.62), 0.37, 0.66, 0.37, ROUGH, C_, 10 if high else 7, 5 if high else 3)
+    ellipsoid(G, (0, 0.62, 0.68), 0.26, 0.27, 0.25, ROUGH, C_, 8 if high else 6, 4 if high else 3)
+    tube(G, (0, 0.8, 0.64), (0, 1.02, 0.58), 0.13, 8 if high else 5, ROUGH, SN, r1=0.115)
+    for sx in (-1, 1):
+        box_rot(G, (sx * 0.17, 0.76, 0.86), (0.17, 0.22, 0.035), ROUGH, C_, rx=0.7, ry=sx * 0.5)
+        for sy in (-1, 1):
+            tube(G, (sx * 0.19, sy * 0.38, 0.0), (sx * 0.19, sy * 0.38, 0.42), 0.075, 6 if high else 4, ROUGH, C_, r1=0.095)
+    if high:
+        for sx in (-1, 1):
+            ellipsoid(G, (sx * 0.13, 0.84, 0.77), 0.035, 0.025, 0.035, DARK, (0.02, 0.02, 0.02), 6, 3)
+            ellipsoid(G, (sx * 0.045, 1.025, 0.6), 0.025, 0.012, 0.03, DARK, (0.1, 0.06, 0.06), 6, 3)
+        pts = [Vector((0.07 * math.cos(t * 9), -0.66 - 0.03 * t, 0.72 + 0.07 * math.sin(t * 9))) for t in [i / 8 for i in range(9)]]
+        for a, b in zip(pts[:-1], pts[1:]): beam(G, a, b, 0.035, 0.035, ROUGH, C_)
+    return G
+
+
+def ovelha(high, rng):
+    """Ovelha merina de lã aos caracóis, virada para +y."""
+    G = Geo()
+    WOOL, FACE, LEG = (1.0, 0.97, 0.88), (0.95, 0.86, 0.76), (0.28, 0.24, 0.22)
+    if high:
+        ellipsoid(G, (0, 0, 0.74), 0.4, 0.58, 0.36, ROUGH, WOOL, 10, 5)
+        k = 0
+        while k < 90:
+            d = Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1))).normalized()
+            if d.z < -0.35: continue
+            k += 1
+            c = Vector((d.x * 0.4, d.y * 0.58, 0.74 + d.z * 0.36))
+            r = rng.uniform(0.09, 0.14)
+            ellipsoid(G, tuple(c), r, r, r * 0.9, ROUGH, tuple(v * rng.uniform(0.9, 1.04) for v in WOOL), 6, 3)
+        for sx in (-1, 1):
+            ellipsoid(G, (sx * 0.08, 0.86, 0.96), 0.03, 0.02, 0.035, DARK, (0.03, 0.03, 0.03), 6, 3)
+            box_rot(G, (sx * 0.2, 0.7, 1.0), (0.18, 0.08, 0.03), ROUGH, FACE, ry=sx * 0.3)
+        ellipsoid(G, (0, 0.66, 1.08), 0.15, 0.15, 0.1, ROUGH, WOOL, 6, 3)
+    else:
+        ellipsoid(G, (0, 0, 0.74), 0.5, 0.68, 0.46, ROUGH, WOOL, 7, 3)
+        for sx in (-1, 1):
+            box_rot(G, (sx * 0.2, 0.7, 1.0), (0.18, 0.08, 0.03), ROUGH, FACE, ry=sx * 0.3)
+    ellipsoid(G, (0, 0.74, 0.96), 0.14, 0.2, 0.15, ROUGH, FACE, 8 if high else 5, 4 if high else 3)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            tube(G, (sx * 0.17, sy * 0.33, 0.0), (sx * 0.17, sy * 0.33, 0.5), 0.045, 6 if high else 4, ROUGH, LEG)
+    return G
+
+
+def galinha(high, rng):
+    """Galinha ruiva, virada para +y."""
+    G = Geo()
+    B, T, Y, R = (0.7, 0.34, 0.12), (0.18, 0.12, 0.08), (0.95, 0.68, 0.12), (0.88, 0.1, 0.08)
+    ellipsoid(G, (0, 0, 0.42), 0.19, 0.27, 0.21, ROUGH, B, 8 if high else 6, 4 if high else 3)
+    tube(G, (0, -0.16, 0.48), (0, -0.34, 0.74), 0.13, 6 if high else 4, ROUGH, T, r1=0.03)
+    ellipsoid(G, (0, 0.22, 0.68), 0.1, 0.11, 0.12, ROUGH, B, 6 if high else 5, 3)
+    G.box((0, 0.22, 0.83), (0.035, 0.13, 0.08), ROUGH, R)
+    tube(G, (0, 0.31, 0.68), (0, 0.42, 0.66), 0.035, 4, ROUGH, Y, r1=0.0, caps=False)
+    if high:
+        ellipsoid(G, (0, 0.3, 0.6), 0.03, 0.025, 0.05, ROUGH, R, 6, 3)
+        for sx in (-1, 1):
+            ellipsoid(G, (sx * 0.08, 0.27, 0.72), 0.02, 0.015, 0.02, DARK, (0.02, 0.02, 0.02), 6, 3)
+            ellipsoid(G, (sx * 0.17, -0.02, 0.44), 0.05, 0.2, 0.12, ROUGH, tuple(c * 0.8 for c in B), 6, 3)
+    for sx in (-1, 1):
+        tube(G, (sx * 0.07, 0, 0.0), (sx * 0.07, 0, 0.26), 0.022, 4, ROUGH, Y)
+    return G
+
+
+def marco(high, rng):
+    """Marco da fronteira: mastro de madeira em base de granito, com a bandeira das armas de Portugal."""
+    G = Geo()
+    lathe(G, (0, 0, 0), [(0.42, -0.4), (0.42, 0.22), (0.3, 0.32), (0.0, 0.34)], 8, GRANITE, (1.1, 1.08, 1.02))
+    tube(G, (0, 0, 0.3), (0, 0, 5.4), 0.075, 6, WOOD, WOOD_D)
+    lathe(G, (0, 0, 0), [(0.0, 5.35), (0.12, 5.45), (0.0, 5.65)], 6, METAL, (0.92, 0.76, 0.22))
+    flag(G, 0.08, 3.7, 1.9, 1.3, 0.0, high)
+    return G
+
+
 def default_boost(c, n, mat):
     if mat == TILE and n.z > 0.5: return 1.35
     return 1.0
@@ -1088,6 +1192,9 @@ MODELS = []   # (nome, função, tamanho da textura, opções)
 def make(name, fn, size, o):
     reset()
     seed = sum(map(ord, name))
+    # paredes um pouco tortas nos edifícios; pessoas, animais, velas e plantas ficam direitos
+    STYLE.update(wobble=o.get('wobble', 0.0 if o.get('float') else 0.06), lean=o.get('lean', 0.0 if o.get('float') else 0.005),
+                 seed=seed, ramp=1.2, bevel=o.get('bevel', 0.02 if o.get('float') else 0.045))
     hi = fn(True, random.Random(seed)).build('alto', mats_high())
     lo = fn(False, random.Random(seed)).build('leve', [bake_target_mat(f'alvo{k}', None) for k in range(NMAT)])
     bpy.ops.mesh.primitive_plane_add(size=90, location=(0, 0, -0.03))  # chão para a oclusão
@@ -1103,8 +1210,8 @@ def make(name, fn, size, o):
     P = bake_geometry(lo, 'pos', size); N = bake_geometry(lo, 'nor', size)
     c = pixels(col)[::-1, :, :3]; a = pixels(ao)[::-1, :, 0]; n = pixels(nm)[::-1, :, :3]; m = pixels(mk)[::-1, :, 0]
     wallish = np.abs(N[..., 2]) < 0.3
-    grime = 1 - 0.2 * np.clip(1 - P[..., 2] / 0.7, 0, 1) * wallish
-    rgb = c * (0.38 + 0.62 * a[..., None]) * grime[..., None]
+    grime = 1 - 0.14 * np.clip(1 - P[..., 2] / 0.7, 0, 1) * wallish
+    rgb = stylize(c, a, n, sat=o.get('sat', 1.25), cavity=o.get('cavity', 0.5), floor=o.get('floor', 0.0)) * grime[..., None]
     mask = np.clip((m - 0.5) * 4 + 0.5, 0, 1)
     rgba = np.dstack([np.clip(rgb, 0, 1), 0.5 + 0.5 * mask])
     return lo, rgba, np.clip(n, 0, 1)
@@ -1146,7 +1253,7 @@ MODELS += [
     ('lenhador', lenhador, 1024, dict(smoke=chimney_top(V_LENH, -2.2, 1.4))),
     ('pedreira', pedreira, 1024, dict(ext=0.35, ray=0.9)),
     ('quinta', quinta, 1024, dict(smoke=chimney_top(V_QUINTA, -6.5, 1.0))),
-    ('moinho', moinho, 1024, dict(pivot=(0.0, 3.3, 9.9))),
+    ('moinho', moinho, 1024, dict(pivot=(0.0, 3.3, 9.9), wobble=0.03, lean=0.0)),
     ('moinho_velas', velas, 512, dict(ext=0.35, ray=0.8, float=True)),
     ('padaria', padaria, 1024, dict(smoke=(3.4, -0.55, 3.5))),
     ('corticeiro', corticeiro, 1024, dict(smoke=(-2.6, -3.7, 3.7))),
@@ -1158,8 +1265,12 @@ MODELS += [
     ('soldado', soldado, 512, dict(ext=0.05, ray=0.15, float=True, ao_samples=16)),
     ('castelhano', castelhano, 512, dict(ext=0.05, ray=0.15, float=True, ao_samples=16)),
     ('carga', carga, 256, dict(ext=0.05, ray=0.15, float=True, ao_samples=16)),
-    ('esteva', esteva, 512, dict(ext=0.15, ray=0.4, ao_samples=24)),
-    ('penedo', penedo, 512, dict(ext=0.35, ray=0.8)),
+    ('esteva', esteva, 512, dict(ext=0.15, ray=0.4, ao_samples=24, wobble=0.0, lean=0.0, bevel=0.02)),
+    ('penedo', penedo, 512, dict(ext=0.35, ray=0.8, wobble=0.0, lean=0.0)),
+    ('porco', porco, 256, dict(ext=0.05, ray=0.15, float=True, ao_samples=16)),
+    ('ovelha', ovelha, 256, dict(ext=0.12, ray=0.3, float=True, ao_samples=16, cavity=0.2, floor=0.62)),
+    ('galinha', galinha, 256, dict(ext=0.04, ray=0.12, float=True, ao_samples=16)),
+    ('marco', marco, 256, dict(ext=0.08, ray=0.25, wobble=0.0, lean=0.0, bevel=0.02, ao_samples=16)),
 ]
 
 if __name__ == '__main__':

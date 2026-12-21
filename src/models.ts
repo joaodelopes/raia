@@ -47,15 +47,19 @@ class TintMaskPlugin extends MaterialPluginBase {
   getAttributes(attributes: string[]) { attributes.push('tint'); }
   getCustomCode(shaderType: string): { [pointName: string]: string } | null {
     if (shaderType === 'vertex') return {
-      CUSTOM_VERTEX_DEFINITIONS: '#ifdef TINTMASK\nattribute vec3 tint;\nvarying vec3 vTint;\n#endif\n',
-      CUSTOM_VERTEX_MAIN_END: '#ifdef TINTMASK\nvTint = tint;\n#endif\n'
+      CUSTOM_VERTEX_DEFINITIONS: '#ifdef TINTMASK\nattribute vec3 tint;\nvarying vec3 vTint;\nvarying float vTone;\n#endif\n',
+      // Um número ao acaso por casa (da posição): cada telhado sai com o seu tom, do vermelho escuro ao laranja.
+      CUSTOM_VERTEX_MAIN_END: '#ifdef TINTMASK\nvTint = tint;\nvTone = fract(sin(dot(finalWorld[3].xz, vec2(12.9898, 78.233))) * 43758.5453);\n#endif\n'
     };
     return {
-      CUSTOM_FRAGMENT_DEFINITIONS: '#ifdef TINTMASK\nvarying vec3 vTint;\n#endif\n',
+      CUSTOM_FRAGMENT_DEFINITIONS: '#ifdef TINTMASK\nvarying vec3 vTint;\nvarying float vTone;\n#endif\n',
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `#ifdef TINTMASK
 {
   float tm = clamp(baseColor.a * 2.0 - 1.0, 0.0, 1.0);
   baseColor.rgb *= mix(vec3(1.0), vTint, tm);
+  float roof = smoothstep(0.15, 0.35, baseColor.r - baseColor.b) * smoothstep(0.08, 0.22, baseColor.r - baseColor.g) * (1.0 - tm);
+  vec3 tone = vTone < 0.5 ? mix(vec3(0.8, 0.68, 0.7), vec3(1.0), vTone * 2.0) : mix(vec3(1.0), vec3(1.1, 1.06, 0.86), vTone * 2.0 - 1.0);
+  baseColor.rgb *= mix(vec3(1.0), tone, roof);
   baseColor.a = 1.0;
 }
 #endif
@@ -128,6 +132,7 @@ export class HouseKit {
   /** Ponto de saída do fumo da chaminé (coordenadas locais), ou null se a variante não tem chaminé. */
   chimneyTop(k: number): [number, number, number] | null {
     const V = this.variants[k];
+    if (V.smoke) return V.smoke;
     if (V.chimney === null) return null;
     return [V.chimney, V.h + V.rh * (1 - 0.9 / (V.d / 2)) + 1.9 + 0.7, 0.9];
   }
@@ -190,6 +195,7 @@ export class TreeKit {
     const bt = new Texture(`${base}models/casca.jpg`, scene);
     bark.diffuseTexture = bt;
     bark.specularColor = Color3.Black();
+    bark.diffuseColor = new Color3(1.12, 1.0, 0.9);
     const leaf = new StandardMaterial('folhas', scene);
     const lt = new Texture(`${base}models/folhas.webp`, scene);
     lt.hasAlpha = true;
@@ -202,7 +208,9 @@ export class TreeKit {
     leaf.backFaceCulling = false;
     leaf.specularColor = Color3.Black();
     // A luz atravessa um pouco as folhas: o interior da copa nunca fica negro.
-    leaf.emissiveColor = new Color3(0.07, 0.09, 0.03);
+    leaf.emissiveColor = new Color3(0.11, 0.14, 0.04);
+    // Copas mais claras e vivas (verde-amarelado ao sol), à maneira de um livro ilustrado.
+    leaf.diffuseColor = new Color3(1.22, 1.32, 0.95);
     const mm = new MultiMaterial('arvore', scene);
     mm.subMaterials.push(bark, leaf);
     const mk = (name: string, g: TreeGeo) => {

@@ -12,6 +12,35 @@ TEX = os.path.join(ROOT, 'public', 'tex')
 OUT = os.path.join(ROOT, 'public', 'models')
 os.makedirs(OUT, exist_ok=True)
 
+# Estilo "livro ilustrado": paredes ligeiramente tortas (wobble, em metros), inclinação (lean, m por m de
+# altura), arestas arredondadas no relevo cozido (bevel, raio em m). O mesmo deslocamento é aplicado ao
+# modelo de alto pormenor e à malha leve (é função só da posição), por isso a cozedura continua alinhada.
+STYLE = dict(wobble=0.0, lean=0.0, seed=0, ramp=2.0, bevel=0.0)
+
+
+def _deformer():
+    import random as _r
+    if STYLE['wobble'] <= 0 and STYLE['lean'] <= 0: return None
+    rng = _r.Random(STYLE['seed'])
+    waves = []
+    for axis, amp in ((0, 1.0), (1, 1.0), (2, 0.35)):
+        for k in range(3):
+            d = Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-0.6, 0.6))).normalized()
+            waves.append((axis, amp / 3 * (1.6 if k == 0 else 0.7), d * rng.uniform(0.45, 1.1), rng.uniform(0, 6.283)))
+    la = rng.uniform(0, 6.283)
+    lean = Vector((math.cos(la), math.sin(la), 0)) * STYLE['lean']
+    A, R = STYLE['wobble'], STYLE['ramp']
+
+    def f(p):
+        x, y, z = p
+        if z <= 0: return p
+        t = min(1.0, z / R); t = t * t * (3 - 2 * t)
+        d = [0.0, 0.0, 0.0]
+        for axis, amp, k, ph in waves:
+            d[axis] += amp * math.sin(k.x * x + k.y * y + k.z * z + ph)
+        return (x + (A * d[0] * t + lean.x * z), y + (A * d[1] * t + lean.y * z), z + A * d[2] * t)
+    return f
+
 
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -61,8 +90,12 @@ class Geo:
 
     def build(self, name, mats):
         me = bpy.data.meshes.new(name)
-        me.from_pydata(self.v, [], [f[0] for f in self.f])
+        deform = _deformer()
+        me.from_pydata([deform(p) for p in self.v] if deform else self.v, [], [fc[0] for fc in self.f])
         me.update()
+        if deform:  # posição antes de entortar: as máscaras exatas (barra, cunhais) calculam-se nela
+            orig = me.attributes.new('orig', 'FLOAT_VECTOR', 'POINT')
+            orig.data.foreach_set('vector', [c for p in self.v for c in p])
         ob = bpy.data.objects.new(name, me)
         bpy.context.scene.collection.objects.link(ob)
         for m in mats: me.materials.append(m)
@@ -101,7 +134,7 @@ def image_node_mat(name, img_name, scale, emission=0.0, rough=0.9, gain=1.0):
     else:
         mix.inputs['B'].default_value = (1, 1, 1, 1)
     g = nodes.new('ShaderNodeMix'); g.data_type = 'RGBA'; g.blend_type = 'MULTIPLY'; g.inputs['Factor'].default_value = 1.0
-    g.inputs['B'].default_value = (gain, gain, gain, 1)
+    g.inputs['B'].default_value = (*gain, 1) if isinstance(gain, tuple) else (gain, gain, gain, 1)
     links.new(mix.outputs['Result'], g.inputs['A'])
     links.new(g.outputs['Result'], bsdf.inputs['Base Color'])
     bsdf.inputs['Roughness'].default_value = rough
@@ -177,6 +210,25 @@ def unwrap(ob, margin=0.006, hidden=None, boost=None):
                 for li in p.loop_indices: uv[li].uv = g[1].lerp(g[2], 0.15)
 
 
+def bevel_on(ob, radius):
+    """Arestas arredondadas (nó Bevel do Cycles) no relevo de todos os materiais de ob; devolve como desfazer."""
+    added = []
+    for m in {m for m in ob.data.materials if m}:
+        nt = m.node_tree
+        for bsdf in [n for n in nt.nodes if n.type in ('BSDF_PRINCIPLED', 'BSDF_DIFFUSE')]:
+            bv = nt.nodes.new('ShaderNodeBevel'); bv.samples = 8; bv.inputs['Radius'].default_value = radius
+            inp = bsdf.inputs['Normal']
+            old = inp.links[0].from_socket if inp.is_linked else None
+            if old is not None: nt.links.new(old, bv.inputs['Normal'])
+            nt.links.new(bv.outputs['Normal'], inp)
+            added.append((nt, bv, inp, old))
+    def undo():
+        for nt, bv, inp, old in added:
+            nt.nodes.remove(bv)
+            if old is not None: nt.links.new(old, inp)
+    return undo
+
+
 def bake(low, high, kind, img, extrusion=0.12, ray=0.4, samples=24, pass_filter=None):
     sc = bpy.context.scene
     sc.cycles.samples = samples
@@ -186,7 +238,10 @@ def bake(low, high, kind, img, extrusion=0.12, ray=0.4, samples=24, pass_filter=
     high.select_set(True); low.select_set(True); bpy.context.view_layer.objects.active = low
     kw = dict(type=kind, use_selected_to_active=True, cage_extrusion=extrusion, max_ray_distance=ray, margin=6)
     if pass_filter: kw['pass_filter'] = pass_filter
+    undo = bevel_on(high, STYLE['bevel']) if kind == 'NORMAL' and STYLE['bevel'] > 0 else None
+    if undo: sc.cycles.samples = max(samples, 4)
     bpy.ops.object.bake(**kw)
+    if undo: undo()
 
 
 def bake_geometry(ob, what, size):
@@ -203,7 +258,10 @@ def bake_geometry(ob, what, size):
     k = 1 / 32 if what == 'pos' else 0.5
     vm = nt.nodes.new('ShaderNodeVectorMath'); vm.operation = 'MULTIPLY_ADD'
     vm.inputs[1].default_value = (k, k, k); vm.inputs[2].default_value = (0.5, 0.5, 0.5)
-    nt.links.new(g.outputs['Position' if what == 'pos' else 'True Normal'], vm.inputs[0])
+    src = g.outputs['Position' if what == 'pos' else 'True Normal']
+    if what == 'pos' and 'orig' in ob.data.attributes:
+        at = nt.nodes.new('ShaderNodeAttribute'); at.attribute_name = 'orig'; src = at.outputs['Vector']
+    nt.links.new(src, vm.inputs[0])
     nt.links.new(vm.outputs[0], em.inputs['Color'])
     nt.links.new(em.outputs[0], out.inputs[0])
     tx = nt.nodes.new('ShaderNodeTexImage'); tx.image = img; nt.nodes.active = tx
@@ -233,3 +291,39 @@ def export_mesh(ob, path):
         f.write(struct.pack('<I', n))
         f.write(np.array(pos, np.float32).tobytes()); f.write(np.array(nor, np.float32).tobytes()); f.write(np.array(uv, np.float32).tobytes())
     return n // 3
+
+
+def _box(x, r):
+    """Desfoque de caixa separável (r em píxeis) com somas acumuladas."""
+    if r <= 0: return x
+    for ax in (0, 1):
+        c = np.cumsum(np.pad(x, [(r + 1, r) if a == ax else (0, 0) for a in range(x.ndim)], mode='edge'), axis=ax)
+        n = x.shape[ax]
+        x = (np.take(c, range(2 * r + 1, 2 * r + 1 + n), axis=ax) - np.take(c, range(0, n), axis=ax)) / (2 * r + 1)
+    return x
+
+
+def curvature(n, r=1):
+    """Curvatura a partir do mapa de normais (espaço tangente, 0..1): > 0 convexo (arestas, topos), < 0 côncavo."""
+    nx = _box(n[..., 0] * 2 - 1, r); ny = _box(n[..., 1] * 2 - 1, r)
+    d = np.zeros_like(nx)
+    d[:, 1:-1] += (nx[:, 2:] - nx[:, :-2]) * 0.5
+    d[1:-1, :] -= (ny[2:, :] - ny[:-2, :]) * 0.5   # linhas de cima para baixo: v cresce para cima
+    return d
+
+
+SHADE = np.array([0.36, 0.27, 0.33], np.float32)  # cor das sombras cozidas: castanho-violeta, nunca cinzento
+
+
+def stylize(c, a, n, sat=1.25, edge=0.28, cavity=0.5, k=3.0, floor=0.0):
+    """Acabamento de pintura à mão: mais saturação, oclusão quente, arestas convexas claras e frinchas escuras."""
+    lum = (c * np.array([0.3, 0.59, 0.11], np.float32)).sum(-1, keepdims=True)
+    c = np.clip(lum + (c - lum) * sat, 0, 1)
+    sh = SHADE + (1 - SHADE) * np.clip(a, 0, 1)[..., None] ** 0.9
+    rgb = c * np.maximum(sh, floor)
+    cv = np.clip(curvature(n) * k, -1, 1)[..., None]
+    pos, neg = np.maximum(cv, 0), np.maximum(-cv, 0)
+    lit = np.clip(a, 0, 1)[..., None] ** 2   # só nas arestas expostas
+    rgb = rgb + pos * lit * edge * (np.minimum(rgb * 1.45 + 0.05, 1) - rgb)   # aresta: a mesma cor, mais clara
+    rgb = rgb * (1 - neg * cavity)
+    return np.clip(rgb, 0, 1)

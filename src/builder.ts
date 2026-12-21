@@ -240,14 +240,15 @@ export function builderMaterial(scene: Scene): MultiMaterial {
 
 export const C = {
   cal: [0.95, 0.94, 0.9] as RGB,           // cal branca
-  barraAzul: [0.18, 0.36, 0.62] as RGB,
-  barraOcre: [0.85, 0.62, 0.22] as RGB,
+  barraAzul: [0.1, 0.32, 0.8] as RGB,     // azul anil vivo
+  barraOcre: [0.97, 0.7, 0.14] as RGB,    // ocre amarelo
+  barraAlmagre: [0.72, 0.22, 0.12] as RGB, // almagre (vermelho de terra)
   telha: [0.8, 0.42, 0.24] as RGB,
   granito: [0.62, 0.6, 0.55] as RGB,
   granitoEsc: [0.5, 0.48, 0.44] as RGB,
   madeira: [0.35, 0.23, 0.14] as RGB,
 };
-tag(C.cal, 'cal'); tag(C.barraAzul, 'cal'); tag(C.barraOcre, 'cal');
+tag(C.cal, 'cal'); tag(C.barraAzul, 'cal'); tag(C.barraOcre, 'cal'); tag(C.barraAlmagre, 'cal');
 tag(C.telha, 'telha'); tag(C.granito, 'pedra'); tag(C.granitoEsc, 'pedra'); tag(C.madeira, 'madeira');
 
 export function v(x: number, y: number, z: number) { return new Vector3(x, y, z); }

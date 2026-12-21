@@ -62,7 +62,7 @@ async function main() {
   kitRef.edif = edif;
   const towns = SETTLEMENTS.map(d => buildSettlement(scene, terrain, d, kit, fort, edif));
   // Dentro das muralhas o chão é calçada de granito e terra batida.
-  for (const tw of towns) terrain.paintPolygon(tw.wall, [0.1, 0.32, 0.3]);
+  for (const tw of towns) terrain.paintPolygon(tw.wall, [0.2, 0.22, 0.08]); // erva entre as casas, com terra batida e pouca rocha
   for (const tw of towns) for (const m of [tw.mesh, tw.housesNear, ...tw.housesNear.getChildMeshes(), tw.housesFar, ...(tw.fort?.getChildMeshes() ?? []), ...(tw.landmarks?.getChildMeshes() ?? [])]) { look.addCaster(m); look.addReceiver(m); }
 
   const veg = new Vegetation(scene, terrain, {

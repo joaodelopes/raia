@@ -45,10 +45,12 @@ def masonry_mat(name):
     # cor por pedra: rampa de granitos (cinzento, bege, ocre)
     sep = N.new('ShaderNodeSeparateColor'); L.new(vo.outputs['Color'], sep.inputs['Color'])
     ramp = N.new('ShaderNodeValToRGB'); cr = ramp.color_ramp
-    cr.elements[0].position = 0.0; cr.elements[0].color = (0.34, 0.32, 0.3, 1)
-    cr.elements[1].position = 1.0; cr.elements[1].color = (0.74, 0.7, 0.62, 1)
-    e = cr.elements.new(0.55); e.color = (0.6, 0.55, 0.47, 1)
-    e = cr.elements.new(0.85); e.color = (0.66, 0.56, 0.44, 1)
+    # pedras claras e quentes (bege, rosado, ocre), como pintadas à mão; juntas escuras contornam cada pedra
+    cr.elements[0].position = 0.0; cr.elements[0].color = (0.56, 0.5, 0.45, 1)
+    cr.elements[1].position = 1.0; cr.elements[1].color = (0.92, 0.86, 0.74, 1)
+    e = cr.elements.new(0.4); e.color = (0.8, 0.7, 0.6, 1)
+    e = cr.elements.new(0.62); e.color = (0.84, 0.77, 0.63, 1)
+    e = cr.elements.new(0.85); e.color = (0.86, 0.72, 0.52, 1)
     L.new(sep.outputs['Red'], ramp.inputs['Fac'])
     # grão fino do granito
     nf = N.new('ShaderNodeTexNoise'); nf.inputs['Scale'].default_value = 60.0; nf.inputs['Detail'].default_value = 4.0
@@ -57,7 +59,7 @@ def masonry_mat(name):
     L.new(ramp.outputs['Color'], grain.inputs['A']); L.new(nf.outputs['Fac'], grain.inputs['B'])
     # argamassa clara
     mort = N.new('ShaderNodeMix'); mort.data_type = 'RGBA'; mort.blend_type = 'MIX'
-    mort.inputs['B'].default_value = (0.74, 0.7, 0.62, 1)
+    mort.inputs['B'].default_value = (0.3, 0.25, 0.21, 1)
     L.new(mr.outputs['Result'], mort.inputs['Factor']); L.new(grain.outputs['Result'], mort.inputs['A'])
     # líquenes (manchas amarelo-alaranjadas) por ruído
     nl = N.new('ShaderNodeTexNoise'); nl.inputs['Scale'].default_value = 3.5; nl.inputs['Detail'].default_value = 6.0
@@ -65,7 +67,7 @@ def masonry_mat(name):
     ml = N.new('ShaderNodeMapRange'); ml.inputs['From Min'].default_value = 0.62; ml.inputs['From Max'].default_value = 0.7
     L.new(nl.outputs['Fac'], ml.inputs['Value'])
     lich = N.new('ShaderNodeMix'); lich.data_type = 'RGBA'; lich.blend_type = 'MIX'
-    lich.inputs['B'].default_value = (0.74, 0.6, 0.32, 1)
+    lich.inputs['B'].default_value = (0.9, 0.68, 0.22, 1)
     ml2 = N.new('ShaderNodeMath'); ml2.operation = 'MULTIPLY'; ml2.inputs[1].default_value = 0.6
     L.new(ml.outputs['Result'], ml2.inputs[0]); L.new(ml2.outputs[0], lich.inputs['Factor'])
     L.new(mort.outputs['Result'], lich.inputs['A'])
@@ -75,7 +77,7 @@ def masonry_mat(name):
     ns = N.new('ShaderNodeTexNoise'); ns.inputs['Scale'].default_value = 2.0; ns.inputs['Detail'].default_value = 3.0
     L.new(ms.outputs['Vector'], ns.inputs['Vector'])
     st = N.new('ShaderNodeMapRange'); st.inputs['From Min'].default_value = 0.45; st.inputs['From Max'].default_value = 0.75
-    st.inputs['To Min'].default_value = 1.0; st.inputs['To Max'].default_value = 0.72
+    st.inputs['To Min'].default_value = 1.0; st.inputs['To Max'].default_value = 0.86
     L.new(ns.outputs['Fac'], st.inputs['Value'])
     streak = N.new('ShaderNodeMix'); streak.data_type = 'RGBA'; streak.blend_type = 'MULTIPLY'; streak.inputs['Factor'].default_value = 1.0
     L.new(lich.outputs['Result'], streak.inputs['A'])
@@ -88,8 +90,8 @@ def masonry_mat(name):
     gz.inputs['To Min'].default_value = 1.0; gz.inputs['To Max'].default_value = 0.0
     L.new(sepz.outputs['Z'], gz.inputs['Value'])
     dirt = N.new('ShaderNodeMix'); dirt.data_type = 'RGBA'; dirt.blend_type = 'MIX'
-    dirt.inputs['B'].default_value = (0.3, 0.31, 0.22, 1)
-    gz2 = N.new('ShaderNodeMath'); gz2.operation = 'MULTIPLY'; gz2.inputs[1].default_value = 0.45
+    dirt.inputs['B'].default_value = (0.34, 0.42, 0.16, 1)
+    gz2 = N.new('ShaderNodeMath'); gz2.operation = 'MULTIPLY'; gz2.inputs[1].default_value = 0.35
     L.new(gz.outputs['Result'], gz2.inputs[0]); L.new(gz2.outputs[0], dirt.inputs['Factor'])
     L.new(streak.outputs['Result'], dirt.inputs['A'])
     # cor por face
@@ -349,11 +351,14 @@ def bake_self(ob, kind, img, samples=1, pass_filter=None):
     ob.select_set(True); bpy.context.view_layer.objects.active = ob
     kw = dict(type=kind, use_selected_to_active=False, margin=6)
     if pass_filter: kw['pass_filter'] = pass_filter
+    undo = bevel_on(ob, STYLE['bevel']) if kind == 'NORMAL' and STYLE['bevel'] > 0 else None
     bpy.ops.object.bake(**kw)
+    if undo: undo()
 
 
 def make(i, name, fn, size):
     reset()
+    STYLE.update(wobble=0.0, lean=0.0, bevel=0.06)
     ob = fn().build(name, [masonry_mat('cantaria'), dark_mat()])
     # chão para a oclusão junto à base
     bpy.ops.mesh.primitive_plane_add(size=60, location=(0, 0, 0))
@@ -364,7 +369,7 @@ def make(i, name, fn, size):
     bake_self(ob, 'AO', ao, samples=32)
     bake_self(ob, 'NORMAL', nm, samples=4)
     c = pixels(col)[::-1, :, :3]; a = pixels(ao)[::-1, :, 0]; n = pixels(nm)[::-1, :, :3]
-    rgb = c * (0.4 + 0.6 * a[..., None])
+    rgb = stylize(c, a, n, sat=1.2)
     rgba = np.dstack([np.clip(rgb, 0, 1), np.full(a.shape, 0.5, np.float32)])
     return ob, rgba, np.clip(n, 0, 1)
 
