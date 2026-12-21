@@ -64,28 +64,36 @@ class TintMaskPlugin extends MaterialPluginBase {
   }
 }
 
-export interface HouseVariant { i: number; w: number; d: number; h: number; rh: number; chimney: number | null; tris: number; storeys: number }
+export interface HouseVariant { i: number; w: number; d: number; h: number; rh: number; chimney: number | null; tris: number; storeys: number; name?: string }
 
 export interface HouseInstance { variant: number; x: number; y: number; z: number; rot: number; sx: number; sy: number; sz: number; tint: RGB }
 
 /** Kit carregado no arranque (os modelos do jogo vão buscá-lo aqui). */
 export const kitRef: { kit?: HouseKit } = {};
 
-/** As casas alentejanas do Blender: 6 variantes, cada uma com a sua malha e o seu material. */
+/** Índices dos módulos em fortes.json. */
+export const FORT = { pano: 0, cubelo: 1, torre: 2, menagem: 3, porta: 4 } as const;
+
+/**
+ * Conjunto de modelos cozidos do Blender, cada um com a sua malha e o seu material: as casas
+ * alentejanas (casas.json, casa_<i>) e os módulos das muralhas e do castelo (fortes.json, forte_<i>).
+ */
 export class HouseKit {
   private constructor(readonly variants: HouseVariant[], private geos: ModelGeo[], private mats: StandardMaterial[]) {}
 
-  static async load(scene: Scene, base: string, high: boolean): Promise<HouseKit> {
-    const info = await (await fetch(`${base}models/casas.json`)).json() as HouseVariant[];
-    const geos = await Promise.all(info.map(v => loadBin(`${base}models/casa_${v.i}.bin`)));
+  static async load(scene: Scene, base: string, high: boolean, set = 'casas', prefix = 'casa'): Promise<HouseKit> {
+    const res = await fetch(`${base}models/${set}.json`);
+    if (!res.ok) throw new Error(`${set}.json: ${res.status}`);
+    const info = await res.json() as HouseVariant[];
+    const geos = await Promise.all(info.map(v => loadBin(`${base}models/${prefix}_${v.i}.bin`)));
     const mats = info.map(v => {
-      const m = new StandardMaterial(`casa_${v.i}`, scene);
-      const t = new Texture(`${base}models/casa_${v.i}${high ? '' : '_s'}.webp`, scene);
+      const m = new StandardMaterial(`${prefix}_${v.i}`, scene);
+      const t = new Texture(`${base}models/${prefix}_${v.i}${high ? '' : '_s'}.webp`, scene);
       t.anisotropicFilteringLevel = high ? 8 : 4;
       m.diffuseTexture = t;
       m.specularColor = new Color3(0.05, 0.05, 0.05);
       if (high) {
-        m.bumpTexture = new Texture(`${base}models/casa_${v.i}_n.jpg`, scene);
+        m.bumpTexture = new Texture(`${base}models/${prefix}_${v.i}_n.jpg`, scene);
         m.bumpTexture.level = 1.0;
         // Mapa de normais do Blender (convenção OpenGL) numa cena de mão esquerda.
         m.invertNormalMapX = true;

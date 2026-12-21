@@ -38,11 +38,12 @@ async function main() {
   setBuilderQuality(high);
 
   const base = import.meta.env.BASE_URL;
-  const [full, rivers, kit, trees] = await Promise.all([
+  const [full, rivers, kit, trees, fort] = await Promise.all([
     Terrain.load(base), Rivers.load(base),
     // Casas modeladas no Blender; se falharem, o casario volta a ser gerado em código.
     params.has('nokit') ? Promise.resolve(undefined) : HouseKit.load(scene, base, high).catch(e => { console.warn('casas', e); return undefined; }),
-    params.has('nokit') ? Promise.resolve(undefined) : TreeKit.load(scene, base, high).catch(e => { console.warn('árvores', e); return undefined; })
+    params.has('nokit') ? Promise.resolve(undefined) : TreeKit.load(scene, base, high).catch(e => { console.warn('árvores', e); return undefined; }),
+    params.has('nokit') ? Promise.resolve(undefined) : HouseKit.load(scene, base, high, 'fortes', 'forte').catch(e => { console.warn('muralhas', e); return undefined; })
   ]);
 
   rivers.carve(full); // leito do Sever e das ribeiras escavado no relevo real
@@ -57,10 +58,10 @@ async function main() {
   look.addReceiver(tmesh);
 
   kitRef.kit = kit;
-  const towns = SETTLEMENTS.map(d => buildSettlement(scene, terrain, d, kit));
+  const towns = SETTLEMENTS.map(d => buildSettlement(scene, terrain, d, kit, fort));
   // Dentro das muralhas o chão é calçada de granito e terra batida.
   for (const tw of towns) terrain.paintPolygon(tw.wall, [0.1, 0.32, 0.3]);
-  for (const tw of towns) for (const m of [tw.mesh, tw.housesNear, ...tw.housesNear.getChildMeshes(), tw.housesFar]) { look.addCaster(m); look.addReceiver(m); }
+  for (const tw of towns) for (const m of [tw.mesh, tw.housesNear, ...tw.housesNear.getChildMeshes(), tw.housesFar, ...(tw.fort?.getChildMeshes() ?? [])]) { look.addCaster(m); look.addReceiver(m); }
 
   const veg = new Vegetation(scene, terrain, {
     density: quality === 'high' ? 0.6 : 0.3,
