@@ -1,0 +1,12 @@
+{
+ "n": 512,
+ "widthM": 13763.312224276031,
+ "depthM": 10018.80000000038,
+ "minH": 358.2892761230469,
+ "maxH": 852.7225341796875,
+ "lat0": 39.355,
+ "lat1": 39.445,
+ "lon0": -7.49,
+ "lon1": -7.33,
+ "source": "Copernicus DEM GLO-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA"
+}
