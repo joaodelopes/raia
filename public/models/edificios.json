@@ -148,5 +148,70 @@
   "i": 22,
   "name": "marco",
   "tris": 84
+ },
+ {
+  "i": 23,
+  "name": "obreiro",
+  "tris": 616
+ },
+ {
+  "i": 24,
+  "name": "recruta",
+  "tris": 802
+ },
+ {
+  "i": 25,
+  "name": "mulher",
+  "tris": 536
+ },
+ {
+  "i": 26,
+  "name": "braco",
+  "tris": 44
+ },
+ {
+  "i": 27,
+  "name": "braco_machado",
+  "tris": 76
+ },
+ {
+  "i": 28,
+  "name": "braco_marreta",
+  "tris": 76
+ },
+ {
+  "i": 29,
+  "name": "braco_martelo",
+  "tris": 76
+ },
+ {
+  "i": 30,
+  "name": "braco_enxada",
+  "tris": 76
+ },
+ {
+  "i": 31,
+  "name": "braco_pa",
+  "tris": 76
+ },
+ {
+  "i": 32,
+  "name": "braco_lanca",
+  "tris": 66
+ },
+ {
+  "i": 33,
+  "name": "horta",
+  "tris": 1360
+ },
+ {
+  "i": 34,
+  "name": "curral",
+  "tris": 810
+ },
+ {
+  "i": 35,
+  "name": "cegonha_voo",
+  "tris": 186
  }
 ]

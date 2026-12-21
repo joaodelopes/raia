@@ -34,6 +34,8 @@ export interface Settlement {
   fort?: Mesh;
   /** Igreja e cisterna modeladas no Blender. */
   landmarks?: Mesh;
+  /** Ruas e becos entre o casario (linhas de pontos no mundo), para a gente passear. */
+  streets: { x: number; z: number }[][];
 }
 
 /**
@@ -197,6 +199,22 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
     if (rng.next() < 0.16) continue; // pátios e quintais
     houses.push({ x, z, rot: yaw + rng.range(-0.06, 0.06) + Math.sin(i * 0.35 + j) * 0.12 });
   }
+  // Ruas (as filas que ficaram sem casas) e becos entre filas, a meio caminho das casas vizinhas.
+  const streets: { x: number; z: number }[][] = [];
+  for (let j = -30; j <= 30; j++) {
+    const street = j % 3 === 2, alley = j <= 0 && j % 3 === 0;
+    if (!street && !alley) continue;
+    let run: { x: number; z: number }[] = [];
+    for (let i = -60; i <= 61; i++) {
+      const a = i * 0.35 + j;
+      const lj = street ? j * 10 + 2 * (Math.sin(a - 1) + Math.sin(a + 1)) : j * 10 + 5 + 2 * (Math.sin(a) + Math.sin(a + 1));
+      const li = i * 8.5;
+      const x = cx + li * ca - lj * sa, z = cz + li * sa + lj * ca;
+      const ok = i <= 60 && inside(x, z, 9) && !keepOut(x, z);
+      if (ok) run.push({ x, z });
+      else { if (run.length >= 4) streets.push(run); run = []; }
+    }
+  }
   // Arrabalde fora de portas, nas encostas suaves.
   for (let k = 0; k < def.outerHouses; k++) {
     const a = rng.next() * Math.PI * 2, r = rng.range(1, 2.2) * al + rng.range(60, 260);
@@ -239,7 +257,7 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
   const radius = Math.max(...sm) + 40;
   const fortMesh = fort ? fort.build(`forte_${def.id}`, scene, F) : undefined;
   const landmarks = edif && E.length ? edif.build(`marcos_${def.id}`, scene, E) : undefined;
-  return { def, center: v(cx, ground(cx, cz), cz), summit, radius, mesh, housesNear, housesFar, wall: poly, fort: fortMesh, landmarks };
+  return { def, center: v(cx, ground(cx, cz), cz), summit, radius, mesh, housesNear, housesFar, wall: poly, fort: fortMesh, landmarks, streets };
 }
 
 type G = (x: number, z: number) => number;

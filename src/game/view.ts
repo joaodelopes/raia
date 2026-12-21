@@ -8,6 +8,7 @@ import { Terrain } from '../terrain';
 import { buildingModel, scaffoldModel, figureModel, cargoModel } from './models';
 import { kitRef } from '../models';
 import { Animals, AnimalKind } from './animals';
+import { Workers } from './workers';
 
 const FIG_SCALE = 2.6;
 /** Cores das túnicas dos colonos (cada um a sua, como numa feira). */
@@ -16,13 +17,19 @@ const TUNICS: [number, number, number][] = [
   [0.58, 0.3, 0.62], [0.14, 0.58, 0.62], [1, 1, 1], [0.75, 0.16, 0.36]
 ];
 /** Bichos à volta de cada edifício pronto: espécie, quantos, raio do pasto, distância ao edifício. */
-const HERDS: Partial<Record<BuildingType, [AnimalKind, number, number, number][]>> = {
-  quinta: [['ovelha', 7, 9, 26], ['galinha', 5, 4, 9]],
+const HERDS: Partial<Record<BuildingType, [AnimalKind, number, number, number | [number, number]][]>> = {
+  quinta: [['ovelha', 7, 2.6, [-8.5, -16]], ['galinha', 5, 4, 9]],
   corticeiro: [['porco', 5, 8, 18]],
   padaria: [['galinha', 4, 3.5, 8]],
   casa: [['galinha', 3, 3, 8]],
   lenhador: [['porco', 3, 6, 14]]
 };
+/** Anexos de cada edifício pronto (modelos do Blender): nome, posição local x, z e rotação. */
+const EXTRAS: Partial<Record<BuildingType, [string, number, number, number][]>> = {
+  quinta: [['horta', -7, 8.5, 0], ['curral', -7, -15.5, 0]],
+  casa: [['horta', 0, 7.6, 0]]
+};
+const EXTRA_R: Record<string, number> = { horta: 4.4, curral: 6.4 };
 /** Edifícios com lume aceso: fumo na chaminé quando trabalham (posição local da chaminé). */
 const SMOKE: Partial<Record<BuildingType, [number, number, number]>> = {
   padaria: [4.5, 5.2, 0], armeiro: [3, 7.8, 1.5], quinta: [-10, 7.2, 0], casa: [2, 8.4, 0.9]
@@ -32,8 +39,10 @@ const SMOKE: Partial<Record<BuildingType, [number, number, number]>> = {
 export class GameView {
   private templates = new Map<BuildingType, Mesh>();
   private scaffold: Mesh;
-  private meshes = new Map<number, { body: Mesh; scaffold?: Mesh; built: boolean; smoke?: ParticleSystem; herds?: number[] }>();
+  private meshes = new Map<number, { body: Mesh; scaffold?: Mesh; built: boolean; smoke?: ParticleSystem; herds?: number[]; extras?: Mesh[] }>();
   private animals: Animals;
+  private workers: Workers;
+  private extraTpl = new Map<string, Mesh>();
   private tunics = new Float32Array(3 * 1024);
   private smokeTex: Texture;
   private time = 0;
@@ -71,6 +80,14 @@ export class GameView {
     this.carriers.thinInstanceSetBuffer('matrix', this.buf.car, 16, false);
     this.carriers.thinInstanceSetBuffer('tint', this.tunics, 3, false);
     this.animals = new Animals(scene, terrain, look);
+    this.workers = new Workers(scene, terrain, look);
+    for (const name of ['horta', 'curral']) {
+      const k = kitRef.edif?.index(name) ?? -1;
+      if (k < 0 || !kitRef.edif) continue;
+      const m = kitRef.edif.single(k, [1, 1, 1], scene, `anexo_${name}`);
+      m.isPickable = false; m.setEnabled(false);
+      this.extraTpl.set(name, m);
+    }
     const km = kitRef.edif?.index('marco') ?? -1;
     if (kitRef.edif && km >= 0) {
       this.posts = kitRef.edif.single(km, [1, 1, 1], scene, 'marcos_fronteira');
@@ -231,10 +248,28 @@ export class GameView {
         this.makeRoad(b.id, b.x, b.z);
         const sm = SMOKE[b.type];
         if (sm) e.smoke = this.makeSmoke(e.body, sm);
-        e.herds = (HERDS[b.type] ?? []).map(([kind, n, r, dist], i) => {
+        const cr = Math.cos(b.rot), sr = Math.sin(b.rot);
+        const toWorld = (lx: number, lz: number) => [b.x + lx * cr + lz * sr, b.z - lx * sr + lz * cr];
+        e.herds = (HERDS[b.type] ?? []).map(([kind, n, r, at], i) => {
+          if (Array.isArray(at)) { const [hx, hz] = toWorld(at[0], at[1]); return this.animals.addHerd(kind, hx, hz, n, r); }
           const a = b.rot + 2.2 + i * 2.1 + (b.id % 5) * 0.4; // à volta, sem cair em cima do edifício
-          return this.animals.addHerd(kind, b.x + Math.sin(a) * dist, b.z + Math.cos(a) * dist, n, r);
+          return this.animals.addHerd(kind, b.x + Math.sin(a) * at, b.z + Math.cos(a) * at, n, r);
         });
+        // Hortas e currais, assentes no ponto mais baixo (como os edifícios), sem árvores por cima.
+        e.extras = [];
+        for (const [name, lx, lz, lr] of EXTRAS[b.type] ?? []) {
+          const tpl = this.extraTpl.get(name);
+          if (!tpl) continue;
+          const [wx, wz] = toWorld(lx, lz), r = EXTRA_R[name] ?? 4;
+          const m = tpl.clone(`${name}_${b.id}`)!;
+          m.setEnabled(true);
+          m.position.set(wx, this.seat(wx, wz, r * 0.8), wz);
+          m.rotation.y = b.rot + lr;
+          this.look.addCaster(m); this.look.addReceiver(m);
+          this.veg?.clearAround(wx, wz, r + 2);
+          e.extras.push(m);
+        }
+        this.workers.add(b.id, b.type, b.x, e.body.position.y, b.z, b.rot, () => b.working);
       }
       // Fumo só quando há lume: casas sempre, oficinas enquanto trabalham.
       if (e.smoke) e.smoke.emitRate = b.type === 'casa' || b.working ? 6 : 0;
@@ -247,6 +282,8 @@ export class GameView {
     for (const [id, e] of this.meshes) if (!alive.has(id)) {
       e.smoke?.dispose(); e.body.dispose(); e.scaffold?.dispose(); this.meshes.delete(id);
       for (const h of e.herds ?? []) this.animals.removeHerd(h);
+      for (const m of e.extras ?? []) m.dispose();
+      this.workers.remove(id);
       this.roads.get(id)?.dispose(); this.roads.delete(id);
     }
     this.syncFigures();
@@ -285,6 +322,7 @@ export class GameView {
 
   private syncFigures() {
     this.animals.sync(this.dtFig, this.figScale * 1.2);
+    this.workers.sync(this.dtFig);
     const s = this.game.s;
     let n = 0, k = 0;
     for (const c of s.carriers) {

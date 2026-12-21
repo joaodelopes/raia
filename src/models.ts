@@ -1,4 +1,4 @@
-import { Color3, Material, MaterialPluginBase, Matrix, Mesh, MultiMaterial, Quaternion, Scene, StandardMaterial, SubMesh, Texture, Vector3, VertexData } from '@babylonjs/core';
+import { Color3, Material, MaterialPluginBase, Matrix, Mesh, MultiMaterial, Quaternion, Scene, StandardMaterial, SubMesh, Texture, UniformBuffer, Vector3, VertexData } from '@babylonjs/core';
 import type { RGB } from './builder';
 
 /**
@@ -166,6 +166,41 @@ export class HouseKit {
   }
 }
 
+/**
+ * Vento: as folhas (e a erva) baloiçam, mais quanto mais alto acima da base da planta.
+ * Cada árvore tem a sua fase (da posição), para o campo não mexer todo ao mesmo tempo.
+ */
+export class SwayPlugin extends MaterialPluginBase {
+  constructor(material: Material, private amp = 0.012, private base = 1.5) {
+    super(material, 'Sway', 150, { SWAY: false });
+    this._enable(true);
+  }
+  getClassName() { return 'SwayPlugin'; }
+  prepareDefines(defines: Record<string, unknown>) { defines.SWAY = true; }
+  getUniforms() {
+    return {
+      ubo: [{ name: 'swayT', size: 4, type: 'vec4' }],
+      vertex: '#ifdef SWAY\nuniform vec4 swayT;\n#endif\n'
+    };
+  }
+  bindForSubMesh(ubo: UniformBuffer) { ubo.updateFloat4('swayT', performance.now() / 1000, this.amp, this.base, 0); }
+  getCustomCode(shaderType: string): { [pointName: string]: string } | null {
+    if (shaderType !== 'vertex') return null;
+    return {
+      CUSTOM_VERTEX_UPDATE_WORLDPOS: `#ifdef SWAY
+{
+  vec3 o = finalWorld[3].xyz;
+  float h = max(0.0, worldPos.y - o.y - swayT.z);
+  float ph = o.x * 0.043 + o.z * 0.051;
+  float w = sin(swayT.x * 1.3 + ph + worldPos.x * 0.15) * 0.65 + sin(swayT.x * 3.1 + ph * 1.7 + worldPos.z * 0.4) * 0.25;
+  worldPos.xz += vec2(w, w * 0.55) * h * swayT.y;
+}
+#endif
+`
+    };
+  }
+}
+
 /** Árvore do Blender (formato RAI2): casca e folhas, com a oclusão na cor dos vértices. */
 interface TreeGeo extends ModelGeo { colors: Float32Array; nBark: number; nLeaf: number }
 
@@ -211,6 +246,7 @@ export class TreeKit {
     leaf.emissiveColor = new Color3(0.11, 0.14, 0.04);
     // Copas mais claras e vivas (verde-amarelado ao sol), à maneira de um livro ilustrado.
     leaf.diffuseColor = new Color3(1.22, 1.32, 0.95);
+    new SwayPlugin(leaf);
     const mm = new MultiMaterial('arvore', scene);
     mm.subMaterials.push(bark, leaf);
     const mk = (name: string, g: TreeGeo) => {

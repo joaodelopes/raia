@@ -18,12 +18,13 @@ class SplatPlugin extends MaterialPluginBase {
   getSamplers(samplers: string[]) { samplers.push('spGrass', 'spDry', 'spDirt', 'spRock'); }
   getUniforms() {
     return {
-      ubo: [{ name: 'spScale', size: 4, type: 'vec4' }],
-      fragment: '#ifdef SPLAT\nuniform vec4 spScale;\n#endif\n'
+      ubo: [{ name: 'spScale', size: 4, type: 'vec4' }, { name: 'spTime', size: 1, type: 'float' }],
+      fragment: '#ifdef SPLAT\nuniform vec4 spScale;\nuniform float spTime;\n#endif\n'
     };
   }
   bindForSubMesh(ubo: UniformBuffer) {
     ubo.updateFloat4('spScale', 1 / 7, 1 / 37, 1 / 16, 1.0);
+    ubo.updateFloat('spTime', performance.now() / 1000);
     ubo.setTexture('spGrass', this.t[0]);
     ubo.setTexture('spDry', this.t[1]);
     ubo.setTexture('spDirt', this.t[2]);
@@ -87,6 +88,10 @@ float spNoise(vec2 p) {
   w = w * w * w;
   w /= max(1e-4, w.x + w.y + w.z + w.w);
   baseColor.rgb *= (g * w.x + d * w.y + e * w.z + r * w.w) * spScale.w;
+  // Sombras de nuvens a passar devagar com o vento (de sudoeste).
+  vec2 cp = p + vec2(-5.0, -3.2) * spTime;
+  float cl = spNoise(cp / 230.0) * 0.7 + spNoise(cp / 75.0 + 4.7) * 0.3;
+  baseColor.rgb *= mix(1.0, 0.74, smoothstep(0.58, 0.74, cl));
 }
 #endif
 `

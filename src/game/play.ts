@@ -3,6 +3,8 @@ import { Game, GameState, PlaceError } from '../sim/game';
 import { BUILDINGS, BuildingType } from '../sim/data';
 import { Terrain } from '../terrain';
 import { GameView } from './view';
+import { TownLife } from './townlife';
+import { Birds } from './birds';
 import { Hud } from './hud';
 import { tk, t } from '../i18n';
 import type { Settlement } from '../settlement';
@@ -28,6 +30,9 @@ export function startGame(scene: Scene, cam: ArcRotateCamera, terrain: Terrain, 
   try { const raw = localStorage.getItem(SAVE_KEY); if (raw) saved = JSON.parse(raw); } catch { /* gravação estragada: começa de novo */ }
   const game = new Game(castle, raidSpawn, ground, saved);
   const view = new GameView(scene, terrain, game, marvao.summit, look, veg);
+  // Vida nas vilas e no céu: gente nas ruas e cegonhas a planar.
+  const townLife = new TownLife(scene, terrain, look, towns);
+  const birds = new Birds(scene, terrain, towns.map(s => s.summit));
 
   let speed = 1, acc = 0;
   let placingType: BuildingType | null = null;
@@ -117,6 +122,9 @@ export function startGame(scene: Scene, cam: ArcRotateCamera, terrain: Terrain, 
     let n = 0;
     while (acc >= STEP && n++ < 40) { game.step(STEP); acc -= STEP; }
     view.sync(dt * (speed ? 1 : 0));
+    const sc = Math.max(1.0, Math.min(2.2, cam.radius / 110));
+    townLife.sync(dt * (speed ? 1 : 0), sc);
+    birds.sync(dt * (speed ? 1 : 0));
     if ((hudTimer += dt) > 0.25) { hudTimer = 0; hud.update(); handleEvents(); }
     if ((saveTimer += dt) > 20) { saveTimer = 0; save(); }
   });

@@ -947,7 +947,7 @@ def torre(high, rng):
 SKIN = (0.86, 0.64, 0.5)
 
 
-def person(G, high, tunic, trousers, sleeves=None, hat='palha', hair=(0.28, 0.18, 0.11), stride=0.13, arms='swing', tunic_mat=CLOTH):
+def person(G, high, tunic, trousers, sleeves=None, hat='palha', hair=(0.28, 0.18, 0.11), stride=0.13, arms='swing', tunic_mat=CLOTH, right_arm=True):
     """Figura atarracada (cabeça grande, para se ler de longe), virada para +y, com 2,3 m de altura no modelo."""
     sleeves = sleeves or tunic
     boot = (0.3, 0.2, 0.13)
@@ -959,7 +959,7 @@ def person(G, high, tunic, trousers, sleeves=None, hat='palha', hair=(0.28, 0.18
     lathe(G, (0, 0, 0), [(0.365, 0.95), (0.365, 1.05)], 10, ROUGH, (0.32, 0.2, 0.12), sy=0.8)
     if high:
         G.box((0, 0.29, 1.0), (0.1, 0.03, 0.08), METAL, (0.7, 0.62, 0.35))
-    for s in (-1, 1):
+    for s in ((-1, 1) if right_arm else (-1,)):
         sw = (0.16 if arms == 'swing' else 0.0) * s
         sh = Vector((s * 0.34, 0, 1.45)); hand = Vector((s * 0.43, sw, 0.92))
         if arms == 'spear' and s == 1: hand = Vector((0.42, 0.18, 1.1))
@@ -1181,6 +1181,215 @@ def marco(high, rng):
     return G
 
 
+# ------------------------------------------------------------------ trabalhadores animados
+# O corpo vem sem o braço direito; o braço (com a ferramenta) é um modelo à parte com o ombro na
+# origem, que o jogo roda à volta do ombro (0,34; 0; 1,45 no corpo) para rachar, martelar, cavar...
+
+def obreiro(high, rng):
+    G = Geo()
+    person(G, high, (0.95, 0.93, 0.9), (0.36, 0.26, 0.18), sleeves=(0.95, 0.92, 0.84), tunic_mat=TRIM, right_arm=False, stride=0.0, arms='still')
+    return G
+
+
+def recruta(high, rng):
+    G = Geo()
+    person(G, high, (0.95, 0.93, 0.9), (0.2, 0.26, 0.45), sleeves=(0.5, 0.52, 0.56), hat='capacete', tunic_mat=TRIM, right_arm=False, stride=0.0, arms='shield')
+    red = (0.72, 0.1, 0.08)
+    if high:
+        for (w, h, z) in ((0.12, 0.52, 1.22), (0.4, 0.12, 1.3)):
+            box_rot(G, (0, 0.3, z), (w, 0.03, h), CLOTH, red, rx=-0.1)
+    else:
+        G.quad_out([(-0.08, 0.31, 0.98), (0.08, 0.31, 0.98), (0.08, 0.31, 1.46), (-0.08, 0.31, 1.46)], (0, 1, 0), CLOTH, red)
+    shield(G, (-0.5, 0.24, 1.15), (-0.3, 1, 0.1), 0.42, (0.92, 0.9, 0.84), (0.16, 0.25, 0.6))
+    return G
+
+
+def mulher(high, rng):
+    """Mulher alentejana: saia rodada e blusa (pintáveis), avental, lenço na cabeça e cesto no braço."""
+    G = Geo()
+    lathe(G, (0, 0, 0), [(0.0, 0.02), (0.5, 0.02), (0.47, 0.3), (0.4, 0.75), (0.33, 1.05), (0.0, 1.08)], 12, TRIM, (0.95, 0.93, 0.9), sy=0.85)
+    if high:
+        for k in range(12):
+            a = k * math.pi / 6
+            beam(G, (math.cos(a) * 0.49, math.sin(a) * 0.42, 0.04), (math.cos(a) * 0.38, math.sin(a) * 0.33, 0.8), 0.04, 0.04, TRIM, (0.82, 0.8, 0.78))
+    box_rot(G, (0, 0.36, 0.62), (0.5, 0.04, 0.8), CLOTH, (0.96, 0.94, 0.88), rx=-0.12)
+    lathe(G, (0, 0, 0), [(0.0, 1.0), (0.33, 1.0), (0.35, 1.25), (0.3, 1.5), (0.15, 1.6), (0.0, 1.62)], 10, TRIM, (0.82, 0.8, 0.76), sy=0.78)
+    for s in (-1, 1):
+        sh = Vector((s * 0.33, 0, 1.45)); hand = Vector((s * 0.42, 0.12, 0.95))
+        tube(G, sh, hand + (sh - hand).normalized() * 0.08, 0.095, 6, TRIM, (0.82, 0.8, 0.76), r1=0.08)
+        ellipsoid(G, tuple(hand), 0.09, 0.09, 0.09, ROUGH, SKIN, 6, 3)
+    # cesto de vime ao braço esquerdo, com pão e fruta
+    lathe(G, (-0.55, 0.2, 0.72), [(0.0, 0.0), (0.18, 0.0), (0.24, 0.22), (0.0, 0.22)], 10, ROUGH, (0.72, 0.55, 0.3))
+    if high:
+        for k, col in enumerate(((0.85, 0.6, 0.3), (0.9, 0.2, 0.1), (0.95, 0.7, 0.15))):
+            ellipsoid(G, (-0.6 + k * 0.06, 0.15 + k * 0.05, 0.98), 0.08, 0.08, 0.06, ROUGH, col, 6, 3)
+        tube(G, (-0.72, 0.2, 0.92), (-0.38, 0.2, 0.92), 0.015, 4, ROUGH, (0.6, 0.45, 0.25))
+    tube(G, (0, 0, 1.55), (0, 0, 1.7), 0.11, 6, ROUGH, SKIN)
+    ellipsoid(G, (0, 0.0, 1.95), 0.32, 0.3, 0.34, ROUGH, SKIN, 10, 5)
+    ellipsoid(G, (0, 0.28, 1.91), 0.05, 0.06, 0.07, ROUGH, (0.84, 0.58, 0.45), 6, 3)
+    if high:
+        for sx in (-1, 1):
+            ellipsoid(G, (sx * 0.1, 0.27, 1.98), 0.032, 0.02, 0.042, DARK, (0.05, 0.04, 0.04), 6, 3)
+        box_rot(G, (0, 0.28, 1.8), (0.12, 0.02, 0.025), ROUGH, (0.7, 0.3, 0.28))
+    # lenço atado (escuro com pintas), a tapar o cabelo
+    ellipsoid(G, (0, -0.06, 2.02), 0.35, 0.34, 0.32, CLOTH, (0.16, 0.14, 0.2), 10, 4, bottom=-0.25)
+    tube(G, (0, -0.25, 1.85), (0, -0.4, 1.55), 0.12, 5, CLOTH, (0.16, 0.14, 0.2), r1=0.02)
+    return G
+
+
+def arm(G, sleeve=(0.95, 0.92, 0.84)):
+    tube(G, (0, 0, 0), (0.05, 0.0, -0.5), 0.1, 6, CLOTH, sleeve, r1=0.085)
+    ellipsoid(G, (0.05, 0.0, -0.58), 0.1, 0.1, 0.1, ROUGH, SKIN, 6, 3)
+
+
+def tool_arm(kind):
+    def fn(high, rng):
+        G = Geo()
+        arm(G, (0.5, 0.52, 0.56) if kind == 'lanca' else (0.95, 0.92, 0.84))
+        hx = 0.05
+        if kind == 'machado':
+            tube(G, (hx, 0, -0.45), (hx, 0, -1.4), 0.035, 6, WOOD, WOOD_L)
+            box_rot(G, (hx, 0.1, -1.3), (0.05, 0.3, 0.2), METAL, (0.62, 0.62, 0.66))
+        elif kind == 'marreta':
+            tube(G, (hx, 0, -0.45), (hx, 0, -1.3), 0.04, 6, WOOD, WOOD_L)
+            G.box((hx, 0.0, -1.32), (0.18, 0.38, 0.18), METAL, (0.4, 0.4, 0.43))
+        elif kind == 'martelo':
+            tube(G, (hx, 0, -0.45), (hx, 0, -0.95), 0.03, 6, WOOD, WOOD_L)
+            G.box((hx, 0.04, -0.97), (0.11, 0.3, 0.11), METAL, (0.3, 0.3, 0.33))
+        elif kind == 'enxada':
+            tube(G, (hx, 0, -0.45), (hx, 0, -1.55), 0.035, 6, WOOD, WOOD_L)
+            box_rot(G, (hx, 0.14, -1.52), (0.28, 0.3, 0.035), METAL, (0.55, 0.55, 0.58), rx=0.25)
+        elif kind == 'pa':
+            tube(G, (hx, 0, -0.45), (hx, 0, -2.0), 0.03, 6, WOOD, WOOD_L)
+            G.box((hx, 0.0, -2.18), (0.4, 0.03, 0.4), WOOD, (0.78, 0.62, 0.42))
+        elif kind == 'lanca':
+            spear(G, (hx, 0, 0.2), (hx, 0, -2.5), 0.03)
+        return G
+    return fn
+
+
+# ------------------------------------------------------------------ horta, curral e cegonha a voar
+
+def fence(G, pts, h=1.0, gap=None, step=1.1, rails=2):
+    """Cerca de estacas e travessas ao longo de pts (fechada); gap = índice do lado com cancela aberta."""
+    for k in range(len(pts)):
+        a, b = Vector(pts[k]), Vector(pts[(k + 1) % len(pts)])
+        L = (b - a).length; n = max(1, int(L / step))
+        for i in range(n + 1):
+            p = a.lerp(b, i / n)
+            if gap == k and 0.35 < i / n < 0.65: continue
+            tube(G, (p.x, p.y, -0.6), (p.x, p.y, h + 0.12), 0.06, 5, WOOD, WOOD_D)
+        for r in range(rails):
+            z = h * (0.45 + 0.5 * r / max(1, rails - 1))
+            if gap == k:
+                m1, m2 = a.lerp(b, 0.35), a.lerp(b, 0.65)
+                beam(G, (a.x, a.y, z), (m1.x, m1.y, z), 0.06, 0.08, WOOD, WOOD_L)
+                beam(G, (m2.x, m2.y, z), (b.x, b.y, z), 0.06, 0.08, WOOD, WOOD_L)
+            else:
+                beam(G, (a.x, a.y, z), (b.x, b.y, z), 0.06, 0.08, WOOD, WOOD_L)
+
+
+def horta(high, rng):
+    """Horta cercada: canteiros de couves, alfaces, feijoeiros em armação e abóboras, com espantalho."""
+    G = Geo()
+    W, D = 7.0, 5.2
+    SOIL = (0.4, 0.24, 0.13)
+    rows = [-1.65, -0.55, 0.55, 1.65]
+    for k, y in enumerate(rows):
+        block(G, 0.0, y, W - 1.4, 0.75, -0.3, 0.16, ROUGH, SOIL)
+        rr = random.Random(10 + k)
+        xs = [-2.6 + i * 0.58 for i in range(10)]
+        for x in xs:
+            x += rr.uniform(-0.06, 0.06)
+            if k == 0:   # couves
+                ellipsoid(G, (x, y, 0.22), 0.24, 0.24, 0.2, ROUGH, (0.32, 0.56, 0.38), 8 if high else 5, 3 if high else 2)
+                if high:
+                    for a in range(5):
+                        aa = a * 1.257 + rr.random()
+                        ellipsoid(G, (x + math.cos(aa) * 0.2, y + math.sin(aa) * 0.2, 0.22), 0.16, 0.16, 0.05, ROUGH, (0.26, 0.5, 0.32), 6, 2)
+            elif k == 1:  # alfaces
+                ellipsoid(G, (x, y, 0.18), 0.19, 0.19, 0.15, ROUGH, (0.55, 0.82, 0.3), 8 if high else 5, 3 if high else 2)
+            elif k == 2:  # feijoeiros: as armações vêm a seguir
+                pass
+            else:        # abóboras entre a rama
+                if rr.random() < 0.5:
+                    ellipsoid(G, (x, y, 0.3), 0.26, 0.24, 0.2, ROUGH, (0.95, 0.5, 0.1), 8 if high else 5, 3 if high else 2)
+                ellipsoid(G, (x + 0.25, y + 0.1, 0.2), 0.22, 0.2, 0.08, ROUGH, (0.25, 0.5, 0.18), 6 if high else 4, 2)
+    for x in (-2.4, -0.8, 0.8, 2.4):   # armações de canas com feijoeiro
+        y = rows[2]
+        for dy in (-0.28, 0.28):
+            beam(G, (x - 0.4, y + dy, 0.1), (x, y, 1.6), 0.03, 0.03, WOOD, WOOD_L)
+            beam(G, (x + 0.4, y + dy, 0.1), (x, y, 1.6), 0.03, 0.03, WOOD, WOOD_L)
+        ellipsoid(G, (x, y, 0.9), 0.42, 0.3, 0.62, ROUGH, (0.24, 0.52, 0.2), 8 if high else 5, 3 if high else 2)
+        if high:
+            rr = random.Random(int(x * 10) + 50)
+            for k in range(6):
+                ellipsoid(G, (x + rr.uniform(-0.35, 0.35), y + rr.uniform(-0.3, 0.3), rr.uniform(0.4, 1.3)), 0.05, 0.05, 0.05, ROUGH, (0.95, 0.95, 0.9), 6, 3)
+    fence(G, [(-W / 2, -D / 2), (W / 2, -D / 2), (W / 2, D / 2), (-W / 2, D / 2)], 0.95, gap=0)
+    # espantalho
+    ex, ey = 2.9, 1.1
+    tube(G, (ex, ey, -0.3), (ex, ey, 1.9), 0.05, 5, WOOD, WOOD_D)
+    beam(G, (ex - 0.75, ey, 1.45), (ex + 0.75, ey, 1.45), 0.05, 0.05, WOOD, WOOD_D)
+    lathe(G, (ex, ey, 0), [(0.0, 0.85), (0.34, 0.85), (0.3, 1.25), (0.22, 1.5), (0.0, 1.55)], 8, CLOTH, (0.8, 0.18, 0.12), sy=0.7)
+    for sgn in (-1, 1):
+        tube(G, (ex + sgn * 0.2, ey, 1.47), (ex + sgn * 0.7, ey, 1.42), 0.09, 6, CLOTH, (0.8, 0.18, 0.12), r1=0.07)
+        ellipsoid(G, (ex + sgn * 0.8, ey, 1.4), 0.1, 0.08, 0.14, ROUGH, STRAW, 6, 3)
+    ellipsoid(G, (ex, ey, 1.78), 0.2, 0.18, 0.22, CLOTH, (0.9, 0.82, 0.6), 8, 4)
+    lathe(G, (ex, ey, 0), [(0.0, 1.92), (0.5, 1.92), (0.52, 1.95), (0.25, 2.0), (0.22, 2.2), (0.0, 2.22)], 10, ROUGH, (0.86, 0.72, 0.42))
+    return G
+
+
+def curral(high, rng):
+    """Curral das ovelhas: cerca de três travessas, telheiro num canto, manjedoura com feno e bebedouro."""
+    G = Geo()
+    W, D = 10.0, 8.0
+    fence(G, [(-W / 2, -D / 2), (W / 2, -D / 2), (W / 2, D / 2), (-W / 2, D / 2)], 1.1, gap=0, rails=3)
+    # telheiro
+    posts(G, [(2.0, 1.6), (4.6, 1.6)], 1.9, 0.08, base=False)
+    for x in (2.0, 4.6):
+        tube(G, (x, 3.7, -0.3), (x, 3.7, 2.4), 0.08, 6, WOOD, WOOD_D)
+    lean_to(G, 1.7, 4.9, 1.3, 4.0, 1.9, 2.45, high, rng, '-y')
+    if high:
+        rr = random.Random(3)
+        for k in range(50):
+            box_rot(G, (rr.uniform(2.0, 4.6), rr.uniform(1.8, 3.7), 0.04), (0.6, 0.03, 0.03), ROUGH, STRAW, rz=rr.random() * 3)
+    block(G, 3.3, 2.7, 2.6, 2.1, -0.2, 0.05, ROUGH, STRAW)
+    # manjedoura com feno
+    G.box((-2.5, 3.2, 0.45), (2.4, 0.6, 0.5), WOOD, WOOD_L, skip=('+z',))
+    G.box((-2.5, 3.2, 0.72), (2.2, 0.45, 0.1), ROUGH, STRAW)
+    if high:
+        rr = random.Random(5)
+        for k in range(30):
+            box_rot(G, (-2.5 + rr.uniform(-1.0, 1.0), 3.2 + rr.uniform(-0.18, 0.18), 0.8), (0.5, 0.025, 0.025), ROUGH, STRAW, rz=rr.random() * 3, ry=rr.uniform(-0.4, 0.4))
+    # bebedouro de pedra
+    block(G, -3.6, -2.6, 1.6, 0.6, -0.2, 0.45, GRANITE)
+    G.quad_out([(-4.3, -2.82, 0.4), (-2.9, -2.82, 0.4), (-2.9, -2.38, 0.4), (-4.3, -2.38, 0.4)], (0, 0, 1), DARK, (0.25, 0.4, 0.45))
+    return G
+
+
+def cegonha_voo(high, rng):
+    """Cegonha a planar: asas abertas brancas com as penas de voo pretas, pescoço esticado, patas para trás."""
+    G = Geo()
+    WHITE, BLACK_, RED_ = (0.98, 0.97, 0.94), (0.08, 0.08, 0.09), (0.92, 0.24, 0.1)
+    ellipsoid(G, (0, 0, 0), 0.17, 0.5, 0.16, DARK, WHITE, 8 if high else 6, 4 if high else 3)
+    tube(G, (0, 0.42, 0.03), (0, 0.85, 0.06), 0.06, 6 if high else 4, DARK, WHITE, r1=0.05)
+    ellipsoid(G, (0, 0.9, 0.07), 0.07, 0.1, 0.07, DARK, WHITE, 6, 3)
+    tube(G, (0, 0.98, 0.06), (0, 1.32, 0.0), 0.035, 5 if high else 3, DARK, RED_, r1=0.004, caps=False)
+    for sx in (-1, 1):
+        tube(G, (sx * 0.05, -0.35, -0.05), (sx * 0.06, -1.05, -0.1), 0.02, 4 if high else 3, DARK, RED_, caps=False)
+        # asa: parte de dentro branca, penas de voo pretas e "dedos" na ponta
+        G.box((sx * 0.55, 0.02, 0.02), (0.8, 0.48, 0.05), DARK, WHITE)
+        G.box((sx * 1.2, -0.04, 0.02), (0.5, 0.5, 0.045), DARK, BLACK_)
+        if high:
+            for k in range(5):
+                box_rot(G, (sx * 1.52, -0.22 + k * 0.1, 0.02), (0.22, 0.07, 0.03), DARK, BLACK_, rz=sx * (0.3 - k * 0.12))
+        else:
+            G.box((sx * 1.53, -0.02, 0.02), (0.2, 0.42, 0.03), DARK, BLACK_)
+        G.box((sx * 0.5, -0.12, 0.0), (0.7, 0.2, 0.04), DARK, BLACK_)
+    box_rot(G, (0, -0.55, 0.0), (0.28, 0.2, 0.03), DARK, WHITE)
+    return G
+
+
 def default_boost(c, n, mat):
     if mat == TILE and n.z > 0.5: return 1.35
     return 1.0
@@ -1271,6 +1480,19 @@ MODELS += [
     ('ovelha', ovelha, 256, dict(ext=0.12, ray=0.3, float=True, ao_samples=16, cavity=0.2, floor=0.62)),
     ('galinha', galinha, 256, dict(ext=0.04, ray=0.12, float=True, ao_samples=16)),
     ('marco', marco, 256, dict(ext=0.08, ray=0.25, wobble=0.0, lean=0.0, bevel=0.02, ao_samples=16)),
+    ('obreiro', obreiro, 512, dict(ext=0.05, ray=0.15, float=True, ao_samples=16)),
+    ('recruta', recruta, 512, dict(ext=0.05, ray=0.15, float=True, ao_samples=16)),
+    ('mulher', mulher, 512, dict(ext=0.05, ray=0.15, float=True, ao_samples=16)),
+    ('braco', tool_arm('nada'), 128, dict(ext=0.04, ray=0.1, float=True, ao_samples=8)),
+    ('braco_machado', tool_arm('machado'), 128, dict(ext=0.04, ray=0.1, float=True, ao_samples=8)),
+    ('braco_marreta', tool_arm('marreta'), 128, dict(ext=0.04, ray=0.1, float=True, ao_samples=8)),
+    ('braco_martelo', tool_arm('martelo'), 128, dict(ext=0.04, ray=0.1, float=True, ao_samples=8)),
+    ('braco_enxada', tool_arm('enxada'), 128, dict(ext=0.04, ray=0.1, float=True, ao_samples=8)),
+    ('braco_pa', tool_arm('pa'), 128, dict(ext=0.04, ray=0.1, float=True, ao_samples=8)),
+    ('braco_lanca', tool_arm('lanca'), 128, dict(ext=0.04, ray=0.1, float=True, ao_samples=8)),
+    ('horta', horta, 1024, dict(ext=0.1, ray=0.3, wobble=0.0, lean=0.0, bevel=0.03)),
+    ('curral', curral, 1024, dict(ext=0.12, ray=0.35, wobble=0.04, lean=0.0, bevel=0.03)),
+    ('cegonha_voo', cegonha_voo, 256, dict(ext=0.04, ray=0.12, float=True, ao_samples=8)),
 ]
 
 if __name__ == '__main__':
