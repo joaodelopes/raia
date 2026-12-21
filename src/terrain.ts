@@ -86,6 +86,7 @@ export class Terrain {
 
   /** Cria a malha. step = 1 (512²) em qualidade alta, 2 (256²) em aparelhos fracos. */
   private splat?: Float32Array;
+  private colors?: Float32Array;
   private grid = 0;
 
   /** Pinta o chão à volta de (x, z): pesos [erva seca, terra, rocha], com orla suave. */
@@ -116,6 +117,16 @@ export class Terrain {
     const r = Math.max(0, Math.min(n - 1, Math.round((0.5 - z / m.depthM) * (n - 1))));
     const i = (r * n + c) * 4;
     return [this.splat[i], this.splat[i + 1], this.splat[i + 2]];
+  }
+
+  /** Tinta de grande escala do chão (cor do vértice mais próximo). */
+  colorAt(x: number, z: number): [number, number, number] {
+    if (!this.colors) return [1, 1, 1];
+    const n = this.grid, m = this.meta;
+    const c = Math.max(0, Math.min(n - 1, Math.round((x / m.widthM + 0.5) * (n - 1))));
+    const r = Math.max(0, Math.min(n - 1, Math.round((0.5 - z / m.depthM) * (n - 1))));
+    const i = (r * n + c) * 4;
+    return [this.colors[i], this.colors[i + 1], this.colors[i + 2]];
   }
 
   /** Pinta o interior de um polígono (com uma orla de uma célula). */
@@ -211,7 +222,7 @@ export class Terrain {
     const mesh = new Mesh('terrain', scene);
     vd.applyToMesh(mesh, false);
     mesh.setVerticesData('splat', splat, true, 4);
-    this.splat = splat; this.grid = n;
+    this.splat = splat; this.colors = colors; this.grid = n;
     const mat = new StandardMaterial('terrainMat', scene);
     mat.specularColor = Color3.Black();
     mat.diffuseColor = Color3.White();

@@ -1,6 +1,5 @@
 import { Mesh, Scene } from '@babylonjs/core';
 import type { Look } from '../look';
-import type { Terrain } from '../terrain';
 import { kitRef } from '../models';
 
 /**
@@ -23,7 +22,7 @@ export class Animals {
   private time = 0;
   private st: number;
 
-  constructor(scene: Scene, private terrain: Terrain, look: Look, seed = 7) {
+  constructor(scene: Scene, private terrain: { heightAt(x: number, z: number): number }, look: Look, seed = 7) {
     this.st = seed >>> 0;
     const edif = kitRef.edif;
     if (!edif) return;

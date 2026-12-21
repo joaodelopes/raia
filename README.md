@@ -30,9 +30,12 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | --- | --- |
 | `src/sim/` | Simulação pura (sem Babylon): dados do jogo, economia, população, incursões; gravável em JSON |
 | `src/game/` | Modelos dos edifícios, desenho do estado, interface e controlo (toques, colocação, gravação) |
+| `src/game/pads.ts` | Socalcos: cada edifício, horta e curral assenta num terreiro plano com muro de pedra seca do lado de baixo da encosta (nada fica enterrado no relevo) |
+| `src/game/workers.ts` | Trabalhadores animados à porta de cada edifício (lenhador a rachar lenha, pedreiros, ferreiro na bigorna, padeiro com a pá, recrutas no estafermo, vendedores e fregueses no mercado, sentinela na torre); corpo e braço com ferramenta que roda no ombro |
+| `src/game/townlife.ts`, `src/game/birds.ts`, `src/game/animals.ts` | Gente a passear nas ruas das vilas, cegonhas a planar sobre os montes, porcos, ovelhas e galinhas |
 | `tests/` | Testes da simulação (Vitest) |
 | `src/terrain.ts` | Relevo real (Copernicus DEM 30 m) e pesos das texturas do solo por vértice |
-| `src/terrainMaterial.ts` | Mistura de texturas do terreno (erva, erva seca, terra, rocha) em duas escalas |
+| `src/terrainMaterial.ts` | Mistura de texturas do terreno (erva, erva seca, terra, rocha) em duas escalas, com sombras de nuvens a passar |
 | `src/look.ts` | Luz, sombras, céu, cor e pós-processamento (sombras e oclusão só em qualidade alta) |
 | `src/builder.ts`, `src/textures.ts` | Malhas juntas com UV em metros e um material por textura (cal, telha, granito, madeira, folhagem) |
 | `src/vegetation.ts` | Montado (sobreiro, azinheira), castinçal, olival em linhas, esteva e rochas, por instâncias em quadrículas |
@@ -49,7 +52,7 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `public/models/casa_*` | Casas alentejanas modeladas no Blender por `tools/blender/casas.py`: telha de canudo uma a uma, molduras, portadas e chaminé, cozidas (cor, sombra e relevo) para uma malha leve |
 | `public/models/forte_*` | Muralhas e castelo em módulos de `tools/blender/muralhas.py` (pano com adarve e ameias, cubelo, torre com balcão de matacães, torre de menagem, porta em arco quebrado), com cantaria de granito cozida; o jogo junta-os ao longo das muralhas, em degraus a seguir o relevo |
 | `public/models/arv_*`, `folhas.webp`, `casca.jpg` | Árvores de `tools/blender/arvores.py` (ramos que crescem por espécie, oclusão por raios) e folhas e casca de `tools/blender/folhas.py` |
-| `public/models/edif_*`, `edificios.json` | Tudo o resto, de `tools/blender/edificios.py` (com peças comuns em `geo2.py`): igreja e cisterna de Marvão, os edifícios do jogador (lenhador, pedreira, quinta, moinho com velas que giram, padaria com forno, corticeiro, mercado com pelourinho, armeiro, quartel, torre), as pessoas (colono, soldado da Ordem de Cristo, castelhano, carregador), os bichos (porco preto, ovelha merina, galinha), o marco da fronteira com a bandeira, estevas em flor e penedos de granito |
+| `public/models/edif_*`, `edificios.json` | Tudo o resto, de `tools/blender/edificios.py` (com peças comuns em `geo2.py`): igreja e cisterna de Marvão, os edifícios do jogador (lenhador, pedreira, quinta, moinho com velas que giram, padaria com forno, corticeiro, mercado com pelourinho, armeiro, quartel, torre), as pessoas (colono, soldado da Ordem de Cristo, castelhano, carregador), os bichos (porco preto, ovelha merina, galinha), o marco da fronteira com a bandeira, estevas em flor e penedos de granito, os trabalhadores (obreiro, recruta, mulher com cesto e braços com machado, marreta, martelo, enxada, pá e lança), a horta com cerca e espantalho, o curral com alpendre e manjedoura e a cegonha a voar |
 | `public/models/seara.*` | Textura de seara que se repete (espigas, papoilas e centáureas), cozida por `edificios.py` e estendida sobre o relevo à volta das quintas |
 
 ## Modelos do Blender

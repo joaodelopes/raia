@@ -35,7 +35,7 @@ export class Birds {
     });
   }
 
-  sync(dt: number) {
+  sync(dt: number, zoom = 1) {
     if (!this.mesh) return;
     this.time += dt;
     let n = 0;
@@ -46,7 +46,7 @@ export class Birds {
       // rumo tangente à volta; inclinação para dentro da curva
       const yaw = Math.atan2(-Math.sin(s.a) * Math.sign(s.w), Math.cos(s.a) * Math.sign(s.w));
       const bank = -0.35 * Math.sign(s.w);
-      const S = 2.0;
+      const S = 2.0 * zoom; // maiores ao longe, para se verem a planar
       Matrix.RotationYawPitchRollToRef(yaw, 0, bank, this.t);
       Matrix.ScalingToRef(S, S, S, this.m);
       this.m.multiplyToRef(this.t, this.m);

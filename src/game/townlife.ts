@@ -43,7 +43,7 @@ export class TownLife {
       for (const line of tw.streets) {
         let len = 0;
         for (let i = 1; i < line.length; i++) len += Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z);
-        const n = Math.min(8, Math.round(len / 45));
+        const n = Math.min(10, Math.round(len / 28));
         for (let k = 0; k < n && this.walkers.length < MAX; k++) {
           this.walkers.push({
             line, seg: Math.floor(this.rnd() * (line.length - 1)), t: this.rnd(), dir: this.rnd() < 0.5 ? 1 : -1,

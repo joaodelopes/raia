@@ -9,6 +9,7 @@ import { buildingModel, scaffoldModel, figureModel, cargoModel } from './models'
 import { kitRef } from '../models';
 import { Animals, AnimalKind } from './animals';
 import { Workers } from './workers';
+import { Pads, type Pad } from './pads';
 
 const FIG_SCALE = 2.6;
 /** Cores das túnicas dos colonos (cada um a sua, como numa feira). */
@@ -39,7 +40,11 @@ const SMOKE: Partial<Record<BuildingType, [number, number, number]>> = {
 export class GameView {
   private templates = new Map<BuildingType, Mesh>();
   private scaffold: Mesh;
-  private meshes = new Map<number, { body: Mesh; scaffold?: Mesh; built: boolean; smoke?: ParticleSystem; herds?: number[]; extras?: Mesh[] }>();
+  private meshes = new Map<number, { body: Mesh; scaffold?: Mesh; built: boolean; smoke?: ParticleSystem; herds?: number[]; extras?: Mesh[]; pads: Pad[] }>();
+  /** Terreiros em socalco debaixo de cada edifício, horta e curral. */
+  readonly pads: Pads;
+  /** Retângulo ocupado por cada modelo (coordenadas locais): centro e meias-medidas, com folga. */
+  private bounds = new Map<string, { cx: number; cz: number; hx: number; hz: number }>();
   private animals: Animals;
   private workers: Workers;
   private extraTpl = new Map<string, Mesh>();
@@ -66,6 +71,7 @@ export class GameView {
       const { body } = buildingModel(type, scene);
       body.setEnabled(false);
       this.templates.set(type, body);
+      this.bounds.set(type, boundsOf(body));
     }
     this.scaffold = scaffoldModel(scene);
     this.carriers = figureModel(scene, [0.55, 0.42, 0.28], false, 'colono');
@@ -79,14 +85,17 @@ export class GameView {
     }
     this.carriers.thinInstanceSetBuffer('matrix', this.buf.car, 16, false);
     this.carriers.thinInstanceSetBuffer('tint', this.tunics, 3, false);
-    this.animals = new Animals(scene, terrain, look);
-    this.workers = new Workers(scene, terrain, look);
+    this.pads = new Pads(scene, terrain, look);
+    const ground = { heightAt: (x: number, z: number) => this.ground(x, z) };
+    this.animals = new Animals(scene, ground, look);
+    this.workers = new Workers(scene, ground, look);
     for (const name of ['horta', 'curral']) {
       const k = kitRef.edif?.index(name) ?? -1;
       if (k < 0 || !kitRef.edif) continue;
       const m = kitRef.edif.single(k, [1, 1, 1], scene, `anexo_${name}`);
       m.isPickable = false; m.setEnabled(false);
       this.extraTpl.set(name, m);
+      this.bounds.set(name, boundsOf(m));
     }
     const km = kitRef.edif?.index('marco') ?? -1;
     if (kitRef.edif && km >= 0) {
@@ -195,7 +204,21 @@ export class GameView {
     (g.material as StandardMaterial).emissiveColor = ok ? new Color3(0.05, 0.35, 0.05) : new Color3(0.5, 0.05, 0.05);
   }
 
-  ground(x: number, z: number) { return this.terrain.heightAt(x, z); }
+  /** Altura do chão, contando com os terreiros dos edifícios. */
+  ground(x: number, z: number) { return this.pads ? this.pads.groundAt(x, z) : this.terrain.heightAt(x, z); }
+
+  /** Terreiro de um modelo (edifício ou anexo) posto em x, z com rotação rot: centro no mundo e meias-medidas. */
+  private padRect(name: string, x: number, z: number, rot: number) {
+    const b = this.bounds.get(name) ?? { cx: 0, cz: 0, hx: 5, hz: 5 };
+    const c = Math.cos(rot), s = Math.sin(rot);
+    return { x: x + b.cx * c + b.cz * s, z: z - b.cx * s + b.cz * c, hx: b.hx, hz: b.hz };
+  }
+
+  /** Altura a que um edifício assenta (a do seu terreiro), para o fantasma de colocação. */
+  seatBuilding(type: BuildingType, x: number, z: number, rot: number) {
+    const r = this.padRect(type, x, z, rot);
+    return this.pads.topFor(r.x, r.z, rot, r.hx, r.hz);
+  }
 
   /** Altura de assentamento: o ponto mais baixo da pegada, para não flutuar em encosta. */
   seat(x: number, z: number, r: number) {
@@ -223,7 +246,10 @@ export class GameView {
       if (!e) {
         const body = this.templates.get(b.type)!.clone(`b_${b.id}`)!;
         body.setEnabled(true);
-        body.position.set(b.x, this.seat(b.x, b.z, BUILDINGS[b.type].footprint * 0.5), b.z);
+        // Primeiro aplana-se o terreiro (com muro de pedra do lado de baixo); o edifício assenta nele.
+        const pr = this.padRect(b.type, b.x, b.z, b.rot);
+        const pad = this.pads.add(pr.x, pr.z, b.rot, pr.hx, pr.hz);
+        body.position.set(b.x, pad.top, b.z);
         body.rotation.y = b.rot;
         body.metadata = { buildingId: b.id };
         this.look.addCaster(body); this.look.addReceiver(body);
@@ -231,7 +257,7 @@ export class GameView {
         const sc = this.scaffold.clone(`obra_${b.id}`)!;
         sc.setEnabled(true); sc.position.copyFrom(body.position); sc.rotation.y = b.rot;
         this.look.addCaster(sc);
-        e = { body, scaffold: sc, built: false };
+        e = { body, scaffold: sc, built: false, pads: [pad] };
         this.meshes.set(b.id, e);
         // Terreiro de terra batida à volta do edifício (a seara fica com erva seca).
         this.veg?.clearAround(b.x, b.z, BUILDINGS[b.type].footprint + 6);
@@ -263,7 +289,10 @@ export class GameView {
           const [wx, wz] = toWorld(lx, lz), r = EXTRA_R[name] ?? 4;
           const m = tpl.clone(`${name}_${b.id}`)!;
           m.setEnabled(true);
-          m.position.set(wx, this.seat(wx, wz, r * 0.8), wz);
+          const pr = this.padRect(name, wx, wz, b.rot + lr);
+          const pad = this.pads.add(pr.x, pr.z, b.rot + lr, pr.hx, pr.hz);
+          e.pads.push(pad);
+          m.position.set(wx, pad.top, wz);
           m.rotation.y = b.rot + lr;
           this.look.addCaster(m); this.look.addReceiver(m);
           this.veg?.clearAround(wx, wz, r + 2);
@@ -283,6 +312,7 @@ export class GameView {
       e.smoke?.dispose(); e.body.dispose(); e.scaffold?.dispose(); this.meshes.delete(id);
       for (const h of e.herds ?? []) this.animals.removeHerd(h);
       for (const m of e.extras ?? []) m.dispose();
+      for (const p of e.pads) this.pads.remove(p);
       this.workers.remove(id);
       this.roads.get(id)?.dispose(); this.roads.delete(id);
     }
@@ -467,4 +497,11 @@ function smokeTexture(scene: Scene): Texture {
   t.hasAlpha = true;
   t.update();
   return t;
+}
+
+/** Retângulo que um modelo ocupa no chão (coordenadas locais), com meio metro de folga. */
+function boundsOf(m: Mesh) {
+  m.computeWorldMatrix(true);
+  const { min, max } = m.getHierarchyBoundingVectors(true);
+  return { cx: (min.x + max.x) / 2, cz: (min.z + max.z) / 2, hx: (max.x - min.x) / 2 + 0.5, hz: (max.z - min.z) / 2 + 0.5 };
 }

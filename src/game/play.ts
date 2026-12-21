@@ -71,7 +71,7 @@ export function startGame(scene: Scene, cam: ArcRotateCamera, terrain: Terrain, 
     // Edifícios virados para o castelo, como numa aldeia que cresce à volta dele.
     ghostRot = Math.atan2(castle.x - x, castle.z - z) + Math.PI / 2;
     ghost.setEnabled(true);
-    ghost.position.set(x, view.seat(x, z, BUILDINGS[placingType].footprint * 0.5), z);
+    ghost.position.set(x, view.seatBuilding(placingType, x, z, ghostRot), z);
     ghost.rotation.y = ghostRot;
     const err: PlaceError | null = game.canPlace(placingType, x, z);
     view.setGhostValid(ghost, err === null);
@@ -124,7 +124,7 @@ export function startGame(scene: Scene, cam: ArcRotateCamera, terrain: Terrain, 
     view.sync(dt * (speed ? 1 : 0));
     const sc = Math.max(1.0, Math.min(2.2, cam.radius / 110));
     townLife.sync(dt * (speed ? 1 : 0), sc);
-    birds.sync(dt * (speed ? 1 : 0));
+    birds.sync(dt * (speed ? 1 : 0), Math.max(1, Math.min(2, cam.radius / 260)));
     if ((hudTimer += dt) > 0.25) { hudTimer = 0; hud.update(); handleEvents(); }
     if ((saveTimer += dt) > 20) { saveTimer = 0; save(); }
   });

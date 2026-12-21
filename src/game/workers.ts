@@ -1,6 +1,5 @@
 import { Matrix, Mesh, Scene } from '@babylonjs/core';
 import type { Look } from '../look';
-import type { Terrain } from '../terrain';
 import type { RGB } from '../builder';
 import { kitRef } from '../models';
 import type { BuildingType } from '../sim/data';
@@ -30,7 +29,7 @@ export const SPOTS: Partial<Record<BuildingType, Spot[]>> = {
   pedreira: [S(0.9, -3.95, 0.9, -3.0, 'obreiro', 'braco_marreta', 'slow', OCHRE), S(3.65, -4.35, 3.65, -3.4, 'obreiro', 'braco_martelo', 'hammer', BROWN)],
   padaria: [S(3.4, -2.75, 3.4, -0.9, 'obreiro', 'braco_pa', 'push', WHITE), S(-1.6, -3.75, -1.6, -5.5, 'mulher', undefined, 'idle', RED)],
   corticeiro: [S(4.3, -3.15, 4.3, -1.8, 'obreiro', 'braco_machado', 'chop', TEAL), S(-2.65, -4.3, -1.0, -4.3, 'obreiro', 'braco_pa', 'push', BLUE)],
-  armeiro: [S(-3.6, -1.5, -3.6, -0.7, 'obreiro', 'braco_martelo', 'hammer', BROWN), S(-5.5, 1.15, -5.4, 2.0, 'obreiro', 'braco', 'push', OCHRE)],
+  armeiro: [S(-3.4, -4.1, -3.4, -3.3, 'obreiro', 'braco_martelo', 'hammer', BROWN), S(-5.5, 1.15, -5.4, 2.0, 'obreiro', 'braco', 'push', OCHRE)],
   quartel: [S(2.35, -7.05, 2.35, -5.75, 'recruta', 'braco_lanca', 'thrust', WHITE), S(1.8, -2.3, 1.8, -6, 'recruta', 'braco_lanca', 'idle', WHITE)],
   mercado: [
     S(-5.6, -1.75, -5.6, -4, 'obreiro', 'braco', 'idle', RED), S(5.6, -1.75, 5.6, -4, 'obreiro', 'braco', 'idle', GREEN),
@@ -46,7 +45,7 @@ export const SPOTS: Partial<Record<BuildingType, Spot[]>> = {
 
 /** Ombro direito no corpo (coordenadas do Babylon). */
 const SHOULDER = [0.34, 1.45, 0];
-const SCALE = 0.85;
+const SCALE = 0.95;
 
 interface Live { bx: number; by: number; bz: number; rot: number; spots: Spot[]; working: () => boolean; phase: number }
 
@@ -56,7 +55,7 @@ export class Workers {
   private time = 0;
   private m = new Matrix(); private t1 = new Matrix(); private t2 = new Matrix();
 
-  constructor(scene: Scene, private terrain: Terrain, look: Look) {
+  constructor(scene: Scene, private terrain: { heightAt(x: number, z: number): number }, look: Look) {
     const edif = kitRef.edif;
     if (!edif) return;
     const names = ['obreiro', 'recruta', 'mulher', 'braco', 'braco_machado', 'braco_marreta', 'braco_martelo', 'braco_enxada', 'braco_pa', 'braco_lanca'];
