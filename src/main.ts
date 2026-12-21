@@ -3,6 +3,8 @@ import { setupLook } from './look';
 import { createTerrainMaterial } from './terrainMaterial';
 import { setBuilderQuality } from './builder';
 import { Terrain } from './terrain';
+import { Rivers } from './rivers';
+import { GroundClutter } from './clutter';
 import { Vegetation } from './vegetation';
 import { buildSettlement, SettlementDef } from './settlement';
 import { createRtsCamera, flyTo, rotate } from './camera';
@@ -34,8 +36,15 @@ async function main() {
   const look = setupLook(scene, high);
   setBuilderQuality(high);
 
-  const terrain = (await Terrain.load(import.meta.env.BASE_URL)).decimate(high ? 1 : 2);
+  const [full, rivers] = await Promise.all([Terrain.load(import.meta.env.BASE_URL), Rivers.load(import.meta.env.BASE_URL)]);
+
+  rivers.carve(full); // leito do Sever e das ribeiras escavado no relevo real
+  const terrain = full.decimate(high ? 1 : 2);
+  if (terrain !== full) rivers.carve(terrain); // a malha reduzida também tem de ter o leito
+  terrain.water = rivers;
   const tmesh = terrain.build(scene);
+  const water = rivers.build(scene, high, terrain.meta.widthM / (terrain.meta.n - 1));
+  look.addReceiver(water);
   tmesh.material?.dispose();
   tmesh.material = createTerrainMaterial(scene, high);
   look.addReceiver(tmesh);
@@ -43,7 +52,7 @@ async function main() {
   const towns = SETTLEMENTS.map(d => buildSettlement(scene, terrain, d));
   // Dentro das muralhas o chão é calçada de granito e terra batida.
   for (const tw of towns) terrain.paintPolygon(tw.wall, [0.1, 0.32, 0.3]);
-  for (const tw of towns) { look.addCaster(tw.mesh); look.addReceiver(tw.mesh); }
+  for (const tw of towns) for (const m of [tw.mesh, tw.housesNear, tw.housesFar]) { look.addCaster(m); look.addReceiver(m); }
 
   const veg = new Vegetation(scene, terrain, {
     density: quality === 'high' ? 0.6 : 0.3,
@@ -52,6 +61,7 @@ async function main() {
     nearDist: high ? 520 : 320,
     exclusions: [],
     walls: towns.map(s => s.wall),
+    rivers,
     villages: towns.map(s => ({ x: s.center.x, z: s.center.z }))
   });
   // A vegetação é criada depois do primeiro frame: assim o mapa aparece logo e as árvores entram a seguir.
@@ -65,7 +75,18 @@ async function main() {
   const cam = createRtsCamera(scene, canvas, terrain, marvao.summit);
   look.attachCamera(cam);
   const cullDist = high ? 4200 : 2600;
-  scene.onBeforeRenderObservable.add(() => veg.cull(cam.target, cullDist + cam.radius * 0.5));
+  // Tufos de erva e flores ao perto (só em qualidade alta).
+  const clutter = high ? new GroundClutter(scene, terrain, (x, z) => rivers.distToWater(x, z) < 9) : null;
+  scene.onBeforeRenderObservable.add(() => {
+    veg.cull(cam.target, cullDist + cam.radius * 0.5);
+    clutter?.update(cam.target, cam.radius);
+    // Casario com pormenor só quando a câmara está perto da vila.
+    for (const tw of towns) {
+      const d = Math.hypot(cam.target.x - tw.center.x, cam.target.z - tw.center.z) - tw.radius;
+      const near = d < (high ? 900 : 450) && cam.radius < (high ? 1100 : 600);
+      if (tw.housesNear.isEnabled() !== near) { tw.housesNear.setEnabled(near); tw.housesFar.setEnabled(!near); }
+    }
+  });
 
   // Interface
   $('go-marvao').onclick = () => flyTo(cam, towns[0].summit, 300);

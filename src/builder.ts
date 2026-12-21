@@ -100,6 +100,33 @@ export class Builder {
       Builder.mat(pos, new Vector3(diameter, height, diameter), rotY), color, 0, undefined, 'cyl');
   }
 
+  /** Cilindro com rotação completa (ex.: cumeeira deitada ao longo da casa). */
+  cylinderR(pos: Vector3, diameter: number, height: number, color: RGB, tess: number, rotY: number, rotX: number, rotZ: number) {
+    this.push(VertexData.CreateCylinder({ height: 1, diameterTop: 1, diameterBottom: 1, tessellation: tess }),
+      Builder.mat(pos, new Vector3(diameter, height, diameter), rotY, rotX, rotZ), color, 0, undefined, 'cyl');
+  }
+
+  /**
+   * Polígono convexo plano (em leque), virado para "outward". Coordenadas locais transformadas por m.
+   * uv opcional em metros; sem uv, projeção pela normal.
+   */
+  poly(pts: Vector3[], outward: Vector3, color: RGB, m: Matrix, uv?: number[], jitter = 0) {
+    const positions: number[] = [];
+    for (const p of pts) positions.push(p.x, p.y, p.z);
+    const idx: number[] = [];
+    for (let i = 1; i < pts.length - 1; i++) idx.push(0, i, i + 1);
+    const nr: number[] = [];
+    VertexData.ComputeNormals(positions, idx, nr);
+    if (nr[0] * outward.x + nr[1] * outward.y + nr[2] * outward.z < 0) {
+      for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
+      for (let i = 0; i < nr.length; i++) nr[i] = -nr[i];
+    }
+    const vd = new VertexData();
+    vd.positions = positions; vd.indices = idx; vd.normals = nr;
+    if (uv) vd.uvs = uv;
+    this.push(vd, m, color, jitter, undefined, uv ? 'given' : 'box');
+  }
+
   cone(pos: Vector3, diameter: number, height: number, color: RGB, tess = 8) {
     this.push(VertexData.CreateCylinder({ height: 1, diameterTop: 0, diameterBottom: 1, tessellation: tess }),
       Builder.mat(pos, new Vector3(diameter, height, diameter)), color, 0, undefined, 'cyl');

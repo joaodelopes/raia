@@ -10,7 +10,7 @@ import { buildingModel, scaffoldModel, figureModel, cargoModel } from './models'
 const FIG_SCALE = 2.6;
 /** Edifícios com lume aceso: fumo na chaminé quando trabalham (posição local da chaminé). */
 const SMOKE: Partial<Record<BuildingType, [number, number, number]>> = {
-  padaria: [4.5, 5.2, 0], armeiro: [3, 7.8, 1.5], quinta: [-10, 7.2, 0], casa: [2, 8.2, 0]
+  padaria: [4.5, 5.2, 0], armeiro: [3, 7.8, 1.5], quinta: [-10, 7.2, 0], casa: [2, 8.4, 0.9]
 };
 
 /** Liga o estado da simulação ao que se vê: edifícios, obras, colonos, estradas, incursões e fronteira. */
@@ -82,8 +82,13 @@ export class GameView {
     return h;
   }
 
+  /** Figuras exageradas ao longe (para se verem) e quase à escala ao perto. */
+  private figScale = FIG_SCALE;
+
   sync(realDt: number) {
     this.time += realDt;
+    const cam = this.scene.activeCamera as { radius?: number } | null;
+    this.figScale = Math.max(1.15, Math.min(FIG_SCALE, (cam?.radius ?? 300) / 110));
     const s = this.game.s;
     const alive = new Set<number>();
     for (const b of s.buildings) {
@@ -134,7 +139,7 @@ export class GameView {
     this.syncBorder();
   }
 
-  private compose(out: Float32Array, i: number, x: number, z: number, yaw: number, scale = FIG_SCALE, walk = 0) {
+  private compose(out: Float32Array, i: number, x: number, z: number, yaw: number, scale = this.figScale, walk = 0) {
     // Passo: pequeno salto ritmado enquanto anda.
     const y = this.ground(x, z) + (walk ? Math.abs(Math.sin(this.time * 9 + walk)) * 0.35 : 0);
     const c = Math.cos(yaw) * scale, sn = Math.sin(yaw) * scale, o = i * 16;
@@ -151,8 +156,8 @@ export class GameView {
       if (n >= 1024) break;
       const x = c.from.x + (c.to.x - c.from.x) * c.t, z = c.from.z + (c.to.z - c.from.z) * c.t;
       const yaw = Math.atan2(c.to.x - c.from.x, c.to.z - c.from.z);
-      this.compose(this.buf.car, n++, x, z, yaw, FIG_SCALE, c.id);
-      if (c.cargo) this.compose(this.buf.crg, k++, x, z, yaw, FIG_SCALE, c.id);
+      this.compose(this.buf.car, n++, x, z, yaw, this.figScale, c.id);
+      if (c.cargo) this.compose(this.buf.crg, k++, x, z, yaw, this.figScale, c.id);
     }
     this.carriers.thinInstanceCount = n; this.carriers.thinInstanceBufferUpdated('matrix');
     this.cargo.thinInstanceCount = k; this.cargo.thinInstanceBufferUpdated('matrix');
@@ -163,7 +168,7 @@ export class GameView {
       const yaw = target ? Math.atan2(target.x - raid.x, target.z - raid.z) : 0;
       for (let i = 0; i < raid.strength && r < 512; i++) {
         const row = Math.floor(i / 4), col = (i % 4) - 1.5;
-        this.compose(this.buf.rai, r++, raid.x + Math.cos(yaw) * col * 3 - Math.sin(yaw) * row * 3, raid.z - Math.sin(yaw) * col * 3 - Math.cos(yaw) * row * 3, yaw, FIG_SCALE, i + 1);
+        this.compose(this.buf.rai, r++, raid.x + Math.cos(yaw) * col * 3 - Math.sin(yaw) * row * 3, raid.z - Math.sin(yaw) * col * 3 - Math.cos(yaw) * row * 3, yaw, this.figScale, i + 1);
       }
     }
     this.raiders.thinInstanceCount = r; this.raiders.thinInstanceBufferUpdated('matrix');

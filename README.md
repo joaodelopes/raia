@@ -37,9 +37,13 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `src/builder.ts`, `src/textures.ts` | Malhas juntas com UV em metros e um material por textura (cal, telha, granito, madeira, folhagem) |
 | `src/vegetation.ts` | Montado (sobreiro, azinheira), castinçal, olival em linhas, esteva e rochas, por instâncias em quadrículas |
 | `src/settlement.ts` | Vila amuralhada gerada a partir do planalto real: muralha, cubelos, castelo, torre de menagem, cisterna, igreja, casario caiado |
+| `src/architecture.ts` | Casa alentejana (cunhais, cimalha, telhado com beirado e cumeeira, janelas com portadas, chaminé), versão leve para longe |
+| `src/rivers.ts` | Sever e ribeiras: leito escavado no relevo, água com reflexo do céu e ondas, freixos nas margens |
+| `src/clutter.ts` | Tufos de erva e flores do campo junto à câmara (qualidade alta) |
 | `src/camera.ts` | Câmara de estratégia (arrastar, pinça, rodar) |
 | `src/i18n.ts` | Português e inglês |
 | `public/data/terrain.*` | Recorte do relevo (gerado por `tools/dem.py`) |
+| `public/data/rios.json` | Linhas de água traçadas do relevo por `tools/rivers.py` (enchimento de depressões, escoamento D8, área drenada) |
 | `public/tex/*.jpg` | Texturas próprias, desenhadas em código por `tools/textures.py` (que também gera `src/texmeta.ts`) |
 
 ## Dados

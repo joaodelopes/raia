@@ -1,5 +1,8 @@
 import { Mesh, Scene } from '@babylonjs/core';
 import { Builder, C, v, RGB, tag } from '../builder';
+import { houseDetailed } from '../architecture';
+
+const SHUTTER: RGB = tag([0.2, 0.42, 0.28], 'madeira');
 import type { BuildingType } from '../sim/data';
 
 const madeira: RGB = tag([0.45, 0.3, 0.18], 'madeira');
@@ -11,18 +14,13 @@ const cortica: RGB = [0.66, 0.38, 0.2];
 export function buildingModel(type: BuildingType, scene: Scene): { body: Mesh; sails?: Mesh } {
   const b = new Builder();
   let sails: Mesh | undefined;
-  const house = (x: number, z: number, w: number, d: number, h: number, wall: RGB = C.cal, roof: RGB = C.telha) => {
-    b.box(v(x, h / 2 - 1, z), v(w, h + 2, d), wall, 0, 0.03);
-    b.box(v(x, 0.5, z), v(w + 0.06, 1, d + 0.06), C.barraAzul);
-    b.gable(v(x, h, z), w + 0.6, d + 0.6, 1.8, roof);
-    facade(b, x, z - d / 2, w, h);
-    facade(b, x, z + d / 2, w, h, true);
-  };
+  // Casa alentejana com o mesmo pormenor do casario das vilas.
+  const house = (x: number, z: number, w: number, d: number, h: number, chimney: number | null = null) =>
+    houseDetailed(b, { x, z, y: 0, rot: 0, w, d, h, rh: 1.8, trim: C.barraAzul, shutter: SHUTTER, chimney, storeys: 1, seed: Math.round(w * 100 + h * 10) });
   switch (type) {
     case 'castelo': break;
     case 'casa':
-      house(0, 0, 8, 7, 4.5);
-      b.box(v(2, 6.4, 0), v(1.3, 3, 1.3), C.cal);
+      house(0, 0, 8, 7, 4.5, 2);
       break;
     case 'lenhador':
       b.box(v(0, 1.6, 0), v(7, 4.2, 6), madeira, 0, 0.08);

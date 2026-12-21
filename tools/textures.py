@@ -363,6 +363,18 @@ def foliage():
 
 foliage()
 
+# ---------------------------------------------------------------- água (só mapa de relevo das ondas)
+def water():
+    big = fractal(100, 2.6, 0.004, 0.08)
+    ripple = fractal(101, 1.6, 0.03, 0.3)
+    # ondas alongadas na direção da corrente (v)
+    stretched = np.asarray(Image.fromarray(((ripple - ripple.min()) / np.ptp(ripple) * 255).astype(np.uint8)).resize((N, N // 3)).resize((N, N), Image.BICUBIC), np.float32) / 255
+    h = big * 1.5 + stretched * 4 + ripple * 0.8
+    save_normal('agua', h, 0.9)
+
+
+water()
+
 ts = os.path.join(os.path.dirname(__file__), '..', 'src', 'texmeta.ts')
 with open(ts, 'w') as f:
     f.write('// Gerado por tools/textures.py: cor média de cada textura (para corrigir a tinta por vértice).\n')

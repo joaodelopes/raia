@@ -1,5 +1,6 @@
 import { Mesh, Scene, Vector3 } from '@babylonjs/core';
-import { Builder, C, v, RGB } from './builder';
+import { houseSpec, houseDetailed, houseSimple, roof } from './architecture';
+import { Builder, C, v, RGB, tag } from './builder';
 import { Terrain } from './terrain';
 import { Rng } from './noise';
 
@@ -23,6 +24,9 @@ export interface Settlement {
   summit: Vector3;
   radius: number;
   mesh: Mesh;
+  /** Casario com pormenor (perto da câmara) e simples (longe). */
+  housesNear: Mesh;
+  housesFar: Mesh;
   /** Contorno das muralhas (pontos no mundo). */
   wall: { x: number; z: number }[];
 }
@@ -117,11 +121,7 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef): S
   const ix = cxC + ax * (cw * 0.5 + 30), iz = czC + az * (cw * 0.5 + 30);
   if (inside(ix, iz, 8)) {
     const ig = ground(ix, iz);
-    b.box(v(ix, ig + 4, iz), v(24, 12, 11), C.cal, yaw);
-    b.gable(v(ix, ig + 10, iz), 24.5, 11.6, 3.5, C.telha, yaw);
-    const bx = ix - ax * 12, bz = iz - az * 12;
-    b.box(v(bx, ig + 7, bz), v(4.5, 18, 4.5), C.cal, yaw);
-    b.cone(v(bx, ig + 17.5, bz), 5, 3.5, C.telha, 4);
+    church(b, ix, iz, ig, yaw, ax, az);
   }
 
   // 6) Casario caiado em quarteirões ao longo do eixo, com ruas estreitas.
@@ -144,13 +144,24 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef): S
     if (inside(x, z, -6) || t.slopeAt(x, z) > 0.4) continue;
     houses.push({ x, z, rot: a + Math.PI / 2 });
   }
-  for (const hs of houses) house(b, ground, hs.x, hs.z, hs.rot, rng);
+  // O casario é feito duas vezes: com pormenor (perto) e simples (longe).
+  const near = new Builder(), far = new Builder();
+  for (const hs of houses) {
+    const y = Math.min(ground(hs.x - 3, hs.z - 3), ground(hs.x + 3, hs.z + 3), ground(hs.x, hs.z));
+    const spec = houseSpec(rng, hs.x, hs.z, y, hs.rot);
+    houseDetailed(near, spec);
+    houseSimple(far, spec);
+  }
 
   const mesh = b.build(`vila_${def.id}`, scene);
   mesh.freezeWorldMatrix();
   mesh.isPickable = false;
+  const housesNear = near.build(`casario_${def.id}`, scene);
+  const housesFar = far.build(`casario_l_${def.id}`, scene);
+  for (const m of [housesNear, housesFar]) { m.freezeWorldMatrix(); m.isPickable = false; }
+  housesNear.setEnabled(false);
   const radius = Math.max(...sm) + 40;
-  return { def, center: v(cx, ground(cx, cz), cz), summit, radius, mesh, wall: poly };
+  return { def, center: v(cx, ground(cx, cz), cz), summit, radius, mesh, housesNear, housesFar, wall: poly };
 }
 
 type G = (x: number, z: number) => number;
@@ -207,27 +218,32 @@ function merlons(b: Builder, x: number, z: number, top: number, w: number, d: nu
   }
 }
 
-/** Casa alentejana: paredes caiadas, barra colorida, telha de canudo e chaminé alta. */
-function house(b: Builder, g: G, x: number, z: number, rot: number, rng: Rng) {
-  const w = rng.range(6, 9), d = rng.range(6.5, 8.5), h = rng.range(3.6, 6.2);
-  const y = Math.min(g(x - 3, z - 3), g(x + 3, z + 3), g(x, z));
-  b.box(v(x, y + h / 2 - 2, z), v(w, h + 4, d), C.cal, rot, 0.03);
-  const barra: RGB = rng.next() < 0.5 ? C.barraAzul : rng.next() < 0.6 ? C.barraOcre : [0.6, 0.6, 0.6];
-  b.box(v(x, y + 0.5, z), v(w + 0.08, 1.0, d + 0.08), barra, rot);
-  // Porta e janela com moldura colorida na fachada da rua.
-  const ca0 = Math.cos(rot), sa0 = Math.sin(rot);
-  const P = (lx: number, ly: number, lz: number) => v(x + lx * ca0 + lz * sa0, y + ly, z - lx * sa0 + lz * ca0);
-  const frame: RGB = barra === C.barraOcre ? C.barraOcre : C.barraAzul;
-  b.box(P(-w * 0.18, 1.2, -d / 2 - 0.05), v(1.5, 2.5, 0.1), frame, rot);
-  b.box(P(-w * 0.18, 1.1, -d / 2 - 0.1), v(1.1, 2.2, 0.1), [0.34, 0.22, 0.13], rot);
-  const wy = Math.min(h - 1.1, 2.5);
-  b.box(P(w * 0.22, wy, -d / 2 - 0.05), v(1.2, 1.2, 0.1), frame, rot);
-  b.box(P(w * 0.22, wy, -d / 2 - 0.1), v(0.85, 0.9, 0.1), [0.14, 0.12, 0.12], rot);
-  b.gable(v(x, y + h - 2 + 2, z), w + 0.6, d + 0.6, rng.range(1.3, 2.0), C.telha, rot);
-  if (rng.next() < 0.7) {
-    const ox = (rng.next() - 0.5) * w * 0.6;
-    const ca = Math.cos(rot), sa = Math.sin(rot);
-    b.box(v(x + ox * ca, y + h + 2.0, z - ox * sa), v(1.3, 3.2, 1.3), C.cal, rot);
-    b.box(v(x + ox * ca, y + h + 3.8, z - ox * sa), v(1.6, 0.4, 1.6), C.cal, rot);
+/** Igreja matriz: nave caiada com cunhais e cornija de granito, portal, janelas altas e torre sineira. */
+function church(b: Builder, ix: number, iz: number, ig: number, yaw: number, ax: number, az: number) {
+  const ca = Math.cos(yaw), sa = Math.sin(yaw);
+  const P = (lx: number, ly: number, lz: number) => v(ix + lx * ca + lz * sa, ig + ly, iz - lx * sa + lz * ca);
+  const W = 24, D = 11, H = 10;
+  b.box(P(0, H / 2 - 1, 0), v(W, H + 2, D), C.cal, yaw, 0.02);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(P(sx * (W / 2 - 0.3), H / 2, sz * (D / 2 - 0.3)), v(0.7, H, 0.7), C.granito, yaw);
+  b.box(P(0, H - 0.3, 0), v(W + 0.3, 0.5, D + 0.3), C.granito, yaw);
+  roof(b, P(0, H, 0), yaw, W, D, 3.6, 0.25, 0.4, 0.25);
+  const dark: RGB = [0.1, 0.1, 0.12];
+  for (const sz of [-1, 1]) for (const lx of [-6, 0, 6]) {
+    b.box(P(lx, 5.5, sz * (D / 2 + 0.04)), v(1.5, 3.4, 0.1), C.granito, yaw);
+    b.box(P(lx, 5.5, sz * (D / 2 + 0.08)), v(0.9, 2.8, 0.1), dark, yaw);
   }
+  // Portal de granito na fachada principal (topo da nave virado para longe do castelo).
+  b.box(P(W / 2 + 0.05, 2.2, 0), v(0.2, 4.6, 3.4), C.granito, yaw);
+  b.box(P(W / 2 + 0.12, 1.9, 0), v(0.1, 3.8, 2.2), tag([0.36, 0.22, 0.13], 'madeira'), yaw);
+  b.box(P(W / 2 + 0.06, 7.5, 0), v(0.1, 1.6, 1.6), dark, yaw); // óculo
+  // Torre sineira com sineiras e coruchéu.
+  const bx = ix - ax * 12, bz = iz - az * 12;
+  const T = (ly: number) => v(bx, ig + ly, bz);
+  b.box(T(8), v(4.8, 20, 4.8), C.cal, yaw, 0.02);
+  b.box(T(13.6), v(5.1, 0.4, 5.1), C.granito, yaw);
+  for (const [lx, lz] of [[0, 2.45], [0, -2.45], [2.45, 0], [-2.45, 0]]) {
+    b.box(v(bx + lx * ca + lz * sa, ig + 15.6, bz - lx * sa + lz * ca), v(lz ? 1.6 : 0.1, 2.4, lz ? 0.1 : 1.6), dark, yaw);
+  }
+  b.box(T(17.9), v(5.2, 0.5, 5.2), C.granito, yaw);
+  b.cone(T(19.9), 5.6, 3.6, C.telha, 4);
 }

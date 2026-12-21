@@ -13,6 +13,8 @@ export class Terrain {
   mesh!: Mesh;
   /** true = sombreado cozido nas cores (sem luzes); false = iluminado em tempo real com sombras. */
   baked = false;
+  /** Distância à água mais próxima (rios), se houver. */
+  water?: { distToWater(x: number, z: number): number };
 
   constructor(meta: TerrainMeta, heights: Float32Array) {
     this.meta = meta;
@@ -106,6 +108,16 @@ export class Terrain {
     this.mesh.updateVerticesData('splat', this.splat);
   }
 
+  /** Pesos do solo no vértice mais próximo: [erva seca, terra, rocha]. */
+  splatAt(x: number, z: number): [number, number, number] {
+    if (!this.splat) return [0, 0, 0];
+    const n = this.grid, m = this.meta;
+    const c = Math.max(0, Math.min(n - 1, Math.round((x / m.widthM + 0.5) * (n - 1))));
+    const r = Math.max(0, Math.min(n - 1, Math.round((0.5 - z / m.depthM) * (n - 1))));
+    const i = (r * n + c) * 4;
+    return [this.splat[i], this.splat[i + 1], this.splat[i + 2]];
+  }
+
   /** Pinta o interior de um polígono (com uma orla de uma célula). */
   paintPolygon(poly: { x: number; z: number }[], w: [number, number, number]) {
     if (!this.splat || !this.mesh) return;
@@ -166,10 +178,16 @@ export class Terrain {
         const dry = Math.min(1, smoothstep(0.6, 0.8, fbm(x / 260, z / 260, 3, 5)) * 0.75 + smoothstep(0.62, 0.86, fbm(x / 90, z / 90, 3, 21)) * 0.3) * (1 - 0.6 * smoothstep(0.55, 0.85, hn));
         const dirt = smoothstep(0.62, 0.84, nz2) * 0.6;
         const rock = smoothstep(0.36, 0.72, slope) * (0.65 + 0.35 * nz2);
-        splat[i * 4] = dry * (1 - rock); splat[i * 4 + 1] = dirt * (1 - rock); splat[i * 4 + 2] = rock; splat[i * 4 + 3] = 0;
+        // Junto aos rios: erva mais verde e uma margem de terra/areia.
+        const dw = this.water ? this.water.distToWater(x, z) : 1e9;
+        const wet = 1 - smoothstep(4, 40, dw);
+        const bank = 1 - smoothstep(-6, 14, dw);
+        const dryW = dry * (1 - wet), dirtW = Math.max(dirt * (1 - wet * 0.5), bank * 0.75);
+        splat[i * 4] = dryW * (1 - rock); splat[i * 4 + 1] = dirtW * (1 - rock * (1 - bank)); splat[i * 4 + 2] = rock * (1 - bank); splat[i * 4 + 3] = 0;
         // Tinta de grande escala: pastos mais viçosos e outros mais pálidos; serra mais verde.
         let col = mix([0.9, 1.0, 0.88], [1.1, 1.02, 0.9], nz);
         col = mix(col, [0.86, 1.04, 0.86], smoothstep(0.55, 0.85, hn) * 0.6);
+        col = mix(col, [0.84, 1.06, 0.84], wet * 0.7);
         colors[i * 4] = col[0]; colors[i * 4 + 1] = col[1]; colors[i * 4 + 2] = col[2]; colors[i * 4 + 3] = 1;
       }
     }

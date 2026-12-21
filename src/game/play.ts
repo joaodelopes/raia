@@ -22,6 +22,7 @@ export function startGame(scene: Scene, cam: ArcRotateCamera, terrain: Terrain, 
     slope: (x: number, z: number) => terrain.slopeAt(x, z),
     inBounds: (x: number, z: number) => x > terrain.xMin + 50 && x < terrain.xMax - 50 && z > terrain.zMin + 50 && z < terrain.zMax - 50,
     blocked: (x: number, z: number, r: number) => towns.some(s => Math.hypot(x - s.center.x, z - s.center.z) < s.radius + r)
+      || (terrain.water ? terrain.water.distToWater(x, z) < r * 0.6 : false)
   };
   let saved: GameState | undefined;
   try { const raw = localStorage.getItem(SAVE_KEY); if (raw) saved = JSON.parse(raw); } catch { /* gravação estragada: começa de novo */ }

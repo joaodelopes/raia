@@ -4,7 +4,7 @@ import { Terrain, smoothstep } from './terrain';
 import { fbm, Rng } from './noise';
 
 /** Espécies da Raia em S. Mamede. Modelos de poucos polígonos, desenhados por instâncias. */
-type Species = 'sobreiro' | 'azinheira' | 'oliveira' | 'castanheiro' | 'esteva' | 'rocha';
+type Species = 'sobreiro' | 'azinheira' | 'oliveira' | 'castanheiro' | 'freixo' | 'esteva' | 'rocha';
 
 const mixRGB = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
@@ -58,6 +58,12 @@ function model(sp: Species, scene: Scene, sd: number): Mesh {
       crown(b, rng, v(0, 7.6, 0), v(3.6, 3.5, 3.6), n(9), [0.1, 0.22, 0.05], [0.52, 0.74, 0.24], sd);
       break;
     }
+    case 'freixo': {
+      // Freixo das margens: tronco claro e alto, copa oval verde-clara.
+      b.cylinder(v(0, 2.4, 0), 0.7, 4.8, [0.5, 0.47, 0.42], 7, 0.6);
+      crown(b, rng, v(0, 7.2, 0), v(2.5, 3.3, 2.5), n(7), [0.12, 0.25, 0.07], [0.56, 0.74, 0.28], sd);
+      break;
+    }
     case 'esteva': {
       // Esteva com flores brancas de pétalas grandes.
       crown(b, rng, v(0, 0.7, 0), v(1.1, 0.6, 1.0), 2, [0.14, 0.24, 0.1], [0.36, 0.5, 0.24]);
@@ -89,6 +95,7 @@ function liteModel(sp: Species, scene: Scene): Mesh {
     case 'sobreiro': trunk(3, 0.8, [0.66, 0.28, 0.14]); leaf(v(0, 4.3, 0), v(7, 3.4, 6.4), [0.16, 0.3, 0.1], [0.42, 0.58, 0.22], 1, 0); break;
     case 'azinheira': trunk(2.6, 0.7, [0.4, 0.36, 0.31]); leaf(v(0, 4.0, 0), v(5.8, 4.2, 5.8), [0.16, 0.28, 0.12], [0.38, 0.52, 0.24], 1, 0); break;
     case 'oliveira': trunk(1.6, 0.6, [0.42, 0.37, 0.3]); leaf(v(0, 2.6, 0), v(3.6, 2.5, 3.4), [0.24, 0.32, 0.16], [0.5, 0.62, 0.32], 1, 0); break;
+    case 'freixo': trunk(4.8, 0.7, [0.5, 0.47, 0.42]); leaf(v(0, 7.2, 0), v(5.4, 7, 5.4), [0.12, 0.25, 0.07], [0.56, 0.74, 0.28], 1, 0); break;
     case 'castanheiro': trunk(5, 0.9, [0.36, 0.26, 0.18]); leaf(v(0, 8, 0), v(7.6, 8, 7.6), [0.14, 0.3, 0.08], [0.44, 0.66, 0.2], 1, 0); break;
     case 'esteva': leaf(v(0, 0.6, 0), v(2.2, 1.3, 2.0), [0.18, 0.28, 0.12], [0.36, 0.5, 0.24], 0, 0); break;
     case 'rocha': stone(v(0, 0.4, 0), v(3.5, 2.2, 2.6), [0.6, 0.58, 0.54], 0.15, 0); break;
@@ -122,6 +129,8 @@ export interface VegetationOptions {
   /** Contornos de muralhas: sem árvores lá dentro nem encostadas a elas. */
   walls?: { x: number; z: number }[][];
   villages: { x: number; z: number }[]; // onde há olival à volta
+  /** Rios: sem árvores na água e galeria de freixos nas margens. */
+  rivers?: { lines: { x: number; z: number; w: number }[][]; distToWater(x: number, z: number): number };
 }
 
 /**
@@ -139,7 +148,7 @@ export class Vegetation {
 
   build() {
     const t = this.terrain, o = this.opt;
-    const species: Species[] = ['sobreiro', 'azinheira', 'oliveira', 'castanheiro', 'esteva', 'rocha'];
+    const species: Species[] = ['sobreiro', 'azinheira', 'oliveira', 'castanheiro', 'freixo', 'esteva', 'rocha'];
     const bases = new Map<Species, Mesh>(species.map(s => [s, model(s, this.scene, o.detail)]));
     const lites = new Map<Species, Mesh>(species.map(s => [s, liteModel(s, this.scene)]));
     const cs = o.chunkSize;
@@ -163,7 +172,8 @@ export class Vegetation {
       this.count++;
     };
     const excluded = (x: number, z: number) => o.exclusions.some(e => (x - e.x) ** 2 + (z - e.z) ** 2 < e.r * e.r)
-      || (o.walls ?? []).some(w => insidePoly(w, x, z, 30));
+      || (o.walls ?? []).some(w => insidePoly(w, x, z, 30))
+      || (o.rivers ? o.rivers.distToWater(x, z) < 15 : false);
     const range = t.meta.maxH - t.meta.minH;
     const rng = new Rng(1234);
 
@@ -206,6 +216,21 @@ export class Vegetation {
           const x = cx + i * ca - j * sa, z = cz + i * sa + j * ca;
           if (excluded(x, z) || t.slopeAt(x, z) > 0.35) continue;
           add('oliveira', x + rng.range(-0.6, 0.6), z + rng.range(-0.6, 0.6), rng.range(0.8, 1.15), rng.next() * 6);
+        }
+      }
+    }
+
+    // 2b) Galeria ribeirinha: freixos e alguns sobreiros ao longo das margens.
+    for (const l of o.rivers?.lines ?? []) {
+      for (let i = 1; i < l.length - 1; i += 3) {
+        const p = l[i], q = l[i + 1];
+        const tl = Math.hypot(q.x - p.x, q.z - p.z) || 1, nx = -(q.z - p.z) / tl, nz = (q.x - p.x) / tl;
+        for (const side of [-1, 1]) {
+          if (rng.next() > 0.45 * Math.sqrt(o.density / 0.6)) continue;
+          const off = p.w / 2 + rng.range(17, 30);
+          const x = p.x + nx * off * side + rng.range(-3, 3), z = p.z + nz * off * side + rng.range(-3, 3);
+          if (excluded(x, z) || t.slopeAt(x, z) > 0.6) continue;
+          add(rng.next() < 0.8 ? 'freixo' : 'sobreiro', x, z, rng.range(0.8, 1.2), rng.next() * 6);
         }
       }
     }
