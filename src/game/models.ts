@@ -19,6 +19,21 @@ export function buildingModel(type: BuildingType, scene: Scene): { body: Mesh; s
     body.isPickable = false;
     return { body };
   }
+  // Os outros edifícios do jogador também estão modelados no Blender (edificios.json).
+  const edif = kitRef.edif, k = edif ? edif.index(type) : -1;
+  if (edif && k >= 0) {
+    const body = edif.single(k, C.barraAzul, scene, `m_${type}`);
+    body.isPickable = false;
+    let sails: Mesh | undefined;
+    const kv = edif.index(`${type}_velas`), pv = edif.variants[k].pivot;
+    if (kv >= 0 && pv) {
+      sails = edif.single(kv, C.barraAzul, scene, `velas`);
+      sails.isPickable = false;
+      sails.parent = body;
+      sails.position.set(...pv);
+    }
+    return { body, sails };
+  }
   const b = new Builder();
   let sails: Mesh | undefined;
   // Casa alentejana com o mesmo pormenor do casario das vilas.
@@ -144,8 +159,15 @@ export function scaffoldModel(scene: Scene): Mesh {
   return m;
 }
 
-/** Figura humana simples (escala exagerada para se ver de longe). */
-export function figureModel(scene: Scene, tunic: RGB, spear = false): Mesh {
+/** Figura humana (escala exagerada para se ver de longe): modelo do Blender ou, sem ele, feita em código. */
+export function figureModel(scene: Scene, tunic: RGB, spear = false, kind?: 'colono' | 'soldado' | 'castelhano'): Mesh {
+  const edif = kitRef.edif, k = edif && kind ? edif.index(kind) : -1;
+  if (edif && k >= 0) {
+    const m = edif.single(k, [1, 1, 1], scene, 'fig');
+    m.isPickable = false;
+    m.makeGeometryUnique();
+    return m;
+  }
   const b = new Builder();
   // Proporções de boneco: cabeça grande, túnica, cinto e chapéu, para se lerem de longe.
   b.cylinder(v(-0.15, 0.3, 0), 0.22, 0.6, [0.3, 0.22, 0.15], 5);
@@ -168,6 +190,12 @@ export function figureModel(scene: Scene, tunic: RGB, spear = false): Mesh {
 }
 
 export function cargoModel(scene: Scene): Mesh {
+  const edif = kitRef.edif, k = edif ? edif.index('carga') : -1;
+  if (edif && k >= 0) {
+    const m = edif.single(k, [1, 1, 1], scene, 'carga');
+    m.isPickable = false;
+    return m;
+  }
   const b = new Builder();
   b.box(v(0, 1.3, -0.45), v(0.8, 0.8, 0.5), madeiraClara);
   const m = b.build('carga', scene);

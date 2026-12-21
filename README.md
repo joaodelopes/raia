@@ -40,7 +40,7 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `src/architecture.ts` | Casa alentejana (cunhais, cimalha, telhado com beirado e cumeeira, janelas com portadas, chaminé), versão leve para longe |
 | `src/rivers.ts` | Sever e ribeiras: leito escavado no relevo, água com reflexo do céu e ondas, freixos nas margens |
 | `src/clutter.ts` | Tufos de erva e flores do campo junto à câmara (qualidade alta) |
-| `src/models.ts` | Carrega os modelos do Blender: casas (instâncias com a cor da barra por casa), módulos das muralhas e do castelo, e árvores (casca e cachos de folhas recortados) |
+| `src/models.ts` | Carrega os modelos do Blender: casas e edifícios (instâncias com a cor da barra por casa), módulos das muralhas e do castelo, e árvores (casca e cachos de folhas recortados) |
 | `src/camera.ts` | Câmara de estratégia (arrastar, pinça, rodar) |
 | `src/i18n.ts` | Português e inglês |
 | `public/data/terrain.*` | Recorte do relevo (gerado por `tools/dem.py`) |
@@ -49,6 +49,8 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `public/models/casa_*` | Casas alentejanas modeladas no Blender por `tools/blender/casas.py`: telha de canudo uma a uma, molduras, portadas e chaminé, cozidas (cor, sombra e relevo) para uma malha leve |
 | `public/models/forte_*` | Muralhas e castelo em módulos de `tools/blender/muralhas.py` (pano com adarve e ameias, cubelo, torre com balcão de matacães, torre de menagem, porta em arco quebrado), com cantaria de granito cozida; o jogo junta-os ao longo das muralhas, em degraus a seguir o relevo |
 | `public/models/arv_*`, `folhas.webp`, `casca.jpg` | Árvores de `tools/blender/arvores.py` (ramos que crescem por espécie, oclusão por raios) e folhas e casca de `tools/blender/folhas.py` |
+| `public/models/edif_*`, `edificios.json` | Tudo o resto, de `tools/blender/edificios.py` (com peças comuns em `geo2.py`): igreja e cisterna de Marvão, os edifícios do jogador (lenhador, pedreira, quinta, moinho com velas que giram, padaria com forno, corticeiro, mercado com pelourinho, armeiro, quartel, torre), as pessoas (colono, soldado da Ordem de Cristo, castelhano, carregador), estevas em flor e penedos de granito |
+| `public/models/seara.*` | Textura de seara que se repete (espigas, papoilas e centáureas), cozida por `edificios.py` e estendida sobre o relevo à volta das quintas |
 
 ## Modelos do Blender
 
@@ -60,6 +62,8 @@ python3 -m venv ~/bpyenv && ~/bpyenv/bin/pip install bpy pillow
 ~/bpyenv/bin/python tools/blender/folhas.py    # folhas e casca
 ~/bpyenv/bin/python tools/blender/arvores.py   # árvores
 ~/bpyenv/bin/python tools/blender/muralhas.py  # muralhas e castelo (cerca de 3 min)
+~/bpyenv/bin/python tools/blender/edificios.py # igreja, cisterna, edifícios, pessoas, estevas, penedos e seara
+RAIA_ONLY=padaria,seara ~/bpyenv/bin/python tools/blender/edificios.py  # só alguns
 ```
 
 ## Dados

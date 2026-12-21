@@ -1,0 +1,132 @@
+[
+ {
+  "i": 0,
+  "name": "igreja",
+  "tris": 3093
+ },
+ {
+  "i": 1,
+  "name": "cisterna",
+  "tris": 931
+ },
+ {
+  "i": 2,
+  "name": "lenhador",
+  "tris": 796,
+  "smoke": [
+   -3.6,
+   6.564,
+   2.3
+  ]
+ },
+ {
+  "i": 3,
+  "name": "pedreira",
+  "tris": 1282
+ },
+ {
+  "i": 4,
+  "name": "quinta",
+  "tris": 1372,
+  "smoke": [
+   -10.8,
+   7.094,
+   1.9
+  ]
+ },
+ {
+  "i": 5,
+  "name": "moinho",
+  "tris": 654,
+  "pivot": [
+   0.0,
+   9.9,
+   3.3
+  ]
+ },
+ {
+  "i": 6,
+  "name": "moinho_velas",
+  "tris": 664
+ },
+ {
+  "i": 7,
+  "name": "padaria",
+  "tris": 1158,
+  "smoke": [
+   3.4,
+   3.5,
+   -0.55
+  ]
+ },
+ {
+  "i": 8,
+  "name": "corticeiro",
+  "tris": 480,
+  "smoke": [
+   -2.6,
+   3.7,
+   -3.7
+  ]
+ },
+ {
+  "i": 9,
+  "name": "mercado",
+  "tris": 2922
+ },
+ {
+  "i": 10,
+  "name": "armeiro",
+  "tris": 1302,
+  "smoke": [
+   -4.0,
+   5.7,
+   3.25
+  ]
+ },
+ {
+  "i": 11,
+  "name": "quartel",
+  "tris": 1548,
+  "smoke": [
+   3.8,
+   10.4,
+   3.1
+  ]
+ },
+ {
+  "i": 12,
+  "name": "torre",
+  "tris": 602
+ },
+ {
+  "i": 13,
+  "name": "colono",
+  "tris": 660
+ },
+ {
+  "i": 14,
+  "name": "soldado",
+  "tris": 868
+ },
+ {
+  "i": 15,
+  "name": "castelhano",
+  "tris": 856
+ },
+ {
+  "i": 16,
+  "name": "carga",
+  "tris": 120
+ },
+ {
+  "i": 17,
+  "name": "esteva",
+  "tris": 376
+ },
+ {
+  "i": 18,
+  "name": "penedo",
+  "tris": 480
+ }
+]

@@ -64,12 +64,16 @@ class TintMaskPlugin extends MaterialPluginBase {
   }
 }
 
-export interface HouseVariant { i: number; w: number; d: number; h: number; rh: number; chimney: number | null; tris: number; storeys: number; name?: string }
+export interface HouseVariant {
+  i: number; w: number; d: number; h: number; rh: number; chimney: number | null; tris: number; storeys: number; name?: string;
+  /** Edifícios (edificios.json): saída do fumo e eixo das velas do moinho, em coordenadas locais. */
+  smoke?: [number, number, number]; pivot?: [number, number, number];
+}
 
 export interface HouseInstance { variant: number; x: number; y: number; z: number; rot: number; sx: number; sy: number; sz: number; tint: RGB }
 
-/** Kit carregado no arranque (os modelos do jogo vão buscá-lo aqui). */
-export const kitRef: { kit?: HouseKit } = {};
+/** Kits carregados no arranque (os modelos do jogo vão buscá-los aqui): casas e edifícios. */
+export const kitRef: { kit?: HouseKit; edif?: HouseKit } = {};
 
 /** Índices dos módulos em fortes.json. */
 export const FORT = { pano: 0, cubelo: 1, torre: 2, menagem: 3, porta: 4 } as const;
@@ -104,6 +108,11 @@ export class HouseKit {
     });
     for (const v of info) v.storeys = v.h > 5.2 ? 2 : 1;
     return new HouseKit(info, geos, mats);
+  }
+
+  /** Índice do modelo com este nome (edificios.json), ou -1. */
+  index(name: string): number {
+    return this.variants.findIndex(v => v.name === name);
   }
 
   /** Uma casa solta (edifício do jogador), com a tinta fixa nos vértices. */

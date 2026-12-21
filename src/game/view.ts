@@ -1,5 +1,5 @@
 import { tex } from '../builder';
-import { Mesh, Scene, Vector3, Color3, MeshBuilder, LinesMesh, Color4, StandardMaterial, ParticleSystem, DynamicTexture, Texture } from '@babylonjs/core';
+import { Mesh, Scene, Vector3, Color3, MeshBuilder, LinesMesh, Color4, StandardMaterial, ParticleSystem, DynamicTexture, Texture, VertexData } from '@babylonjs/core';
 import type { Look } from '../look';
 import type { Vegetation } from '../vegetation';
 import { Game } from '../sim/game';
@@ -26,12 +26,15 @@ export class GameView {
   private borderKey = '';
   private roads = new Map<number, Mesh>();
   private roadMat: StandardMaterial;
+  private fieldMat?: StandardMaterial;
   private buf = { car: new Float32Array(16 * 1024), crg: new Float32Array(16 * 1024), rai: new Float32Array(16 * 512), sol: new Float32Array(16 * 128) };
 
   constructor(private scene: Scene, private terrain: Terrain, private game: Game, private castleDisplay: Vector3, private look: Look, private veg?: Vegetation) {
     this.smokeTex = smokeTexture(scene);
     const top = kitRef.kit?.chimneyTop(1);
     if (top) SMOKE.casa = top;
+    // Edifícios do Blender: a saída do fumo vem com o modelo.
+    for (const v of kitRef.edif?.variants ?? []) if (v.name && v.smoke && v.name in BUILDINGS) SMOKE[v.name as BuildingType] = v.smoke;
     for (const type of Object.keys(BUILDINGS) as BuildingType[]) {
       if (type === 'castelo') continue;
       const { body } = buildingModel(type, scene);
@@ -39,10 +42,10 @@ export class GameView {
       this.templates.set(type, body);
     }
     this.scaffold = scaffoldModel(scene);
-    this.carriers = figureModel(scene, [0.55, 0.42, 0.28]);
+    this.carriers = figureModel(scene, [0.55, 0.42, 0.28], false, 'colono');
     this.cargo = cargoModel(scene);
-    this.raiders = figureModel(scene, [0.7, 0.12, 0.1], true);
-    this.soldiers = figureModel(scene, [0.16, 0.3, 0.6], true);
+    this.raiders = figureModel(scene, [0.7, 0.12, 0.1], true, 'castelhano');
+    this.soldiers = figureModel(scene, [0.16, 0.3, 0.6], true, 'soldado');
     for (const m of [this.carriers, this.cargo, this.raiders, this.soldiers]) {
       m.makeGeometryUnique();
       m.alwaysSelectAsActiveMesh = true; // as instâncias mudam de sítio a cada frame
@@ -58,6 +61,77 @@ export class GameView {
     this.roadMat.specularColor = Color3.Black();
     this.roadMat.zOffset = -2;
     this.roadMat.backFaceCulling = false;
+  }
+
+  /**
+   * Seara da quinta: uma malha que acompanha o relevo (a quinta é rígida e, em encosta, a seara
+   * ficaria enterrada), com o ladrilho de trigo cozido no Blender. Filha do edifício, cresce com a obra.
+   */
+  private makeField(body: Mesh) {
+    if (!this.fieldMat) {
+      const base = import.meta.env.BASE_URL;
+      const m = new StandardMaterial('seara', this.scene);
+      const t = new Texture(`${base}models/seara.webp`, this.scene);
+      t.anisotropicFilteringLevel = 8;
+      m.diffuseTexture = t;
+      if (this.look.shadows) {
+        m.bumpTexture = new Texture(`${base}models/seara_n.jpg`, this.scene);
+        m.invertNormalMapX = true; m.invertNormalMapY = true;
+      }
+      m.specularColor = Color3.Black();
+      m.backFaceCulling = false; m.twoSidedLighting = true;
+      this.fieldMat = m;
+    }
+    const X0 = 1.5, X1 = 14.5, Z0 = -10, Z1 = 10, TOP = 0.62, TILE = 4;
+    const rot = body.rotation.y, c = Math.cos(rot), s = Math.sin(rot);
+    const { x: bx, y: by, z: bz } = body.position;
+    const h = (lx: number, lz: number) => this.ground(bx + lx * c + lz * s, bz - lx * s + lz * c) - by;
+    const nx = 13, nz = 20;
+    const pos: number[] = [], uv: number[] = [], idx: number[] = [], col: number[] = [];
+    const P = (i: number, j: number): [number, number] => [X0 + ((X1 - X0) * i) / nx, Z0 + ((Z1 - Z0) * j) / nz];
+    // Manchas grandes (mais verde, mais dourado) e bordas um pouco mais escuras, para a seara se ler de longe.
+    const tone = (lx: number, lz: number, edge: number) => {
+      const n = 0.5 + 0.25 * Math.sin(lx * 0.55 + lz * 0.2 + bx * 0.01) + 0.25 * Math.sin(lz * 0.45 - lx * 0.3 + bz * 0.01);
+      const e = 1 - 0.18 * edge;
+      col.push((0.9 + 0.2 * n) * e, (0.92 + 0.1 * n) * e, (0.95 - 0.12 * n) * e, 1);
+    };
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
+      const [lx, lz] = P(i, j);
+      pos.push(lx, h(lx, lz) + TOP, lz); uv.push(lx / TILE, lz / TILE);
+      tone(lx, lz, i === 0 || j === 0 || i === nx || j === nz ? 1 : 0);
+    }
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const a = j * (nx + 1) + i, b = a + 1, d = a + nx + 1, e = d + 1;
+      idx.push(a, d, b, b, d, e);
+    }
+    // Bordas: uma fita do topo das espigas até abaixo do chão, à volta.
+    const ring: [number, number][] = [];
+    for (let i = 0; i < nx; i++) ring.push([i, 0]);
+    for (let j = 0; j < nz; j++) ring.push([nx, j]);
+    for (let i = nx; i > 0; i--) ring.push([i, nz]);
+    for (let j = nz; j > 0; j--) ring.push([0, j]);
+    ring.push(ring[0]);
+    let u = 0;
+    for (let k = 0; k < ring.length; k++) {
+      const [lx, lz] = P(...ring[k]);
+      if (k) { const [px, pz] = P(...ring[k - 1]); u += Math.hypot(lx - px, lz - pz) / TILE; }
+      const y = h(lx, lz);
+      pos.push(lx, y + TOP, lz, lx, y - 0.5, lz); uv.push(u, 0, u, 0.3);
+      col.push(0.8, 0.8, 0.8, 1, 0.55, 0.55, 0.55, 1);
+      if (k) { const n = pos.length / 3; idx.push(n - 4, n - 3, n - 2, n - 2, n - 3, n - 1); }
+    }
+    const vd = new VertexData();
+    vd.positions = pos; vd.indices = idx; vd.uvs = uv; vd.colors = col;
+    const normals: number[] = [];
+    VertexData.ComputeNormals(pos, idx, normals);
+    if (normals[1] < 0) { for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; } VertexData.ComputeNormals(pos, idx, normals); }
+    vd.normals = normals;
+    const m = new Mesh('seara', this.scene);
+    vd.applyToMesh(m);
+    m.material = this.fieldMat;
+    m.parent = body;
+    m.isPickable = false;
+    this.look.addReceiver(m);
   }
 
   /** Mostra um modelo-fantasma para colocar edifícios. */
@@ -112,7 +186,8 @@ export class GameView {
         e = { body, scaffold: sc, built: false };
         this.meshes.set(b.id, e);
         // Terreiro de terra batida à volta do edifício (a seara fica com erva seca).
-        this.veg?.clearAround(b.x, b.z, BUILDINGS[b.type].footprint * 0.5 + 6);
+        this.veg?.clearAround(b.x, b.z, BUILDINGS[b.type].footprint + 6);
+        if (b.type === 'quinta' && kitRef.edif) this.makeField(body);
         this.terrain.paint(b.x, b.z, BUILDINGS[b.type].footprint * 0.5 + 8, b.type === 'quinta' ? [0.7, 0.25, 0] : [0.05, 0.6, 0.05]);
       }
       // A obra sobe do chão.

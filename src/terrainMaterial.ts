@@ -50,6 +50,11 @@ vec3 spTwo(sampler2D s, vec2 p) {
   return mix(a, b, 0.45);
 }
 float spLum(vec3 c) { return dot(c, vec3(0.3, 0.55, 0.15)); }
+float spHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float spNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(spHash(i), spHash(i + vec2(1.0, 0.0)), u.x), mix(spHash(i + vec2(0.0, 1.0)), spHash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
 #endif
 `,
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `#ifdef SPLAT
@@ -67,6 +72,13 @@ float spLum(vec3 c) { return dot(c, vec3(0.3, 0.55, 0.15)); }
   vec3 r = texture2D(spRock, vSpPos.xz * spScale.z).rgb;
 #endif
   vec4 w = vec4(max(0.0, 1.0 - vSplat.x - vSplat.y - vSplat.z), vSplat.x, vSplat.y, vSplat.z);
+  // Variação em grande: o prado tem zonas mais verdes e frescas, outras mais amarelas, e manchas de erva seca.
+  float m1 = spNoise(p / 70.0) * 0.65 + spNoise(p / 23.0) * 0.35;
+  float m2 = spNoise(p / 31.0 + 7.3) * 0.7 + spNoise(p / 9.0 + 3.1) * 0.3;
+  g *= mix(vec3(0.84, 0.98, 0.9), vec3(1.14, 1.06, 0.8), m1);
+  d *= mix(vec3(0.95, 0.95, 0.98), vec3(1.06, 1.02, 0.9), m1);
+  float dry = smoothstep(0.56, 0.78, m2) * 0.75;
+  w.y += w.x * dry; w.x *= 1.0 - dry;
   // Mistura por "altura": as zonas claras de cada textura ganham, para transições recortadas.
   vec4 h = vec4(spLum(g), spLum(d) * 0.9, spLum(e) * 1.1, spLum(r) * 1.2);
   w = max(vec4(0.0), w + h * 0.6 - 0.25);

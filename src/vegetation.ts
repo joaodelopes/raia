@@ -2,7 +2,7 @@ import { Mesh, Matrix, Quaternion, Vector3, Scene } from '@babylonjs/core';
 import { Builder, v, RGB } from './builder';
 import { Terrain, smoothstep } from './terrain';
 import { fbm, Rng } from './noise';
-import type { TreeKit } from './models';
+import type { TreeKit, HouseKit } from './models';
 
 /** Espécies da Raia em S. Mamede. Modelos de poucos polígonos, desenhados por instâncias. */
 type Species = 'sobreiro' | 'azinheira' | 'oliveira' | 'castanheiro' | 'freixo' | 'esteva' | 'rocha';
@@ -134,6 +134,8 @@ export interface VegetationOptions {
   rivers?: { lines: { x: number; z: number; w: number }[][]; distToWater(x: number, z: number): number };
   /** Árvores modeladas no Blender (se carregaram). */
   trees?: TreeKit;
+  /** Esteva e penedos modelados no Blender (edificios.json), se carregaram. */
+  props?: HouseKit;
 }
 
 /**
@@ -152,9 +154,16 @@ export class Vegetation {
   build() {
     const t = this.terrain, o = this.opt;
     const species: Species[] = ['sobreiro', 'azinheira', 'oliveira', 'castanheiro', 'freixo', 'esteva', 'rocha'];
-    // Árvores modeladas no Blender quando existem; esteva e rochas continuam feitas em código.
+    // Árvores, esteva e penedos modelados no Blender quando existem; senão, feitos em código.
     const kit = o.trees;
-    const bases = new Map<Species, Mesh>(species.map(s => [s, kit?.nearModel(s) ?? model(s, this.scene, o.detail)]));
+    const prop = (s: Species): Mesh | undefined => {
+      const k = o.props ? o.props.index(s === 'rocha' ? 'penedo' : s) : -1;
+      if (!o.props || k < 0) return undefined;
+      const m = o.props.single(k, [1, 1, 1], this.scene, `${s}_modelo`);
+      m.setEnabled(false);
+      return m;
+    };
+    const bases = new Map<Species, Mesh>(species.map(s => [s, prop(s) ?? kit?.nearModel(s) ?? model(s, this.scene, o.detail)]));
     const lites = new Map<Species, Mesh>(species.map(s => [s, kit?.farModel(s) ?? liteModel(s, this.scene)]));
     const cs = o.chunkSize;
     const nx = Math.ceil(t.meta.widthM / cs), nz = Math.ceil(t.meta.depthM / cs);
@@ -252,6 +261,8 @@ export class Vegetation {
         m.makeGeometryUnique();
         m.setEnabled(true);
         m.isPickable = false;
+        // Buffer estático, mas recriado quando se cortam árvores (clearAround); sem isto a atualização era ignorada.
+        m.thinInstanceAllowAutomaticStaticBufferRecreation = true;
         m.thinInstanceSetBuffer('matrix', mats, 16, true);
         m.thinInstanceSetBuffer('color', cols, 4, true);
         m.thinInstanceRefreshBoundingInfo(false);

@@ -32,6 +32,8 @@ export interface Settlement {
   wall: { x: number; z: number }[];
   /** Muralhas, torres e castelo feitos com os módulos do Blender (nó vazio com uma malha por módulo). */
   fort?: Mesh;
+  /** Igreja e cisterna modeladas no Blender. */
+  landmarks?: Mesh;
 }
 
 /**
@@ -39,7 +41,7 @@ export interface Settlement {
  * do planalto à volta do cume, o castelo fica no ponto mais alto, e o casario
  * caiado enche o resto do recinto.
  */
-export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, kit?: HouseKit, fort?: HouseKit): Settlement {
+export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, kit?: HouseKit, fort?: HouseKit, edif?: HouseKit): Settlement {
   const rng = new Rng(def.seed);
   const p0 = t.lonLatToWorld(def.lon, def.lat);
 
@@ -161,16 +163,25 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
     merlons(b, kx, kz, kg + 22, 11, 11, yaw);
   }
   // Cisterna abobadada (a de Marvão é das maiores do país).
+  const E: HouseInstance[] = [];
+  const landmark = (name: string, x: number, z: number, rot: number, r: number) => {
+    const k = edif ? edif.index(name) : -1;
+    if (k < 0) return false;
+    E.push({ variant: k, x, y: low(x, z, r), z, rot, sx: 1, sy: 1, sz: 1, tint: [1, 1, 1] });
+    return true;
+  };
   const qx = cxC + ax * cw * 0.2, qz = czC + az * cw * 0.2;
   const qg = ground(qx, qz);
-  b.box(v(qx, qg + 1.5, qz), v(16, 4, 9), C.granitoEsc, yaw);
-  b.cylinder(v(qx, qg + 3.5, qz), 1, 1, C.granito, 6);
+  if (!landmark('cisterna', qx, qz, yaw, 3)) {
+    b.box(v(qx, qg + 1.5, qz), v(16, 4, 9), C.granitoEsc, yaw);
+    b.cylinder(v(qx, qg + 3.5, qz), 1, 1, C.granito, 6);
+  }
 
   // 5) Igreja matriz caiada perto do castelo.
   const ix = cxC + ax * (cw * 0.5 + 30), iz = czC + az * (cw * 0.5 + 30);
   if (inside(ix, iz, 8)) {
     const ig = ground(ix, iz);
-    church(b, ix, iz, ig, yaw, ax, az);
+    if (!landmark('igreja', ix, iz, yaw, 5)) church(b, ix, iz, ig, yaw, ax, az);
   }
 
   // 6) Casario caiado em quarteirões ao longo do eixo, com ruas estreitas.
@@ -227,7 +238,8 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
   housesNear.setEnabled(false);
   const radius = Math.max(...sm) + 40;
   const fortMesh = fort ? fort.build(`forte_${def.id}`, scene, F) : undefined;
-  return { def, center: v(cx, ground(cx, cz), cz), summit, radius, mesh, housesNear, housesFar, wall: poly, fort: fortMesh };
+  const landmarks = edif && E.length ? edif.build(`marcos_${def.id}`, scene, E) : undefined;
+  return { def, center: v(cx, ground(cx, cz), cz), summit, radius, mesh, housesNear, housesFar, wall: poly, fort: fortMesh, landmarks };
 }
 
 type G = (x: number, z: number) => number;
