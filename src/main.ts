@@ -5,6 +5,7 @@ import { buildSettlement, SettlementDef } from './settlement';
 import { createRtsCamera, flyTo, rotate } from './camera';
 import { applyI18n, getLang, setLang, t } from './i18n';
 import { registerSW } from 'virtual:pwa-register';
+import { startGame } from './game/play';
 
 type Quality = 'high' | 'low';
 const params = new URLSearchParams(location.search);
@@ -64,9 +65,10 @@ async function main() {
 
   // Interface
   $('go-marvao').onclick = () => flyTo(cam, towns[0].summit, 650);
-  $('go-cvide').onclick = () => flyTo(cam, towns[1].summit, 900);
   $('rot-l').onclick = () => rotate(cam, -Math.PI / 4);
   $('rot-r').onclick = () => rotate(cam, Math.PI / 4);
+
+  startGame(scene, cam, terrain, towns[0], towns.slice(1));
   $('lang').onclick = () => setLang(getLang() === 'pt' ? 'en' : 'pt');
   const qBtn = $('quality');
   const showQ = () => (qBtn.textContent = `${t('quality')}: ${t(quality)}`);

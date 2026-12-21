@@ -2,7 +2,15 @@
 
 Jogo de estratégia e construção de reino passado na Raia Alentejana. PWA para browser e telemóvel, totalmente offline.
 
-Estado: **passo 2 — protótipo técnico** (relevo real de Marvão e Castelo de Vide, vegetação, vilas amuralhadas, câmara de estratégia, PWA offline). Documento de design: ver o doc partilhado no projeto.
+Estado: **passo 3 — fatia jogável de Marvão** (em curso). Por cima do protótipo técnico (relevo real, vegetação, vilas amuralhadas, PWA offline) já há:
+
+- 11 edifícios: casa, lenhador, pedreira, monte e seara, moinho de vento, padaria, corticeiro, mercado, armeiro, quartel e torre de vigia
+- cadeias de produção (trigo → farinha → pão; cortiça → moeda; madeira → armas) com colonos a levar os bens pelas estradas
+- população que cresce com casas e pão, e passa fome sem ele
+- pressão de Castela: medidor de ameaça e incursões vindas de nascente, defendidas por soldados e torres
+- território com fronteira, colocação com fantasma (verde/vermelho), menu tátil, pausa e velocidades, gravação automática no dispositivo
+
+Atalhos de teclado: `B` construir, `Espaço` pausa, `Enter` confirmar, `Esc` cancelar.
 
 ## Correr
 
@@ -11,6 +19,7 @@ npm install
 npm run dev            # http://localhost:5173
 npm run dev -- --host  # para abrir no telemóvel na mesma rede Wi-Fi
 npm run build && npm run preview   # versão PWA (offline) em http://localhost:4173
+npm test               # testes da simulação
 ```
 
 Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
@@ -19,6 +28,9 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 
 | Ficheiro | O quê |
 | --- | --- |
+| `src/sim/` | Simulação pura (sem Babylon): dados do jogo, economia, população, incursões; gravável em JSON |
+| `src/game/` | Modelos dos edifícios, desenho do estado, interface e controlo (toques, colocação, gravação) |
+| `tests/` | Testes da simulação (Vitest) |
 | `src/terrain.ts` | Relevo real (Copernicus DEM 30 m), cores do solo e sombreado cozido |
 | `src/vegetation.ts` | Montado (sobreiro, azinheira), castinçal, olival em linhas, esteva e rochas, por instâncias em quadrículas |
 | `src/settlement.ts` | Vila amuralhada gerada a partir do planalto real: muralha, cubelos, castelo, torre de menagem, cisterna, igreja, casario caiado |

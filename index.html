@@ -19,14 +19,64 @@
     #bar { bottom: max(10px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
     #bar button, #top-right button { font: inherit; font-size: 15px; min-height: 44px; min-width: 44px; padding: 6px 14px; border-radius: 22px;
       background: rgba(243,234,216,.95); border: 2px solid #8a6a3a; color: #2b2116; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
-    #bar button:active, #top-right button:active { transform: scale(.96); background: #e5d6b6; }
+    #top-right button:active { scale: .96; background: #e5d6b6; }
     #top-right { top: max(10px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: flex; gap: 8px; }
-    #help { bottom: max(66px, calc(env(safe-area-inset-bottom) + 56px)); left: 50%; transform: translateX(-50%); font-size: 12px;
+    #help-unused { bottom: max(66px, calc(env(safe-area-inset-bottom) + 56px)); left: 50%; transform: translateX(-50%); font-size: 12px;
       background: rgba(243,234,216,.75); padding: 3px 10px; border-radius: 8px; white-space: nowrap; }
     #credits { bottom: 4px; right: 8px; font-size: 10px; opacity: .7; }
     #loading { inset: 0; display: grid; place-items: center; background: #f3ead8; font-size: 20px; z-index: 10; }
     #offline { top: 70px; left: 50%; transform: translateX(-50%); background: #2f3b2a; color: #f3ead8; padding: 6px 14px; border-radius: 8px; }
     @media (max-height: 420px) { #help { display: none; } #title h1 { font-size: 18px; } }
+
+    /* --- Interface do jogo --- */
+    #game { position: relative; z-index: 0; }
+    .hud, #gamehud > * { z-index: 5; }
+    #title { top: auto; bottom: max(8px, env(safe-area-inset-bottom)); left: max(8px, env(safe-area-inset-left)); padding: 3px 10px; }
+    #title h1 { font-size: 16px; } #title p { display: none; }
+    #top-right { top: auto; bottom: max(8px, env(safe-area-inset-bottom)); right: max(8px, env(safe-area-inset-right)); }
+    #top-right button { min-height: 36px; font-size: 12px; padding: 4px 10px; }
+    #camctl { right: max(8px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 8px; }
+    #camctl button, #gamehud button { font: inherit; border-radius: 22px; background: rgba(243,234,216,.95); border: 2px solid #8a6a3a; color: #2b2116;
+      box-shadow: 0 2px 6px rgba(0,0,0,.25); min-width: 44px; min-height: 44px; font-size: 16px; cursor: pointer; }
+    #camctl button:active, #gamehud button:active { scale: .96; }
+    #gamehud .resbar { position: fixed; top: max(6px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; gap: 4px; flex-wrap: wrap;
+      justify-content: center; align-items: center; max-width: calc(100vw - 16px); background: rgba(243,234,216,.92); border: 2px solid #8a6a3a; border-radius: 12px; padding: 4px 8px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+    #gamehud .chip { display: inline-flex; gap: 3px; align-items: center; font-size: 14px; padding: 0 4px; white-space: nowrap; }
+    #gamehud .chip i { font-style: normal; }
+    #gamehud .threat { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+    #gamehud .threat .track { width: 90px; height: 10px; border: 1px solid #6b2f1a; border-radius: 6px; overflow: hidden; background: #fff8; }
+    #gamehud .threat .fill { height: 100%; background: linear-gradient(90deg, #d9a441, #b3261e); width: 0; transition: width .3s; }
+    #gamehud .speed { position: fixed; left: max(8px, env(safe-area-inset-left)); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 6px; }
+    #gamehud .speed button { font-size: 14px; }
+    #gamehud .speed button.on { background: #2f3b2a; color: #f3ead8; }
+    #gamehud .buildbtn { position: fixed; bottom: max(10px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); font-size: 18px; padding: 8px 22px; background: #6b2f1a; color: #f3ead8; border-color: #3d1a0e; }
+    #gamehud .panel { position: fixed; bottom: max(66px, calc(env(safe-area-inset-bottom) + 60px)); left: 50%; transform: translateX(-50%); width: min(720px, calc(100vw - 20px));
+      max-height: 60vh; overflow: auto; background: rgba(243,234,216,.97); border: 2px solid #8a6a3a; border-radius: 14px; padding: 8px 12px; box-shadow: 0 4px 16px rgba(0,0,0,.35); }
+    #gamehud .panel.hidden, #gamehud .place.hidden { display: none; }
+    #gamehud .panel .head { display: flex; justify-content: space-between; align-items: center; }
+    #gamehud .panel h2 { margin: 4px 0; font-size: 18px; color: #6b2f1a; }
+    #gamehud .panel .x { min-width: 36px; min-height: 36px; font-size: 14px; }
+    #gamehud .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+    #gamehud .card { display: flex; flex-direction: column; align-items: center; gap: 2px; border-radius: 12px !important; padding: 8px 6px; font-size: 14px !important; }
+    #gamehud .card .big { font-size: 26px; }
+    #gamehud .card .desc { font-size: 11px; opacity: .75; text-align: center; }
+    #gamehud .card.poor { opacity: .5; }
+    #gamehud .newgame { margin-top: 10px; font-size: 13px !important; min-height: 36px !important; padding: 4px 12px; }
+    #gamehud .armed { background: #b3261e !important; color: #fff !important; }
+    #gamehud .panel p { margin: 4px 0; }
+    #gamehud .status { font-weight: bold; }
+    #gamehud .flow { font-size: 18px; }
+    #gamehud .demolish { padding: 4px 14px; font-size: 14px !important; }
+    #gamehud .place { position: fixed; bottom: max(66px, calc(env(safe-area-inset-bottom) + 60px)); left: 50%; transform: translateX(-50%); display: flex; gap: 8px; align-items: center;
+      background: rgba(243,234,216,.95); border: 2px solid #8a6a3a; border-radius: 14px; padding: 6px 10px; }
+    #gamehud .place span { font-size: 14px; min-width: 120px; }
+    #gamehud .place .ok { background: #2f5a2a; color: #fff; padding: 4px 14px; }
+    #gamehud .place .ok:disabled { opacity: .4; }
+    #gamehud .place .no { padding: 4px 14px; }
+    #gamehud .toasts { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; }
+    #gamehud .toast { background: #2f3b2a; color: #f3ead8; padding: 6px 14px; border-radius: 10px; font-size: 14px; transition: opacity .6s; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+    #gamehud .toast.bad { background: #8b1e16; } #gamehud .toast.good { background: #2f5a2a; } #gamehud .toast.out { opacity: 0; }
+    @media (max-height: 460px) { #gamehud .chip { font-size: 12px; } #gamehud .panel { max-height: 70vh; bottom: 58px; } #gamehud .threat .label { display: none; } }
   </style>
 </head>
 <body>
@@ -40,11 +90,9 @@
     <button id="quality"></button>
     <button id="lang">PT / EN</button>
   </div>
-  <div id="help" class="hud" data-i18n="help"></div>
-  <div id="bar" class="hud">
+  <div id="camctl" class="hud">
     <button id="rot-l" data-i18n-title="rotL">⟲</button>
-    <button id="go-marvao" data-i18n="goMarvao"></button>
-    <button id="go-cvide" data-i18n="goCVide"></button>
+    <button id="go-marvao" title="Marvão">🏰</button>
     <button id="rot-r" data-i18n-title="rotR">⟳</button>
   </div>
   <div id="credits" class="hud" data-i18n="credits"></div>
