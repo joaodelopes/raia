@@ -363,6 +363,45 @@ def foliage():
 
 foliage()
 
+# ---------------------------------------------------------------- calçada
+def calcada():
+    """Calçada de granito das ruas de Marvão: pedras arredondadas e irregulares, terra e musgo nas juntas."""
+    cells = 380
+    f1, f2, idx = voronoi(110, cells, 1.0, 2.5)
+    r = np.random.default_rng(111)
+    edge = f2 - f1
+    dome = ss(0.0, 7.0, edge)
+    tone = r.uniform(0.56, 0.86, cells).astype(np.float32)[idx]
+    warm = r.random(cells).astype(np.float32)[idx]
+    nfine = fractal(112, 1.0, 0.08, 0.5)
+    base = np.stack([tone * (1.02 + 0.1 * warm), tone * (0.98 + 0.03 * warm), tone * (0.9 - 0.06 * warm)], -1)
+    base = base * (1 + 0.08 * nfine)[..., None]
+    lich = ss(1.1, 2.0, fractal(114, 2.3, 0.01, 0.2) + 0.4 * nfine)
+    base = lerp(base, (0.78, 0.72, 0.42), lich * 0.45)
+    gap = edge < 2.2
+    moss = ss(0.2, 1.2, fractal(113, 2.2, 0.005, 0.15))
+    soil = np.array([0.34, 0.27, 0.19], np.float32) * (1 - moss[..., None]) + np.array([0.3, 0.44, 0.15], np.float32) * moss[..., None]
+    base = np.where(gap[..., None], soil, base)
+    hh = dome * 6 + nfine * 0.6
+    shade = lit(hh, 1.4)
+    col = base * (0.5 + 0.62 * shade)[..., None]
+    done('calcada', col)
+    save_normal('calcada', hh, 0.6)
+
+
+calcada()
+
+
+def lum_normal(name, strength, sigma=0.8):
+    """Mapa de relevo tirado da própria cor (o claro sobe), para a luz do sol pegar na erva e na terra."""
+    a = np.asarray(Image.open(os.path.join(OUT, name + '.jpg')).convert('RGB'), np.float32) / 255
+    h = blur(a @ np.array([0.3, 0.55, 0.15], np.float32), sigma) * 8
+    save_normal(name, h, strength)
+
+
+for _n in ('erva', 'erva_seca', 'terra'):
+    lum_normal(_n, 0.9)
+
 # ---------------------------------------------------------------- água (só mapa de relevo das ondas)
 def water():
     big = fractal(100, 2.6, 0.004, 0.08)

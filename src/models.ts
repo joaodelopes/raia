@@ -201,6 +201,54 @@ export class SwayPlugin extends MaterialPluginBase {
   }
 }
 
+/**
+ * Rajadas de vento a varrer uma superfície (a seara): faixas mais claras que passam depressa,
+ * com um vale mais escuro à frente, como as espigas a dobrar. Mesmo vento que a erva do terreno.
+ */
+export class GustPlugin extends MaterialPluginBase {
+  constructor(material: Material, private amount = 0.35) {
+    super(material, 'Gust', 160, { GUST: false });
+    this._enable(true);
+  }
+  getClassName() { return 'GustPlugin'; }
+  prepareDefines(defines: Record<string, unknown>) { defines.GUST = true; }
+  getUniforms() {
+    return {
+      ubo: [{ name: 'gustT', size: 2, type: 'vec2' }],
+      fragment: '#ifdef GUST\nuniform vec2 gustT;\n#endif\n'
+    };
+  }
+  bindForSubMesh(ubo: UniformBuffer) { ubo.updateFloat2('gustT', performance.now() / 1000, this.amount); }
+  getCustomCode(shaderType: string): { [pointName: string]: string } | null {
+    if (shaderType === 'vertex') {
+      return {
+        CUSTOM_VERTEX_DEFINITIONS: '#ifdef GUST\nvarying vec3 vGustPos;\n#endif\n',
+        CUSTOM_VERTEX_MAIN_END: '#ifdef GUST\nvGustPos = worldPos.xyz;\n#endif\n'
+      };
+    }
+    return {
+      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef GUST
+varying vec3 vGustPos;
+float guHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float guNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(guHash(i), guHash(i + vec2(1.0, 0.0)), u.x), mix(guHash(i + vec2(0.0, 1.0)), guHash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+#endif
+`,
+      CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `#ifdef GUST
+{
+  vec2 wp = vGustPos.xz + vec2(-9.0, -5.8) * gustT.x;
+  float g = guNoise(wp / 38.0) * 0.6 + guNoise(vec2(wp.x * 0.6 + wp.y * 0.8, wp.y * 0.6 - wp.x * 0.8) / 11.0 + 2.3) * 0.4;
+  float k = smoothstep(0.55, 0.8, g) - 0.45 * smoothstep(0.32, 0.47, g) * (1.0 - smoothstep(0.5, 0.6, g));
+  baseColor.rgb *= 1.0 + k * gustT.y * vec3(1.0, 0.95, 0.6);
+}
+#endif
+`
+    };
+  }
+}
+
 /** Árvore do Blender (formato RAI2): casca e folhas, com a oclusão na cor dos vértices. */
 interface TreeGeo extends ModelGeo { colors: Float32Array; nBark: number; nLeaf: number }
 

@@ -1,6 +1,7 @@
 import { Engine, Scene } from '@babylonjs/core';
 import { setupLook } from './look';
 import { createTerrainMaterial } from './terrainMaterial';
+import { buildStreets, onStreet } from './streets';
 import { setBuilderQuality } from './builder';
 import { Terrain } from './terrain';
 import { Rivers } from './rivers';
@@ -63,6 +64,8 @@ async function main() {
   const towns = SETTLEMENTS.map(d => buildSettlement(scene, terrain, d, kit, fort, edif));
   // Dentro das muralhas o chão é calçada de granito e terra batida.
   for (const tw of towns) terrain.paintPolygon(tw.wall, [0.2, 0.22, 0.08]); // erva entre as casas, com terra batida e pouca rocha
+  const streetCells = new Set<string>();
+  for (const tw of towns) { const st = buildStreets(scene, terrain, tw.streets, tw.streetW, streetCells); if (st) look.addReceiver(st); }
   for (const tw of towns) for (const m of [tw.mesh, tw.housesNear, ...tw.housesNear.getChildMeshes(), tw.housesFar, ...(tw.fort?.getChildMeshes() ?? []), ...(tw.landmarks?.getChildMeshes() ?? [])]) { look.addCaster(m); look.addReceiver(m); }
 
   const veg = new Vegetation(scene, terrain, {
@@ -89,7 +92,7 @@ async function main() {
   look.attachCamera(cam);
   const cullDist = high ? 4200 : 2600;
   // Tufos de erva e flores ao perto (só em qualidade alta).
-  const clutter = high ? new GroundClutter(scene, terrain, (x, z) => rivers.distToWater(x, z) < 9) : null;
+  const clutter = high ? new GroundClutter(scene, terrain, (x, z) => rivers.distToWater(x, z) < 9 || onStreet(streetCells, x, z)) : null;
   scene.onBeforeRenderObservable.add(() => {
     veg.cull(cam.target, cullDist + cam.radius * 0.5);
     clutter?.update(cam.target, cam.radius);

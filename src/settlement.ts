@@ -36,6 +36,8 @@ export interface Settlement {
   landmarks?: Mesh;
   /** Ruas e becos entre o casario (linhas de pontos no mundo), para a gente passear. */
   streets: { x: number; z: number }[][];
+  /** Largura de cada rua (m): ruas largas onde ficou uma fila sem casas, becos estreitos entre filas. */
+  streetW: number[];
 }
 
 /**
@@ -201,6 +203,7 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
   }
   // Ruas (as filas que ficaram sem casas) e becos entre filas, a meio caminho das casas vizinhas.
   const streets: { x: number; z: number }[][] = [];
+  const streetW: number[] = [];
   for (let j = -30; j <= 30; j++) {
     const street = j % 3 === 2, alley = j <= 0 && j % 3 === 0;
     if (!street && !alley) continue;
@@ -212,7 +215,7 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
       const x = cx + li * ca - lj * sa, z = cz + li * sa + lj * ca;
       const ok = i <= 60 && inside(x, z, 9) && !keepOut(x, z);
       if (ok) run.push({ x, z });
-      else { if (run.length >= 4) streets.push(run); run = []; }
+      else { if (run.length >= 4) { streets.push(run); streetW.push(street ? 6.5 : 3.0); } run = []; }
     }
   }
   // Arrabalde fora de portas, nas encostas suaves.
@@ -257,7 +260,7 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
   const radius = Math.max(...sm) + 40;
   const fortMesh = fort ? fort.build(`forte_${def.id}`, scene, F) : undefined;
   const landmarks = edif && E.length ? edif.build(`marcos_${def.id}`, scene, E) : undefined;
-  return { def, center: v(cx, ground(cx, cz), cz), summit, radius, mesh, housesNear, housesFar, wall: poly, fort: fortMesh, landmarks, streets };
+  return { def, center: v(cx, ground(cx, cz), cz), summit, radius, mesh, housesNear, housesFar, wall: poly, fort: fortMesh, landmarks, streets, streetW };
 }
 
 type G = (x: number, z: number) => number;

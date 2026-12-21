@@ -6,7 +6,8 @@ import { Game } from '../sim/game';
 import { BUILDINGS, BuildingType } from '../sim/data';
 import { Terrain } from '../terrain';
 import { buildingModel, scaffoldModel, figureModel, cargoModel } from './models';
-import { kitRef } from '../models';
+import { kitRef, GustPlugin, SwayPlugin } from '../models';
+import { hash2 } from '../noise';
 import { Animals, AnimalKind } from './animals';
 import { Workers } from './workers';
 import { Pads, type Pad } from './pads';
@@ -58,6 +59,7 @@ export class GameView {
   private roads = new Map<number, Mesh>();
   private roadMat: StandardMaterial;
   private fieldMat?: StandardMaterial;
+  private wheatMat?: StandardMaterial;
   private buf = { car: new Float32Array(16 * 1024), crg: new Float32Array(16 * 1024), rai: new Float32Array(16 * 512), sol: new Float32Array(16 * 128) };
 
   constructor(private scene: Scene, private terrain: Terrain, private game: Game, private castleDisplay: Vector3, private look: Look, private veg?: Vegetation) {
@@ -134,6 +136,7 @@ export class GameView {
       }
       m.specularColor = Color3.Black();
       m.backFaceCulling = false; m.twoSidedLighting = true;
+      new GustPlugin(m, 0.38); // o vento a passar na seara
       this.fieldMat = m;
     }
     const X0 = 1.5, X1 = 14.5, Z0 = -10, Z1 = 10, TOP = 0.62, TILE = 4;
@@ -186,6 +189,31 @@ export class GameView {
     m.parent = body;
     m.isPickable = false;
     this.look.addReceiver(m);
+    // Espigas soltas por cima da seara, a ondular ao vento (dão volume e movimento ao campo).
+    const tufts = wheatTufts(this.scene);
+    const mats: number[] = [];
+    const cx = (X0 + X1) / 2;
+    for (let lx = X0 + 0.35; lx < X1 - 0.2; lx += 0.62) for (let lz = Z0 + 0.35; lz < Z1 - 0.2; lz += 0.62) {
+      const jx = lx + (hash2(Math.round(lx * 10), Math.round(lz * 10), 7) - 0.5) * 0.5;
+      const jz = lz + (hash2(Math.round(lx * 10), Math.round(lz * 10), 8) - 0.5) * 0.5;
+      if (Math.hypot(jx - cx, jz) < 2.4) continue; // a meda no meio
+      const k = 0.8 + hash2(Math.round(lx * 10), Math.round(lz * 10), 9) * 0.45;
+      const a = hash2(Math.round(lx * 10), Math.round(lz * 10), 10) * 6.28;
+      const c = Math.cos(a) * k, sn = Math.sin(a) * k;
+      mats.push(c, 0, -sn, 0, 0, k, 0, 0, sn, 0, c, 0, jx, h(jx, jz) + 0.22, jz, 1);
+    }
+    tufts.thinInstanceSetBuffer('matrix', new Float32Array(mats), 16, true);
+    if (!this.wheatMat) {
+      const wm = new StandardMaterial('espigas', this.scene);
+      wm.specularColor = Color3.Black(); wm.diffuseColor = Color3.White(); wm.backFaceCulling = false;
+      new SwayPlugin(wm, 0.34, 0.0);
+      new GustPlugin(wm, 0.38);
+      this.wheatMat = wm;
+    }
+    tufts.material = this.wheatMat;
+    tufts.parent = m;
+    tufts.isPickable = false;
+    this.look.addReceiver(tufts);
   }
 
   /** Mostra um modelo-fantasma para colocar edifícios. */
@@ -504,4 +532,35 @@ function boundsOf(m: Mesh) {
   m.computeWorldMatrix(true);
   const { min, max } = m.getHierarchyBoundingVectors(true);
   return { cx: (min.x + max.x) / 2, cz: (min.z + max.z) / 2, hx: (max.x - min.x) / 2 + 0.5, hz: (max.z - min.z) / 2 + 0.5 };
+}
+
+/** Molho de espigas: cinco hastes finas com a espiga dourada no topo (cor por vértice). */
+function wheatTufts(scene: Scene): Mesh {
+  const pos: number[] = [], col: number[] = [], idx: number[] = [];
+  for (let k = 0; k < 5; k++) {
+    const a = k * 1.37, r = 0.07 + (k % 2) * 0.06, hgt = 0.55 + (k % 3) * 0.09, lean = 0.08 + (k % 2) * 0.05;
+    const bx = Math.cos(a) * r, bz = Math.sin(a) * r;
+    const tx = bx + Math.cos(a) * lean, tz = bz + Math.sin(a) * lean;
+    const px = -Math.sin(a) * 0.012, pz = Math.cos(a) * 0.012;
+    const n = pos.length / 3;
+    // haste
+    pos.push(bx - px, 0, bz - pz, bx + px, 0, bz + pz, tx + px, hgt, tz + pz, tx - px, hgt, tz - pz);
+    col.push(0.62, 0.56, 0.26, 1, 0.62, 0.56, 0.26, 1, 0.86, 0.74, 0.36, 1, 0.86, 0.74, 0.36, 1);
+    idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
+    // espiga: losango alongado, mais largo, no topo
+    const m = pos.length / 3, ex = tx + Math.cos(a) * 0.03, ez = tz + Math.sin(a) * 0.03;
+    pos.push(tx, hgt - 0.02, tz, tx + px * 3.2, hgt + 0.09, tz + pz * 3.2, ex, hgt + 0.21, ez, tx - px * 3.2, hgt + 0.09, tz - pz * 3.2);
+    col.push(0.86, 0.7, 0.32, 1, 0.98, 0.82, 0.42, 1, 1.0, 0.9, 0.55, 1, 0.98, 0.82, 0.42, 1);
+    idx.push(m, m + 1, m + 2, m, m + 2, m + 3);
+  }
+  const vd = new VertexData();
+  vd.positions = pos; vd.colors = col; vd.indices = idx;
+  const nor: number[] = [];
+  VertexData.ComputeNormals(pos, idx, nor);
+  // normais viradas para cima (folhas finas: a luz vem de cima, de qualquer lado)
+  for (let i = 0; i < nor.length; i += 3) { nor[i] *= 0.3; nor[i + 1] = 1; nor[i + 2] *= 0.3; }
+  vd.normals = nor;
+  const mesh = new Mesh('espigas', scene);
+  vd.applyToMesh(mesh);
+  return mesh;
 }

@@ -1,7 +1,8 @@
-import { Mesh, Scene, Vector3, Matrix, Quaternion } from '@babylonjs/core';
+import { Mesh, Scene, Vector3, Matrix, Quaternion, StandardMaterial, Color3 } from '@babylonjs/core';
 import { Builder, v, RGB } from './builder';
 import type { Terrain } from './terrain';
 import { hash2 } from './noise';
+import { SwayPlugin } from './models';
 
 /**
  * Tufos de erva e flores do campo à volta da câmara (só ao perto e em qualidade alta).
@@ -18,6 +19,12 @@ export class GroundClutter {
   constructor(scene: Scene, private terrain: Terrain, private blocked: (x: number, z: number) => boolean) {
     this.tuft = tuftModel(scene); this.flower = flowerModel(scene);
     for (const m of [this.tuft, this.flower]) {
+      // a erva e as flores abanam ao vento (pontas mais que a base)
+      // (material próprio de cor por vértice: o do Builder é partilhado por todos os modelos feitos em código)
+      const mt = new StandardMaterial(`${m.name}_vento`, scene);
+      mt.specularColor = new Color3(0.04, 0.04, 0.04); mt.diffuseColor = Color3.White(); mt.backFaceCulling = false;
+      new SwayPlugin(mt, 0.32, 0.0);
+      m.material = mt;
       m.isPickable = false;
       m.alwaysSelectAsActiveMesh = true;
     }

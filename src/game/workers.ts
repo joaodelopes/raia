@@ -3,6 +3,7 @@ import type { Look } from '../look';
 import type { RGB } from '../builder';
 import { kitRef } from '../models';
 import type { BuildingType } from '../sim/data';
+import { WorkFx, type Fx } from './sparks';
 
 /**
  * Trabalhadores animados nos edifícios: o lenhador racha lenha no cepo, o pedreiro bate a marreta,
@@ -15,7 +16,7 @@ type Arm = 'braco' | 'braco_machado' | 'braco_marreta' | 'braco_martelo' | 'brac
 type Anim = 'chop' | 'slow' | 'hammer' | 'dig' | 'push' | 'thrust' | 'idle' | 'patrol';
 
 /** Posto de trabalho em coordenadas locais do edifício (x, z), a olhar para (tx, tz); y = altura acima da base. */
-export interface Spot { x: number; z: number; tx: number; tz: number; body: Body; arm?: Arm; anim: Anim; tint?: RGB; y?: number; ground?: boolean }
+export interface Spot { x: number; z: number; tx: number; tz: number; body: Body; arm?: Arm; anim: Anim; tint?: RGB; y?: number; ground?: boolean; fx?: Fx; fy?: number }
 
 const S = (x: number, z: number, tx: number, tz: number, body: Body, arm: Arm | undefined, anim: Anim, tint?: RGB, extra: Partial<Spot> = {}): Spot =>
   ({ x, z, tx, tz, body, arm, anim, tint, ...extra });
@@ -25,11 +26,11 @@ const BLUE: RGB = [0.2, 0.42, 0.82], RED: RGB = [0.82, 0.2, 0.15], TEAL: RGB = [
 
 /** Postos por edifício (coordenadas dos modelos de tools/blender/edificios.py: x, e z = y do Blender). */
 export const SPOTS: Partial<Record<BuildingType, Spot[]>> = {
-  lenhador: [S(0.6, -4.45, 0.6, -3.6, 'obreiro', 'braco_machado', 'chop', GREEN)],
-  pedreira: [S(0.9, -3.95, 0.9, -3.0, 'obreiro', 'braco_marreta', 'slow', OCHRE), S(3.65, -4.35, 3.65, -3.4, 'obreiro', 'braco_martelo', 'hammer', BROWN)],
+  lenhador: [S(0.6, -4.45, 0.6, -3.6, 'obreiro', 'braco_machado', 'chop', GREEN, { fx: 'lascas', fy: 0.6 })],
+  pedreira: [S(0.9, -3.95, 0.9, -3.0, 'obreiro', 'braco_marreta', 'slow', OCHRE, { fx: 'pedra', fy: 0.5 }), S(3.65, -4.35, 3.65, -3.4, 'obreiro', 'braco_martelo', 'hammer', BROWN, { fx: 'pedra', fy: 0.7 })],
   padaria: [S(3.4, -2.75, 3.4, -0.9, 'obreiro', 'braco_pa', 'push', WHITE), S(-1.6, -3.75, -1.6, -5.5, 'mulher', undefined, 'idle', RED)],
-  corticeiro: [S(4.3, -3.15, 4.3, -1.8, 'obreiro', 'braco_machado', 'chop', TEAL), S(-2.65, -4.3, -1.0, -4.3, 'obreiro', 'braco_pa', 'push', BLUE)],
-  armeiro: [S(-3.4, -4.1, -3.4, -3.3, 'obreiro', 'braco_martelo', 'hammer', BROWN), S(-5.5, 1.15, -5.4, 2.0, 'obreiro', 'braco', 'push', OCHRE)],
+  corticeiro: [S(4.3, -3.15, 4.3, -1.8, 'obreiro', 'braco_machado', 'chop', TEAL, { fx: 'cortica', fy: 0.5 }), S(-2.65, -4.3, -1.0, -4.3, 'obreiro', 'braco_pa', 'push', BLUE)],
+  armeiro: [S(-3.4, -4.1, -3.4, -3.3, 'obreiro', 'braco_martelo', 'hammer', BROWN, { fx: 'faiscas', fy: 0.85 }), S(-5.5, 1.15, -5.4, 2.0, 'obreiro', 'braco', 'push', OCHRE)],
   quartel: [S(2.35, -7.05, 2.35, -5.75, 'recruta', 'braco_lanca', 'thrust', WHITE), S(1.8, -2.3, 1.8, -6, 'recruta', 'braco_lanca', 'idle', WHITE)],
   mercado: [
     S(-5.6, -1.75, -5.6, -4, 'obreiro', 'braco', 'idle', RED), S(5.6, -1.75, 5.6, -4, 'obreiro', 'braco', 'idle', GREEN),
@@ -40,7 +41,7 @@ export const SPOTS: Partial<Record<BuildingType, Spot[]>> = {
   moinho: [S(1.6, -4.9, 1.6, -8, 'obreiro', 'braco', 'idle', WHITE)],
   torre: [S(1.5, 1.5, 0, 0, 'recruta', 'braco_lanca', 'patrol', WHITE, { y: 13.0, ground: false })],
   // a quinta trabalha na horta (ver EXTRAS em view.ts): lavrador de enxada entre os canteiros
-  quinta: [S(-8.2, 8.5, -8.2, 7.9, 'obreiro', 'braco_enxada', 'dig', GREEN), S(-7.0, 9.6, -7.0, 9.05, 'mulher', undefined, 'idle', RED)]
+  quinta: [S(-8.2, 8.5, -8.2, 7.9, 'obreiro', 'braco_enxada', 'dig', GREEN, { fx: 'terra', fy: 0.05 }), S(-7.0, 9.6, -7.0, 9.05, 'mulher', undefined, 'idle', RED)]
 };
 
 /** Ombro direito no corpo (coordenadas do Babylon). */
@@ -54,8 +55,12 @@ export class Workers {
   private live = new Map<number, Live>();
   private time = 0;
   private m = new Matrix(); private t1 = new Matrix(); private t2 = new Matrix();
+  private fx: WorkFx;
+  /** Último golpe de cada posto (para soltar as faíscas/lascas uma vez por golpe). */
+  private beats = new Map<string, number>();
 
   constructor(scene: Scene, private terrain: { heightAt(x: number, z: number): number }, look: Look) {
+    this.fx = new WorkFx(scene);
     const edif = kitRef.edif;
     if (!edif) return;
     const names = ['obreiro', 'recruta', 'mulher', 'braco', 'braco_machado', 'braco_marreta', 'braco_martelo', 'braco_enxada', 'braco_pa', 'braco_lanca'];
@@ -81,7 +86,7 @@ export class Workers {
     if (spots && this.meshes.size) this.live.set(id, { bx, by, bz, rot, spots, working, phase: (id * 0.37) % 1 });
   }
 
-  remove(id: number) { this.live.delete(id); }
+  remove(id: number) { this.live.delete(id); for (const k of [...this.beats.keys()]) if (k.startsWith(`${id}:`)) this.beats.delete(k); }
 
   private push(name: string, mat: Matrix, tint?: RGB) {
     const e = this.meshes.get(name);
@@ -90,6 +95,9 @@ export class Workers {
     if (e.tint && tint) e.tint.set(tint, e.n * 3);
     e.n++;
   }
+
+  /** Golpes por segundo de cada animação de golpe (o golpe acerta no fim de cada ciclo). */
+  private static SPEED: Partial<Record<Anim, number>> = { chop: 0.9, slow: 0.6, hammer: 1.6, dig: 0.7 };
 
   /** Ângulo do braço (radianos; -π/2 = esticado para a frente, -π = para cima) e avanço do corpo. */
   private pose(anim: Anim, t: number, on: boolean): [number, number, number] {
@@ -104,10 +112,10 @@ export class Workers {
       return down + (up - down) * e;
     };
     switch (anim) {
-      case 'chop': return [strike(-172 * D, -62 * D, 0.9), 0, 0];
-      case 'slow': return [strike(-165 * D, -55 * D, 0.6), 0, 0];
-      case 'hammer': return [strike(-150 * D, -78 * D, 1.6), 0, 0];
-      case 'dig': return [strike(-140 * D, -40 * D, 0.7), 0, 0];
+      case 'chop': return [strike(-172 * D, -62 * D, Workers.SPEED.chop!), 0, 0];
+      case 'slow': return [strike(-165 * D, -55 * D, Workers.SPEED.slow!), 0, 0];
+      case 'hammer': return [strike(-150 * D, -78 * D, Workers.SPEED.hammer!), 0, 0];
+      case 'dig': return [strike(-140 * D, -40 * D, Workers.SPEED.dig!), 0, 0];
       case 'push': return [-72 * D + Math.sin(t * 2.2) * 6 * D, Math.sin(t * 2.2) * 0.28, 0];
       case 'thrust': { const p = cyc(0.8); const f = p < 0.25 ? p / 0.25 : 1 - (p - 0.25) / 0.75; return [-88 * D, f * 0.55 - 0.15, 0]; }
     }
@@ -117,7 +125,7 @@ export class Workers {
   sync(dt: number) {
     this.time += dt;
     for (const e of this.meshes.values()) e.n = 0;
-    for (const L of this.live.values()) {
+    for (const [id, L] of this.live) {
       const on = L.working();
       const cr = Math.cos(L.rot), sr = Math.sin(L.rot);
       L.spots.forEach((sp, i) => {
@@ -136,6 +144,15 @@ export class Workers {
         const wx = L.bx + lx * cr + lz * sr, wz = L.bz - lx * sr + lz * cr;
         const wy = sp.ground === false ? L.by + (sp.y ?? 0) : this.terrain.heightAt(wx, wz) + (sp.y ?? 0);
         const yaw = L.rot + face + sway;
+        // No fim de cada golpe: faíscas, lascas, pó ou terra no sítio onde a ferramenta bate.
+        const sp_ = Workers.SPEED[sp.anim];
+        if (sp.fx && sp_ && on && dt > 0) {
+          const key = `${id}:${i}`, beat = Math.floor(t * sp_);
+          if (this.beats.has(key) && this.beats.get(key) !== beat) {
+            this.fx.burst(sp.fx, L.bx + sp.tx * cr + sp.tz * sr, wy + (sp.fy ?? 0.5), L.bz - sp.tx * sr + sp.tz * cr);
+          }
+          this.beats.set(key, beat);
+        }
         // corpo
         Matrix.ScalingToRef(SCALE, SCALE, SCALE, this.t1);
         Matrix.RotationYToRef(yaw, this.t2);

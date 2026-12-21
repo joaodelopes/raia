@@ -83,7 +83,7 @@ export class TownLife {
       while (dy > Math.PI) dy -= Math.PI * 2;
       while (dy < -Math.PI) dy += Math.PI * 2;
       w.yaw += dy * Math.min(1, dt * 6);
-      const y = this.terrain.heightAt(x, z) + (moving ? Math.abs(Math.sin(this.time * 8 + w.phase)) * 0.12 * scale : 0);
+      const y = this.terrain.heightAt(x, z) + 0.2 + (moving ? Math.abs(Math.sin(this.time * 8 + w.phase)) * 0.12 * scale : 0);
       const k = this.kinds[w.woman ? 1 : 0];
       if (k.n >= MAX) continue;
       Matrix.ScalingToRef(scale, scale, scale, this.m);
