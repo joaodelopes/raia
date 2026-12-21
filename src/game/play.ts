@@ -6,12 +6,13 @@ import { GameView } from './view';
 import { Hud } from './hud';
 import { tk, t } from '../i18n';
 import type { Settlement } from '../settlement';
+import type { Look } from '../look';
 
 const SAVE_KEY = 'raia.save.v1';
 const STEP = 0.1; // passo fixo da simulação (s)
 
 /** Junta simulação, desenho e interface; trata de toques, gravação e do relógio do jogo. */
-export function startGame(scene: Scene, cam: ArcRotateCamera, terrain: Terrain, marvao: Settlement, others: Settlement[]) {
+export function startGame(scene: Scene, cam: ArcRotateCamera, terrain: Terrain, marvao: Settlement, others: Settlement[], look: Look) {
   const castle = { x: marvao.summit.x, z: marvao.summit.z };
   // Castela fica a nascente: as incursões entram pelo bordo este do mapa, à latitude de Marvão.
   const raidSpawn = { x: terrain.xMax - 250, z: marvao.summit.z - 400 };
@@ -24,7 +25,7 @@ export function startGame(scene: Scene, cam: ArcRotateCamera, terrain: Terrain, 
   let saved: GameState | undefined;
   try { const raw = localStorage.getItem(SAVE_KEY); if (raw) saved = JSON.parse(raw); } catch { /* gravação estragada: começa de novo */ }
   const game = new Game(castle, raidSpawn, ground, saved);
-  const view = new GameView(scene, terrain, game, marvao.summit);
+  const view = new GameView(scene, terrain, game, marvao.summit, look);
 
   let speed = 1, acc = 0;
   let placingType: BuildingType | null = null;

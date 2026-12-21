@@ -1,4 +1,5 @@
-import { Engine, Scene, Color3, Color4, HemisphericLight, DirectionalLight, Vector3 } from '@babylonjs/core';
+import { Engine, Scene, StandardMaterial, Color3 } from '@babylonjs/core';
+import { setupLook, groundDetailTexture } from './look';
 import { Terrain } from './terrain';
 import { Vegetation } from './vegetation';
 import { buildSettlement, SettlementDef } from './settlement';
@@ -26,49 +27,47 @@ async function main() {
   engine.setHardwareScalingLevel(quality === 'high' ? 1 / Math.min(devicePixelRatio, 1.5) : 1.25);
 
   const scene = new Scene(engine);
-  const haze = new Color3(0.8, 0.85, 0.9);
-  scene.clearColor = new Color4(haze.r, haze.g, haze.b, 1);
-  scene.fogMode = Scene.FOGMODE_EXP2;
-  scene.fogColor = haze;
-  scene.fogDensity = quality === 'high' ? 0.00016 : 0.00026;
   scene.skipPointerMovePicking = true;
+  const high = quality === 'high';
+  const look = setupLook(scene, high);
 
-  const hemi = new HemisphericLight('ceu', new Vector3(0, 1, 0), scene);
-  hemi.diffuse = new Color3(0.85, 0.88, 0.95);
-  hemi.groundColor = new Color3(0.45, 0.38, 0.3);
-  hemi.intensity = 0.75;
-  const sun = new DirectionalLight('sol', new Vector3(0.5, -0.75, -0.45), scene);
-  sun.diffuse = new Color3(1, 0.95, 0.85);
-  sun.intensity = 0.9;
-
-  const terrain = (await Terrain.load(import.meta.env.BASE_URL)).decimate(quality === 'high' ? 1 : 2);
+  const terrain = (await Terrain.load(import.meta.env.BASE_URL)).decimate(high ? 1 : 2);
   const tmesh = terrain.build(scene);
-  const tm = tmesh.material as import('@babylonjs/core').StandardMaterial;
-  tm.disableLighting = true;           // o sombreado já vem "cozido" nas cores
-  tm.emissiveColor = Color3.White();
+  const tm = tmesh.material as StandardMaterial;
+  tm.diffuseTexture = groundDetailTexture(scene);
+  tm.specularColor = Color3.Black();
+  look.addReceiver(tmesh);
 
   const towns = SETTLEMENTS.map(d => buildSettlement(scene, terrain, d));
+  for (const tw of towns) { look.addCaster(tw.mesh); look.addReceiver(tw.mesh); }
 
   const veg = new Vegetation(scene, terrain, {
     density: quality === 'high' ? 0.6 : 0.3,
-    chunkSize: 700,
+    chunkSize: 500,
+    detail: high ? 2 : 1,
+    nearDist: high ? 700 : 350,
     exclusions: towns.map(s => ({ x: s.center.x, z: s.center.z, r: s.radius })),
     villages: towns.map(s => ({ x: s.center.x, z: s.center.z }))
   });
   // A vegetação é criada depois do primeiro frame: assim o mapa aparece logo e as árvores entram a seguir.
-  scene.onAfterRenderObservable.addOnce(() => { veg.build(); $('trees').textContent = veg.count.toLocaleString(); });
+  scene.onAfterRenderObservable.addOnce(() => {
+    veg.build();
+    for (const c of veg.chunks) look.addCaster(c);
+    $('trees').textContent = veg.count.toLocaleString();
+  });
 
   const marvao = towns[0];
   const cam = createRtsCamera(scene, canvas, terrain, marvao.summit);
-  const cullDist = quality === 'high' ? 4200 : 2600;
-  scene.onBeforeRenderObservable.add(() => veg.cull(cam.position, cullDist + cam.radius));
+  look.attachCamera(cam);
+  const cullDist = high ? 4200 : 2600;
+  scene.onBeforeRenderObservable.add(() => veg.cull(cam.target, cullDist + cam.radius * 0.5));
 
   // Interface
   $('go-marvao').onclick = () => flyTo(cam, towns[0].summit, 650);
   $('rot-l').onclick = () => rotate(cam, -Math.PI / 4);
   $('rot-r').onclick = () => rotate(cam, Math.PI / 4);
 
-  startGame(scene, cam, terrain, towns[0], towns.slice(1));
+  startGame(scene, cam, terrain, towns[0], towns.slice(1), look);
   $('lang').onclick = () => setLang(getLang() === 'pt' ? 'en' : 'pt');
   const qBtn = $('quality');
   const showQ = () => (qBtn.textContent = `${t('quality')}: ${t(quality)}`);

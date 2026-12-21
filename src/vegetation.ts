@@ -6,45 +6,70 @@ import { fbm, Rng } from './noise';
 /** Espécies da Raia em S. Mamede. Modelos de poucos polígonos, desenhados por instâncias. */
 type Species = 'sobreiro' | 'azinheira' | 'oliveira' | 'castanheiro' | 'esteva' | 'rocha';
 
-function model(sp: Species, scene: Scene): Mesh {
+function model(sp: Species, scene: Scene, sd: number): Mesh {
   const b = new Builder();
   switch (sp) {
     case 'sobreiro': {
-      // Tronco descortiçado cor de tijolo em baixo, cortiça cinzenta em cima; copa larga e baixa.
-      b.cylinder(v(0, 1.0, 0), 0.7, 2.0, [0.62, 0.28, 0.16], 6, 0.85);
-      b.cylinder(v(0.25, 2.6, 0), 0.5, 1.6, [0.42, 0.38, 0.33], 6, 0.6, 0);
-      b.blob(v(0.4, 4.4, 0.2), v(6.5, 3.0, 6.0), [0.27, 0.36, 0.18]);
-      b.blob(v(-1.2, 4.0, -0.8), v(4.2, 2.4, 4.0), [0.24, 0.33, 0.16]);
+      // Sobreiro: tronco descortiçado cor de tijolo, ramos abertos e copa larga em várias massas.
+      b.cylinder(v(0, 1.1, 0), 0.75, 2.2, [0.66, 0.28, 0.14], 7, 0.8);
+      b.cylinder(v(0.5, 2.8, 0.2), 0.45, 1.8, [0.44, 0.38, 0.32], 6, 0.6);
+      b.cylinder(v(-0.6, 2.7, -0.3), 0.4, 1.6, [0.44, 0.38, 0.32], 6, 0.6);
+      b.puff(v(0.6, 4.5, 0.3), v(5.2, 2.9, 4.8), [0.16, 0.3, 0.1], [0.42, 0.58, 0.22], sd);
+      b.puff(v(-1.5, 4.1, -0.9), v(3.8, 2.4, 3.6), [0.16, 0.3, 0.1], [0.4, 0.56, 0.2], sd);
+      b.puff(v(1.6, 4.0, -1.4), v(3.2, 2.1, 3.0), [0.16, 0.3, 0.1], [0.44, 0.6, 0.24], sd);
       break;
     }
     case 'azinheira': {
-      b.cylinder(v(0, 1.1, 0), 0.6, 2.2, [0.38, 0.35, 0.31], 6, 0.7);
-      b.blob(v(0, 4.0, 0), v(5.5, 3.6, 5.5), [0.25, 0.3, 0.2]);
-      b.blob(v(1.0, 3.4, 0.8), v(3.2, 2.4, 3.2), [0.28, 0.32, 0.22]);
+      b.cylinder(v(0, 1.2, 0), 0.6, 2.4, [0.4, 0.36, 0.31], 7, 0.7);
+      b.puff(v(0, 4.1, 0), v(5.2, 3.8, 5.2), [0.16, 0.28, 0.12], [0.38, 0.52, 0.24], sd);
+      b.puff(v(1.2, 3.5, 0.9), v(3.0, 2.4, 3.0), [0.16, 0.28, 0.12], [0.4, 0.54, 0.26], sd);
       break;
     }
     case 'oliveira': {
-      b.cylinder(v(0, 0.7, 0), 0.55, 1.4, [0.4, 0.36, 0.3], 5, 0.8);
-      b.blob(v(0, 2.4, 0), v(3.6, 2.4, 3.4), [0.5, 0.56, 0.4], 0.2);
+      b.cylinder(v(0.1, 0.8, 0), 0.6, 1.6, [0.42, 0.37, 0.3], 6, 0.75);
+      b.puff(v(0, 2.5, 0), v(3.4, 2.2, 3.2), [0.3, 0.4, 0.22], [0.54, 0.66, 0.38], 1);
+      b.puff(v(0.7, 2.9, 0.4), v(2.0, 1.6, 2.0), [0.3, 0.4, 0.22], [0.56, 0.68, 0.4], 1);
       break;
     }
     case 'castanheiro': {
-      b.cylinder(v(0, 2.2, 0), 0.8, 4.4, [0.34, 0.25, 0.18], 6, 0.6);
-      b.blob(v(0, 7.5, 0), v(7.0, 6.5, 7.0), [0.3, 0.42, 0.17]);
-      b.blob(v(0.8, 10.0, 0.3), v(4.5, 4.0, 4.5), [0.33, 0.45, 0.19]);
+      b.cylinder(v(0, 2.3, 0), 0.9, 4.6, [0.36, 0.26, 0.18], 7, 0.6);
+      b.puff(v(0, 7.2, 0), v(7.2, 6.2, 7.2), [0.14, 0.3, 0.08], [0.44, 0.66, 0.2], sd);
+      b.puff(v(0.9, 9.8, 0.4), v(4.8, 4.2, 4.8), [0.2, 0.38, 0.1], [0.5, 0.72, 0.24], sd);
+      b.puff(v(-1.8, 6.6, -1.0), v(3.6, 3.2, 3.6), [0.14, 0.3, 0.08], [0.42, 0.62, 0.2], sd);
       break;
     }
     case 'esteva': {
-      b.blob(v(0, 0.6, 0), v(2.2, 1.3, 2.0), [0.22, 0.29, 0.17], 0.25);
+      // Esteva com flores brancas de pétalas grandes.
+      b.puff(v(0, 0.6, 0), v(2.2, 1.3, 2.0), [0.18, 0.28, 0.12], [0.36, 0.5, 0.24], 1);
+      for (let k = 0; k < 4; k++) b.blob(v(Math.cos(k * 1.7) * 0.7, 1.15, Math.sin(k * 1.7) * 0.6), v(0.35, 0.12, 0.35), [0.98, 0.97, 0.92], 0, 0);
       break;
     }
     case 'rocha': {
-      b.blob(v(0, 0.4, 0), v(3.5, 2.2, 2.6), [0.56, 0.54, 0.5], 0.2, 0);
-      b.blob(v(1.4, 0.3, 0.6), v(2.0, 1.6, 1.8), [0.5, 0.49, 0.46], 0.2, 0);
+      b.blob(v(0, 0.4, 0), v(3.5, 2.2, 2.6), [0.6, 0.58, 0.54], 0.15, 1);
+      b.blob(v(1.4, 0.3, 0.6), v(2.0, 1.6, 1.8), [0.54, 0.53, 0.5], 0.15, 1);
+      b.puff(v(-1.2, 0.2, 0.8), v(1.6, 0.6, 1.4), [0.3, 0.42, 0.18], [0.45, 0.58, 0.25], 1); // musgo/erva junto à rocha
       break;
     }
   }
   const m = b.build(`m_${sp}`, scene);
+  m.isPickable = false;
+  m.setEnabled(false);
+  return m;
+}
+
+/** Versão leve para longe: uma só copa de poucos polígonos e um tronco simples. */
+function liteModel(sp: Species, scene: Scene): Mesh {
+  const b = new Builder();
+  const trunk = (h: number, d: number, col: RGB) => b.cylinder(v(0, h / 2, 0), d, h, col, 5, 0.7);
+  switch (sp) {
+    case 'sobreiro': trunk(3, 0.8, [0.66, 0.28, 0.14]); b.puff(v(0, 4.3, 0), v(7, 3.4, 6.4), [0.16, 0.3, 0.1], [0.42, 0.58, 0.22], 1, 0); break;
+    case 'azinheira': trunk(2.6, 0.7, [0.4, 0.36, 0.31]); b.puff(v(0, 4.0, 0), v(5.8, 4.2, 5.8), [0.16, 0.28, 0.12], [0.38, 0.52, 0.24], 1, 0); break;
+    case 'oliveira': trunk(1.6, 0.6, [0.42, 0.37, 0.3]); b.puff(v(0, 2.6, 0), v(3.6, 2.5, 3.4), [0.3, 0.4, 0.22], [0.54, 0.66, 0.38], 1, 0); break;
+    case 'castanheiro': trunk(5, 0.9, [0.36, 0.26, 0.18]); b.puff(v(0, 8, 0), v(7.6, 8, 7.6), [0.14, 0.3, 0.08], [0.44, 0.66, 0.2], 1, 0); break;
+    case 'esteva': b.puff(v(0, 0.6, 0), v(2.2, 1.3, 2.0), [0.18, 0.28, 0.12], [0.36, 0.5, 0.24], 0, 0); break;
+    case 'rocha': b.blob(v(0, 0.4, 0), v(3.5, 2.2, 2.6), [0.6, 0.58, 0.54], 0.15, 0); break;
+  }
+  const m = b.build(`l_${sp}`, scene);
   m.isPickable = false;
   m.setEnabled(false);
   return m;
@@ -55,6 +80,8 @@ export interface Exclusion { x: number; z: number; r: number; }
 export interface VegetationOptions {
   density: number;       // 1 = alta, 0.5 = telemóvel fraco
   chunkSize: number;     // metros
+  detail: number;        // subdivisão das copas ao perto (2 = alta, 1 = telemóvel)
+  nearDist: number;      // até onde se desenham as árvores completas (m)
   exclusions: Exclusion[];
   villages: { x: number; z: number }[]; // onde há olival à volta
 }
@@ -65,6 +92,7 @@ export interface VegetationOptions {
  */
 export class Vegetation {
   chunks: Mesh[] = [];
+  private pairs: { near: Mesh; far: Mesh }[] = [];
   count = 0;
 
   constructor(private scene: Scene, private terrain: Terrain, private opt: VegetationOptions) {}
@@ -72,10 +100,12 @@ export class Vegetation {
   build() {
     const t = this.terrain, o = this.opt;
     const species: Species[] = ['sobreiro', 'azinheira', 'oliveira', 'castanheiro', 'esteva', 'rocha'];
-    const bases = new Map<Species, Mesh>(species.map(s => [s, model(s, this.scene)]));
+    const bases = new Map<Species, Mesh>(species.map(s => [s, model(s, this.scene, o.detail)]));
+    const lites = new Map<Species, Mesh>(species.map(s => [s, liteModel(s, this.scene)]));
     const cs = o.chunkSize;
     const nx = Math.ceil(t.meta.widthM / cs), nz = Math.ceil(t.meta.depthM / cs);
     const buckets = new Map<string, number[]>();
+    const colorBuckets = new Map<string, number[]>();
     const add = (sp: Species, x: number, z: number, scale: number, rot: number) => {
       const cx = Math.floor((x - t.xMin) / cs), cz = Math.floor((z - t.zMin) / cs);
       const key = `${sp}:${cx}:${cz}`;
@@ -85,6 +115,11 @@ export class Vegetation {
       const S = scale * 1.6; // árvores um pouco exageradas para se lerem bem, como nos jogos do género
       const m = Matrix.Compose(new Vector3(S, S, S), Quaternion.RotationAxis(Vector3.Up(), rot), new Vector3(x, y, z));
       arr.push(...m.asArray());
+      // Variação de cor por árvore (umas mais amarelas, outras mais escuras).
+      const tint = 0.86 + rng.next() * 0.28, warm = (rng.next() - 0.5) * 0.12;
+      let carr = colorBuckets.get(key);
+      if (!carr) { carr = []; colorBuckets.set(key, carr); }
+      carr.push(tint * (1 + warm), tint, tint * (1 - warm), 1);
       this.count++;
     };
     const excluded = (x: number, z: number) => o.exclusions.some(e => (x - e.x) ** 2 + (z - e.z) ** 2 < e.r * e.r);
@@ -138,28 +173,38 @@ export class Vegetation {
     for (const [key, arr] of buckets) {
       const sp = key.split(':')[0] as Species;
       const base = bases.get(sp)!;
-      const m = base.clone(`veg_${key}`)!;
-      // Geometria própria por quadrícula: partilhada, o WebGL reutilizava os buffers
-      // de instâncias da primeira quadrícula e as restantes árvores não apareciam.
-      m.makeGeometryUnique();
-      m.setEnabled(true);
-      m.isPickable = false;
-      m.thinInstanceSetBuffer('matrix', new Float32Array(arr), 16, false);
-      m.thinInstanceRefreshBoundingInfo(false);
-      m.alwaysSelectAsActiveMesh = false;
-      this.chunks.push(m);
+      const mats = new Float32Array(arr), cols = new Float32Array(colorBuckets.get(key)!);
+      const make = (src: Mesh, name: string) => {
+        const m = src.clone(name)!;
+        // Geometria própria por quadrícula: partilhada, o WebGL reutilizava os buffers
+        // de instâncias da primeira quadrícula e as restantes árvores não apareciam.
+        m.makeGeometryUnique();
+        m.setEnabled(true);
+        m.isPickable = false;
+        m.thinInstanceSetBuffer('matrix', mats, 16, true);
+        m.thinInstanceSetBuffer('color', cols, 4, true);
+        m.thinInstanceRefreshBoundingInfo(false);
+        this.chunks.push(m);
+        return m;
+      };
+      this.pairs.push({ near: make(base, `veg_${key}`), far: make(lites.get(sp)!, `vegl_${key}`) });
     }
     void nx; void nz;
   }
 
   /** Esconde quadrículas longe da câmara (o nevoeiro disfarça o corte). */
   cull(cam: Vector3, maxDist: number) {
-    const md2 = maxDist * maxDist;
-    for (const m of this.chunks) {
-      const c = m.getBoundingInfo().boundingSphere.centerWorld;
-      const d2 = (c.x - cam.x) ** 2 + (c.z - cam.z) ** 2;
-      m.isVisible = d2 < md2;
+    // Perto: modelo completo; longe: modelo leve; muito longe: nada (o nevoeiro disfarça).
+    const md2 = maxDist * maxDist, nd = this.opt.nearDist;
+    for (const { near, far } of this.pairs) {
+      const c = near.getBoundingInfo().boundingSphere;
+      const d = Math.max(0, Math.hypot(c.centerWorld.x - cam.x, c.centerWorld.z - cam.z) - c.radiusWorld);
+      const vis = d * d < md2;
+      const isNear = vis && d < nd;
+      near.isVisible = isNear;
+      far.isVisible = vis && !isNear;
     }
   }
+
 }
 export type { RGB };

@@ -11,6 +11,8 @@ export class Terrain {
   readonly meta: TerrainMeta;
   readonly heights: Float32Array;
   mesh!: Mesh;
+  /** true = sombreado cozido nas cores (sem luzes); false = iluminado em tempo real com sombras. */
+  baked = false;
 
   constructor(meta: TerrainMeta, heights: Float32Array) {
     this.meta = meta;
@@ -101,16 +103,19 @@ export class Terrain {
         const hn = h / (m.maxH - m.minH);
         const nz = fbm(x / 400, z / 400, 4, 3);
         const nz2 = fbm(x / 60, z / 60, 3, 9);
-        let col = mix([0.47, 0.55, 0.27], [0.58, 0.58, 0.32], nz);          // pastagem
-        col = mix(col, [0.55, 0.40, 0.27], smoothstep(0.55, 0.8, nz2) * 0.45); // terra vermelha
-        col = mix(col, [0.36, 0.45, 0.24], smoothstep(0.55, 0.85, hn) * 0.6);  // serra mais verde
-        col = mix(col, [0.52, 0.50, 0.46], smoothstep(0.35, 0.75, slope));     // rocha
+        // Paleta viva de primavera: verde de pastagem, manchas de erva seca dourada, terra vermelha e rocha.
+        let col = mix([0.36, 0.56, 0.17], [0.52, 0.6, 0.22], nz);               // pastagem
+        col = mix(col, [0.74, 0.66, 0.3], smoothstep(0.58, 0.78, fbm(x / 260, z / 260, 3, 5)) * 0.7); // erva seca
+        col = mix(col, [0.64, 0.4, 0.24], smoothstep(0.6, 0.82, nz2) * 0.55);  // terra vermelha
+        col = mix(col, [0.27, 0.46, 0.16], smoothstep(0.55, 0.85, hn) * 0.6);  // serra mais verde
+        const rock = mix([0.5, 0.48, 0.45], [0.68, 0.64, 0.58], fbm(x / 35, z / 35, 3, 11)); // quartzito claro e escuro
+        col = mix(col, rock, smoothstep(0.38, 0.75, slope) * (0.6 + 0.4 * nz2));            // rocha com manchas de erva
         // Sombreado de relevo "cozido" nas cores (barato em telemóvel).
         const e = 20;
         const nx = this.heightAt(x - e, z) - this.heightAt(x + e, z);
         const nzv = this.heightAt(x, z - e) - this.heightAt(x, z + e);
         const nrm = normalize([nx, 2 * e, nzv]);
-        const lit = 0.55 + 0.6 * Math.max(0, dot(nrm, sun));
+        const lit = this.baked ? 0.55 + 0.6 * Math.max(0, dot(nrm, sun)) : 1;
         colors[i * 4] = col[0] * lit; colors[i * 4 + 1] = col[1] * lit; colors[i * 4 + 2] = col[2] * lit; colors[i * 4 + 3] = 1;
       }
     }
@@ -123,8 +128,11 @@ export class Terrain {
         indices[k++] = b; indices[k++] = d; indices[k++] = e;
       }
     }
+    // Coordenadas de textura no mundo: um ladrilho de pormenor a cada 9 m.
+    const uvs = new Float32Array(n * n * 2);
+    for (let i = 0; i < n * n; i++) { uvs[i * 2] = positions[i * 3] / 9; uvs[i * 2 + 1] = positions[i * 3 + 2] / 9; }
     const vd = new VertexData();
-    vd.positions = positions; vd.indices = indices; vd.colors = colors;
+    vd.positions = positions; vd.indices = indices; vd.colors = colors; vd.uvs = uvs;
     const normals: number[] = [];
     VertexData.ComputeNormals(positions, indices, normals);
     vd.normals = normals;

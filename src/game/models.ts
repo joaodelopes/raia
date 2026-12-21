@@ -15,6 +15,8 @@ export function buildingModel(type: BuildingType, scene: Scene): { body: Mesh; s
     b.box(v(x, h / 2 - 1, z), v(w, h + 2, d), wall, 0, 0.03);
     b.box(v(x, 0.5, z), v(w + 0.06, 1, d + 0.06), C.barraAzul);
     b.gable(v(x, h, z), w + 0.6, d + 0.6, 1.8, roof);
+    facade(b, x, z - d / 2, w, h);
+    facade(b, x, z + d / 2, w, h, true);
   };
   switch (type) {
     case 'castelo': break;
@@ -47,15 +49,14 @@ export function buildingModel(type: BuildingType, scene: Scene): { body: Mesh; s
       b.cone(v(0, 11.8, 0), 5.6, 3, [0.32, 0.27, 0.22], 12);
       b.box(v(0, 1.2, 2.7), v(1.2, 2.2, 0.3), madeira);
       const s = new Builder();
+      b.cylinder(v(0, 10.5, 2.6), 0.5, 1.6, madeira, 6); // eixo
       for (let k = 0; k < 4; k++) {
         const a = (k * Math.PI) / 2;
-        s.box(v(Math.cos(a) * 3.5, Math.sin(a) * 3.5, 0), v(7, 0.25, 0.25), madeira, 0, 0);
+        // Vara da vela (radial) e pano triangular/retangular preso a ela.
+        s.boxR(v(Math.cos(a) * 3.6, Math.sin(a) * 3.6, 0), v(7.2, 0.22, 0.22), madeira, 0, 0, a);
+        s.boxR(v(Math.cos(a) * 4.1 + Math.cos(a + Math.PI / 2) * 0.75, Math.sin(a) * 4.1 + Math.sin(a + Math.PI / 2) * 0.75, 0.08), v(5.2, 1.4, 0.06), [0.95, 0.93, 0.86], 0, 0, a);
       }
-      // Panos triangulares das velas (planos finos)
-      for (let k = 0; k < 4; k++) {
-        const a = (k * Math.PI) / 2 + 0.25;
-        s.box(v(Math.cos(a) * 3.8, Math.sin(a) * 3.8, 0.1), v(5.5, 1.6, 0.08), [0.93, 0.92, 0.86], 0, 0);
-      }
+      s.blob(v(0, 0, 0), v(0.9, 0.9, 0.6), madeira, 0, 1);
       sails = s.build(`velas`, scene);
       // Os eixos das velas: pano rodado em torno de z local.
       sails.position.set(0, 10.5, 3.2);
@@ -106,6 +107,23 @@ export function buildingModel(type: BuildingType, scene: Scene): { body: Mesh; s
   return { body, sails };
 }
 
+/** Porta e janelas com moldura azul numa fachada (z = plano da fachada). */
+export function facade(b: Builder, x: number, z: number, w: number, h: number, back = false) {
+  const dz = back ? 0.08 : -0.08;
+  const dark: RGB = [0.14, 0.12, 0.12];
+  if (!back) {
+    b.box(v(x - w * 0.15, 1.15, z + dz), v(1.5, 2.5, 0.1), C.barraAzul);
+    b.box(v(x - w * 0.15, 1.1, z + dz * 1.6), v(1.1, 2.2, 0.1), madeira);
+  }
+  const n = w > 7 ? 2 : 1;
+  for (let i = 0; i < n; i++) {
+    const wx = x + (n === 1 ? w * 0.22 : (i === 0 ? w * 0.22 : -w * 0.4) + (back ? 0 : 0));
+    const wy = Math.min(h - 1.2, 2.4);
+    b.box(v(wx, wy, z + dz), v(1.2, 1.2, 0.1), C.barraAzul);
+    b.box(v(wx, wy, z + dz * 1.6), v(0.85, 0.9, 0.1), dark);
+  }
+}
+
 /** Andaimes de obra, mostrados enquanto o edifício sobe. */
 export function scaffoldModel(scene: Scene): Mesh {
   const b = new Builder();
@@ -122,9 +140,20 @@ export function scaffoldModel(scene: Scene): Mesh {
 /** Figura humana simples (escala exagerada para se ver de longe). */
 export function figureModel(scene: Scene, tunic: RGB, spear = false): Mesh {
   const b = new Builder();
-  b.cylinder(v(0, 0.75, 0), 0.7, 1.5, tunic, 6, 0.75);
-  b.blob(v(0, 1.8, 0), v(0.55, 0.6, 0.55), [0.86, 0.68, 0.52], 0, 1);
-  if (spear) b.box(v(0.45, 1.4, 0), v(0.08, 3, 0.08), madeira);
+  // Proporções de boneco: cabeça grande, túnica, cinto e chapéu, para se lerem de longe.
+  b.cylinder(v(-0.15, 0.3, 0), 0.22, 0.6, [0.3, 0.22, 0.15], 5);
+  b.cylinder(v(0.15, 0.3, 0), 0.22, 0.6, [0.3, 0.22, 0.15], 5);
+  b.cylinder(v(0, 0.95, 0), 0.78, 1.1, tunic, 8, 0.7);
+  b.cylinder(v(0, 0.85, 0), 0.8, 0.14, [0.35, 0.22, 0.12], 8);
+  b.puff(v(0, 1.85, 0), v(0.72, 0.76, 0.72), [0.82, 0.62, 0.46], [0.92, 0.74, 0.58], 1, 0);
+  if (spear) {
+    b.box(v(0.5, 1.5, 0), v(0.08, 3.2, 0.08), madeira);
+    b.cone(v(0.5, 3.2, 0), 0.22, 0.5, [0.75, 0.75, 0.78], 4);
+    b.cone(v(0, 2.25, 0), 0.8, 0.5, [0.6, 0.6, 0.64], 8); // capacete
+  } else {
+    b.cylinder(v(0, 2.2, 0), 0.95, 0.08, [0.7, 0.58, 0.32], 10); // aba do chapéu de palha
+    b.cylinder(v(0, 2.32, 0), 0.5, 0.25, [0.72, 0.6, 0.34], 8, 0.85);
+  }
   const m = b.build('fig', scene);
   m.isPickable = false;
   m.makeGeometryUnique();

@@ -212,6 +212,15 @@ function house(b: Builder, g: G, x: number, z: number, rot: number, rng: Rng) {
   b.box(v(x, y + h / 2 - 2, z), v(w, h + 4, d), C.cal, rot, 0.03);
   const barra: RGB = rng.next() < 0.5 ? C.barraAzul : rng.next() < 0.6 ? C.barraOcre : [0.6, 0.6, 0.6];
   b.box(v(x, y + 0.5, z), v(w + 0.08, 1.0, d + 0.08), barra, rot);
+  // Porta e janela com moldura colorida na fachada da rua.
+  const ca0 = Math.cos(rot), sa0 = Math.sin(rot);
+  const P = (lx: number, ly: number, lz: number) => v(x + lx * ca0 + lz * sa0, y + ly, z - lx * sa0 + lz * ca0);
+  const frame: RGB = barra === C.barraOcre ? C.barraOcre : C.barraAzul;
+  b.box(P(-w * 0.18, 1.2, -d / 2 - 0.05), v(1.5, 2.5, 0.1), frame, rot);
+  b.box(P(-w * 0.18, 1.1, -d / 2 - 0.1), v(1.1, 2.2, 0.1), [0.34, 0.22, 0.13], rot);
+  const wy = Math.min(h - 1.1, 2.5);
+  b.box(P(w * 0.22, wy, -d / 2 - 0.05), v(1.2, 1.2, 0.1), frame, rot);
+  b.box(P(w * 0.22, wy, -d / 2 - 0.1), v(0.85, 0.9, 0.1), [0.14, 0.12, 0.12], rot);
   b.gable(v(x, y + h - 2 + 2, z), w + 0.6, d + 0.6, rng.range(1.3, 2.0), C.telha, rot);
   if (rng.next() < 0.7) {
     const ox = (rng.next() - 0.5) * w * 0.6;

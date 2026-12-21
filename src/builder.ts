@@ -9,14 +9,22 @@ export type RGB = [number, number, number];
 export class Builder {
   private parts: VertexData[] = [];
 
-  private push(vd: VertexData, m: Matrix, color: RGB, jitter = 0) {
+  private push(vd: VertexData, m: Matrix, color: RGB, jitter = 0, top?: RGB) {
+    // Gradiente vertical opcional (ex.: copa escura em baixo e clara em cima), calculado antes de transformar.
+    const local = top ? Float32Array.from(vd.positions as ArrayLike<number>) : null;
     vd.transform(m);
     vd.uvs = null; vd.tangents = null; // só posição, normal e cor
     const n = vd.positions!.length / 3;
     const cols = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
       const j = jitter ? 1 + (Math.random() - 0.5) * jitter : 1;
-      cols[i * 4] = color[0] * j; cols[i * 4 + 1] = color[1] * j; cols[i * 4 + 2] = color[2] * j; cols[i * 4 + 3] = 1;
+      let c = color;
+      if (local && top) {
+        const t = Math.max(0, Math.min(1, local[i * 3 + 1] + 0.5));
+        const k = t * t;
+        c = [color[0] + (top[0] - color[0]) * k, color[1] + (top[1] - color[1]) * k, color[2] + (top[2] - color[2]) * k];
+      }
+      cols[i * 4] = c[0] * j; cols[i * 4 + 1] = c[1] * j; cols[i * 4 + 2] = c[2] * j; cols[i * 4 + 3] = 1;
     }
     vd.colors = cols;
     this.parts.push(vd);
@@ -28,6 +36,11 @@ export class Builder {
 
   box(pos: Vector3, size: Vector3, color: RGB, rotY = 0, jitter = 0) {
     this.push(VertexData.CreateBox({ size: 1 }), Builder.mat(pos, size, rotY), color, jitter);
+  }
+
+  /** Caixa com rotação completa (yaw, pitch, roll). */
+  boxR(pos: Vector3, size: Vector3, color: RGB, rotY: number, rotX: number, rotZ: number) {
+    this.push(VertexData.CreateBox({ size: 1 }), Builder.mat(pos, size, rotY, rotX, rotZ), color);
   }
 
   cylinder(pos: Vector3, diameter: number, height: number, color: RGB, tess = 8, topScale = 1, rotY = 0) {
@@ -43,6 +56,18 @@ export class Builder {
   blob(pos: Vector3, scale: Vector3, color: RGB, jitter = 0.15, subdiv = 1, rotY = 0) {
     const vd = VertexData.CreateIcoSphere({ radius: 0.5, subdivisions: subdiv, flat: true });
     this.push(vd, Builder.mat(pos, scale, rotY), color, jitter);
+  }
+
+  /** Copa ou volume arredondado e liso, com gradiente de cor de baixo (color) para cima (top). */
+  puff(pos: Vector3, scale: Vector3, color: RGB, top: RGB, subdiv = 2, jitter = 0.06) {
+    const vd = VertexData.CreateIcoSphere({ radius: 0.5, subdivisions: subdiv, flat: false });
+    // Pequena deformação para não parecer uma bola perfeita.
+    const p = vd.positions as number[];
+    for (let i = 0; i < p.length; i += 3) {
+      const w = 1 + 0.08 * Math.sin(p[i] * 9.1 + p[i + 2] * 7.3) + 0.06 * Math.sin(p[i + 1] * 11.7);
+      p[i] *= w; p[i + 1] *= w; p[i + 2] *= w;
+    }
+    this.push(vd, Builder.mat(pos, scale), color, jitter, top);
   }
 
   /** Telhado de duas águas: prisma triangular, comprimento ao longo de x local. */

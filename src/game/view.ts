@@ -1,17 +1,23 @@
-import { Mesh, Scene, Vector3, Color3, MeshBuilder, LinesMesh, Color4, StandardMaterial } from '@babylonjs/core';
+import { Mesh, Scene, Vector3, Color3, MeshBuilder, LinesMesh, Color4, StandardMaterial, ParticleSystem, DynamicTexture, Texture } from '@babylonjs/core';
+import type { Look } from '../look';
 import { Game } from '../sim/game';
 import { BUILDINGS, BuildingType } from '../sim/data';
 import { Terrain } from '../terrain';
 import { buildingModel, scaffoldModel, figureModel, cargoModel } from './models';
-import { Builder, v } from '../builder';
 
-const FIG_SCALE = 2.2;
+const FIG_SCALE = 2.6;
+/** Edifícios com lume aceso: fumo na chaminé quando trabalham (posição local da chaminé). */
+const SMOKE: Partial<Record<BuildingType, [number, number, number]>> = {
+  padaria: [4.5, 5.2, 0], armeiro: [3, 7.8, 1.5], quinta: [-10, 7.2, 0], casa: [2, 8.2, 0]
+};
 
 /** Liga o estado da simulação ao que se vê: edifícios, obras, colonos, estradas, incursões e fronteira. */
 export class GameView {
   private templates = new Map<BuildingType, Mesh>();
   private scaffold: Mesh;
-  private meshes = new Map<number, { body: Mesh; scaffold?: Mesh; built: boolean }>();
+  private meshes = new Map<number, { body: Mesh; scaffold?: Mesh; built: boolean; smoke?: ParticleSystem }>();
+  private smokeTex: Texture;
+  private time = 0;
   private carriers: Mesh; private cargo: Mesh; private raiders: Mesh; private soldiers: Mesh;
   private border?: LinesMesh;
   private borderKey = '';
@@ -19,7 +25,8 @@ export class GameView {
   private roadMat: StandardMaterial;
   private buf = { car: new Float32Array(16 * 1024), crg: new Float32Array(16 * 1024), rai: new Float32Array(16 * 512), sol: new Float32Array(16 * 128) };
 
-  constructor(private scene: Scene, private terrain: Terrain, private game: Game, private castleDisplay: Vector3) {
+  constructor(private scene: Scene, private terrain: Terrain, private game: Game, private castleDisplay: Vector3, private look: Look) {
+    this.smokeTex = smokeTexture(scene);
     for (const type of Object.keys(BUILDINGS) as BuildingType[]) {
       if (type === 'castelo') continue;
       const { body } = buildingModel(type, scene);
@@ -34,15 +41,17 @@ export class GameView {
     for (const m of [this.carriers, this.cargo, this.raiders, this.soldiers]) {
       m.makeGeometryUnique();
       m.alwaysSelectAsActiveMesh = true; // as instâncias mudam de sítio a cada frame
+      look.addCaster(m);
     }
     this.carriers.thinInstanceSetBuffer('matrix', this.buf.car, 16, false);
     this.cargo.thinInstanceSetBuffer('matrix', this.buf.crg, 16, false);
     this.raiders.thinInstanceSetBuffer('matrix', this.buf.rai, 16, false);
     this.soldiers.thinInstanceSetBuffer('matrix', this.buf.sol, 16, false);
     this.roadMat = new StandardMaterial('estrada', scene);
-    this.roadMat.diffuseColor = new Color3(0.62, 0.5, 0.36);
+    this.roadMat.diffuseColor = new Color3(0.78, 0.64, 0.46);
     this.roadMat.specularColor = Color3.Black();
     this.roadMat.zOffset = -2;
+    this.roadMat.backFaceCulling = false;
   }
 
   /** Mostra um modelo-fantasma para colocar edifícios. */
@@ -71,6 +80,7 @@ export class GameView {
   }
 
   sync(realDt: number) {
+    this.time += realDt;
     const s = this.game.s;
     const alive = new Set<number>();
     for (const b of s.buildings) {
@@ -83,8 +93,11 @@ export class GameView {
         body.position.set(b.x, this.seat(b.x, b.z, BUILDINGS[b.type].footprint * 0.5), b.z);
         body.rotation.y = b.rot;
         body.metadata = { buildingId: b.id };
+        this.look.addCaster(body); this.look.addReceiver(body);
+        body.getChildMeshes().forEach(c => this.look.addCaster(c));
         const sc = this.scaffold.clone(`obra_${b.id}`)!;
         sc.setEnabled(true); sc.position.copyFrom(body.position); sc.rotation.y = b.rot;
+        this.look.addCaster(sc);
         e = { body, scaffold: sc, built: false };
         this.meshes.set(b.id, e);
       }
@@ -96,7 +109,11 @@ export class GameView {
         e.body.scaling.set(1, 1, 1);
         e.scaffold?.dispose(); e.scaffold = undefined;
         this.makeRoad(b.id, b.x, b.z);
+        const sm = SMOKE[b.type];
+        if (sm) e.smoke = this.makeSmoke(e.body, sm);
       }
+      // Fumo só quando há lume: casas sempre, oficinas enquanto trabalham.
+      if (e.smoke) e.smoke.emitRate = b.type === 'casa' || b.working ? 6 : 0;
       // Velas do moinho a rodar quando trabalha.
       if (b.type === 'moinho' && b.working) {
         const sails = e.body.getChildMeshes()[0];
@@ -104,15 +121,16 @@ export class GameView {
       }
     }
     for (const [id, e] of this.meshes) if (!alive.has(id)) {
-      e.body.dispose(); e.scaffold?.dispose(); this.meshes.delete(id);
+      e.smoke?.dispose(); e.body.dispose(); e.scaffold?.dispose(); this.meshes.delete(id);
       this.roads.get(id)?.dispose(); this.roads.delete(id);
     }
     this.syncFigures();
     this.syncBorder();
   }
 
-  private compose(out: Float32Array, i: number, x: number, z: number, yaw: number, scale = FIG_SCALE) {
-    const y = this.ground(x, z);
+  private compose(out: Float32Array, i: number, x: number, z: number, yaw: number, scale = FIG_SCALE, walk = 0) {
+    // Passo: pequeno salto ritmado enquanto anda.
+    const y = this.ground(x, z) + (walk ? Math.abs(Math.sin(this.time * 9 + walk)) * 0.35 : 0);
     const c = Math.cos(yaw) * scale, sn = Math.sin(yaw) * scale, o = i * 16;
     out[o] = c; out[o + 1] = 0; out[o + 2] = -sn; out[o + 3] = 0;
     out[o + 4] = 0; out[o + 5] = scale; out[o + 6] = 0; out[o + 7] = 0;
@@ -127,8 +145,8 @@ export class GameView {
       if (n >= 1024) break;
       const x = c.from.x + (c.to.x - c.from.x) * c.t, z = c.from.z + (c.to.z - c.from.z) * c.t;
       const yaw = Math.atan2(c.to.x - c.from.x, c.to.z - c.from.z);
-      this.compose(this.buf.car, n++, x, z, yaw);
-      if (c.cargo) this.compose(this.buf.crg, k++, x, z, yaw);
+      this.compose(this.buf.car, n++, x, z, yaw, FIG_SCALE, c.id);
+      if (c.cargo) this.compose(this.buf.crg, k++, x, z, yaw, FIG_SCALE, c.id);
     }
     this.carriers.thinInstanceCount = n; this.carriers.thinInstanceBufferUpdated('matrix');
     this.cargo.thinInstanceCount = k; this.cargo.thinInstanceBufferUpdated('matrix');
@@ -139,7 +157,7 @@ export class GameView {
       const yaw = target ? Math.atan2(target.x - raid.x, target.z - raid.z) : 0;
       for (let i = 0; i < raid.strength && r < 512; i++) {
         const row = Math.floor(i / 4), col = (i % 4) - 1.5;
-        this.compose(this.buf.rai, r++, raid.x + Math.cos(yaw) * col * 3 - Math.sin(yaw) * row * 3, raid.z - Math.sin(yaw) * col * 3 - Math.cos(yaw) * row * 3, yaw);
+        this.compose(this.buf.rai, r++, raid.x + Math.cos(yaw) * col * 3 - Math.sin(yaw) * row * 3, raid.z - Math.sin(yaw) * col * 3 - Math.cos(yaw) * row * 3, yaw, FIG_SCALE, i + 1);
       }
     }
     this.raiders.thinInstanceCount = r; this.raiders.thinInstanceBufferUpdated('matrix');
@@ -151,23 +169,49 @@ export class GameView {
     this.soldiers.thinInstanceCount = sol; this.soldiers.thinInstanceBufferUpdated('matrix');
   }
 
-  /** Caminho de terra batida do castelo ao edifício, a acompanhar o relevo. */
+  private makeSmoke(body: Mesh, local: [number, number, number]): ParticleSystem {
+    const ps = new ParticleSystem('fumo', 60, this.scene);
+    ps.particleTexture = this.smokeTex;
+    const em = new Mesh('fumoEm', this.scene);
+    em.parent = body; em.position.set(...local);
+    ps.emitter = em;
+    ps.minEmitBox = new Vector3(-0.2, 0, -0.2); ps.maxEmitBox = new Vector3(0.2, 0, 0.2);
+    ps.color1 = new Color4(0.85, 0.85, 0.85, 0.55); ps.color2 = new Color4(0.75, 0.74, 0.72, 0.45);
+    ps.colorDead = new Color4(0.8, 0.8, 0.8, 0);
+    ps.minSize = 1.2; ps.maxSize = 2.4; ps.minLifeTime = 3; ps.maxLifeTime = 5;
+    ps.minEmitPower = 0.6; ps.maxEmitPower = 1.2;
+    ps.direction1 = new Vector3(-0.2, 1, -0.1); ps.direction2 = new Vector3(0.3, 1, 0.3);
+    ps.gravity = new Vector3(0.4, 0.15, 0.2); // vento leve
+    ps.addSizeGradient(0, 0.6); ps.addSizeGradient(1, 2.8);
+    ps.blendMode = ParticleSystem.BLENDMODE_STANDARD;
+    ps.emitRate = 6;
+    ps.start();
+    return ps;
+  }
+
+  /** Caminho de terra batida do castelo ao edifício: uma fita contínua que acompanha o relevo. */
   private makeRoad(id: number, x: number, z: number) {
     const c = this.castleDisplay;
     const d = Math.hypot(x - c.x, z - c.z);
-    const n = Math.max(2, Math.ceil(d / 6));
     const ux = (x - c.x) / d, uz = (z - c.z) / d;
-    const b = new Builder();
-    const yaw = -Math.atan2(uz, ux);
-    for (let i = 0; i < n; i++) {
-      const f = (i + 0.5) / n;
-      const px = c.x + (x - c.x) * f, pz = c.z + (z - c.z) * f;
-      if (Math.hypot(px - c.x, pz - c.z) < 120) continue; // dentro da vila há ruas
-      b.box(v(px, this.ground(px, pz) - 0.3, pz), v(d / n + 0.8, 1.4, 2.6), [0.62, 0.5, 0.36], yaw, 0.05); // grosso para não se enterrar nas encostas
+    const px = -uz, pz = ux; // perpendicular
+    const left: Vector3[] = [], right: Vector3[] = [];
+    const start = Math.min(d - 10, 120); // dentro da vila há ruas
+    for (let s = start; s <= d - 6; s += 4) {
+      const cx = c.x + ux * s, cz = c.z + uz * s;
+      // Ligeira ondulação para não parecer traçada a régua.
+      const wob = Math.sin(s * 0.03 + id) * 3;
+      const mx = cx + px * wob, mz = cz + pz * wob;
+      for (const [arr, side] of [[left, -1.6], [right, 1.6]] as const) {
+        const ex = mx + px * side, ez = mz + pz * side;
+        arr.push(new Vector3(ex, this.ground(ex, ez) + 0.25, ez));
+      }
     }
-    if (b.empty) return;
-    const m = b.build(`estrada_${id}`, this.scene);
+    if (left.length < 2) return;
+    const m = MeshBuilder.CreateRibbon(`estrada_${id}`, { pathArray: [right, left] }, this.scene); // normais para cima
+    m.material = this.roadMat;
     m.isPickable = false;
+    this.look.addReceiver(m);
     this.roads.set(id, m);
   }
 
@@ -211,4 +255,15 @@ export class GameView {
     }
     return best;
   }
+}
+
+function smokeTexture(scene: Scene): Texture {
+  const t = new DynamicTexture('fumoTex', { width: 64, height: 64 }, scene, false);
+  const ctx = t.getContext() as CanvasRenderingContext2D;
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.5, 'rgba(255,255,255,0.5)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
+  t.hasAlpha = true;
+  t.update();
+  return t;
 }

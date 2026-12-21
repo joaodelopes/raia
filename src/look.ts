@@ -1,0 +1,217 @@
+import {
+  Scene, Color3, Color4, Vector3, HemisphericLight, DirectionalLight, CascadedShadowGenerator, ShadowGenerator,
+  DefaultRenderingPipeline, ImageProcessingConfiguration, Camera, Mesh, MeshBuilder, StandardMaterial, DynamicTexture,
+  Texture, AbstractMesh, ColorCurves, VertexData
+} from '@babylonjs/core';
+import { hash2 } from './noise';
+
+/**
+ * Aspeto visual: luz de fim de tarde quente, sombras suaves, céu com nuvens,
+ * tons e cores vivas. A ideia é a de um diorama pintado, com arte própria.
+ */
+export interface Look {
+  sun: DirectionalLight;
+  shadows?: ShadowGenerator;
+  addCaster(m: AbstractMesh): void;
+  addReceiver(m: AbstractMesh): void;
+  attachCamera(camera: Camera): void;
+}
+
+export const HORIZON = new Color3(0.93, 0.88, 0.78);
+const ZENITH = new Color3(0.32, 0.55, 0.86);
+
+export function setupLook(scene: Scene, high: boolean): Look {
+  // Céu e nevoeiro quentes, como poeira de verão alentejano ao longe.
+  scene.clearColor = new Color4(HORIZON.r, HORIZON.g, HORIZON.b, 1);
+  scene.fogMode = Scene.FOGMODE_EXP2;
+  scene.fogColor = HORIZON.scale(0.97);
+  scene.fogDensity = high ? 0.00011 : 0.00018;
+  scene.ambientColor = new Color3(0.25, 0.25, 0.28);
+
+  const hemi = new HemisphericLight('ceu', new Vector3(0.2, 1, 0.1), scene);
+  hemi.diffuse = new Color3(0.72, 0.8, 1.0);
+  hemi.groundColor = new Color3(0.42, 0.34, 0.24);
+  hemi.specular = Color3.Black();
+  hemi.intensity = 0.55;
+
+  // Sol baixo a poente (sudoeste), para sombras compridas que dão volume.
+  const sun = new DirectionalLight('sol', new Vector3(0.62, -0.55, 0.56).normalize(), scene);
+  sun.diffuse = new Color3(1.0, 0.86, 0.66);
+  sun.specular = new Color3(0.3, 0.25, 0.2);
+  sun.intensity = 1.55;
+  sun.position = new Vector3(-2000, 2000, -2000);
+
+  // Correção de cor feita nos próprios materiais: barata, serve também para telemóvel.
+  const ip = scene.imageProcessingConfiguration;
+  ip.toneMappingEnabled = true;
+  ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
+  ip.exposure = 1.25;
+  ip.contrast = 1.12;
+  ip.colorCurvesEnabled = true;
+  const curves = new ColorCurves();
+  curves.globalSaturation = high ? 28 : 8; // sem sombras, o modo leve fica demasiado saturado
+  curves.highlightsHue = 40; curves.highlightsDensity = 12; curves.highlightsSaturation = 20; // realces ligeiramente dourados
+  curves.shadowsHue = 220; curves.shadowsDensity = 10; curves.shadowsSaturation = 25;          // sombras azuladas
+  ip.colorCurves = curves;
+  ip.vignetteEnabled = high;
+  ip.vignetteWeight = 1.6;
+  ip.vignetteColor = new Color4(0.15, 0.1, 0.05, 0);
+
+  buildSky(scene, high);
+
+  let shadows: ShadowGenerator | undefined;
+  if (high) {
+    const csm = new CascadedShadowGenerator(2048, sun);
+    csm.numCascades = 3;
+    csm.lambda = 0.85;
+    csm.shadowMaxZ = 1800;
+    csm.stabilizeCascades = true;
+    csm.usePercentageCloserFiltering = true;
+    csm.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
+    csm.bias = 0.002;
+    csm.normalBias = 0.02;
+    csm.darkness = 0.35;
+    csm.cascadeBlendPercentage = 0.1;
+    csm.depthClamp = true;
+    shadows = csm;
+
+  }
+
+  return {
+    sun,
+    shadows,
+    addCaster(m) { shadows?.addShadowCaster(m, false); },
+    addReceiver(m) { if (shadows) m.receiveShadows = true; },
+    attachCamera(camera) {
+      if (!high) return;
+      // Pós-processamento só em qualidade alta: suavização de arestas e um brilho leve nas zonas claras.
+      const pipe = new DefaultRenderingPipeline('pos', true, scene, [camera]);
+      pipe.imageProcessingEnabled = false; // já tratado nos materiais
+      pipe.fxaaEnabled = true;
+      pipe.bloomEnabled = true;
+      pipe.bloomThreshold = 0.8;
+      pipe.bloomWeight = 0.2;
+      pipe.bloomKernel = 48;
+      pipe.bloomScale = 0.5;
+    }
+  };
+}
+
+/** Cúpula do céu com gradiente e nuvens de algodão pintadas numa textura gerada. */
+function buildSky(scene: Scene, high: boolean) {
+  const W = high ? 1024 : 512, H = W / 2;
+  const tex = new DynamicTexture('ceuTex', { width: W, height: H }, scene, true);
+  const ctx = tex.getContext() as CanvasRenderingContext2D;
+  const img = ctx.createImageData(W, H);
+  // Ruído com período horizontal P, para a textura dar a volta ao céu sem costura.
+  const noise = (x: number, y: number, seed: number, P: number) => {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    const s = (t: number) => t * t * (3 - 2 * t);
+    const h = (a: number, b: number) => hash2(((a % P) + P) % P, b, seed);
+    const a = h(xi, yi), b = h(xi + 1, yi), c = h(xi, yi + 1), d = h(xi + 1, yi + 1);
+    const u = s(xf), v = s(yf);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  };
+  for (let y = 0; y < H; y++) {
+    const el = y / H; // tex.update(false) não inverte: linha 0 do canvas = v 0 = horizonte; última linha = zénite
+    const g = Math.min(1, Math.pow(Math.max(0, el) / 0.6, 0.45)); // azul cedo: só uma faixa clara junto ao horizonte
+    const base = Color3.Lerp(HORIZON, ZENITH, g);
+    for (let x = 0; x < W; x++) {
+      let n = 0, amp = 0.5, f = 1, norm = 0;
+      for (let o = 0; o < 5; o++) {
+        n += noise((x / W) * 12 * f, (y / H) * 5 * f, o * 13, 12 * f) * amp;
+        norm += amp; amp *= 0.5; f *= 2;
+      }
+      n /= norm;
+      // Nuvens mais densas a meia altura, quase nenhumas no zénite e no horizonte.
+      const band = Math.sin(Math.min(1, Math.max(0, (el - 0.015) / 0.35)) * Math.PI); // a câmara vê sobretudo o céu baixo
+      const cloud = Math.max(0, Math.min(1, (n - 0.52) * 4.2)) * band;
+      const shade = 0.78 + 0.24 * Math.min(1, Math.max(0, (n - 0.52) * 2.5)); // nuvens brancas com base cinzenta-azulada
+      const r = base.r * (1 - cloud) + shade * cloud;
+      const gg = base.g * (1 - cloud) + shade * 0.98 * cloud;
+      const b = base.b * (1 - cloud) + shade * 0.95 * cloud;
+      const i = (y * W + x) * 4;
+      img.data[i] = r * 255; img.data[i + 1] = gg * 255; img.data[i + 2] = b * 255; img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  tex.update(false);
+  tex.wrapU = Texture.WRAP_ADDRESSMODE;
+  tex.wrapV = Texture.CLAMP_ADDRESSMODE;
+
+  // Meia esfera invertida com UV em longitude/elevação.
+  const seg = 48, rings = 16, R = 7000;
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let j = 0; j <= rings; j++) {
+    const el = (j / rings) * (Math.PI / 2);
+    for (let i = 0; i <= seg; i++) {
+      const az = (i / seg) * Math.PI * 2;
+      pos.push(Math.cos(az) * Math.cos(el) * R, Math.sin(el) * R - 350, Math.sin(az) * Math.cos(el) * R);
+      uv.push(i / seg, j / rings);
+    }
+  }
+  for (let j = 0; j < rings; j++) for (let i = 0; i < seg; i++) {
+    const a = j * (seg + 1) + i, b = a + seg + 1;
+    idx.push(a, a + 1, b, a + 1, b + 1, b);
+  }
+  // Saia abaixo do horizonte, na cor da névoa, para não haver buraco.
+  const vd = new VertexData();
+  vd.positions = pos; vd.indices = idx; vd.uvs = uv;
+  const dome = new Mesh('ceu', scene);
+  vd.applyToMesh(dome);
+  const mat = new StandardMaterial('ceuMat', scene);
+  mat.emissiveTexture = tex;
+  mat.disableLighting = true;
+  mat.backFaceCulling = false;
+  mat.fogEnabled = false;
+  mat.imageProcessingConfiguration = new ImageProcessingConfiguration(); // céu sem tone mapping, cores diretas
+  dome.material = mat;
+  dome.infiniteDistance = true;
+  dome.isPickable = false;
+  dome.applyFog = false;
+  dome.renderingGroupId = 0;
+  const skirt = MeshBuilder.CreateCylinder('saia', { height: 1200, diameter: R * 2, tessellation: seg, cap: 0, sideOrientation: Mesh.DOUBLESIDE }, scene);
+  skirt.position.y = -930;
+  const sm = new StandardMaterial('saiaMat', scene);
+  sm.emissiveColor = HORIZON; sm.disableLighting = true; sm.fogEnabled = false;
+  sm.imageProcessingConfiguration = mat.imageProcessingConfiguration;
+  skirt.material = sm; skirt.infiniteDistance = true; skirt.isPickable = false;
+}
+
+/** Textura de pormenor do chão (tons de cinzento à volta de 1), multiplicada pela cor do terreno. */
+export function groundDetailTexture(scene: Scene): DynamicTexture {
+  const N = 512;
+  const tex = new DynamicTexture('chaoTex', { width: N, height: N }, scene, true);
+  const ctx = tex.getContext() as CanvasRenderingContext2D;
+  ctx.fillStyle = 'rgb(215,215,205)';
+  ctx.fillRect(0, 0, N, N);
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  // Manchas suaves (terra e erva mais escura), repetidas nas bordas para tilar sem costura.
+  const blot = (x: number, y: number, r: number, col: string) => {
+    for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) {
+      const g = ctx.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+      g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x + dx, y + dy, r, 0, Math.PI * 2); ctx.fill();
+    }
+  };
+  for (let i = 0; i < 40; i++) blot(rnd() * N, rnd() * N, 20 + rnd() * 60, rnd() < 0.5 ? 'rgba(150,140,115,0.35)' : 'rgba(255,255,240,0.35)');
+  // Tufos de erva: traços curtos claros e escuros.
+  for (let i = 0; i < 9000; i++) {
+    const x = rnd() * N, y = rnd() * N, l = 2 + rnd() * 5, a = -Math.PI / 2 + (rnd() - 0.5) * 0.9;
+    const light = rnd() < 0.5;
+    ctx.strokeStyle = light ? `rgba(255,255,235,${0.35 + rnd() * 0.35})` : `rgba(70,75,50,${0.3 + rnd() * 0.3})`;
+    ctx.lineWidth = 1 + rnd();
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); ctx.stroke();
+  }
+  // Pedrinhas.
+  for (let i = 0; i < 500; i++) {
+    const x = rnd() * N, y = rnd() * N, r = 0.8 + rnd() * 1.8;
+    ctx.fillStyle = `rgba(${200 + rnd() * 40},${195 + rnd() * 40},${185 + rnd() * 40},0.7)`;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  tex.update(true);
+  tex.wrapU = tex.wrapV = Texture.WRAP_ADDRESSMODE;
+  tex.anisotropicFilteringLevel = 8;
+  return tex;
+}
