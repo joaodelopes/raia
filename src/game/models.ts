@@ -1,6 +1,7 @@
 import { Mesh, Scene } from '@babylonjs/core';
 import { Builder, C, v, RGB, tag } from '../builder';
 import { houseDetailed } from '../architecture';
+import { kitRef } from '../models';
 
 const SHUTTER: RGB = tag([0.2, 0.42, 0.28], 'madeira');
 import type { BuildingType } from '../sim/data';
@@ -12,6 +13,12 @@ const cortica: RGB = [0.66, 0.38, 0.2];
 
 /** Modelos dos edifícios jogáveis, na escala do casario de Marvão. Origem no chão, ao centro. */
 export function buildingModel(type: BuildingType, scene: Scene): { body: Mesh; sails?: Mesh } {
+  // A casa do jogador é a mesma casa modelada no Blender que enche as vilas (variante 8,2 × 7 m).
+  if (type === 'casa' && kitRef.kit) {
+    const body = kitRef.kit.single(1, C.barraAzul, scene, 'm_casa');
+    body.isPickable = false;
+    return { body };
+  }
   const b = new Builder();
   let sails: Mesh | undefined;
   // Casa alentejana com o mesmo pormenor do casario das vilas.

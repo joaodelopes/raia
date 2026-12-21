@@ -7,6 +7,7 @@ import { Rivers } from './rivers';
 import { GroundClutter } from './clutter';
 import { Vegetation } from './vegetation';
 import { buildSettlement, SettlementDef } from './settlement';
+import { HouseKit, TreeKit, kitRef } from './models';
 import { createRtsCamera, flyTo, rotate } from './camera';
 import { applyI18n, getLang, setLang, t } from './i18n';
 import { registerSW } from 'virtual:pwa-register';
@@ -36,7 +37,13 @@ async function main() {
   const look = setupLook(scene, high);
   setBuilderQuality(high);
 
-  const [full, rivers] = await Promise.all([Terrain.load(import.meta.env.BASE_URL), Rivers.load(import.meta.env.BASE_URL)]);
+  const base = import.meta.env.BASE_URL;
+  const [full, rivers, kit, trees] = await Promise.all([
+    Terrain.load(base), Rivers.load(base),
+    // Casas modeladas no Blender; se falharem, o casario volta a ser gerado em código.
+    params.has('nokit') ? Promise.resolve(undefined) : HouseKit.load(scene, base, high).catch(e => { console.warn('casas', e); return undefined; }),
+    params.has('nokit') ? Promise.resolve(undefined) : TreeKit.load(scene, base, high).catch(e => { console.warn('árvores', e); return undefined; })
+  ]);
 
   rivers.carve(full); // leito do Sever e das ribeiras escavado no relevo real
   const terrain = full.decimate(high ? 1 : 2);
@@ -49,10 +56,11 @@ async function main() {
   tmesh.material = createTerrainMaterial(scene, high);
   look.addReceiver(tmesh);
 
-  const towns = SETTLEMENTS.map(d => buildSettlement(scene, terrain, d));
+  kitRef.kit = kit;
+  const towns = SETTLEMENTS.map(d => buildSettlement(scene, terrain, d, kit));
   // Dentro das muralhas o chão é calçada de granito e terra batida.
   for (const tw of towns) terrain.paintPolygon(tw.wall, [0.1, 0.32, 0.3]);
-  for (const tw of towns) for (const m of [tw.mesh, tw.housesNear, tw.housesFar]) { look.addCaster(m); look.addReceiver(m); }
+  for (const tw of towns) for (const m of [tw.mesh, tw.housesNear, ...tw.housesNear.getChildMeshes(), tw.housesFar]) { look.addCaster(m); look.addReceiver(m); }
 
   const veg = new Vegetation(scene, terrain, {
     density: quality === 'high' ? 0.6 : 0.3,
@@ -62,7 +70,8 @@ async function main() {
     exclusions: [],
     walls: towns.map(s => s.wall),
     rivers,
-    villages: towns.map(s => ({ x: s.center.x, z: s.center.z }))
+    villages: towns.map(s => ({ x: s.center.x, z: s.center.z })),
+    trees
   });
   // A vegetação é criada depois do primeiro frame: assim o mapa aparece logo e as árvores entram a seguir.
   scene.onAfterRenderObservable.addOnce(() => {

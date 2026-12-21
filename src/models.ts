@@ -1,0 +1,219 @@
+import { Color3, Material, MaterialPluginBase, Matrix, Mesh, MultiMaterial, Quaternion, Scene, StandardMaterial, SubMesh, Texture, Vector3, VertexData } from '@babylonjs/core';
+import type { RGB } from './builder';
+
+/**
+ * Modelos feitos no Blender (tools/blender): malha leve com a cor, a sombra (oclusão) e o relevo
+ * já cozidos nas texturas. Formato .bin: uint32 n.º de vértices, depois posições, normais e UV
+ * (float32) em triângulos soltos, já em coordenadas do Babylon.
+ */
+export interface ModelGeo { positions: Float32Array; normals: Float32Array; uvs: Float32Array }
+
+export async function loadBin(url: string): Promise<ModelGeo> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  const buf = await res.arrayBuffer();
+  const n = new DataView(buf).getUint32(0, true);
+  return {
+    positions: new Float32Array(buf, 4, n * 3),
+    normals: new Float32Array(buf, 4 + n * 12, n * 3),
+    uvs: new Float32Array(buf, 4 + n * 24, n * 2)
+  };
+}
+
+function geoMesh(name: string, g: ModelGeo, scene: Scene): Mesh {
+  const m = new Mesh(name, scene);
+  const vd = new VertexData();
+  vd.positions = g.positions; vd.normals = g.normals; vd.uvs = g.uvs;
+  const n = g.positions.length / 3;
+  // A troca y/z (Blender de mão direita → Babylon de mão esquerda) já deixa os triângulos no sentido certo.
+  const idx = new Uint32Array(n);
+  for (let i = 0; i < n; i++) idx[i] = i;
+  vd.indices = idx;
+  vd.applyToMesh(m, false);
+  return m;
+}
+
+/**
+ * Tinta por instância nas partes pintadas: o alfa da textura guarda a máscara (0,5 = cal, 1 = tinta),
+ * e cada casa traz a sua cor no atributo 'tint' (barra azul, ocre ou cinzenta).
+ */
+class TintMaskPlugin extends MaterialPluginBase {
+  constructor(material: Material) {
+    super(material, 'TintMask', 200, { TINTMASK: false });
+    this._enable(true);
+  }
+  getClassName() { return 'TintMaskPlugin'; }
+  prepareDefines(defines: Record<string, unknown>) { defines.TINTMASK = true; }
+  getAttributes(attributes: string[]) { attributes.push('tint'); }
+  getCustomCode(shaderType: string): { [pointName: string]: string } | null {
+    if (shaderType === 'vertex') return {
+      CUSTOM_VERTEX_DEFINITIONS: '#ifdef TINTMASK\nattribute vec3 tint;\nvarying vec3 vTint;\n#endif\n',
+      CUSTOM_VERTEX_MAIN_END: '#ifdef TINTMASK\nvTint = tint;\n#endif\n'
+    };
+    return {
+      CUSTOM_FRAGMENT_DEFINITIONS: '#ifdef TINTMASK\nvarying vec3 vTint;\n#endif\n',
+      CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `#ifdef TINTMASK
+{
+  float tm = clamp(baseColor.a * 2.0 - 1.0, 0.0, 1.0);
+  baseColor.rgb *= mix(vec3(1.0), vTint, tm);
+  baseColor.a = 1.0;
+}
+#endif
+`
+    };
+  }
+}
+
+export interface HouseVariant { i: number; w: number; d: number; h: number; rh: number; chimney: number | null; tris: number; storeys: number }
+
+export interface HouseInstance { variant: number; x: number; y: number; z: number; rot: number; sx: number; sy: number; sz: number; tint: RGB }
+
+/** Kit carregado no arranque (os modelos do jogo vão buscá-lo aqui). */
+export const kitRef: { kit?: HouseKit } = {};
+
+/** As casas alentejanas do Blender: 6 variantes, cada uma com a sua malha e o seu material. */
+export class HouseKit {
+  private constructor(readonly variants: HouseVariant[], private geos: ModelGeo[], private mats: StandardMaterial[]) {}
+
+  static async load(scene: Scene, base: string, high: boolean): Promise<HouseKit> {
+    const info = await (await fetch(`${base}models/casas.json`)).json() as HouseVariant[];
+    const geos = await Promise.all(info.map(v => loadBin(`${base}models/casa_${v.i}.bin`)));
+    const mats = info.map(v => {
+      const m = new StandardMaterial(`casa_${v.i}`, scene);
+      const t = new Texture(`${base}models/casa_${v.i}${high ? '' : '_s'}.webp`, scene);
+      t.anisotropicFilteringLevel = high ? 8 : 4;
+      m.diffuseTexture = t;
+      m.specularColor = new Color3(0.05, 0.05, 0.05);
+      if (high) {
+        m.bumpTexture = new Texture(`${base}models/casa_${v.i}_n.jpg`, scene);
+        m.bumpTexture.level = 1.0;
+        // Mapa de normais do Blender (convenção OpenGL) numa cena de mão esquerda.
+        m.invertNormalMapX = true;
+        m.invertNormalMapY = true;
+      }
+      new TintMaskPlugin(m);
+      return m;
+    });
+    for (const v of info) v.storeys = v.h > 5.2 ? 2 : 1;
+    return new HouseKit(info, geos, mats);
+  }
+
+  /** Uma casa solta (edifício do jogador), com a tinta fixa nos vértices. */
+  single(k: number, tint: RGB, scene: Scene, name = `casa_${k}`): Mesh {
+    const m = geoMesh(name, this.geos[k], scene);
+    m.material = this.mats[k];
+    const n = this.geos[k].positions.length / 3, t = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) t.set(tint, i * 3);
+    m.setVerticesData('tint', t, false, 3);
+    return m;
+  }
+
+  /** Ponto de saída do fumo da chaminé (coordenadas locais), ou null se a variante não tem chaminé. */
+  chimneyTop(k: number): [number, number, number] | null {
+    const V = this.variants[k];
+    if (V.chimney === null) return null;
+    return [V.chimney, V.h + V.rh * (1 - 0.9 / (V.d / 2)) + 1.9 + 0.7, 0.9];
+  }
+
+  /** Cria as malhas (uma por variante, com instâncias) debaixo de um nó vazio. */
+  build(name: string, scene: Scene, list: HouseInstance[]): Mesh {
+    const root = new Mesh(name, scene);
+    const q = new Quaternion(), s = new Vector3(), tr = new Vector3(), mat = new Matrix();
+    this.variants.forEach((v, k) => {
+      const mine = list.filter(h => h.variant === k);
+      if (!mine.length) return;
+      const m = geoMesh(`${name}_${k}`, this.geos[k], scene);
+      m.material = this.mats[k];
+      m.parent = root;
+      const mats = new Float32Array(mine.length * 16), tints = new Float32Array(mine.length * 3);
+      mine.forEach((h, j) => {
+        Quaternion.RotationYawPitchRollToRef(h.rot, 0, 0, q);
+        s.set(h.sx, h.sy, h.sz); tr.set(h.x, h.y, h.z);
+        Matrix.ComposeToRef(s, q, tr, mat);
+        mat.copyToArray(mats, j * 16);
+        tints.set(h.tint, j * 3);
+      });
+      m.thinInstanceSetBuffer('matrix', mats, 16, true);
+      m.thinInstanceSetBuffer('tint', tints, 3, true);
+      m.thinInstanceRefreshBoundingInfo(false);
+      m.isPickable = false;
+      m.freezeWorldMatrix();
+    });
+    root.isPickable = false;
+    return root;
+  }
+}
+
+/** Árvore do Blender (formato RAI2): casca e folhas, com a oclusão na cor dos vértices. */
+interface TreeGeo extends ModelGeo { colors: Float32Array; nBark: number; nLeaf: number }
+
+async function loadTree(url: string): Promise<TreeGeo> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  const buf = await res.arrayBuffer();
+  const dv = new DataView(buf);
+  if (dv.getUint32(0, true) !== 0x32494152) throw new Error(`${url}: formato`);
+  const nBark = dv.getUint32(4, true), nLeaf = dv.getUint32(8, true), n = nBark + nLeaf;
+  let o = 12;
+  const f = (k: number) => { const a = new Float32Array(buf, o, n * k); o += n * k * 4; return a; };
+  const positions = f(3), normals = f(3), uvs = f(2), rgb = f(3);
+  const colors = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) { colors[i * 4] = rgb[i * 3]; colors[i * 4 + 1] = rgb[i * 3 + 1]; colors[i * 4 + 2] = rgb[i * 3 + 2]; colors[i * 4 + 3] = 1; }
+  return { positions, normals, uvs, colors, nBark, nLeaf };
+}
+
+export const TREE_SPECIES = ['sobreiro', 'azinheira', 'oliveira', 'castanheiro', 'freixo'] as const;
+
+/** Árvores modeladas: um modelo de perto e outro de longe por espécie, com casca e cachos de folhas. */
+export class TreeKit {
+  private constructor(private near: Map<string, Mesh>, private far: Map<string, Mesh>) {}
+
+  static async load(scene: Scene, base: string, high: boolean): Promise<TreeKit> {
+    const bark = new StandardMaterial('casca', scene);
+    const bt = new Texture(`${base}models/casca.jpg`, scene);
+    bark.diffuseTexture = bt;
+    bark.specularColor = Color3.Black();
+    const leaf = new StandardMaterial('folhas', scene);
+    const lt = new Texture(`${base}models/folhas.webp`, scene);
+    lt.hasAlpha = true;
+    lt.anisotropicFilteringLevel = high ? 4 : 1;
+    leaf.diffuseTexture = lt;
+    // Com transparencyMode definido, o recorte é feito no alfa final: tem de incluir o da textura.
+    leaf.useAlphaFromDiffuseTexture = true;
+    leaf.transparencyMode = Material.MATERIAL_ALPHATEST;
+    leaf.alphaCutOff = 0.42;
+    leaf.backFaceCulling = false;
+    leaf.specularColor = Color3.Black();
+    // A luz atravessa um pouco as folhas: o interior da copa nunca fica negro.
+    leaf.emissiveColor = new Color3(0.07, 0.09, 0.03);
+    const mm = new MultiMaterial('arvore', scene);
+    mm.subMaterials.push(bark, leaf);
+    const mk = (name: string, g: TreeGeo) => {
+      const m = new Mesh(name, scene);
+      const vd = new VertexData();
+      const n = g.nBark + g.nLeaf;
+      const idx = new Uint32Array(n);
+      for (let i = 0; i < n; i++) idx[i] = i;
+      vd.positions = g.positions; vd.normals = g.normals; vd.uvs = g.uvs; vd.colors = g.colors; vd.indices = idx;
+      vd.applyToMesh(m, false);
+      m.subMeshes = [];
+      new SubMesh(0, 0, n, 0, g.nBark, m);
+      new SubMesh(1, 0, n, g.nBark, g.nLeaf, m);
+      m.material = mm;
+      m.isPickable = false;
+      m.setEnabled(false);
+      return m;
+    };
+    const near = new Map<string, Mesh>(), far = new Map<string, Mesh>();
+    await Promise.all(TREE_SPECIES.map(async sp => {
+      // Em qualidade baixa o modelo de perto tem menos cartões (maiores) e só as pernadas.
+      const [a, b] = await Promise.all([loadTree(`${base}models/arv_${sp}${high ? '' : '_m'}.bin`), loadTree(`${base}models/arv_${sp}_l.bin`)]);
+      near.set(sp, mk(`arv_${sp}`, a));
+      far.set(sp, mk(`arv_${sp}_l`, b));
+    }));
+    return new TreeKit(near, far);
+  }
+
+  nearModel(sp: string): Mesh | undefined { return this.near.get(sp); }
+  farModel(sp: string): Mesh | undefined { return this.far.get(sp); }
+}

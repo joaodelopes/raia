@@ -6,6 +6,7 @@ import { Game } from '../sim/game';
 import { BUILDINGS, BuildingType } from '../sim/data';
 import { Terrain } from '../terrain';
 import { buildingModel, scaffoldModel, figureModel, cargoModel } from './models';
+import { kitRef } from '../models';
 
 const FIG_SCALE = 2.6;
 /** Edifícios com lume aceso: fumo na chaminé quando trabalham (posição local da chaminé). */
@@ -29,6 +30,8 @@ export class GameView {
 
   constructor(private scene: Scene, private terrain: Terrain, private game: Game, private castleDisplay: Vector3, private look: Look, private veg?: Vegetation) {
     this.smokeTex = smokeTexture(scene);
+    const top = kitRef.kit?.chimneyTop(1);
+    if (top) SMOKE.casa = top;
     for (const type of Object.keys(BUILDINGS) as BuildingType[]) {
       if (type === 'castelo') continue;
       const { body } = buildingModel(type, scene);

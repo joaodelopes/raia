@@ -2,6 +2,7 @@ import { Mesh, Matrix, Quaternion, Vector3, Scene } from '@babylonjs/core';
 import { Builder, v, RGB } from './builder';
 import { Terrain, smoothstep } from './terrain';
 import { fbm, Rng } from './noise';
+import type { TreeKit } from './models';
 
 /** Espécies da Raia em S. Mamede. Modelos de poucos polígonos, desenhados por instâncias. */
 type Species = 'sobreiro' | 'azinheira' | 'oliveira' | 'castanheiro' | 'freixo' | 'esteva' | 'rocha';
@@ -131,6 +132,8 @@ export interface VegetationOptions {
   villages: { x: number; z: number }[]; // onde há olival à volta
   /** Rios: sem árvores na água e galeria de freixos nas margens. */
   rivers?: { lines: { x: number; z: number; w: number }[][]; distToWater(x: number, z: number): number };
+  /** Árvores modeladas no Blender (se carregaram). */
+  trees?: TreeKit;
 }
 
 /**
@@ -149,8 +152,10 @@ export class Vegetation {
   build() {
     const t = this.terrain, o = this.opt;
     const species: Species[] = ['sobreiro', 'azinheira', 'oliveira', 'castanheiro', 'freixo', 'esteva', 'rocha'];
-    const bases = new Map<Species, Mesh>(species.map(s => [s, model(s, this.scene, o.detail)]));
-    const lites = new Map<Species, Mesh>(species.map(s => [s, liteModel(s, this.scene)]));
+    // Árvores modeladas no Blender quando existem; esteva e rochas continuam feitas em código.
+    const kit = o.trees;
+    const bases = new Map<Species, Mesh>(species.map(s => [s, kit?.nearModel(s) ?? model(s, this.scene, o.detail)]));
+    const lites = new Map<Species, Mesh>(species.map(s => [s, kit?.farModel(s) ?? liteModel(s, this.scene)]));
     const cs = o.chunkSize;
     const nx = Math.ceil(t.meta.widthM / cs), nz = Math.ceil(t.meta.depthM / cs);
     const buckets = new Map<string, number[]>();
@@ -240,7 +245,7 @@ export class Vegetation {
       const sp = key.split(':')[0] as Species;
       const base = bases.get(sp)!;
       const mats = new Float32Array(arr), cols = new Float32Array(colorBuckets.get(key)!);
-      const make = (src: Mesh, name: string) => {
+      const make = (src: Mesh, name: string, caster = true) => {
         const m = src.clone(name)!;
         // Geometria própria por quadrícula: partilhada, o WebGL reutilizava os buffers
         // de instâncias da primeira quadrícula e as restantes árvores não apareciam.
@@ -251,12 +256,13 @@ export class Vegetation {
         m.thinInstanceSetBuffer('color', cols, 4, true);
         m.thinInstanceRefreshBoundingInfo(false);
         this.chunks.push(m);
-        if (sp !== 'esteva' && sp !== 'rocha') this.casters.push(m);
+        if (caster && sp !== 'esteva' && sp !== 'rocha') this.casters.push(m);
         return m;
       };
       // Arbustos e pedras pequenas não se veem ao longe: só têm o modelo de perto.
       const small = sp === 'esteva' || sp === 'rocha';
-      this.pairs.push({ near: make(base, `veg_${key}`), far: small ? null : make(lites.get(sp)!, `vegl_${key}`), mats });
+      // Com as árvores do Blender, só as de perto fazem sombra (as folhas recortadas pesam nas cascatas).
+      this.pairs.push({ near: make(base, `veg_${key}`), far: small ? null : make(lites.get(sp)!, `vegl_${key}`, !o.trees), mats });
     }
     void nx; void nz;
   }

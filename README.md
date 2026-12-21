@@ -40,11 +40,25 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `src/architecture.ts` | Casa alentejana (cunhais, cimalha, telhado com beirado e cumeeira, janelas com portadas, chaminé), versão leve para longe |
 | `src/rivers.ts` | Sever e ribeiras: leito escavado no relevo, água com reflexo do céu e ondas, freixos nas margens |
 | `src/clutter.ts` | Tufos de erva e flores do campo junto à câmara (qualidade alta) |
+| `src/models.ts` | Carrega os modelos do Blender: casas (instâncias com a cor da barra por casa) e árvores (casca e cachos de folhas recortados) |
 | `src/camera.ts` | Câmara de estratégia (arrastar, pinça, rodar) |
 | `src/i18n.ts` | Português e inglês |
 | `public/data/terrain.*` | Recorte do relevo (gerado por `tools/dem.py`) |
 | `public/data/rios.json` | Linhas de água traçadas do relevo por `tools/rivers.py` (enchimento de depressões, escoamento D8, área drenada) |
 | `public/tex/*.jpg` | Texturas próprias, desenhadas em código por `tools/textures.py` (que também gera `src/texmeta.ts`) |
+| `public/models/casa_*` | Casas alentejanas modeladas no Blender por `tools/blender/casas.py`: telha de canudo uma a uma, molduras, portadas e chaminé, cozidas (cor, sombra e relevo) para uma malha leve |
+| `public/models/arv_*`, `folhas.webp`, `casca.jpg` | Árvores de `tools/blender/arvores.py` (ramos que crescem por espécie, oclusão por raios) e folhas e casca de `tools/blender/folhas.py` |
+
+## Modelos do Blender
+
+Os modelos são gerados por scripts, sem abrir o Blender (o Blender corre como módulo de Python):
+
+```sh
+python3 -m venv ~/bpyenv && ~/bpyenv/bin/pip install bpy pillow
+~/bpyenv/bin/python tools/blender/casas.py     # casas (cerca de 1 min)
+~/bpyenv/bin/python tools/blender/folhas.py    # folhas e casca
+~/bpyenv/bin/python tools/blender/arvores.py   # árvores
+```
 
 ## Dados
 

@@ -2,6 +2,7 @@ import { Mesh, Scene, Vector3 } from '@babylonjs/core';
 import { houseSpec, houseDetailed, houseSimple, roof } from './architecture';
 import { Builder, C, v, RGB, tag } from './builder';
 import { Terrain } from './terrain';
+import { HouseKit, HouseInstance } from './models';
 import { Rng } from './noise';
 
 export interface SettlementDef {
@@ -36,7 +37,7 @@ export interface Settlement {
  * do planalto à volta do cume, o castelo fica no ponto mais alto, e o casario
  * caiado enche o resto do recinto.
  */
-export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef): Settlement {
+export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, kit?: HouseKit): Settlement {
   const rng = new Rng(def.seed);
   const p0 = t.lonLatToWorld(def.lon, def.lat);
 
@@ -144,21 +145,37 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef): S
     if (inside(x, z, -6) || t.slopeAt(x, z) > 0.4) continue;
     houses.push({ x, z, rot: a + Math.PI / 2 });
   }
-  // O casario é feito duas vezes: com pormenor (perto) e simples (longe).
+  // O casario é feito duas vezes: com pormenor (perto) e simples (longe). Com pormenor, as casas
+  // são os modelos do Blender (variante sorteada, ligeiramente esticada); o simples usa as mesmas medidas.
   const near = new Builder(), far = new Builder();
+  const inst: HouseInstance[] = [];
+  const weights = [3, 3, 1, 2, 1.5, 2];
   for (const hs of houses) {
     const y = Math.min(ground(hs.x - 3, hs.z - 3), ground(hs.x + 3, hs.z + 3), ground(hs.x, hs.z));
-    const spec = houseSpec(rng, hs.x, hs.z, y, hs.rot);
-    houseDetailed(near, spec);
-    houseSimple(far, spec);
+    if (kit) {
+      let r = rng.next() * weights.reduce((a, b) => a + b, 0), k = 0;
+      while (k < kit.variants.length - 1 && (r -= weights[k]) > 0) k++;
+      const V = kit.variants[k];
+      const sc = rng.range(0.92, 1.06), sx = sc * rng.range(0.97, 1.03), sz = sc * rng.range(0.97, 1.03), sy = sc * rng.range(0.95, 1.05);
+      const spec = houseSpec(rng, hs.x, hs.z, y, hs.rot, V.w * sx, V.d * sz, V.h * sy);
+      spec.rh = V.rh * sy; spec.storeys = V.storeys;
+      spec.chimney = V.chimney === null ? null : V.chimney * sx;
+      houseSimple(far, spec);
+      inst.push({ variant: k, x: hs.x, y, z: hs.z, rot: hs.rot, sx, sy, sz, tint: spec.trim });
+    } else {
+      const spec = houseSpec(rng, hs.x, hs.z, y, hs.rot);
+      houseDetailed(near, spec);
+      houseSimple(far, spec);
+    }
   }
 
   const mesh = b.build(`vila_${def.id}`, scene);
   mesh.freezeWorldMatrix();
   mesh.isPickable = false;
-  const housesNear = near.build(`casario_${def.id}`, scene);
+  const housesNear = kit ? kit.build(`casario_${def.id}`, scene, inst) : near.build(`casario_${def.id}`, scene);
   const housesFar = far.build(`casario_l_${def.id}`, scene);
   for (const m of [housesNear, housesFar]) { m.freezeWorldMatrix(); m.isPickable = false; }
+  // (com o kit, housesNear é um nó vazio com uma malha por variante)
   housesNear.setEnabled(false);
   const radius = Math.max(...sm) + 40;
   return { def, center: v(cx, ground(cx, cz), cz), summit, radius, mesh, housesNear, housesFar, wall: poly };
