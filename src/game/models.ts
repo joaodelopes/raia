@@ -1,9 +1,9 @@
 import { Mesh, Scene } from '@babylonjs/core';
-import { Builder, C, v, RGB } from '../builder';
+import { Builder, C, v, RGB, tag } from '../builder';
 import type { BuildingType } from '../sim/data';
 
-const madeira: RGB = [0.45, 0.3, 0.18];
-const madeiraClara: RGB = [0.62, 0.45, 0.28];
+const madeira: RGB = tag([0.45, 0.3, 0.18], 'madeira');
+const madeiraClara: RGB = tag([0.62, 0.45, 0.28], 'madeira');
 const trigo: RGB = [0.86, 0.72, 0.36];
 const cortica: RGB = [0.66, 0.38, 0.2];
 
@@ -26,13 +26,15 @@ export function buildingModel(type: BuildingType, scene: Scene): { body: Mesh; s
       break;
     case 'lenhador':
       b.box(v(0, 1.6, 0), v(7, 4.2, 6), madeira, 0, 0.08);
-      b.gable(v(0, 3.7, 0), 7.6, 6.6, 2, [0.35, 0.25, 0.15]);
+      b.gable(v(0, 3.7, 0), 7.6, 6.6, 2, [0.35, 0.25, 0.15], 0, madeira);
       for (let i = 0; i < 6; i++) b.cylinder(v(6, 0.4 + (i % 3) * 0.75, -2 + Math.floor(i / 3) * 0.8), 0.7, 4, madeiraClara, 6, 1, Math.PI / 2);
       b.cylinder(v(-5, 0.4, 3), 1.0, 0.8, madeiraClara, 7);
       break;
     case 'pedreira':
-      b.blob(v(0, 1.2, 0), v(10, 4.5, 8), C.granito, 0.18, 1);
-      b.blob(v(4, 0.8, 3), v(5, 3, 4), C.granitoEsc, 0.18, 1);
+      b.slot = 'rocha';
+      b.blob(v(0, 1.2, 0), v(10, 4.5, 8), [0.6, 0.58, 0.54], 0.18, 1);
+      b.blob(v(4, 0.8, 3), v(5, 3, 4), [0.52, 0.5, 0.46], 0.18, 1);
+      b.slot = null;
       for (let i = 0; i < 4; i++) b.box(v(-5 + i * 1.4, 0.6, 5), v(1.2, 1.2, 1.2), C.granito);
       b.box(v(-6, 3, -3), v(0.4, 6, 0.4), madeira); b.box(v(-4.5, 5.8, -3), v(3.4, 0.3, 0.3), madeira);
       break;
@@ -85,13 +87,13 @@ export function buildingModel(type: BuildingType, scene: Scene): { body: Mesh; s
     }
     case 'armeiro':
       b.box(v(0, 2, 0), v(8, 5, 6), C.granito, 0, 0.06);
-      b.gable(v(0, 4.5, 0), 8.6, 6.6, 1.8, C.telha);
+      b.gable(v(0, 4.5, 0), 8.6, 6.6, 1.8, C.telha, 0, C.granito);
       b.box(v(3, 5.5, 1.5), v(1.4, 4, 1.4), C.granitoEsc);
       b.box(v(-5.5, 0.6, 2), v(1.2, 1.2, 0.6), [0.2, 0.2, 0.22]);
       break;
     case 'quartel':
       b.box(v(0, 2.5, 0), v(14, 6, 8), C.granito, 0, 0.05);
-      b.gable(v(0, 5.5, 0), 14.6, 8.6, 2, C.telha);
+      b.gable(v(0, 5.5, 0), 14.6, 8.6, 2, C.telha, 0, C.granito);
       b.box(v(8.5, 6, 3), v(0.3, 12, 0.3), madeira);
       b.box(v(10, 10.8, 3), v(3, 2, 0.1), [0.95, 0.95, 0.95]);
       b.box(v(10, 10.8, 3.06), v(1, 1, 0.05), C.barraAzul);

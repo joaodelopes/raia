@@ -1,5 +1,7 @@
+import { tex } from '../builder';
 import { Mesh, Scene, Vector3, Color3, MeshBuilder, LinesMesh, Color4, StandardMaterial, ParticleSystem, DynamicTexture, Texture } from '@babylonjs/core';
 import type { Look } from '../look';
+import type { Vegetation } from '../vegetation';
 import { Game } from '../sim/game';
 import { BUILDINGS, BuildingType } from '../sim/data';
 import { Terrain } from '../terrain';
@@ -25,7 +27,7 @@ export class GameView {
   private roadMat: StandardMaterial;
   private buf = { car: new Float32Array(16 * 1024), crg: new Float32Array(16 * 1024), rai: new Float32Array(16 * 512), sol: new Float32Array(16 * 128) };
 
-  constructor(private scene: Scene, private terrain: Terrain, private game: Game, private castleDisplay: Vector3, private look: Look) {
+  constructor(private scene: Scene, private terrain: Terrain, private game: Game, private castleDisplay: Vector3, private look: Look, private veg?: Vegetation) {
     this.smokeTex = smokeTexture(scene);
     for (const type of Object.keys(BUILDINGS) as BuildingType[]) {
       if (type === 'castelo') continue;
@@ -48,7 +50,8 @@ export class GameView {
     this.raiders.thinInstanceSetBuffer('matrix', this.buf.rai, 16, false);
     this.soldiers.thinInstanceSetBuffer('matrix', this.buf.sol, 16, false);
     this.roadMat = new StandardMaterial('estrada', scene);
-    this.roadMat.diffuseColor = new Color3(0.78, 0.64, 0.46);
+    this.roadMat.diffuseColor = new Color3(1.45, 1.32, 1.18); // terra pisada, mais clara que a do campo
+    this.roadMat.diffuseTexture = tex('terra', scene);
     this.roadMat.specularColor = Color3.Black();
     this.roadMat.zOffset = -2;
     this.roadMat.backFaceCulling = false;
@@ -100,6 +103,9 @@ export class GameView {
         this.look.addCaster(sc);
         e = { body, scaffold: sc, built: false };
         this.meshes.set(b.id, e);
+        // Terreiro de terra batida à volta do edifício (a seara fica com erva seca).
+        this.veg?.clearAround(b.x, b.z, BUILDINGS[b.type].footprint * 0.5 + 6);
+        this.terrain.paint(b.x, b.z, BUILDINGS[b.type].footprint * 0.5 + 8, b.type === 'quinta' ? [0.7, 0.25, 0] : [0.05, 0.6, 0.05]);
       }
       // A obra sobe do chão.
       if (b.built < 1) {
@@ -202,6 +208,7 @@ export class GameView {
       // Ligeira ondulação para não parecer traçada a régua.
       const wob = Math.sin(s * 0.03 + id) * 3;
       const mx = cx + px * wob, mz = cz + pz * wob;
+      if (Math.round(s) % 12 === 0) this.veg?.clearAround(mx, mz, 4.5); // o caminho abre clareira
       for (const [arr, side] of [[left, -1.6], [right, 1.6]] as const) {
         const ex = mx + px * side, ez = mz + pz * side;
         arr.push(new Vector3(ex, this.ground(ex, ez) + 0.25, ez));
@@ -210,6 +217,11 @@ export class GameView {
     if (left.length < 2) return;
     const m = MeshBuilder.CreateRibbon(`estrada_${id}`, { pathArray: [right, left] }, this.scene); // normais para cima
     m.material = this.roadMat;
+    // Textura projetada de cima, em metros, para ligar bem com o chão.
+    const pos = m.getVerticesData('position')!;
+    const uv = new Float32Array((pos.length / 3) * 2);
+    for (let i = 0; i < pos.length / 3; i++) { uv[i * 2] = pos[i * 3] / 6; uv[i * 2 + 1] = pos[i * 3 + 2] / 6; }
+    m.setVerticesData('uv', uv);
     m.isPickable = false;
     this.look.addReceiver(m);
     this.roads.set(id, m);

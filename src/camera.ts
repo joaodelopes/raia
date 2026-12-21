@@ -6,9 +6,9 @@ import { Terrain } from './terrain';
  * pinça/roda faz zoom, botão direito roda. A câmara nunca sai do mapa nem entra no chão.
  */
 export function createRtsCamera(scene: Scene, canvas: HTMLCanvasElement, terrain: Terrain, target: Vector3): ArcRotateCamera {
-  const cam = new ArcRotateCamera('cam', -Math.PI / 2 + 0.5, 0.95, 650, target.clone(), scene);
+  const cam = new ArcRotateCamera('cam', -Math.PI / 2 + 0.5, 1.0, 280, target.clone(), scene);
   cam.attachControl(true, false, 0); // botão 0 = mover (pan)
-  cam.lowerRadiusLimit = 60;
+  cam.lowerRadiusLimit = 35;
   cam.upperRadiusLimit = 2600;
   cam.lowerBetaLimit = 0.35;
   cam.upperBetaLimit = 1.25;
@@ -33,13 +33,13 @@ export function createRtsCamera(scene: Scene, canvas: HTMLCanvasElement, terrain
     tg.y += (gy - tg.y) * 0.15;
     // Evita atravessar montes entre a câmara e o alvo.
     const p = cam.position;
-    const ground = terrain.heightAt(p.x, p.z) + 25;
+    const ground = terrain.heightAt(p.x, p.z) + Math.min(25, 6 + cam.radius * 0.1);
     if (p.y < ground) cam.beta = Math.max(cam.lowerBetaLimit!, cam.beta - 0.02);
   });
   return cam;
 }
 
-export function flyTo(cam: ArcRotateCamera, target: Vector3, radius = 650) {
+export function flyTo(cam: ArcRotateCamera, target: Vector3, radius = 300) {
   const ease = new CubicEase(); ease.setEasingMode(EasingFunction.EASINGMODE_EASEINOUT);
   Animation.CreateAndStartAnimation('flyT', cam, 'target', 60, 90, cam.target.clone(), target, 0, ease);
   Animation.CreateAndStartAnimation('flyR', cam, 'radius', 60, 90, cam.radius, radius, 0, ease);

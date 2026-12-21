@@ -1,0 +1,90 @@
+import { MaterialPluginBase, StandardMaterial, Scene, Texture, UniformBuffer, Color3 } from '@babylonjs/core';
+import { tex } from './textures';
+
+/**
+ * Mistura de texturas do terreno (erva, erva seca, terra e rocha), com pesos por vértice
+ * no atributo "splat" (x = erva seca, y = terra, z = rocha; o resto é erva).
+ * Cada textura é lida a duas escalas para não se ver a repetição; a rocha é projetada
+ * pelos três eixos nas encostas (só em qualidade alta).
+ */
+class SplatPlugin extends MaterialPluginBase {
+  constructor(material: StandardMaterial, private t: Texture[], private high: boolean) {
+    super(material, 'Splat', 200, { SPLAT: false, SPLAT_HIGH: false });
+    this._enable(true);
+  }
+  getClassName() { return 'SplatPlugin'; }
+  prepareDefines(defines: Record<string, unknown>) { defines.SPLAT = true; defines.SPLAT_HIGH = this.high; }
+  getAttributes(attributes: string[]) { attributes.push('splat'); }
+  getSamplers(samplers: string[]) { samplers.push('spGrass', 'spDry', 'spDirt', 'spRock'); }
+  getUniforms() {
+    return {
+      ubo: [{ name: 'spScale', size: 4, type: 'vec4' }],
+      fragment: '#ifdef SPLAT\nuniform vec4 spScale;\n#endif\n'
+    };
+  }
+  bindForSubMesh(ubo: UniformBuffer) {
+    ubo.updateFloat4('spScale', 1 / 7, 1 / 37, 1 / 16, 1.0);
+    ubo.setTexture('spGrass', this.t[0]);
+    ubo.setTexture('spDry', this.t[1]);
+    ubo.setTexture('spDirt', this.t[2]);
+    ubo.setTexture('spRock', this.t[3]);
+  }
+  getCustomCode(shaderType: string): { [pointName: string]: string } {
+    if (shaderType === 'vertex') {
+      return {
+        CUSTOM_VERTEX_DEFINITIONS: '#ifdef SPLAT\nattribute vec4 splat;\nvarying vec4 vSplat;\nvarying vec3 vSpPos;\n#endif\n',
+        CUSTOM_VERTEX_MAIN_END: '#ifdef SPLAT\nvSplat = splat;\nvSpPos = worldPos.xyz;\n#endif\n'
+      };
+    }
+    return {
+      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef SPLAT
+varying vec4 vSplat;
+varying vec3 vSpPos;
+uniform sampler2D spGrass;
+uniform sampler2D spDry;
+uniform sampler2D spDirt;
+uniform sampler2D spRock;
+vec3 spTwo(sampler2D s, vec2 p) {
+  vec3 a = texture2D(s, p * spScale.x).rgb;
+  vec3 b = texture2D(s, vec2(p.y, -p.x) * spScale.y + 0.31).rgb;
+  return mix(a, b, 0.45);
+}
+float spLum(vec3 c) { return dot(c, vec3(0.3, 0.55, 0.15)); }
+#endif
+`,
+      CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `#ifdef SPLAT
+{
+  vec2 p = vSpPos.xz;
+  vec3 g = spTwo(spGrass, p);
+  vec3 d = spTwo(spDry, p + 17.0);
+  vec3 e = spTwo(spDirt, p * 0.9 + 5.0);
+#ifdef SPLAT_HIGH
+  vec3 bw = pow(abs(normalW), vec3(4.0)); bw /= (bw.x + bw.y + bw.z);
+  vec3 r = texture2D(spRock, vSpPos.zy * spScale.z).rgb * bw.x
+         + texture2D(spRock, vSpPos.xz * spScale.z).rgb * bw.y
+         + texture2D(spRock, vSpPos.xy * spScale.z).rgb * bw.z;
+#else
+  vec3 r = texture2D(spRock, vSpPos.xz * spScale.z).rgb;
+#endif
+  vec4 w = vec4(max(0.0, 1.0 - vSplat.x - vSplat.y - vSplat.z), vSplat.x, vSplat.y, vSplat.z);
+  // Mistura por "altura": as zonas claras de cada textura ganham, para transições recortadas.
+  vec4 h = vec4(spLum(g), spLum(d) * 0.9, spLum(e) * 1.1, spLum(r) * 1.2);
+  w = max(vec4(0.0), w + h * 0.6 - 0.25);
+  w = w * w * w;
+  w /= max(1e-4, w.x + w.y + w.z + w.w);
+  baseColor.rgb *= (g * w.x + d * w.y + e * w.z + r * w.w) * spScale.w;
+}
+#endif
+`
+    };
+  }
+}
+
+export function createTerrainMaterial(scene: Scene, high: boolean): StandardMaterial {
+  const m = new StandardMaterial('terreno', scene);
+  m.specularColor = Color3.Black();
+  m.diffuseColor = Color3.White();
+  const t = ['erva', 'erva_seca', 'terra', 'rocha'].map(n => tex(n, scene));
+  new SplatPlugin(m, t, high);
+  return m;
+}

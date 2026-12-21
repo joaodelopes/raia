@@ -1,5 +1,7 @@
-import { Engine, Scene, StandardMaterial, Color3 } from '@babylonjs/core';
-import { setupLook, groundDetailTexture } from './look';
+import { Engine, Scene } from '@babylonjs/core';
+import { setupLook } from './look';
+import { createTerrainMaterial } from './terrainMaterial';
+import { setBuilderQuality } from './builder';
 import { Terrain } from './terrain';
 import { Vegetation } from './vegetation';
 import { buildSettlement, SettlementDef } from './settlement';
@@ -30,29 +32,32 @@ async function main() {
   scene.skipPointerMovePicking = true;
   const high = quality === 'high';
   const look = setupLook(scene, high);
+  setBuilderQuality(high);
 
   const terrain = (await Terrain.load(import.meta.env.BASE_URL)).decimate(high ? 1 : 2);
   const tmesh = terrain.build(scene);
-  const tm = tmesh.material as StandardMaterial;
-  tm.diffuseTexture = groundDetailTexture(scene);
-  tm.specularColor = Color3.Black();
+  tmesh.material?.dispose();
+  tmesh.material = createTerrainMaterial(scene, high);
   look.addReceiver(tmesh);
 
   const towns = SETTLEMENTS.map(d => buildSettlement(scene, terrain, d));
+  // Dentro das muralhas o chão é calçada de granito e terra batida.
+  for (const tw of towns) terrain.paintPolygon(tw.wall, [0.1, 0.32, 0.3]);
   for (const tw of towns) { look.addCaster(tw.mesh); look.addReceiver(tw.mesh); }
 
   const veg = new Vegetation(scene, terrain, {
     density: quality === 'high' ? 0.6 : 0.3,
     chunkSize: 500,
     detail: high ? 2 : 1,
-    nearDist: high ? 700 : 350,
-    exclusions: towns.map(s => ({ x: s.center.x, z: s.center.z, r: s.radius })),
+    nearDist: high ? 520 : 320,
+    exclusions: [],
+    walls: towns.map(s => s.wall),
     villages: towns.map(s => ({ x: s.center.x, z: s.center.z }))
   });
   // A vegetação é criada depois do primeiro frame: assim o mapa aparece logo e as árvores entram a seguir.
   scene.onAfterRenderObservable.addOnce(() => {
     veg.build();
-    for (const c of veg.chunks) look.addCaster(c);
+    for (const c of veg.casters) look.addCaster(c);
     $('trees').textContent = veg.count.toLocaleString();
   });
 
@@ -63,11 +68,11 @@ async function main() {
   scene.onBeforeRenderObservable.add(() => veg.cull(cam.target, cullDist + cam.radius * 0.5));
 
   // Interface
-  $('go-marvao').onclick = () => flyTo(cam, towns[0].summit, 650);
+  $('go-marvao').onclick = () => flyTo(cam, towns[0].summit, 300);
   $('rot-l').onclick = () => rotate(cam, -Math.PI / 4);
   $('rot-r').onclick = () => rotate(cam, Math.PI / 4);
 
-  startGame(scene, cam, terrain, towns[0], towns.slice(1), look);
+  startGame(scene, cam, terrain, towns[0], towns.slice(1), look, veg);
   $('lang').onclick = () => setLang(getLang() === 'pt' ? 'en' : 'pt');
   const qBtn = $('quality');
   const showQ = () => (qBtn.textContent = `${t('quality')}: ${t(quality)}`);

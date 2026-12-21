@@ -83,11 +83,71 @@ export class Terrain {
   get zMax() { return this.meta.depthM / 2; }
 
   /** Cria a malha. step = 1 (512²) em qualidade alta, 2 (256²) em aparelhos fracos. */
+  private splat?: Float32Array;
+  private grid = 0;
+
+  /** Pinta o chão à volta de (x, z): pesos [erva seca, terra, rocha], com orla suave. */
+  paint(x: number, z: number, r: number, w: [number, number, number]) {
+    if (!this.splat || !this.mesh) return;
+    const n = this.grid, m = this.meta;
+    const c0 = Math.max(0, Math.floor(((x - r) / m.widthM + 0.5) * (n - 1)));
+    const c1 = Math.min(n - 1, Math.ceil(((x + r) / m.widthM + 0.5) * (n - 1)));
+    const r0 = Math.max(0, Math.floor((0.5 - (z + r) / m.depthM) * (n - 1)));
+    const r1 = Math.min(n - 1, Math.ceil((0.5 - (z - r) / m.depthM) * (n - 1)));
+    const cell = m.widthM / (n - 1);
+    for (let row = r0; row <= r1; row++) for (let col = c0; col <= c1; col++) {
+      const vx = (col / (n - 1) - 0.5) * m.widthM, vz = (0.5 - row / (n - 1)) * m.depthM;
+      const d = Math.hypot(vx - x, vz - z);
+      const k = 1 - smoothstep(r * 0.6, r + cell * 0.5, d);
+      if (k <= 0) continue;
+      const i = (row * n + col) * 4;
+      for (let j = 0; j < 3; j++) this.splat[i + j] += (w[j] - this.splat[i + j]) * k;
+    }
+    this.mesh.updateVerticesData('splat', this.splat);
+  }
+
+  /** Pinta o interior de um polígono (com uma orla de uma célula). */
+  paintPolygon(poly: { x: number; z: number }[], w: [number, number, number]) {
+    if (!this.splat || !this.mesh) return;
+    const n = this.grid, m = this.meta, cell = m.widthM / (n - 1);
+    const xs = poly.map(p => p.x), zs = poly.map(p => p.z);
+    const x0 = Math.min(...xs) - cell, x1 = Math.max(...xs) + cell, z0 = Math.min(...zs) - cell, z1 = Math.max(...zs) + cell;
+    const inside = (x: number, z: number) => {
+      let c = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const a = poly[i], b = poly[j];
+        if ((a.z > z) !== (b.z > z) && x < ((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x) c = !c;
+      }
+      return c;
+    };
+    const edgeDist = (x: number, z: number) => {
+      let d = Infinity;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const a = poly[i], b = poly[j];
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
+        d = Math.min(d, Math.hypot(x - a.x - t * dx, z - a.z - t * dz));
+      }
+      return d;
+    };
+    const c0 = Math.max(0, Math.floor((x0 / m.widthM + 0.5) * (n - 1))), c1 = Math.min(n - 1, Math.ceil((x1 / m.widthM + 0.5) * (n - 1)));
+    const r0 = Math.max(0, Math.floor((0.5 - z1 / m.depthM) * (n - 1))), r1 = Math.min(n - 1, Math.ceil((0.5 - z0 / m.depthM) * (n - 1)));
+    for (let row = r0; row <= r1; row++) for (let col = c0; col <= c1; col++) {
+      const vx = (col / (n - 1) - 0.5) * m.widthM, vz = (0.5 - row / (n - 1)) * m.depthM;
+      const k = inside(vx, vz) ? 1 : Math.max(0, 1 - edgeDist(vx, vz) / cell) * 0.6;
+      if (k <= 0) continue;
+      const i = (row * n + col) * 4;
+      for (let j = 0; j < 3; j++) this.splat[i + j] += (w[j] - this.splat[i + j]) * k;
+    }
+    this.mesh.updateVerticesData('splat', this.splat);
+  }
+
   build(scene: Scene): Mesh {
     const m = this.meta;
     const n = m.n, step = 1;
     const positions = new Float32Array(n * n * 3);
     const colors = new Float32Array(n * n * 4);
+    const splat = new Float32Array(n * n * 4);
     const sun = normalize([-0.5, 0.75, 0.45]);
 
     for (let r = 0; r < n; r++) {
@@ -98,25 +158,19 @@ export class Terrain {
         const h = this.raw(c * step, r * step);
         positions[i * 3] = x; positions[i * 3 + 1] = h; positions[i * 3 + 2] = z;
 
-        // Cor do solo: pastagem de inverno, terra vermelha, xisto/quartzito nas encostas íngremes.
+        // Pesos das texturas do solo: erva verde (resto), erva seca, terra vermelha e rocha nas encostas.
         const slope = this.slopeAt(x, z);
-        const hn = h / (m.maxH - m.minH);
+        const hn = (h - m.minH) / (m.maxH - m.minH);
         const nz = fbm(x / 400, z / 400, 4, 3);
         const nz2 = fbm(x / 60, z / 60, 3, 9);
-        // Paleta viva de primavera: verde de pastagem, manchas de erva seca dourada, terra vermelha e rocha.
-        let col = mix([0.36, 0.56, 0.17], [0.52, 0.6, 0.22], nz);               // pastagem
-        col = mix(col, [0.74, 0.66, 0.3], smoothstep(0.58, 0.78, fbm(x / 260, z / 260, 3, 5)) * 0.7); // erva seca
-        col = mix(col, [0.64, 0.4, 0.24], smoothstep(0.6, 0.82, nz2) * 0.55);  // terra vermelha
-        col = mix(col, [0.27, 0.46, 0.16], smoothstep(0.55, 0.85, hn) * 0.6);  // serra mais verde
-        const rock = mix([0.5, 0.48, 0.45], [0.68, 0.64, 0.58], fbm(x / 35, z / 35, 3, 11)); // quartzito claro e escuro
-        col = mix(col, rock, smoothstep(0.38, 0.75, slope) * (0.6 + 0.4 * nz2));            // rocha com manchas de erva
-        // Sombreado de relevo "cozido" nas cores (barato em telemóvel).
-        const e = 20;
-        const nx = this.heightAt(x - e, z) - this.heightAt(x + e, z);
-        const nzv = this.heightAt(x, z - e) - this.heightAt(x, z + e);
-        const nrm = normalize([nx, 2 * e, nzv]);
-        const lit = this.baked ? 0.55 + 0.6 * Math.max(0, dot(nrm, sun)) : 1;
-        colors[i * 4] = col[0] * lit; colors[i * 4 + 1] = col[1] * lit; colors[i * 4 + 2] = col[2] * lit; colors[i * 4 + 3] = 1;
+        const dry = Math.min(1, smoothstep(0.6, 0.8, fbm(x / 260, z / 260, 3, 5)) * 0.75 + smoothstep(0.62, 0.86, fbm(x / 90, z / 90, 3, 21)) * 0.3) * (1 - 0.6 * smoothstep(0.55, 0.85, hn));
+        const dirt = smoothstep(0.62, 0.84, nz2) * 0.6;
+        const rock = smoothstep(0.36, 0.72, slope) * (0.65 + 0.35 * nz2);
+        splat[i * 4] = dry * (1 - rock); splat[i * 4 + 1] = dirt * (1 - rock); splat[i * 4 + 2] = rock; splat[i * 4 + 3] = 0;
+        // Tinta de grande escala: pastos mais viçosos e outros mais pálidos; serra mais verde.
+        let col = mix([0.9, 1.0, 0.88], [1.1, 1.02, 0.9], nz);
+        col = mix(col, [0.86, 1.04, 0.86], smoothstep(0.55, 0.85, hn) * 0.6);
+        colors[i * 4] = col[0]; colors[i * 4 + 1] = col[1]; colors[i * 4 + 2] = col[2]; colors[i * 4 + 3] = 1;
       }
     }
     const indices = new Uint32Array((n - 1) * (n - 1) * 6);
@@ -138,6 +192,8 @@ export class Terrain {
     vd.normals = normals;
     const mesh = new Mesh('terrain', scene);
     vd.applyToMesh(mesh, false);
+    mesh.setVerticesData('splat', splat, true, 4);
+    this.splat = splat; this.grid = n;
     const mat = new StandardMaterial('terrainMat', scene);
     mat.specularColor = Color3.Black();
     mat.diffuseColor = Color3.White();

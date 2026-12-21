@@ -1,7 +1,7 @@
 import {
   Scene, Color3, Color4, Vector3, HemisphericLight, DirectionalLight, CascadedShadowGenerator, ShadowGenerator,
   DefaultRenderingPipeline, ImageProcessingConfiguration, Camera, Mesh, MeshBuilder, StandardMaterial, DynamicTexture,
-  Texture, AbstractMesh, ColorCurves, VertexData
+  Texture, AbstractMesh, ColorCurves, VertexData, SSAO2RenderingPipeline
 } from '@babylonjs/core';
 import { hash2 } from './noise';
 
@@ -29,16 +29,16 @@ export function setupLook(scene: Scene, high: boolean): Look {
   scene.ambientColor = new Color3(0.25, 0.25, 0.28);
 
   const hemi = new HemisphericLight('ceu', new Vector3(0.2, 1, 0.1), scene);
-  hemi.diffuse = new Color3(0.72, 0.8, 1.0);
-  hemi.groundColor = new Color3(0.42, 0.34, 0.24);
+  hemi.diffuse = new Color3(0.82, 0.85, 0.95);
+  hemi.groundColor = new Color3(0.62, 0.54, 0.4); // luz refletida pelo chão ensolarado
   hemi.specular = Color3.Black();
-  hemi.intensity = 0.55;
+  hemi.intensity = 0.85; // sombras claras e legíveis, como num diorama pintado
 
   // Sol baixo a poente (sudoeste), para sombras compridas que dão volume.
   const sun = new DirectionalLight('sol', new Vector3(0.62, -0.55, 0.56).normalize(), scene);
   sun.diffuse = new Color3(1.0, 0.86, 0.66);
   sun.specular = new Color3(0.3, 0.25, 0.2);
-  sun.intensity = 1.55;
+  sun.intensity = 1.4;
   sun.position = new Vector3(-2000, 2000, -2000);
 
   // Correção de cor feita nos próprios materiais: barata, serve também para telemóvel.
@@ -93,6 +93,15 @@ export function setupLook(scene: Scene, high: boolean): Look {
       pipe.bloomWeight = 0.2;
       pipe.bloomKernel = 48;
       pipe.bloomScale = 0.5;
+      // Oclusão de ambiente: escurece cantos, beirais e o pé das paredes, o que dá o ar de maqueta.
+      const ao = new SSAO2RenderingPipeline('ao', scene, { ssaoRatio: 0.5, blurRatio: 0.5 }, [camera], false);
+      ao.radius = 3.5;
+      ao.totalStrength = 1.1;
+      ao.base = 0.12;
+      ao.samples = 12;
+      ao.maxZ = 900;
+      ao.minZAspect = 0.5;
+      ao.expensiveBlur = true;
     }
   };
 }

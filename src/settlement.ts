@@ -23,6 +23,8 @@ export interface Settlement {
   summit: Vector3;
   radius: number;
   mesh: Mesh;
+  /** Contorno das muralhas (pontos no mundo). */
+  wall: { x: number; z: number }[];
 }
 
 /**
@@ -148,7 +150,7 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef): S
   mesh.freezeWorldMatrix();
   mesh.isPickable = false;
   const radius = Math.max(...sm) + 40;
-  return { def, center: v(cx, ground(cx, cz), cz), summit, radius, mesh };
+  return { def, center: v(cx, ground(cx, cz), cz), summit, radius, mesh, wall: poly };
 }
 
 type G = (x: number, z: number) => number;

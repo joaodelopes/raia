@@ -6,48 +6,70 @@ import { fbm, Rng } from './noise';
 /** Espécies da Raia em S. Mamede. Modelos de poucos polígonos, desenhados por instâncias. */
 type Species = 'sobreiro' | 'azinheira' | 'oliveira' | 'castanheiro' | 'esteva' | 'rocha';
 
+const mixRGB = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+/**
+ * Copa em cachos: um núcleo escuro e várias bolas sobre um elipsoide, cada uma clara em cima
+ * e escura em baixo, e as de baixo mais escuras que as de cima. É o que dá o ar de árvore pintada.
+ */
+function crown(b: Builder, rng: Rng, c: Vector3, r: Vector3, count: number, dark: RGB, light: RGB, sd = 1) {
+  b.slot = 'folha';
+  b.puff(c, new Vector3(r.x * 1.75, r.y * 1.75, r.z * 1.75), dark, mixRGB(dark, light, 0.45), 1, 0.04);
+  for (let i = 0; i < count; i++) {
+    const th = (i / count) * Math.PI * 2 + rng.range(-0.4, 0.4);
+    const y = i < 2 ? rng.range(0.55, 0.95) : rng.range(-0.5, 0.75);
+    const rr = Math.sqrt(1 - y * y);
+    const p = new Vector3(c.x + Math.cos(th) * rr * r.x * 0.72, c.y + y * r.y * 0.72, c.z + Math.sin(th) * rr * r.z * 0.72);
+    const k = rng.range(0.95, 1.35);
+    const h = (y + 1) / 2;
+    b.puff(p, new Vector3(r.x * k, r.y * k * 0.85, r.z * k), mixRGB(dark, light, 0.1 + 0.35 * h), mixRGB(dark, light, 0.55 + 0.45 * h), i < count * 0.6 ? sd : 1, 0.05);
+  }
+  b.slot = null;
+}
+
 function model(sp: Species, scene: Scene, sd: number): Mesh {
   const b = new Builder();
+  const rng = new Rng(sp.length * 977 + sd);
+  const many = sd > 1 ? 1 : 0.6; // menos cachos em telemóvel
+  const n = (k: number) => Math.max(3, Math.round(k * many));
+  const stone = (...a: Parameters<Builder['blob']>) => { b.slot = 'rocha'; b.blob(...a); b.slot = null; };
   switch (sp) {
     case 'sobreiro': {
-      // Sobreiro: tronco descortiçado cor de tijolo, ramos abertos e copa larga em várias massas.
-      b.cylinder(v(0, 1.1, 0), 0.75, 2.2, [0.66, 0.28, 0.14], 7, 0.8);
-      b.cylinder(v(0.5, 2.8, 0.2), 0.45, 1.8, [0.44, 0.38, 0.32], 6, 0.6);
-      b.cylinder(v(-0.6, 2.7, -0.3), 0.4, 1.6, [0.44, 0.38, 0.32], 6, 0.6);
-      b.puff(v(0.6, 4.5, 0.3), v(5.2, 2.9, 4.8), [0.16, 0.3, 0.1], [0.42, 0.58, 0.22], sd);
-      b.puff(v(-1.5, 4.1, -0.9), v(3.8, 2.4, 3.6), [0.16, 0.3, 0.1], [0.4, 0.56, 0.2], sd);
-      b.puff(v(1.6, 4.0, -1.4), v(3.2, 2.1, 3.0), [0.16, 0.3, 0.1], [0.44, 0.6, 0.24], sd);
+      // Sobreiro: tronco descortiçado cor de tijolo, braços abertos e copa larga e achatada.
+      b.cylinder(v(0, 1.2, 0), 1.05, 2.4, [0.66, 0.28, 0.14], 7, 0.75);
+      b.cylinder(v(0.6, 3.0, 0.25), 0.6, 2.0, [0.44, 0.38, 0.32], 6, 0.6, 0.3);
+      b.cylinder(v(-0.7, 2.9, -0.35), 0.55, 1.9, [0.44, 0.38, 0.32], 6, 0.6);
+      crown(b, rng, v(0, 4.5, 0), v(3.4, 1.6, 3.1), n(8), [0.1, 0.2, 0.06], [0.46, 0.62, 0.22], sd);
       break;
     }
     case 'azinheira': {
-      b.cylinder(v(0, 1.2, 0), 0.6, 2.4, [0.4, 0.36, 0.31], 7, 0.7);
-      b.puff(v(0, 4.1, 0), v(5.2, 3.8, 5.2), [0.16, 0.28, 0.12], [0.38, 0.52, 0.24], sd);
-      b.puff(v(1.2, 3.5, 0.9), v(3.0, 2.4, 3.0), [0.16, 0.28, 0.12], [0.4, 0.54, 0.26], sd);
+      b.cylinder(v(0, 1.4, 0), 0.85, 2.8, [0.4, 0.36, 0.31], 7, 0.65);
+      crown(b, rng, v(0, 4.1, 0), v(2.7, 2.1, 2.7), n(7), [0.09, 0.17, 0.08], [0.38, 0.52, 0.24], sd);
       break;
     }
     case 'oliveira': {
       b.cylinder(v(0.1, 0.8, 0), 0.6, 1.6, [0.42, 0.37, 0.3], 6, 0.75);
-      b.puff(v(0, 2.5, 0), v(3.4, 2.2, 3.2), [0.3, 0.4, 0.22], [0.54, 0.66, 0.38], 1);
-      b.puff(v(0.7, 2.9, 0.4), v(2.0, 1.6, 2.0), [0.3, 0.4, 0.22], [0.56, 0.68, 0.4], 1);
+      b.cylinder(v(0.35, 1.9, 0.1), 0.35, 1.0, [0.42, 0.37, 0.3], 5, 0.7);
+      crown(b, rng, v(0, 2.6, 0), v(1.8, 1.2, 1.7), n(5), [0.2, 0.28, 0.13], [0.5, 0.62, 0.32], 1);
       break;
     }
     case 'castanheiro': {
       b.cylinder(v(0, 2.3, 0), 0.9, 4.6, [0.36, 0.26, 0.18], 7, 0.6);
-      b.puff(v(0, 7.2, 0), v(7.2, 6.2, 7.2), [0.14, 0.3, 0.08], [0.44, 0.66, 0.2], sd);
-      b.puff(v(0.9, 9.8, 0.4), v(4.8, 4.2, 4.8), [0.2, 0.38, 0.1], [0.5, 0.72, 0.24], sd);
-      b.puff(v(-1.8, 6.6, -1.0), v(3.6, 3.2, 3.6), [0.14, 0.3, 0.08], [0.42, 0.62, 0.2], sd);
+      crown(b, rng, v(0, 7.6, 0), v(3.6, 3.5, 3.6), n(9), [0.1, 0.22, 0.05], [0.52, 0.74, 0.24], sd);
       break;
     }
     case 'esteva': {
       // Esteva com flores brancas de pétalas grandes.
-      b.puff(v(0, 0.6, 0), v(2.2, 1.3, 2.0), [0.18, 0.28, 0.12], [0.36, 0.5, 0.24], 1);
-      for (let k = 0; k < 4; k++) b.blob(v(Math.cos(k * 1.7) * 0.7, 1.15, Math.sin(k * 1.7) * 0.6), v(0.35, 0.12, 0.35), [0.98, 0.97, 0.92], 0, 0);
+      crown(b, rng, v(0, 0.7, 0), v(1.1, 0.6, 1.0), 2, [0.14, 0.24, 0.1], [0.36, 0.5, 0.24]);
+      for (let k = 0; k < 3; k++) b.blob(v(Math.cos(k * 1.7) * 0.7, 1.2, Math.sin(k * 1.7) * 0.6), v(0.35, 0.12, 0.35), [0.98, 0.97, 0.92], 0, 0);
       break;
     }
     case 'rocha': {
-      b.blob(v(0, 0.4, 0), v(3.5, 2.2, 2.6), [0.6, 0.58, 0.54], 0.15, 1);
-      b.blob(v(1.4, 0.3, 0.6), v(2.0, 1.6, 1.8), [0.54, 0.53, 0.5], 0.15, 1);
+      stone(v(0, 0.4, 0), v(3.5, 2.2, 2.6), [0.6, 0.58, 0.54], 0.15, 1);
+      stone(v(1.4, 0.3, 0.6), v(2.0, 1.6, 1.8), [0.54, 0.53, 0.5], 0.15, 1);
+      b.slot = 'folha';
       b.puff(v(-1.2, 0.2, 0.8), v(1.6, 0.6, 1.4), [0.3, 0.42, 0.18], [0.45, 0.58, 0.25], 1); // musgo/erva junto à rocha
+      b.slot = null;
       break;
     }
   }
@@ -60,14 +82,16 @@ function model(sp: Species, scene: Scene, sd: number): Mesh {
 /** Versão leve para longe: uma só copa de poucos polígonos e um tronco simples. */
 function liteModel(sp: Species, scene: Scene): Mesh {
   const b = new Builder();
+  const leaf = (...a: Parameters<Builder['puff']>) => { b.slot = 'folha'; b.puff(...a); b.slot = null; };
+  const stone = (...a: Parameters<Builder['blob']>) => { b.slot = 'rocha'; b.blob(...a); b.slot = null; };
   const trunk = (h: number, d: number, col: RGB) => b.cylinder(v(0, h / 2, 0), d, h, col, 5, 0.7);
   switch (sp) {
-    case 'sobreiro': trunk(3, 0.8, [0.66, 0.28, 0.14]); b.puff(v(0, 4.3, 0), v(7, 3.4, 6.4), [0.16, 0.3, 0.1], [0.42, 0.58, 0.22], 1, 0); break;
-    case 'azinheira': trunk(2.6, 0.7, [0.4, 0.36, 0.31]); b.puff(v(0, 4.0, 0), v(5.8, 4.2, 5.8), [0.16, 0.28, 0.12], [0.38, 0.52, 0.24], 1, 0); break;
-    case 'oliveira': trunk(1.6, 0.6, [0.42, 0.37, 0.3]); b.puff(v(0, 2.6, 0), v(3.6, 2.5, 3.4), [0.3, 0.4, 0.22], [0.54, 0.66, 0.38], 1, 0); break;
-    case 'castanheiro': trunk(5, 0.9, [0.36, 0.26, 0.18]); b.puff(v(0, 8, 0), v(7.6, 8, 7.6), [0.14, 0.3, 0.08], [0.44, 0.66, 0.2], 1, 0); break;
-    case 'esteva': b.puff(v(0, 0.6, 0), v(2.2, 1.3, 2.0), [0.18, 0.28, 0.12], [0.36, 0.5, 0.24], 0, 0); break;
-    case 'rocha': b.blob(v(0, 0.4, 0), v(3.5, 2.2, 2.6), [0.6, 0.58, 0.54], 0.15, 0); break;
+    case 'sobreiro': trunk(3, 0.8, [0.66, 0.28, 0.14]); leaf(v(0, 4.3, 0), v(7, 3.4, 6.4), [0.16, 0.3, 0.1], [0.42, 0.58, 0.22], 1, 0); break;
+    case 'azinheira': trunk(2.6, 0.7, [0.4, 0.36, 0.31]); leaf(v(0, 4.0, 0), v(5.8, 4.2, 5.8), [0.16, 0.28, 0.12], [0.38, 0.52, 0.24], 1, 0); break;
+    case 'oliveira': trunk(1.6, 0.6, [0.42, 0.37, 0.3]); leaf(v(0, 2.6, 0), v(3.6, 2.5, 3.4), [0.24, 0.32, 0.16], [0.5, 0.62, 0.32], 1, 0); break;
+    case 'castanheiro': trunk(5, 0.9, [0.36, 0.26, 0.18]); leaf(v(0, 8, 0), v(7.6, 8, 7.6), [0.14, 0.3, 0.08], [0.44, 0.66, 0.2], 1, 0); break;
+    case 'esteva': leaf(v(0, 0.6, 0), v(2.2, 1.3, 2.0), [0.18, 0.28, 0.12], [0.36, 0.5, 0.24], 0, 0); break;
+    case 'rocha': stone(v(0, 0.4, 0), v(3.5, 2.2, 2.6), [0.6, 0.58, 0.54], 0.15, 0); break;
   }
   const m = b.build(`l_${sp}`, scene);
   m.isPickable = false;
@@ -77,12 +101,26 @@ function liteModel(sp: Species, scene: Scene): Mesh {
 
 export interface Exclusion { x: number; z: number; r: number; }
 
+function insidePoly(poly: { x: number; z: number }[], x: number, z: number, margin: number) {
+  let c = false, d = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.z > z) !== (b.z > z) && x < ((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x) c = !c;
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
+    d = Math.min(d, Math.hypot(x - a.x - t * dx, z - a.z - t * dz));
+  }
+  return c || d < margin;
+}
+
 export interface VegetationOptions {
   density: number;       // 1 = alta, 0.5 = telemóvel fraco
   chunkSize: number;     // metros
   detail: number;        // subdivisão das copas ao perto (2 = alta, 1 = telemóvel)
   nearDist: number;      // até onde se desenham as árvores completas (m)
   exclusions: Exclusion[];
+  /** Contornos de muralhas: sem árvores lá dentro nem encostadas a elas. */
+  walls?: { x: number; z: number }[][];
   villages: { x: number; z: number }[]; // onde há olival à volta
 }
 
@@ -92,7 +130,9 @@ export interface VegetationOptions {
  */
 export class Vegetation {
   chunks: Mesh[] = [];
-  private pairs: { near: Mesh; far: Mesh }[] = [];
+  /** Malhas que projetam sombra (arbustos e pedras pequenas não). */
+  casters: Mesh[] = [];
+  private pairs: { near: Mesh; far: Mesh | null; mats: Float32Array }[] = [];
   count = 0;
 
   constructor(private scene: Scene, private terrain: Terrain, private opt: VegetationOptions) {}
@@ -122,7 +162,8 @@ export class Vegetation {
       carr.push(tint * (1 + warm), tint, tint * (1 - warm), 1);
       this.count++;
     };
-    const excluded = (x: number, z: number) => o.exclusions.some(e => (x - e.x) ** 2 + (z - e.z) ** 2 < e.r * e.r);
+    const excluded = (x: number, z: number) => o.exclusions.some(e => (x - e.x) ** 2 + (z - e.z) ** 2 < e.r * e.r)
+      || (o.walls ?? []).some(w => insidePoly(w, x, z, 30));
     const range = t.meta.maxH - t.meta.minH;
     const rng = new Rng(1234);
 
@@ -185,11 +226,31 @@ export class Vegetation {
         m.thinInstanceSetBuffer('color', cols, 4, true);
         m.thinInstanceRefreshBoundingInfo(false);
         this.chunks.push(m);
+        if (sp !== 'esteva' && sp !== 'rocha') this.casters.push(m);
         return m;
       };
-      this.pairs.push({ near: make(base, `veg_${key}`), far: make(lites.get(sp)!, `vegl_${key}`) });
+      // Arbustos e pedras pequenas não se veem ao longe: só têm o modelo de perto.
+      const small = sp === 'esteva' || sp === 'rocha';
+      this.pairs.push({ near: make(base, `veg_${key}`), far: small ? null : make(lites.get(sp)!, `vegl_${key}`), mats });
     }
     void nx; void nz;
+  }
+
+  /** Corta as árvores num círculo (ex.: onde se constrói um edifício). */
+  clearAround(x: number, z: number, r: number) {
+    for (const p of this.pairs) {
+      const c = p.near.getBoundingInfo().boundingSphere;
+      if (Math.hypot(c.centerWorld.x - x, c.centerWorld.z - z) > c.radiusWorld + r) continue;
+      let changed = false;
+      for (let i = 0; i < p.mats.length; i += 16) {
+        if (Math.hypot(p.mats[i + 12] - x, p.mats[i + 14] - z) > r) continue;
+        for (const k of [0, 1, 2, 4, 5, 6, 8, 9, 10]) p.mats[i + k] = 0;
+        changed = true;
+      }
+      if (!changed) continue;
+      p.near.thinInstanceBufferUpdated('matrix');
+      p.far?.thinInstanceBufferUpdated('matrix');
+    }
   }
 
   /** Esconde quadrículas longe da câmara (o nevoeiro disfarça o corte). */
@@ -202,7 +263,7 @@ export class Vegetation {
       const vis = d * d < md2;
       const isNear = vis && d < nd;
       near.isVisible = isNear;
-      far.isVisible = vis && !isNear;
+      if (far) far.isVisible = vis && !isNear;
     }
   }
 

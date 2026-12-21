@@ -31,12 +31,16 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `src/sim/` | Simulação pura (sem Babylon): dados do jogo, economia, população, incursões; gravável em JSON |
 | `src/game/` | Modelos dos edifícios, desenho do estado, interface e controlo (toques, colocação, gravação) |
 | `tests/` | Testes da simulação (Vitest) |
-| `src/terrain.ts` | Relevo real (Copernicus DEM 30 m), cores do solo e sombreado cozido |
+| `src/terrain.ts` | Relevo real (Copernicus DEM 30 m) e pesos das texturas do solo por vértice |
+| `src/terrainMaterial.ts` | Mistura de texturas do terreno (erva, erva seca, terra, rocha) em duas escalas |
+| `src/look.ts` | Luz, sombras, céu, cor e pós-processamento (sombras e oclusão só em qualidade alta) |
+| `src/builder.ts`, `src/textures.ts` | Malhas juntas com UV em metros e um material por textura (cal, telha, granito, madeira, folhagem) |
 | `src/vegetation.ts` | Montado (sobreiro, azinheira), castinçal, olival em linhas, esteva e rochas, por instâncias em quadrículas |
 | `src/settlement.ts` | Vila amuralhada gerada a partir do planalto real: muralha, cubelos, castelo, torre de menagem, cisterna, igreja, casario caiado |
 | `src/camera.ts` | Câmara de estratégia (arrastar, pinça, rodar) |
 | `src/i18n.ts` | Português e inglês |
 | `public/data/terrain.*` | Recorte do relevo (gerado por `tools/dem.py`) |
+| `public/tex/*.jpg` | Texturas próprias, desenhadas em código por `tools/textures.py` (que também gera `src/texmeta.ts`) |
 
 ## Dados
 
