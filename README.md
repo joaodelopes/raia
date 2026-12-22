@@ -7,7 +7,9 @@ Estado: **passo 3 — fatia jogável de Marvão** (em curso). Por cima do protó
 - 11 edifícios: casa, lenhador, pedreira, monte e seara, moinho de vento, padaria, corticeiro, mercado, armeiro, quartel e torre de vigia
 - cadeias de produção (trigo → farinha → pão; cortiça → moeda; madeira → armas) com colonos a levar os bens pelas estradas
 - população que cresce com casas e pão, e passa fome sem ele
-- pressão de Castela: medidor de ameaça e incursões vindas de nascente, defendidas por soldados e torres
+- pressão de Castela: medidor de ameaça e incursões vindas de nascente; a tropa sai do quartel, forma à porta da muralha ou à frente do alvo e a luta vê-se homem a homem
+- muralhas desenhadas à mão na grelha, como as estradas (ou o traçado verdadeiro de Marvão com um botão); só protegem quando dão a volta
+- avisos com a causa e um botão que resolve
 - território com fronteira, colocação com fantasma (verde/vermelho), menu tátil, pausa e velocidades, gravação automática no dispositivo
 
 Atalhos de teclado: `B` construir, `Espaço` pausa, `Enter` confirmar, `Esc` cancelar.
@@ -30,13 +32,18 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | --- | --- |
 | `src/sim/` | Simulação pura (sem Babylon): dados do jogo, economia, população, incursões; gravável em JSON |
 | `src/sim/goals.ts` | Os objetivos da partida, por ordem: das primeiras oficinas ao castelo, às muralhas e às incursões repelidas (o teste joga uma partida inteira só com eles) |
+| `src/sim/walls.ts` | Muralhas livres: troços na grelha, portas onde uma rua atravessa a direito, o que fica lá dentro, a obra pedra a pedra e o traçado histórico |
+| `src/sim/war.ts` | Incursões e tropa: caminho à volta das muralhas até ao alvo ou à porta, luta com baixas ao longo do tempo, brecha na porta |
+| `src/sim/advice.ts` | Avisos: o problema, porque acontece e o que o resolve (construir, retomar, mudar um colono, ver no mapa) |
 | `src/game/` | Modelos dos edifícios, desenho do estado, interface e controlo (toques, colocação, gravação) |
 | `src/game/hud.ts`, `src/game/icons.ts` | Interface: recursos, objetivos com o próximo passo, conselhos, menu de construção com miniaturas, edifício escolhido, definições, abertura e vitória; símbolos em SVG |
 | `src/sim/grid.ts` | A grelha de 7 m, alinhada com a Câmara e o castelo: lotes dos edifícios (frente, fundo, porta, quatro rotações) e caminhos em ângulo reto |
+| `src/game/ramparts.ts` | Desenho das muralhas livres com os módulos do Blender: panos, cubelos nos cantos, torres às portas, bandeiras e obra em curso |
+| `src/game/troops.ts` | Tropa e castelhanos à vista: coluna em marcha, linhas na luta, besteiros nas torres com setas, quem cai, a fuga e a festa |
 | `src/roads.ts` | Ruas e estradas: as da vila seguem a grelha; as estradas reais saem pelas portas e, fora do território, seguem o relevo |
 | `src/roadtiles.ts` | Desenho das ruas da grelha, um ladrilho por quadrado que se liga aos vizinhos (calçada ao pé da Câmara, terra batida mais longe) |
 | `src/game/pads.ts` | Obras na encosta: molda o terreno debaixo de cada edifício (terreiro a meia altura, muro baixo, taludes) e troca essas quadrículas por uma malha fina |
-| `src/game/zone.ts` | A grelha desenhada no chão enquanto se constrói: quadrados livres, guardados para as muralhas (amarelo) e onde não dá (vermelho), e a rua que se vai fazer |
+| `src/game/zone.ts` | A grelha desenhada no chão enquanto se constrói: quadrados livres, guardados para o castelo ou no traçado antigo da muralha (amarelo) e onde não dá (vermelho), e a rua que se vai fazer |
 | `src/game/workers.ts` | Trabalhadores animados à porta de cada edifício (lenhador a rachar lenha, pedreiros, ferreiro na bigorna, padeiro com a pá, recrutas no estafermo, vendedores e fregueses no mercado, sentinela na torre); corpo e braço com ferramenta que roda no ombro |
 | `src/game/townlife.ts`, `src/game/birds.ts`, `src/game/animals.ts` | Gente a passear nas ruas das vilas, cegonhas a planar sobre os montes, porcos, ovelhas e galinhas |
 | `src/game/sparks.ts` | Faíscas da bigorna, lascas de lenha e de cortiça, pó e lascas de pedra e torrões de terra, soltos a cada golpe dos trabalhadores |
@@ -49,7 +56,7 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `src/look.ts` | Luz, sombras, céu, cor e pós-processamento: contorno a tinta nas silhuetas, oclusão, brilho e desfoque de miniatura (só em qualidade alta) |
 | `src/builder.ts`, `src/textures.ts` | Malhas juntas com UV em metros e um material por textura (cal, telha, granito, madeira, folhagem) |
 | `src/vegetation.ts` | Montado (sobreiro, azinheira), castinçal, olival em linhas, mato em flor (esteva, giesta, rosmaninho), sebes e rochas, por instâncias em quadrículas |
-| `src/settlement.ts` | Vila amuralhada gerada a partir do planalto real: muralha, cubelos, castelo, torre de menagem, cisterna, igreja, casario caiado. Marvão começa vazio: o castelo (3 fases) e as muralhas (4 lanços) são obras do jogador, no traçado verdadeiro |
+| `src/settlement.ts` | Vila amuralhada gerada a partir do planalto real: muralha, cubelos, castelo, torre de menagem, cisterna, igreja, casario caiado. Marvão começa vazio: o castelo (3 fases, cada uma com a sua vantagem) é obra do jogador, no sítio verdadeiro |
 | `src/architecture.ts` | Casa alentejana (cunhais, cimalha, telhado com beirado e cumeeira, janelas com portadas, chaminé), versão leve para longe |
 | `src/rivers.ts` | Sever e ribeiras: leito escavado no relevo, água com reflexo do céu e ondas, freixos nas margens |
 | `src/clutter.ts` | Tufos de erva e flores do campo junto à câmara (qualidade alta) |

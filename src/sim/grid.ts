@@ -11,6 +11,8 @@ export const keyOf = (i: number, j: number) => (i + OFF) * SPAN + j + OFF;
 export const cellOf = (k: number): Cell => [Math.floor(k / SPAN) - OFF, (k % SPAN) - OFF];
 /** Os quatro lados, pela ordem das rotações: para onde olha a frente de um edifício com 0, 1, 2 ou 3 quartos de volta. */
 export const SIDES: Cell[] = [[0, -1], [-1, 0], [0, 1], [1, 0]];
+/** Os oito rumos: os quatro lados e as diagonais. */
+export const AROUND: Cell[] = [...SIDES, [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 /** Chão de um edifício na grelha. */
 export interface Lot {
@@ -91,20 +93,24 @@ export interface PathOptions {
   stride?: number;
   /** Peso mais baixo que `cost` pode dar. */
   min?: number;
+  /** Quadrados que só se atravessam a direito (uma porta na muralha): 1 = ao longo de i, 2 = ao longo de j, 0 = livre. */
+  axis?(i: number, j: number): number;
+  /** Também anda na diagonal (muralhas e gente a pé, não as ruas). */
+  diagonal?: boolean;
 }
 
 /**
- * Caminho em ângulos retos entre dois quadrados (A* com o rumo no estado, para contar as curvas).
+ * Caminho entre dois quadrados, em ângulos retos ou com diagonais (A* com o rumo no estado, para contar as curvas).
  * Sobe pelo lado mais suave: o peso cresce com o declive. Devolve todos os quadrados, do início ao fim.
  */
 export function findPath(a: Cell, b: Cell, o: PathOptions): Cell[] | null {
-  const n = o.stride ?? 1, min = o.min ?? 1;
+  const n = o.stride ?? 1, min = o.min ?? 1, D = o.diagonal ? 8 : 4;
   const goal: Cell = [a[0] + Math.round((b[0] - a[0]) / n) * n, a[1] + Math.round((b[1] - a[1]) / n) * n];
   const m = Math.ceil(o.margin / n) * n;
   const i0 = Math.min(a[0], goal[0]) - m, j0 = Math.min(a[1], goal[1]) - m;
   const W = (Math.max(a[0], goal[0]) + m - i0) / n + 1, H = (Math.max(a[1], goal[1]) + m - j0) / n + 1;
-  const N = W * H * 4, G = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), done = new Uint8Array(N);
-  const Y = new Float32Array(W * H).fill(NaN), M = new Float32Array(W * H).fill(NaN);
+  const N = W * H * D, G = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), done = new Uint8Array(N);
+  const Y = new Float32Array(W * H).fill(NaN), M = new Float32Array(W * H).fill(NaN), A = new Int8Array(W * H).fill(-1);
   const heap: number[] = [], F: number[] = [];
   const swap = (p: number, q: number) => { const k = heap[p], f = F[p]; heap[p] = heap[q]; F[p] = F[q]; heap[q] = k; F[q] = f; };
   const push = (k: number, f: number) => {
@@ -117,23 +123,32 @@ export function findPath(a: Cell, b: Cell, o: PathOptions): Cell[] | null {
     return k;
   };
   const at = (c: number): Cell => [i0 + (c % W) * n, j0 + Math.floor(c / W) * n];
-  const est = (c: number) => { const [i, j] = at(c); return (Math.abs(i - goal[0]) + Math.abs(j - goal[1])) * min; };
+  const est = (c: number) => {
+    const [i, j] = at(c), u = Math.abs(i - goal[0]), v = Math.abs(j - goal[1]);
+    return (D === 8 ? Math.max(u, v) + 0.414 * Math.min(u, v) : u + v) * min;
+  };
   const y = (c: number) => { if (Number.isNaN(Y[c])) Y[c] = o.height ? o.height(...at(c)) : 0; return Y[c]; };
   const mult = (c: number) => {
     if (!Number.isNaN(M[c])) return M[c];
     return (M[c] = o.cost(...at(c)));
   };
+  /** Pode-se entrar (ou sair) deste quadrado com o rumo e? */
+  const straight = (c: number, e: number) => {
+    if (!o.axis) return true;
+    if (A[c] < 0) A[c] = o.axis(...at(c));
+    return !A[c] || AROUND[e][A[c] - 1] !== 0 && e < 4;
+  };
   const start = ((a[1] - j0) / n) * W + (a[0] - i0) / n, end = ((goal[1] - j0) / n) * W + (goal[0] - i0) / n;
-  for (let d = 0; d < 4; d++) { G[start * 4 + d] = 0; push(start * 4 + d, est(start)); }
+  for (let d = 0; d < D; d++) { G[start * D + d] = 0; push(start * D + d, est(start)); }
   while (heap.length) {
     const q = pop();
     if (done[q]) continue;
     done[q] = 1;
-    const c = q >> 2, d = q & 3;
+    const c = Math.floor(q / D), d = q % D;
     if (c === end) {
       const path: Cell[] = [];
       for (let k = q; k >= 0; k = from[k]) {
-        const p = at(k >> 2), last = path[path.length - 1];
+        const p = at(Math.floor(k / D)), last = path[path.length - 1];
         // Com passo largo, os quadrados do meio também contam.
         if (last) for (let s = 1; s < n; s++) path.push([last[0] + Math.sign(p[0] - last[0]) * s, last[1] + Math.sign(p[1] - last[1]) * s]);
         path.push(p);
@@ -141,15 +156,18 @@ export function findPath(a: Cell, b: Cell, o: PathOptions): Cell[] | null {
       return path.reverse();
     }
     const ci = c % W, cj = Math.floor(c / W);
-    for (let e = 0; e < 4; e++) {
-      const ni = ci + SIDES[e][0], nj = cj + SIDES[e][1];
+    for (let e = 0; e < D; e++) {
+      const [di, dj] = AROUND[e], ni = ci + di, nj = cj + dj;
       if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
-      const t = nj * W + ni, k = t * 4 + e;
+      const t = nj * W + ni, k = t * D + e;
       if (done[k]) continue;
       const w = mult(t);
-      if (w === Infinity) continue;
-      const grade = Math.abs(y(t) - y(c)) / (n * CELL);
-      const g = G[q] + n * w * (1 + (grade / 0.16) ** 2) + (e !== d && c !== start ? o.turn : 0);
+      if (w === Infinity || !straight(t, e) || !straight(c, e)) continue;
+      // Na diagonal não se passa entre dois cantos tapados.
+      if (e > 3 && mult(cj * W + ni) === Infinity && mult(nj * W + ci) === Infinity) continue;
+      const len = e > 3 ? 1.414 : 1, grade = Math.abs(y(t) - y(c)) / (n * CELL * len);
+      const bend = e === d || c === start ? 0 : AROUND[d][0] * di + AROUND[d][1] * dj > 0 ? 0.5 : 1; // (45° custa metade)
+      const g = G[q] + n * w * len * (1 + (grade / 0.16) ** 2) + bend * o.turn;
       if (g < G[k]) { G[k] = g; from[k] = q; push(k, g + est(t)); }
     }
   }

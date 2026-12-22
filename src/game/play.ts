@@ -8,7 +8,8 @@ import { GameView } from './view';
 import { TownLife } from './townlife';
 import { Birds, Butterflies } from './birds';
 import { Flags } from '../flags';
-import { Hud, type HudSettings } from './hud';
+import { Hud, type HudSettings, type Tool } from './hud';
+import { stronger, type Fix } from '../sim/advice';
 import { GOALS } from '../sim/goals';
 import type { RtsCamera } from '../camera';
 import { store } from '../store';
@@ -16,6 +17,7 @@ import { tk, t } from '../i18n';
 import { castleDistance, wallDistance, type Settlement } from '../settlement';
 import { CELL, keyOf, type Cell, type Lot } from '../sim/grid';
 import type { Look } from '../look';
+import type { HouseKit } from '../models';
 import type { Roads } from '../roads';
 import type { Vegetation } from '../vegetation';
 
@@ -23,7 +25,7 @@ const SAVE_KEY = 'raia.save.v3', OLD_KEY = 'raia.save.v2'; // (a gravação anti
 const STEP = 0.1; // passo fixo da simulação (s)
 
 /** Junta simulação, desenho e interface; trata de toques, gravação e do relógio do jogo. */
-export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao: Settlement, others: Settlement[], look: Look, roads: Roads, veg: Vegetation, settings: HudSettings) {
+export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao: Settlement, others: Settlement[], look: Look, roads: Roads, veg: Vegetation, fort: HouseKit | undefined, settings: HudSettings) {
   const cam = rig.cam;
   // Castela fica a nascente: as incursões avistam-se a 1300 m da Câmara, a uns minutos de marcha.
   const east = Math.atan2(marvao.summit.z - 400 - marvao.hall.z, terrain.xMax - marvao.hall.x);
@@ -38,24 +40,26 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
         && (insidePoly(s.wall, x, z, r + 7) || s.outer.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < (r + 8) ** 2)))
       || (terrain.water ? terrain.water.distToWater(x, z) < r : false),
     trail: (x: number, z: number, r: number) => roads.trail(x, z, r),
-    // Por onde vão passar as muralhas e o castelo não se constrói mais nada.
-    reserved: (x: number, z: number, r: number) => near(marvao, x, z) && (castleDistance(marvao, x, z) < r + 5 || wallDistance(marvao, x, z) < r + 4),
+    // O cume é do castelo; a muralha pode encostar-se à cerca dele.
+    reserved: (x: number, z: number, r: number) => near(marvao, x, z) && castleDistance(marvao, x, z) < r + 5,
+    castle: (x: number, z: number) => near(marvao, x, z) && castleDistance(marvao, x, z) < 3,
+    trace: marvao.wall,
     streets: roads.streets,
-    site: (type: BuildingType, k: number) => marvao.stages[type as 'castelo' | 'muralha'][k] ?? marvao.hall
+    site: (_type: BuildingType, k: number) => marvao.stages[k] ?? marvao.hall
   };
   let saved: GameState | undefined;
   try { const raw = store.get(SAVE_KEY) ?? store.get(OLD_KEY); if (raw) saved = JSON.parse(raw); } catch { /* gravação estragada: começa de novo */ }
   const game = new Game(marvao.hall, raidSpawn, ground, saved);
-  const view = new GameView(scene, terrain, game, marvao, look, roads, veg);
+  const flags = new Flags(scene, look, towns.flatMap(s => s.flags));
+  const view = new GameView(scene, terrain, game, marvao, look, roads, flags, fort, veg);
   view.pads.clearance = (x, z) => {
     let d = Infinity;
-    for (const s of towns) if (near(s, x, z)) d = Math.min(d, wallDistance(s, x, z) - 2, ...s.outer.map(o => Math.hypot(o.x - x, o.z - z) - 7));
+    for (const s of others) if (near(s, x, z)) d = Math.min(d, wallDistance(s, x, z) - 2, ...s.outer.map(o => Math.hypot(o.x - x, o.z - z) - 7));
     return near(marvao, x, z) ? Math.min(d, castleDistance(marvao, x, z) - 4) : d;
   };
   const zone = new BuildZone(scene, terrain, game);
   // Vida nas vilas e no céu: gente nas ruas e cegonhas a planar.
   const townLife = new TownLife(scene, roads, look, towns);
-  const flags = new Flags(scene, look, towns.flatMap(s => s.flags));
   view.onStage = s => flags.add(s.flags);
   const butterflies = new Butterflies(scene, terrain);
   const birds = new Birds(scene, terrain, towns.map(s => s.summit));
@@ -70,8 +74,8 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
   let turned: number | null = null, facing = 0;
   /** Encaixe que já está à vista (não se refaz enquanto o rato anda no mesmo lote). */
   let shown = '';
-  /** Ferramenta de estradas: fazer ou apagar, e o quadrado onde a estrada começa. */
-  let roadTool: 'make' | 'erase' | null = null;
+  /** Ferramenta de desenhar no chão (estradas ou muralhas): fazer ou apagar, e o quadrado onde o traço começa. */
+  let tool: { what: Tool; mode: 'make' | 'erase' } | null = null;
   let anchor: Cell | null = null;
   let drawing: { fresh: boolean } | null = null;
 
@@ -82,12 +86,12 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
   const stopPlacing = () => {
     if (ghost) view.disposeGhost(ghost);
     ghost = null; placingType = null; spot = null; aim = null; turned = null; shown = '';
-    roadTool = null; anchor = null; drawing = null; rig.drawing = false;
+    tool = null; anchor = null; drawing = null; rig.drawing = false;
     zone.hide(); view.showStage(null); hud.placing(null); rig.setCursor('grab');
   };
   /** A grelha acompanha a câmara enquanto se constrói. */
   const showGrid = () => {
-    const kind = roadTool ? 'rua' : placingType && !BUILDINGS[placingType].stages ? placingType : null;
+    const kind = tool ? tool.what : placingType && !BUILDINGS[placingType].stages ? placingType : null;
     if (kind) zone.show(kind, cam.target.x, cam.target.z, 90 + cam.radius * 0.75);
   };
   const startPlacing = (type: BuildingType) => {
@@ -95,8 +99,8 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
     hud.select(null);
     placingType = type;
     if (BUILDINGS[type].stages) {
-      // Castelo e muralhas: a câmara vai ao sítio e mostra como a fase vai ficar; falta só confirmar.
-      const s = view.stage(type, game.count(type, false));
+      // Castelo: a câmara vai ao sítio e mostra como a fase vai ficar; falta só confirmar.
+      const s = view.stage(game.count(type, false));
       const err = game.canPlace(type, 0, 0);
       if (s && err !== 'busy') { view.showStage(s); rig.flyTo(new Vector3(s.x, terrain.heightAt(s.x, s.z), s.z), Math.max(150, s.r * 2.6)); }
       spot = 'marcado';
@@ -121,7 +125,9 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
   const home = () => rig.flyTo(new Vector3(marvao.hall.x, terrain.heightAt(marvao.hall.x, marvao.hall.z), marvao.hall.z), 150);
   const hud = new Hud(game, {
     onPick: startPlacing,
-    onRoad: mode => startRoad(mode),
+    onTool: (what, mode) => startTool(what, mode),
+    onTrace: () => drawTrace(),
+    onFix: f => fix(f),
     onTurn: () => turnGhost(),
     onConfirm: () => build(),
     onCancel: stopPlacing,
@@ -132,8 +138,23 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
     onRotate: d => rig.rotate((d * Math.PI) / 4),
     onZoom: f => rig.zoomBy(f),
     onHome: home,
-    onRaid() { const r = game.s.raids[0]; if (r) rig.flyTo(new Vector3(r.x, terrain.heightAt(r.x, r.z), r.z), 220); }
+    onRaid: () => seeRaid()
   }, settings);
+  const seeRaid = () => { const r = game.s.raids[0]; if (r) rig.flyTo(new Vector3(r.x, terrain.heightAt(r.x, r.z), r.z), r.fight ? 90 : 220); };
+  /** Botão de um aviso: faz (ou mostra) o que resolve o problema. */
+  const fix = (f: Fix) => {
+    if (f.kind === 'build') startPlacing(f.type);
+    else if (f.kind === 'wall') { startTool('muralha', 'make'); home(); }
+    else if (f.kind === 'raid') seeRaid();
+    else {
+      const b = game.s.buildings.find(q => q.id === f.id);
+      if (!b) return;
+      if (f.kind === 'look') { hud.select(b.id); rig.flyTo(new Vector3(b.x, terrain.heightAt(b.x, b.z), b.z), 90); return; }
+      if (f.kind === 'resume') b.paused = false;
+      else { const from = game.reassign(b.id); if (from) hud.toast(t('ev_moved', { a: name(from.type), b: name(b.type) }), 'good'); }
+      save(); hud.update();
+    }
+  };
   /** Pausa enquanto uma janela pede atenção; depois volta à velocidade que estava. */
   const setSpeed = (v: number) => { speed = v; hud.setSpeed(v); };
 
@@ -163,42 +184,63 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
     if (aim) moveGhost(aim.x, aim.z, aim.mouse);
   };
 
-  // ---------- Estradas à mão ----------
+  // ---------- Estradas e muralhas à mão ----------
 
-  const startRoad = (mode: 'make' | 'erase') => {
+  const startTool = (what: Tool, mode: 'make' | 'erase') => {
     stopPlacing();
     hud.select(null);
-    roadTool = mode; rig.drawing = true;
+    tool = { what, mode }; rig.drawing = true;
     showGrid();
     rig.setCursor('crosshair');
-    hud.roadBar(mode);
+    hud.toolBar(what, mode);
   };
-  /** Mostra a estrada do começo até ao quadrado apontado (ou só esse quadrado). */
-  const roadPreview = (c: Cell) => {
-    const p = game.roadPlan(anchor ?? c, c);
-    if (roadTool === 'erase') { zone.mark(p.cells.filter(k => game.streets.has(k)), false); return p; }
+  /** Mostra o traço do começo até ao quadrado apontado (ou só esse quadrado). */
+  const preview = (c: Cell) => {
+    const { what, mode } = tool!, wall = what === 'muralha', a = anchor ?? c;
+    if (mode === 'erase') {
+      const at = wall ? game.walls.at : game.streets, cells = game.elbows(a, c)[0];
+      zone.mark(cells.filter(k => at.has(k)), false);
+      return { cells, ok: true };
+    }
+    const p = wall ? game.walls.plan(a, c) : game.roadPlan(a, c);
     zone.mark(p.cells, p.ok);
-    hud.roadBar('make', p.ok ? null : game.cellError('rua', p.cells.find(k => !game.streets.has(k) && game.cellError('rua', k) !== null) ?? keyOf(...c)));
+    let err: string | null = null;
+    if (!p.ok) err = wall ? game.cellError('muralha', p.cells.find(k => !game.walls.at.has(k) && game.cellError('muralha', k) !== null) ?? -1) ?? 'wallRoad'
+      : game.cellError('rua', p.cells.find(k => !game.streets.has(k) && game.cellError('rua', k) !== null) ?? keyOf(...c)) ?? 'wall';
+    const n = p.cells.filter(k => !game.walls.at.has(k)).length;
+    hud.toolBar(what, 'make', err, wall && anchor && n ? t('wallCost', { m: n * CELL, n: game.walls.cost(p.cells) }) : undefined);
     return p;
   };
-  const roadEnd = (c: Cell) => {
-    const p = roadPreview(c);
-    if (roadTool === 'erase') {
-      const e = game.unpave(p.cells);
+  const finish = (c: Cell) => {
+    const p = preview(c), { what, mode } = tool!;
+    if (mode === 'erase') {
+      const e = what === 'muralha' ? (game.walls.remove(p.cells), null) : game.unpave(p.cells);
       if (e && e !== 'none') hud.toast(tk('e_' + e), 'bad');
-    } else if (!p.ok) { hud.toast(t('noRoad'), 'bad'); return false; } else game.pave(p.cells);
+    } else if (!p.ok) { hud.toast(what === 'muralha' ? t('e_wallRoad') : t('noRoad'), 'bad'); return false; } else if (what === 'muralha') game.walls.add(p.cells); else game.pave(p.cells);
     save();
     zone.mark([], true);
+    hud.toolBar(what, mode);
     return true;
   };
-  /** Carregar e arrastar faz logo a estrada; com cliques, o primeiro começa e cada um dos seguintes acrescenta um troço. */
-  const roadDown = (c: Cell) => { drawing = { fresh: !anchor }; anchor ??= c; roadPreview(c); };
-  const roadUp = (c: Cell) => {
+  /** Carregar e arrastar faz logo o traço; com cliques, o primeiro começa e cada um dos seguintes acrescenta um troço. */
+  const toolDown = (c: Cell) => { drawing = { fresh: !anchor }; anchor ??= c; preview(c); };
+  const toolUp = (c: Cell) => {
     if (!drawing || !anchor) return;
     const { fresh } = drawing, moved = c[0] !== anchor[0] || c[1] !== anchor[1];
     drawing = null;
-    if (moved) { if (roadEnd(c)) anchor = fresh || roadTool === 'erase' ? null : c; else if (fresh) anchor = null; }
-    else if (roadTool === 'erase') { roadEnd(c); anchor = null; } else if (!fresh) { anchor = null; roadPreview(c); }
+    if (moved) { if (finish(c)) anchor = fresh || tool!.mode === 'erase' ? null : c; else if (fresh) anchor = null; }
+    else if (tool!.mode === 'erase') { finish(c); anchor = null; } else if (!fresh) { anchor = null; preview(c); }
+  };
+  /** Marca de uma vez o traçado verdadeiro da muralha de Marvão (o que já lá está fica). */
+  const drawTrace = () => {
+    const cells = game.walls.trace(), n = cells.filter(k => !game.walls.at.has(k)).length, stone = game.walls.cost(cells);
+    if (!game.walls.add(cells)) { hud.toast(t('wallDone')); return; }
+    hud.toast(t('wallTraced', { m: n * CELL, n: stone }), 'good');
+    save();
+    anchor = null; zone.mark([], true);
+    hud.toolBar('muralha', 'make');
+    const c = marvao.center;
+    rig.flyTo(new Vector3(c.x, terrain.heightAt(c.x, c.z), c.z), marvao.radius * 1.7);
   };
 
   const pickGround = () => {
@@ -210,15 +252,15 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
   const cellHere = (): Cell | null => { const p = pickGround(); return p && game.grid.cellAt(p.x, p.z); };
   scene.onPointerObservable.add(info => {
     const ev = info.event as PointerEvent, mouse = ev.pointerType === 'mouse';
-    if (roadTool) {
+    if (tool) {
       if (rig.pinching || ev.isPrimary === false) { // dois dedos: é para mexer o mapa
         if (drawing) { if (drawing.fresh) anchor = null; drawing = null; zone.mark([], true); }
         return;
       }
       if (info.type === PointerEventTypes.POINTERDOWN && !ev.button) {
-        const c = cellHere(); if (c) roadDown(c);
-      } else if (info.type === PointerEventTypes.POINTERUP && !ev.button) { const c = cellHere(); if (c) roadUp(c); else drawing = null; }
-      else if (info.type === PointerEventTypes.POINTERMOVE && (drawing || (mouse && !ev.buttons))) { const c = cellHere(); if (c) roadPreview(c); }
+        const c = cellHere(); if (c) toolDown(c);
+      } else if (info.type === PointerEventTypes.POINTERUP && !ev.button) { const c = cellHere(); if (c) toolUp(c); else drawing = null; }
+      else if (info.type === PointerEventTypes.POINTERMOVE && (drawing || (mouse && !ev.buttons))) { const c = cellHere(); if (c) preview(c); }
       else if (info.type === PointerEventTypes.POINTERTAP && ev.button === 2) { if (anchor) { anchor = null; zone.mark([], true); } else stopPlacing(); }
       return;
     }
@@ -256,14 +298,20 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
   const handleEvents = () => {
     for (const e of game.drainEvents()) {
       switch (e.kind) {
-        case 'raidIncoming': hud.toast(t('ev_raid', { n: e.strength }), 'bad'); break;
-        case 'raidRepelled': hud.toast(t('ev_repelled', { n: e.lost }), 'good'); break;
-        case 'raidWon': hud.toast(e.targetType === 'camara' ? t('ev_lostHall') : t('ev_lost', { b: name(e.targetType) }), 'bad'); break;
+        case 'raidIncoming': hud.toast(t('ev_raid', { n: e.strength }), 'bad', hud.remedy('raid')); break;
+        case 'raidFight': hud.toast(t('ev_fight'), 'bad', { why: '', fix: { kind: 'raid' } }); break;
+        case 'raidRepelled': hud.toast(t('ev_repelled', { n: e.lost }), 'good'); view.troops.cheer(); break;
+        case 'raidWon': {
+          const v = { n: e.strength, d: e.defence };
+          hud.toast(e.targetType === 'camara' ? t('ev_lostHall', v) : e.targetType === 'muralha' ? t('ev_breach', v) : t('ev_lost', { ...v, b: name(e.targetType) }), 'bad', stronger(game));
+          break;
+        }
+        case 'walled': hud.toast(t('ev_walled', { n: e.n }), 'gold'); break;
         case 'built': hud.toast(t('ev_built', { b: name(e.type) }), 'good'); break;
         case 'recruited': hud.toast(t('ev_recruit', { n: e.soldiers })); break;
         case 'goal': hud.toast(t('ev_goal', { g: tk('g_' + GOALS[e.index].id) }), 'gold'); break;
         case 'victory': setSpeed(0); hud.victory(() => setSpeed(1)); break;
-        case 'hunger': hud.toast(t('ev_hunger'), 'bad'); break;
+        case 'hunger': hud.toast(t('ev_hunger'), 'bad', hud.remedy('hunger')); break;
       }
     }
   };
@@ -291,6 +339,6 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
   if (!saved && !new URLSearchParams(location.search).has('novo')) { setSpeed(0); hud.intro(() => setSpeed(1)); }
 
   // Atalho para testes e depuração.
-  (window as unknown as { raiaGame: unknown }).raiaGame = { game, view, hud, zone, setSpeed, startPlacing, startRoad, moveGhost, turnGhost, build, focus: (x: number, z: number) => cam.target.copyFrom(new Vector3(x, terrain.heightAt(x, z), z)) };
+  (window as unknown as { raiaGame: unknown }).raiaGame = { game, view, hud, zone, setSpeed, startPlacing, startTool, drawTrace, fix, moveGhost, turnGhost, build, focus: (x: number, z: number) => cam.target.copyFrom(new Vector3(x, terrain.heightAt(x, z), z)) };
   return game;
 }

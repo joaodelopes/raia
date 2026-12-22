@@ -3,6 +3,8 @@ import { Game, PlaceError } from '../sim/game';
 import { GOALS, taskProgress, type Task } from '../sim/goals';
 import { getLang, setLang, t, tk } from '../i18n';
 import { RES_ICON, UI } from './icons';
+import { advise, maker, stuck, supply, type Cause, type Fix, type Vars } from '../sim/advice';
+import { standing } from '../sim/war';
 
 export interface HudCallbacks {
   onPick(type: BuildingType): void;
@@ -12,13 +14,17 @@ export interface HudCallbacks {
   onPause(id: number): void;
   onSpeed(speed: number): void;
   onNewGame(): void;
-  onRoad(mode: 'make' | 'erase'): void;
+  onTool(what: Tool, mode: 'make' | 'erase'): void;
+  onTrace(): void;
+  onFix(fix: Fix): void;
   onTurn(): void;
   onRotate(dir: number): void;
   onZoom(f: number): void;
   onHome(): void;
   onRaid(): void;
 }
+/** O que se desenha no chão, quadrado a quadrado. */
+export type Tool = 'rua' | 'muralha';
 /** Definições que vivem fora do jogo (qualidade gráfica, medições). */
 export interface HudSettings { quality: 'high' | 'low'; setQuality(q: 'high' | 'low'): void; stats(): string }
 
@@ -27,7 +33,7 @@ const TABS: [string, BuildingType[]][] = [
   ['vila', ['casa', 'lenhador', 'pedreira', 'igreja']],
   ['comida', ['quinta', 'moinho', 'padaria']],
   ['comercio', ['corticeiro', 'mercado']],
-  ['defesa', ['armeiro', 'quartel', 'torre', 'castelo', 'muralha']]
+  ['defesa', ['armeiro', 'quartel', 'torre', 'castelo']]
 ];
 const SPEEDS = [0, 1, 2, 4];
 
@@ -47,13 +53,25 @@ const button = (cls: string, label: string, onclick: () => void, svg?: string, t
   b.onclick = onclick;
   return b;
 };
-const thumb = (type: BuildingType | 'estrada', cls: string) => {
+const thumb = (type: BuildingType | 'estrada' | 'muralha', cls: string) => {
   const e = el('img', cls);
   e.src = `${import.meta.env.BASE_URL}ui/${type}.webp`; e.alt = ''; e.draggable = false;
   return e;
 };
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const wide = () => innerWidth >= 900 && innerHeight >= 560;
+/** Nomes próprios nos textos dos avisos. */
+const words = (v: Vars = {}) => {
+  const out: Record<string, string | number> = {};
+  if (v.b) out.b = tk('b_' + v.b);
+  if (v.c) out.c = tk('b_' + v.c);
+  if (v.r) out.r = tk('r_' + v.r).toLowerCase();
+  if (v.n !== undefined) out.n = v.n;
+  if (v.d !== undefined) out.d = v.d;
+  return out;
+};
+export const reason = (c: Cause) => (c.why ? tk('w_' + c.why, words(c.vars)) : '');
+const FIX_ICON: Record<Fix['kind'], string> = { build: UI.hammer, look: UI.home, resume: UI.play, move: UI.people, wall: UI.wall, raid: UI.swords };
+const wide = () => innerWidth >= 1024 && innerHeight >= 620;
 
 /** Interface do jogo em HTML por cima do mapa: serve rato e dedos, e diz sempre qual é o próximo passo. */
 export class Hud {
@@ -62,7 +80,11 @@ export class Hud {
   private raidChip = el('button', 'chip raid');
   private goals = el('section', 'goals glass');
   private goalKey = '';
-  private advice = el('p', 'advice');
+  private advice = el('section', 'advice glass hidden');
+  private adviceKey = '';
+  private allAdvice = false;
+  private adviceSince = new Map<string, number>();
+  private left = el('div', 'left');
   private dock = el('section', 'dock glass');
   private cards = el('div', 'cards');
   private tab = 0;
@@ -88,7 +110,7 @@ export class Hud {
 
   /** (Re)faz a interface toda: no arranque e quando muda a língua. */
   private renderAll() {
-    this.goalKey = this.infoFor = '';
+    this.goalKey = this.infoFor = this.adviceKey = '';
     this.root.replaceChildren();
     this.res.clear();
 
@@ -129,7 +151,8 @@ export class Hud {
     this.renderDock();
     this.dock.classList.toggle('hidden', !wide());
     this.fab.classList.toggle('hidden', wide());
-    this.root.append(top, this.goals, this.info, sp, cam, this.fab, this.dock, this.tip, this.placeBar, this.toasts);
+    this.left.replaceChildren(this.goals, this.advice);
+    this.root.append(top, this.left, this.info, sp, cam, this.fab, this.dock, this.tip, this.placeBar, this.toasts);
     this.setSpeed(this.speed);
     this.update();
   }
@@ -160,11 +183,19 @@ export class Hud {
       card.onpointerleave = () => this.tip.classList.add('hidden');
       this.cards.append(card);
     }
-    if (TABS[this.tab][0] === 'vila') {
-      // A estrada não é um edifício: abre a ferramenta de desenhar no chão.
-      const card = el('button', 'card road'), free = el('span', 'cost'); free.append(el('small', '', t('free')));
-      card.append(thumb('estrada', 'pic'), el('span', 'name', t('road')), free);
-      card.onclick = () => { if (!wide()) this.toggleMenu(false); this.cb.onRoad('make'); };
+    // Estradas e muralhas não são edifícios: abrem a ferramenta de desenhar no chão.
+    const tool = { vila: 'rua', defesa: 'muralha' }[TABS[this.tab][0]] as Tool | undefined;
+    if (tool) {
+      const card = el('button', 'card tool'), price = el('span', 'cost');
+      card.dataset.tool = tool;
+      if (tool === 'rua') price.append(el('small', '', t('free')));
+      else price.append(icon(RES_ICON.pedra), el('small', '', t('wallPrice')));
+      card.append(thumb(tool === 'rua' ? 'estrada' : 'muralha', 'pic'), el('span', 'name', t(tool === 'rua' ? 'road' : 'wall')), price, el('span', 'badge'));
+      card.onclick = () => { if (!wide()) this.toggleMenu(false); this.tip.classList.add('hidden'); this.cb.onTool(tool, 'make'); };
+      if (tool === 'muralha') {
+        card.onpointerenter = e => { if (e.pointerType === 'mouse') this.placeTip(card, el('h3', '', t('wall')), el('p', '', t('d_muralha'))); };
+        card.onpointerleave = () => this.tip.classList.add('hidden');
+      }
       this.cards.append(card);
     }
     this.dock.replaceChildren(tabs, this.cards);
@@ -181,8 +212,26 @@ export class Hud {
 
   private showTip(type: BuildingType, at: HTMLElement) {
     const def = BUILDINGS[type];
-    this.tip.replaceChildren(el('h3', '', tk('b_' + type)), el('p', '', tk('d_' + type)));
-    if (def.cycle) this.tip.append(this.flowRow(type));
+    const kids: Node[] = [el('h3', '', tk('b_' + type)), el('p', '', tk('d_' + type))];
+    if (def.cycle) kids.push(this.flowRow(type));
+    if (def.perks) kids.push(this.stageList());
+    this.placeTip(at, ...kids);
+  }
+
+  /** As fases do castelo e o que cada uma traz; as feitas levam um visto. */
+  private stageList() {
+    const l = el('ol', 'stages'), n = this.game.count('castelo');
+    BUILDINGS.castelo.perks!.forEach((_, k) => {
+      const li = el('li', k < n ? 'done' : ''), text = el('span'), mark = el('i', 'mark', k < n ? undefined : String(k + 1));
+      if (k < n) mark.innerHTML = UI.check;
+      text.append(el('b', '', tk(`cs_${k + 1}`)), el('small', '', tk(`cp_${k + 1}`)));
+      li.append(mark, text); l.append(li);
+    });
+    return l;
+  }
+
+  private placeTip(at: HTMLElement, ...kids: Node[]) {
+    this.tip.replaceChildren(...kids);
     this.tip.classList.remove('hidden');
     const r = at.getBoundingClientRect(), w = this.tip.offsetWidth;
     this.tip.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
@@ -216,8 +265,12 @@ export class Hud {
     if (!type) return;
     const def = BUILDINGS[type], lack = (Object.keys(def.cost) as Resource[]).filter(r => this.game.s.stock[r] < def.cost[r]!);
     const msg = el('p', err ? 'bad' : '');
-    if (err === 'cost') { msg.append(t('missing')); for (const r of lack) msg.append(' ', String(Math.ceil(def.cost[r]! - this.game.s.stock[r])), icon(RES_ICON[r])); }
-    else msg.textContent = err === 'none' ? t('noSpot') : err ? tk('e_' + err) : def.stages ? tk('site_' + type) : mouse ? t('clickToPlace') : err === null ? t('tapAgain') : t('tapToPlace');
+    const phase = this.game.count(type, false) + 1;
+    if (err === 'cost') {
+      msg.append(t('missing')); for (const r of lack) msg.append(' ', String(Math.ceil(def.cost[r]! - this.game.s.stock[r])), icon(RES_ICON[r]));
+      // Se ninguém o produz, diz onde se arranja.
+      const c = supply(this.game, lack[0]); if (c) msg.append('. ', c.why === 'none' || c.why === 'lack' ? t('from', { b: tk('b_' + maker(lack[0])) }) : reason(c));
+    } else msg.textContent = err === 'none' ? t('noSpot') : err ? tk('e_' + err) : def.stages ? `${tk('cs_' + phase)}. ${tk('cp_' + phase)}.` : mouse ? t('clickToPlace') : err === null ? t('tapAgain') : t('tapToPlace');
     const text = el('div', 'text'); text.append(el('h3', '', this.label(type)), msg);
     const ok = button('primary', t('build'), () => this.cb.onConfirm(), UI.check); ok.disabled = err !== null;
     this.placeBar.replaceChildren(thumb(type, 'pic'), text);
@@ -226,17 +279,25 @@ export class Hud {
     this.placeBar.append(button('ghost', t('cancel'), () => this.cb.onCancel(), UI.close));
   }
 
-  /** Barra da ferramenta de estradas: fazer ou apagar. */
-  roadBar(mode: 'make' | 'erase', err?: PlaceError | null) {
-    const touch = matchMedia('(pointer: coarse)').matches;
+  /** Barra da ferramenta de estradas ou de muralhas: fazer ou apagar, e o que se está a desenhar. */
+  toolBar(what: Tool, mode: 'make' | 'erase', err?: string | null, note?: string) {
+    const touch = matchMedia('(pointer: coarse)').matches, wall = what === 'muralha', key = `${what}${mode}`;
     this.root.classList.add('building');
     this.placeBar.classList.remove('hidden');
     this.tip.classList.add('hidden');
-    const msg = el('p', err ? 'bad' : '', err ? tk('e_' + err) : mode === 'erase' ? t('eraseHint') : t(touch ? 'roadHintTouch' : 'roadHint'));
-    const text = el('div', 'text'); text.append(el('h3', '', t('road')), msg);
-    const seg = el('div', 'seg');
-    for (const [m, svg, name] of [['make', UI.road, 'roadMake'], ['erase', UI.trash, 'roadErase']] as const) seg.append(button(m === mode ? 'on' : '', t(name), () => { if (m !== mode) this.cb.onRoad(m); }, svg));
-    this.placeBar.replaceChildren(thumb('estrada', 'pic'), text, seg, button('ghost', t('done'), () => this.cb.onCancel(), UI.check));
+    const text = err ? tk('e_' + err) : note ?? (wall ? mode === 'erase' ? t('wallErase') : this.game.walls.inner.size ? t('wallShut', { n: this.game.walls.sheltered }) : t(touch ? 'wallHintTouch' : 'wallHint')
+      : mode === 'erase' ? t('eraseHint') : t(touch ? 'roadHintTouch' : 'roadHint'));
+    if (this.placeBar.dataset.tool !== key || !this.placeBar.querySelector('.seg')) {
+      this.placeBar.dataset.tool = key;
+      const box = el('div', 'text'); box.append(el('h3', '', t(wall ? 'wall' : 'road')), el('p'));
+      const seg = el('div', 'seg');
+      for (const [m, svg, name] of [['make', wall ? UI.wall : UI.road, 'roadMake'], ['erase', UI.trash, 'roadErase']] as const) seg.append(button(m === mode ? 'on' : '', t(name), () => { if (m !== mode) this.cb.onTool(what, m); }, svg));
+      this.placeBar.replaceChildren(thumb(wall ? 'muralha' : 'estrada', 'pic'), box, seg);
+      if (wall && mode === 'make') this.placeBar.append(button('ghost', t('wallTrace'), () => this.cb.onTrace(), UI.flag));
+      this.placeBar.append(button('ghost', t('done'), () => this.cb.onCancel(), UI.check));
+    }
+    const p = this.placeBar.querySelector('p')!;
+    p.className = err ? 'bad' : ''; p.textContent = text;
   }
 
   /** Nome do edifício; nas obras por fases, com a fase que vem a seguir. */
@@ -248,7 +309,7 @@ export class Hud {
   // ---------- Objetivos ----------
 
   private taskLabel(k: Task) {
-    return k.kind === 'build' ? tk('b_' + k.type) : k.kind === 'stock' ? tk('r_' + k.res) : k.kind === 'settlers' ? t('settlers') : k.kind === 'soldiers' ? t('soldiers') : t('raidsRepelled');
+    return k.kind === 'build' ? tk('b_' + k.type) : k.kind === 'stock' ? tk('r_' + k.res) : k.kind === 'settlers' ? t('settlers') : k.kind === 'soldiers' ? t('soldiers') : k.kind === 'walled' ? t('walled') : t('raidsRepelled');
   }
 
   private renderGoals() {
@@ -275,25 +336,49 @@ export class Hud {
       row.append(mark, el('span', 'what', this.taskLabel(k)), el('b', '', `${prog[j]}/${k.n}`), bar);
       const type = k.kind === 'build' ? k.type : k.kind === 'settlers' ? 'casa' : k.kind === 'soldiers' ? 'quartel' : null;
       if (type && !done) { row.classList.add('go'); row.title = t('showMe'); row.onclick = () => this.suggest(type); }
+      if (k.kind === 'walled' && !done) { row.classList.add('go'); row.onclick = () => this.cb.onTool('muralha', 'make'); }
       body.append(row);
     });
     const rw = Object.keys(g.reward ?? {}).length ? this.costRow(g.reward!, 'reward') : null;
     if (rw) { rw.prepend(t('reward')); body.append(rw); }
-    this.goals.append(body, this.advice);
+    this.goals.append(body);
   }
 
-  /** O que está a travar a vila agora, se houver alguma coisa. */
-  private adviceText(): string {
-    const g = this.game, s = g.s;
-    if (s.raids.length) return t('adv_raid', { n: s.raids[0].strength, d: Math.floor(g.defence) });
-    if (s.stock.pao < 1) return t('adv_hunger');
-    if (s.stock.pao < 4 && !g.count('padaria')) return t('adv_bread');
-    const vacant = s.buildings.some(b => b.built >= 1 && b.workers < BUILDINGS[b.type].workers);
-    if (s.goal > 0 && s.settlers + s.soldiers >= g.housing) return vacant ? t('adv_housesWork') : t('adv_houses');
-    if (vacant) return t('adv_wait');
-    for (const [r, b] of [['madeira', 'lenhador'], ['pedra', 'pedreira']] as [Resource, BuildingType][]) if (s.stock[r] < 3 && !g.count(b, false)) return t('adv_none', { r: tk('r_' + r).toLowerCase(), b: tk('b_' + b) });
-    return '';
+  // ---------- Avisos: o problema, a causa e um botão para resolver ----------
+
+  private fixButton(f: Fix, cls = 'fix') {
+    return button(cls, tk('fix_' + f.kind, f.kind === 'build' ? { b: tk('b_' + f.type) } : undefined), () => this.cb.onFix(f), FIX_ICON[f.kind]);
   }
+
+  private renderAdvice() {
+    const now = performance.now(), found = advise(this.game), alive = new Set<string>();
+    // O que passa num instante (um moinho à espera do próximo saco) não chega a aparecer.
+    const list = found.filter(a => {
+      const id = a.id + JSON.stringify(a.title ?? '') ;
+      alive.add(id);
+      if (!this.adviceSince.has(id)) this.adviceSince.set(id, now);
+      return a.bad || now - this.adviceSince.get(id)! > 4000;
+    });
+    for (const id of this.adviceSince.keys()) if (!alive.has(id)) this.adviceSince.delete(id);
+    if (list.length < 2) this.allAdvice = false;
+    const key = JSON.stringify([list, this.allAdvice]);
+    if (key === this.adviceKey) return;
+    this.adviceKey = key;
+    // Num telemóvel deitado não cabem os dois: o aviso recolhe o objetivo, que volta quando o aviso passar.
+    if (innerHeight < 480 && this.advice.classList.contains('hidden') === list.length > 0) this.goals.classList.toggle('shut', list.length > 0);
+    this.advice.classList.toggle('hidden', !list.length);
+    this.advice.replaceChildren(...(this.allAdvice ? list : list.slice(0, 1)).map(a => {
+      const e = el('div', a.bad ? 'adv bad' : 'adv'), text = el('div');
+      text.append(el('b', '', tk('a_' + a.id, words(a.title))), el('p', '', reason(a)));
+      if (a.fix) text.append(this.fixButton(a.fix));
+      e.append(icon(UI.warn), text);
+      return e;
+    }));
+    if (list.length > 1) this.advice.append(button('more', this.allAdvice ? t('close') : t('moreAdvice', { n: list.length - 1 }), () => { this.allAdvice = !this.allAdvice; this.renderAdvice(); }));
+  }
+
+  /** Solução do aviso mais urgente deste tipo, para pôr na mensagem que passa no ecrã. */
+  remedy(id: string): Cause | undefined { return advise(this.game).find(a => a.id === id); }
 
   // ---------- Edifício escolhido ----------
 
@@ -309,14 +394,17 @@ export class Hud {
     const b = this.game.s.buildings.find(q => q.id === this.selected);
     if (!b) { this.select(null); return; }
     const def = BUILDINGS[b.type], done = b.built >= 1;
-    const key = `${b.id}${done}`;
+    const why = done ? stuck(this.game, b) : null, fix = why?.fix && !(why.fix.kind === 'look' && why.fix.id === b.id) && why.why !== 'paused' ? why.fix : undefined;
+    const key = `${b.id}${done}${why ? why.why + JSON.stringify([why.vars, fix]) : ''}`;
     if (this.infoFor !== key) { // só o estado muda a cada passo; os botões ficam (e as confirmações armadas também)
       this.infoFor = key;
       const head = el('div', 'head'); head.append(thumb(b.type, 'pic'), el('h2', '', tk('b_' + b.type)), button('icon', '', () => this.select(null), UI.close, t('close')));
       const status = el('p', 'status'), bar = el('span', 'track'), fill = el('span', 'fill'); bar.append(fill);
       this.info.replaceChildren(head, el('p', 'desc', tk('d_' + b.type)));
       if (def.cycle) this.info.append(this.flowRow(b.type));
+      if (def.perks) this.info.append(this.stageList());
       this.info.append(status, bar);
+      if (why && why.why !== 'garrison' && why.why !== 'paused') { this.info.append(el('p', 'why', reason(why))); if (fix) this.info.append(this.fixButton(fix)); }
       const acts = el('div', 'acts');
       this.infoLive = { status, bar: fill };
       if (done && def.cycle) { const p = button('ghost', '', () => { this.cb.onPause(b.id); this.update(); }, UI.pause); p.append(el('span')); this.infoLive.pause = p; acts.append(p); }
@@ -337,11 +425,14 @@ export class Hud {
 
   // ---------- Avisos e janelas ----------
 
-  toast(msg: string, kind: 'info' | 'bad' | 'good' | 'gold' = 'info') {
-    const e = el('div', `toast ${kind}`, msg);
+  toast(msg: string, kind: 'info' | 'bad' | 'good' | 'gold' = 'info', how?: Cause) {
+    const e = el('div', `toast ${kind}`), stay = how ? 9000 : kind === 'gold' ? 6500 : 4200;
+    e.append(el('span', '', msg));
+    // Más notícias trazem a solução.
+    if (how) { if (how.why) e.append(el('small', '', reason(how))); if (how.fix) { const b = this.fixButton(how.fix, 'act'); b.addEventListener('click', () => e.remove()); e.append(b); } }
     this.toasts.prepend(e);
-    setTimeout(() => e.classList.add('out'), kind === 'gold' ? 6500 : 4200);
-    setTimeout(() => e.remove(), kind === 'gold' ? 7100 : 4800);
+    setTimeout(() => e.classList.add('out'), stay);
+    setTimeout(() => e.remove(), stay + 600);
     while (this.toasts.children.length > 3) this.toasts.lastChild!.remove();
   }
 
@@ -404,14 +495,14 @@ export class Hud {
     }
     this.pop.textContent = `${s.settlers + s.soldiers}/${g.housing}`;
     this.pop.parentElement!.classList.toggle('low', s.settlers + s.soldiers >= g.housing);
-    this.def.textContent = String(Math.floor(g.defence));
-    const next = g.nextRaid, eta = g.raidArrives;
-    this.raid.textContent = eta !== null ? `${t('raidNow')} ${clock(eta)}` : clock(next.seconds);
+    const defence = g.war.defence, next = g.war.next, eta = g.war.arrives;
+    this.def.textContent = String(Math.floor(defence));
+    const f = s.raids.find(r => r.fight);
+    this.raid.textContent = f ? t('fightNow', { a: standing(f), b: Math.floor(defence) }) : eta !== null ? `${t('raidNow')} ${clock(eta)}` : clock(next.seconds);
     this.raidChip.classList.toggle('now', s.raids.length > 0);
-    this.raidChip.classList.toggle('low', !s.raids.length && next.seconds < 90 && next.strength > g.defence);
+    this.raidChip.classList.toggle('low', !s.raids.length && next.seconds < 90 && next.strength > defence);
     this.renderGoals();
-    const adv = this.adviceText();
-    if (this.advice.textContent !== adv) this.advice.replaceChildren(...(adv ? [icon(UI.warn), adv] : []));
+    this.renderAdvice();
 
     // Cartões: esbatidos sem materiais, com a fase das obras e o que o objetivo pede agora.
     const goal = GOALS[s.goal], wanted = new Set(goal?.tasks.filter(k => k.kind === 'build' && taskProgress(k, g) < k.n).map(k => (k as { type: BuildingType }).type));
@@ -423,7 +514,9 @@ export class Hud {
       (c.querySelector('.badge') as HTMLElement).textContent = def.stages ? `${n}/${def.stages}` : n ? String(n) : '';
       c.querySelectorAll<HTMLElement>('.cost .c').forEach(q => q.classList.toggle('lack', s.stock[q.dataset.r as Resource] < Number(q.dataset.n)));
     });
-    this.dock.querySelectorAll<HTMLElement>('[data-tab]').forEach((b, i) => b.classList.toggle('want', TABS[i][1].some(q => wanted.has(q))));
+    const wall = !!goal?.tasks.some(k => k.kind === 'walled' && taskProgress(k, g) < k.n), wc = this.cards.querySelector('[data-tool=muralha]');
+    if (wc) { wc.classList.toggle('want', wall); wc.querySelector('.badge')!.textContent = g.walls.at.size ? `${Math.round((100 * g.walls.built.size) / g.walls.at.size)}%` : ''; }
+    this.dock.querySelectorAll<HTMLElement>('[data-tab]').forEach((b, i) => b.classList.toggle('want', TABS[i][1].some(q => wanted.has(q)) || (wall && TABS[i][0] === 'defesa')));
     if (this.selected !== null) this.renderInfo();
   }
 }

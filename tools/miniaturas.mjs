@@ -82,9 +82,14 @@ const pics = await page.evaluate(async () => {
   for (const m of [...road, ...soil]) m.dispose();
   scene.clipPlane = null;
   // Castelo: as três fases. Muralha: só o que está à volta de uma porta.
-  const { castelo, muralha } = towns[0].stages, g = towns[0].gates[0];
-  const group = async (name, stages, keep, alpha, zoom) => {
-    const all = stages.flatMap(s => { s.mesh.setEnabled(true); s.mesh.position.y = 0; return s.mesh.getChildMeshes(); }).filter(m => !m.name.startsWith('soco'));
+  const castle = towns[0].stages.flatMap(s => { s.mesh.setEnabled(true); s.mesh.position.y = 0; return s.mesh.getChildMeshes(); });
+  const { game } = window.raiaGame;
+  game.walls.add(game.walls.trace()); game.s.stock.pedra = 900;
+  for (let i = 0; i < 1800; i++) game.walls.step(0.1);
+  view.ramparts.sync(5);
+  const [gi, gj] = game.walls.gates().map(k => [Math.floor(k / 4096) - 2048, (k % 4096) - 2048])[0], g = game.grid.center(gi, gj), out0 = Math.atan2(g.z - game.hall.z, g.x - game.hall.x);
+  const group = async (name, meshes, keep, alpha, zoom) => {
+    const all = meshes.filter(m => !m.name.startsWith('soco'));
     for (const m of all) {
       const src = m.thinInstanceGetWorldMatrices?.().map(x => [...x.asArray()]) ?? [];
       const near = src.filter(x => keep(x[12], x[14]));
@@ -98,8 +103,8 @@ const pics = await page.evaluate(async () => {
     out[name] = await cutout();
     for (const m of on) m.layerMask = 0;
   };
-  await group('castelo', castelo, () => true, Math.atan2(towns[0].castle.az, towns[0].castle.ax) + 0.45, 1.5);
-  await group('muralha', muralha, (x, z) => Math.hypot(x - g.x, z - g.z) < 19, Math.atan2(g.oz, g.ox) + 0.5, 1.25);
+  await group('castelo', castle, () => true, Math.atan2(towns[0].castle.az, towns[0].castle.ax) + 0.45, 1.5);
+  await group('muralha', view.ramparts.meshes, (x, z) => Math.hypot(x - g.x, z - g.z) < 19, out0 + 0.5, 1.25);
   return out;
 });
 const only = process.argv.slice(2); // sem nomes, grava todas

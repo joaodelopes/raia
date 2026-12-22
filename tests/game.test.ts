@@ -2,10 +2,16 @@ import { describe, it, expect } from 'vitest';
 import { Game } from '../src/sim/game';
 import { BALANCE, BUILDINGS, type BuildingType, type Resource } from '../src/sim/data';
 import { GOALS, taskProgress } from '../src/sim/goals';
-import { CELL, HUB, SIDES, cellOf, frontCells, keyOf, lotCells } from '../src/sim/grid';
+import { CELL, HUB, SIDES, cellOf, frontCells, keyOf, lotCells, type Cell } from '../src/sim/grid';
+import { WALL } from '../src/sim/data';
+import { advise } from '../src/sim/advice';
 
 const flat = { slope: () => 0, inBounds: () => true };
 const newGame = () => new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, flat);
+/** Traçado redondo, com raio em quadrados. */
+const ring = (r: number) => Array.from({ length: 40 }, (_, k) => ({ x: Math.cos(k * 0.157) * r * CELL, z: Math.sin(k * 0.157) * r * CELL }));
+/** Muralha em retângulo, com dois arrastos. */
+const box = (g: Game, a: Cell, b: Cell) => { for (const p of [g.walls.plan(a, b), g.walls.plan(b, a)]) { expect(p.ok).toBe(true); g.walls.add(p.cells); } };
 const run = (g: Game, seconds: number) => { for (let t = 0; t < seconds; t += 0.25) g.step(0.25); };
 
 describe('colocação', () => {
@@ -118,12 +124,92 @@ describe('grelha e ruas', () => {
     old.version = 2; delete old.streets; delete old.buildings[0].lot;
     old.buildings.push({ id: 50, type: 'casa', x: 60, z: 33, rot: 0.4, built: 1, progress: 0, working: false, workers: 0 }, { id: 51, type: 'quinta', x: 75, z: 40, rot: 2, built: 0.5, progress: 0, working: false, workers: 0 },
       { id: 52, type: 'muralha', x: 200, z: 0, rot: 0, built: 1, progress: 0, working: false, workers: 0 });
-    const g = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, flat, old);
-    expect(g.s.version).toBe(3);
-    expect(g.s.buildings.map(b => b.id).sort((a, b) => a - b)).toEqual([1, 50, 51, 52]);
+    const g = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { ...flat, trace: ring(30) }, old);
+    expect(g.s.version).toBe(4);
+    expect(g.s.buildings.map(b => b.id).sort((a, b) => a - b)).toEqual([1, 50, 51]);
+    expect(g.s.walls.length).toBeGreaterThan(40); // um lanço em quatro do traçado antigo
     for (const id of [50, 51]) expect(g.way(id).length).toBeGreaterThan(1);
     const again = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, flat, JSON.parse(g.serialize()));
     expect(again.way(51)).toEqual(g.way(51));
+  });
+});
+
+describe('muralhas à mão', () => {
+  const rich = (ground = {}) => { const g = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { ...flat, ...ground }); Object.assign(g.s.stock, { madeira: 500, pedra: 500 }); return g; };
+
+  it('um retângulo em dois arrastos fecha a vila e abre porta em cada rua', () => {
+    const g = rich();
+    g.pave(g.roadPlan([0, -3], [0, -30]).cells);
+    g.build(g.fit('casa', 5 * CELL, 5 * CELL, 0));
+    box(g, [-10, -12], [12, 12]);
+    expect(g.walls.sheltered).toBe(0); // ainda por fazer
+    run(g, 200);
+    expect(g.s.wallQueue.length).toBe(0);
+    expect(g.s.walls.length).toBe(2 * (22 + 24));
+    expect(g.walls.gates()).toEqual([keyOf(0, -12)]);
+    expect(g.walls.sheltered).toBe(2);
+    expect(g.s.stock.pedra).toBeLessThanOrEqual(500 - 46);
+    expect(g.drainEvents().filter(e => e.kind === 'walled').length).toBe(1);
+    // Uma casa fora de muros: a rua dela aproveita a porta que há.
+    expect(typeof g.build(g.fit('casa', 6 * CELL, -18 * CELL, 0))).toBe('object');
+    expect(g.walls.gates().length).toBe(1);
+    // Tirar um quadrado abre a muralha outra vez.
+    expect(g.walls.remove([keyOf(12, 0)])).toBe(true);
+    expect(g.walls.sheltered).toBe(0);
+  });
+  it('só gasta a pedra acima da reserva', () => {
+    const g = rich();
+    g.s.stock.pedra = WALL.reserve + 3;
+    g.walls.add(g.walls.plan([10, 10], [40, 10]).cells);
+    run(g, 60);
+    expect(g.s.walls.length).toBe(3 * WALL.perStone);
+    expect(g.s.stock.pedra).toBe(WALL.reserve);
+    expect(g.walls.waiting).toBe(true);
+  });
+  it('não corre por cima de uma rua nem de um edifício, e ninguém constrói em cima dela', () => {
+    const g = rich();
+    g.pave(g.roadPlan([0, -3], [0, -30]).cells);
+    const along = g.walls.plan([0, -10], [0, -20]);
+    expect(along.ok).toBe(false);
+    g.build(g.fit('casa', 10 * CELL, 10 * CELL, 0));
+    const around = g.walls.plan([5, 10], [15, 10]);
+    expect(around.ok).toBe(true);
+    expect(around.cells.some(k => g.cellError('muralha', k) !== null)).toBe(false);
+    g.walls.add(g.walls.plan([20, 0], [20, 10]).cells);
+    expect(g.check(g.fit('casa', 20 * CELL, 5 * CELL, 0))).toBe('wall');
+    const cross = g.roadPlan([16, 5], [24, 5]);
+    expect(cross.ok).toBe(true);
+    expect(cross.cells.length).toBe(9); // fura a direito: fica uma porta
+    expect(g.roadPlan([20, 2], [20, 8]).ok).toBe(false); // ao longo da muralha não
+  });
+  it('o traçado antigo fecha a vila de uma vez, com diagonais, e contorna o que já lá está', () => {
+    const g = rich({ trace: ring(16) });
+    g.pave(g.roadPlan([0, -3], [0, -40]).cells);
+    g.build(g.fit('casa', 16 * CELL, 0, 0)); // mesmo em cima do traçado
+    const t = g.walls.trace();
+    g.walls.add(t);
+    run(g, 400);
+    expect(g.walls.sheltered).toBeGreaterThan(0);
+    expect(g.walls.shelters(g.hall.lot)).toBe(true);
+    expect(g.walls.gates().length).toBeGreaterThan(0);
+    expect(g.walls.trace().every(k => g.walls.at.has(k))).toBe(true); // já está completo
+  });
+});
+
+describe('gente para o pão', () => {
+  it('com fome, muda um colono para a padaria', () => {
+    const g = newGame();
+    Object.assign(g.s.stock, { madeira: 90, pedra: 90, pao: 0 });
+    g.s.settlers = 3;
+    for (const [t, x] of [['lenhador', 60], ['pedreira', 100], ['corticeiro', 140], ['padaria', 180]] as const) g.build(g.fit(t, x, 100, 0));
+    g.s.buildings.forEach(b => (b.built = 1)); g.s.carriers = [];
+    g.s.stock.pao = 50; g.step(0.1);
+    const baker = g.s.buildings.find(b => b.type === 'padaria')!;
+    expect(baker.workers).toBe(0);
+    expect(g.reassign(baker.id)?.type).toBe('corticeiro');
+    expect(baker.workers).toBe(1);
+    g.step(0.1);
+    expect(baker.workers).toBe(1);
   });
 });
 
@@ -167,14 +253,16 @@ describe('pressão de Castela', () => {
     const g = newGame();
     const c = g.hall;
     g.s.soldiers = 20;
-    g.battle({ id: 1, x: 0, z: 0, targetId: c.id, strength: 5 }, c);
+    g.s.raids.push({ id: 1, x: 20, z: 0, targetId: c.id, strength: 5, path: [] });
+    run(g, 20);
     expect(g.drainEvents().some(e => e.kind === 'raidRepelled')).toBe(true);
 
     const h = newGame();
     h.place('lenhador', 120, 0);
     const lenhador = h.s.buildings.find(b => b.type === 'lenhador')!;
     h.s.soldiers = 0;
-    h.battle({ id: 2, x: 0, z: 0, targetId: lenhador.id, strength: 30 }, lenhador);
+    h.s.raids.push({ id: 2, x: 130, z: 0, targetId: lenhador.id, strength: 30, path: [] });
+    run(h, 25);
     expect(h.s.buildings.some(b => b.type === 'lenhador')).toBe(false);
   });
 });
@@ -193,27 +281,87 @@ describe('gravação', () => {
 describe('incursões', () => {
   it('chegam ao alvo no tempo que a interface anuncia', () => {
     const g = new Game({ x: 0, z: 0 }, { x: 1300, z: 0 }, flat);
-    expect(g.raidArrives).toBeNull();
-    g.spawnRaid();
-    const eta = g.raidArrives!;
-    expect(eta).toBeCloseTo((1300 - 25) / BALANCE.raiderSpeed, 0);
+    expect(g.war.arrives).toBeNull();
+    g.war.spawn();
+    const eta = g.war.arrives!;
+    expect(eta).toBeGreaterThan(1200 / BALANCE.raiderSpeed);
+    expect(eta).toBeLessThan(1500 / BALANCE.raiderSpeed);
     run(g, eta - 5);
-    expect(g.s.raids.length).toBe(1);
-    run(g, 10);
+    expect(g.s.raids[0].fight).toBeUndefined();
+    run(g, 30);
     expect(g.s.raids.length).toBe(0);
+  });
+  it('a tropa sai do quartel ao encontro deles e volta no fim', () => {
+    const g = new Game({ x: 0, z: 0 }, { x: 1300, z: 0 }, flat);
+    g.s.soldiers = 6; g.s.stock.madeira = 50;
+    g.build(g.fit('lenhador', 40 * CELL, 0, 0));
+    g.war.spawn();
+    run(g, g.war.arrives! + 1);
+    const r = g.s.raids[0], a = g.s.army!;
+    expect(r.fight).toBeDefined();
+    expect(Math.hypot(a.x - r.x, a.z - r.z)).toBeLessThan(4 * CELL);
+    run(g, 120);
+    expect(g.s.raids.length).toBe(0);
+    expect(g.s.army).toBeUndefined();
+    expect(g.s.raidsSurvived).toBe(1);
+  });
+  it('dão a volta a uma muralha aberta e param à porta de uma fechada', () => {
+    const g = new Game({ x: 0, z: 0 }, { x: 1300, z: 0 }, flat);
+    Object.assign(g.s.stock, { madeira: 500, pedra: 500 });
+    g.pave(g.roadPlan([0, -3], [40, -3]).cells);
+    g.s.walls = g.walls.plan([12, -20], [12, 20]).cells; g.touch();
+    g.war.spawn();
+    const open = g.war.arrives!;
+    expect(g.s.raids[0].gate).toBeUndefined(); // só um pano: contornam-no
+    expect(open).toBeGreaterThan(1300 / BALANCE.raiderSpeed);
+    box(g, [-12, -20], [12, 20]);
+    run(g, 200);
+    expect(g.walls.shelters(g.hall.lot)).toBe(true);
+    expect(g.s.raids[0].gate).toEqual([12, -3]);
+    expect(g.war.defence).toBe(g.defence + WALL.defence);
+    g.s.soldiers = 0; g.s.raids[0].strength = 60; // fortes de mais: arrombam a porta, e ela fica marcada para refazer
+    run(g, 100);
+    const lost = g.drainEvents().find(e => e.kind === 'raidWon');
+    expect(lost).toMatchObject({ targetType: 'muralha' });
+    run(g, 20);
+    expect(g.walls.shelters(g.hall.lot)).toBe(true);
   });
 });
 
 describe('objetivos', () => {
-  it('castelo e muralhas fazem-se por fases, no sítio marcado', () => {
+  it('o castelo faz-se por fases, e cada uma traz a sua vantagem', () => {
     const g = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { ...flat, site: (_t, k) => ({ x: 500 + k, z: 7 }) });
     Object.assign(g.s.stock, { madeira: 200, pedra: 200 });
-    const a = g.place('muralha', 0, 0);
-    expect(a).toMatchObject({ x: 500, z: 7 });
-    expect(g.canPlace('muralha', 0, 0)).toBe('busy');
-    run(g, BUILDINGS.muralha.buildTime + 1);
-    for (let k = 1; k < 4; k++) { expect(g.place('muralha', 0, 0)).toMatchObject({ x: 500 + k }); run(g, BUILDINGS.muralha.buildTime + 1); }
-    expect(g.canPlace('muralha', 0, 0)).toBe('complete');
+    const was = { housing: g.housing, garrison: g.garrison, defence: g.defence };
+    expect(g.inTerritory(1200, 0)).toBe(false);
+    expect(g.place('castelo', 0, 0)).toMatchObject({ x: 500, z: 7 });
+    expect(g.canPlace('castelo', 0, 0)).toBe('busy');
+    run(g, BUILDINGS.castelo.buildTime + 1);
+    expect(g.inTerritory(1200, 0)).toBe(true);
+    for (let k = 1; k < 3; k++) { expect(g.place('castelo', 0, 0)).toMatchObject({ x: 500 + k }); run(g, BUILDINGS.castelo.buildTime + 1); }
+    expect(g.canPlace('castelo', 0, 0)).toBe('complete');
+    expect(g.garrison).toBe(was.garrison + 6);
+    expect(g.housing).toBe(was.housing + 10);
+    expect(g.defence).toBe(was.defence + 12);
+  });
+  it('um aviso diz o que falta e o botão dele resolve, mesmo a partir do zero', () => {
+    const g = newGame();
+    for (const r of Object.keys(g.s.stock) as Resource[]) g.s.stock[r] = 0;
+    expect(advise(g)[0]).toMatchObject({ id: 'hunger', why: 'twigs' });
+    // Quem só carrega nos botões dos avisos tira a vila da fome.
+    const made: string[] = [];
+    for (let i = 0; i < 400 && g.s.stock.pao < 5; i++) {
+      run(g, 5);
+      if (g.s.buildings.some(b => b.built < 1)) continue;
+      const fix = advise(g)[0]?.fix;
+      if (fix?.kind === 'move') { g.reassign(fix.id); made.push('colono'); } else if (fix?.kind === 'build') {
+        const p = g.findSpot(fix.type, 60, 0, 500)!;
+        expect(typeof g.build(p)).not.toBe('string');
+        made.push(fix.type);
+      }
+    }
+    console.log(made.join(' · '), `${(g.s.time / 60).toFixed(0)}min`);
+    expect(g.s.stock.pao).toBeGreaterThanOrEqual(5);
   });
   it('uma partida cumpre-se do princípio ao fim seguindo só os objetivos', () => {
     const g = newGame();
@@ -239,6 +387,10 @@ describe('objetivos', () => {
         if (!lack) put(need.type);
         else if (lack === 'pedra' && g.count('pedreira') < 3 && g.idle > 0) put('pedreira');
         else if (lack === 'madeira' && g.count('lenhador') < 2 && g.idle > 0) put('lenhador');
+      } else if (goal.tasks.some(t => t.kind === 'walled')) {
+        if (g.walls.at.size) continue;
+        const l = g.s.buildings.filter(b => b.lot).map(b => b.lot!), I = l.map(q => q[0]), J = l.map(q => q[1]);
+        box(g, [Math.min(...I) - 5, Math.min(...J) - 5], [Math.max(...I) + 5, Math.max(...J) + 5]);
       } else if (g.s.settlers + g.s.soldiers >= g.housing) put('casa');
     }
     console.log(log.join(' · '));

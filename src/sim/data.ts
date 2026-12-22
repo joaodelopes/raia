@@ -5,7 +5,7 @@ export type Resource = typeof RESOURCES[number];
 export type Stock = Record<Resource, number>;
 
 export type BuildingType =
-  | 'camara' | 'castelo' | 'muralha' | 'igreja' | 'casa' | 'lenhador' | 'pedreira' | 'quinta' | 'moinho' | 'padaria'
+  | 'camara' | 'castelo' | 'igreja' | 'casa' | 'lenhador' | 'pedreira' | 'quinta' | 'moinho' | 'padaria'
   | 'corticeiro' | 'mercado' | 'armeiro' | 'quartel' | 'torre';
 
 export interface BuildingDef {
@@ -24,7 +24,8 @@ export interface BuildingDef {
   defence?: number;             // força defensiva própria
   recruits?: number;            // quartel: transforma colonos em soldados, até este número por quartel
   buildable: boolean;           // aparece no menu
-  stages?: number;              // obra com sítio marcado no mapa, feita por fases (castelo, muralhas)
+  stages?: number;              // obra com sítio marcado no mapa, feita por fases (castelo)
+  perks?: Partial<Pick<BuildingDef, 'territory' | 'recruits' | 'housing'>>[]; // o que cada fase traz, além da defesa
   growth?: number;              // multiplica o tempo entre chegadas de colonos (igreja)
 }
 
@@ -42,8 +43,16 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   quartel:    { cost: { madeira: 5, pedra: 6 }, buildTime: 40, workers: 0, inputs: { pao: 1, armas: 1, moeda: 2 }, cycle: 15, recruits: 8, footprint: 12, lot: [5, 3, 5, 2.7], buildable: true },
   torre:      { cost: { madeira: 2, pedra: 6 }, buildTime: 35, workers: 1, territory: 320, defence: 2, footprint: 6, lot: [3, 3, 0.7, 4], buildable: true },
   igreja:     { cost: { madeira: 6, pedra: 10, moeda: 10 }, buildTime: 60, workers: 0, growth: 0.6, footprint: 15, lot: [5, 5, 0.1, 0.6], turn: 1, buildable: true },
-  castelo:    { cost: { madeira: 6, pedra: 14 }, buildTime: 50, workers: 0, defence: 4, footprint: 40, stages: 3, buildable: true },
-  muralha:    { cost: { madeira: 4, pedra: 12 }, buildTime: 45, workers: 0, defence: 2, footprint: 8, stages: 4, buildable: true }
+  // Torre de menagem: vê-se longe, alarga o território; cerca: abriga mais tropa; torres e cisterna: água para mais gente.
+  castelo:    { cost: { madeira: 6, pedra: 14 }, buildTime: 50, workers: 0, defence: 4, footprint: 40, stages: 3, perks: [{ territory: 850 }, { recruits: 6 }, { housing: 10 }], buildable: true }
+};
+
+/** Muralha: desenha-se no chão como as estradas e vai-se erguendo quadrado a quadrado, com a pedra que houver. */
+export const WALL = {
+  perStone: 2,      // quadrados que uma pedra faz
+  seconds: 1.1,     // tempo de cada quadrado
+  reserve: 6,       // pedras que ficam sempre no armazém para outras obras
+  defence: 8        // o que uma muralha fechada soma à defesa de quem está lá dentro
 };
 
 export const START_STOCK: Stock = { madeira: 24, pedra: 16, cereal: 0, farinha: 0, pao: 12, cortica: 0, moeda: 6, armas: 0 };
@@ -59,6 +68,9 @@ export const BALANCE = {
   raidAt: 100,
   raidBase: 3, raidGrowth: 2,      // soldados castelhanos na incursão n: base + growth*n
   raiderSpeed: 5,
+  /** Lenha que a Câmara vai juntando (madeira por segundo) quando não há lenhador nem madeira para o fazer. */
+  twigs: 0.1,
+  soldierSpeed: 7,
   firstRaidGrace: 300              // segundos sem incursões no início
 };
 

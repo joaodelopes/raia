@@ -5,7 +5,7 @@ import type { BuildingType } from '../sim/data';
 import { CELL, cellOf, keyOf } from '../sim/grid';
 
 type RGBA = [number, number, number, number];
-/** Cor de cada quadrado: branco = livre, amarelo = guardado para o castelo e as muralhas, vermelho = não dá. */
+/** Cor de cada quadrado: branco = livre, amarelo = guardado para o castelo (ou o traçado antigo da muralha), vermelho = não dá. */
 const FREE: RGBA = [1, 1, 0.92, 0.2], KEPT: RGBA = [1, 0.72, 0.1, 0.36], BAD: RGBA = [0.92, 0.14, 0.06, 0.3];
 const GOOD_MARK: RGBA = [0.25, 1, 0.12, 0.9], BAD_MARK: RGBA = [1, 0.1, 0.05, 0.85];
 
@@ -20,6 +20,8 @@ export class BuildZone {
   private markMat: StandardMaterial;
   private key = '';
   private markKey = '';
+  private trace = new Set<number>();
+  private traceKey = -1;
 
   constructor(private scene: Scene, private terrain: Terrain, private game: Game) {
     const m = new StandardMaterial('grelha', scene);
@@ -38,25 +40,27 @@ export class BuildZone {
   hide() { this.mesh?.dispose(); this.marks?.dispose(); this.mesh = this.marks = undefined; this.key = this.markKey = ''; }
 
   /** Grelha à volta de (x, z), até `r` metros; só se refaz quando se anda uns quadrados ou alguma coisa muda. */
-  show(type: BuildingType | 'rua', x: number, z: number, r: number) {
+  show(type: BuildingType | 'rua' | 'muralha', x: number, z: number, r: number) {
     const G = this.game.grid, [ci, cj] = G.cellAt(x, z), n = Math.min(44, Math.round(r / CELL / 4) * 4);
     const at = [Math.round(ci / 4) * 4, Math.round(cj / 4) * 4], key = [type, ...at, n, this.game.version].join();
     if (key === this.key) return;
     this.key = key;
+    if (type === 'muralha' && this.traceKey !== this.game.version) { this.traceKey = this.game.version; this.trace = new Set(this.game.walls.trace().filter(k => !this.game.walls.at.has(k))); }
     const tiles: [number, RGBA][] = [];
     for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
       const d = Math.hypot(i, j) / n;
       if (d >= 1) continue;
       const k = keyOf(at[0] + i, at[1] + j), e = this.game.cellError(type, k);
       if (e === 'territory' || e === 'bounds' || e === 'overlap' || e === 'road') continue;
-      const c = e === null ? FREE : e === 'reserved' ? KEPT : BAD;
+      if (type === 'muralha' && this.game.walls.at.has(k)) continue;
+      const c = type === 'muralha' && this.trace.has(k) ? KEPT : e === null ? FREE : e === 'reserved' ? KEPT : BAD;
       tiles.push([k, [c[0], c[1], c[2], c[3] * Math.min(1, (1 - d) * 3)]]);
     }
     this.mesh?.dispose();
     this.mesh = this.build('grelha', tiles, 0.3, 0.45, this.mat);
   }
 
-  /** Realça estes quadrados (a rua que se vai fazer). */
+  /** Realça estes quadrados (a rua ou a muralha que se vai fazer). */
   mark(cells: number[], ok: boolean) {
     const key = `${ok}${cells.join()}`;
     if (key === this.markKey) return;

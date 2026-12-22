@@ -65,6 +65,7 @@ export interface Look {
   sun: DirectionalLight;
   shadows?: ShadowGenerator;
   addCaster(m: AbstractMesh): void;
+  removeCaster(m: AbstractMesh): void;
   addReceiver(m: AbstractMesh): void;
   attachCamera(camera: Camera): void;
 }
@@ -133,6 +134,7 @@ export function setupLook(scene: Scene, high: boolean): Look {
     sun,
     shadows,
     addCaster(m) { shadows?.addShadowCaster(m, false); },
+    removeCaster(m) { shadows?.removeShadowCaster(m, false); },
     addReceiver(m) { if (shadows) m.receiveShadows = true; },
     attachCamera(camera) {
       if (!high) return;

@@ -80,7 +80,7 @@ async function main() {
   const outer = towns.flatMap(tw => tw.outer);
   const fwalls = new FieldWalls(scene, terrain, fields, (x, z) =>
     towns.some(tw => insidePoly(tw.wall, x, z, 25)) || rivers.distToWater(x, z) < 10 || roads.near(x, z) || outer.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < 110));
-  for (const s of [...marvao.stages.castelo, ...marvao.stages.muralha]) for (const m of s.mesh.getChildMeshes()) { look.addCaster(m); look.addReceiver(m); }
+  for (const s of marvao.stages) for (const m of s.mesh.getChildMeshes()) { look.addCaster(m); look.addReceiver(m); }
   for (const c of fwalls.casters) { look.addCaster(c); look.addReceiver(c); }
   for (const tw of towns) for (const m of [tw.mesh, tw.housesNear, ...tw.housesNear.getChildMeshes(), tw.housesFar, ...(tw.fort?.getChildMeshes() ?? []), ...(tw.landmarks?.getChildMeshes() ?? [])]) { look.addCaster(m); look.addReceiver(m); }
 
@@ -124,7 +124,7 @@ async function main() {
     }
   });
 
-  startGame(scene, rig, terrain, marvao, towns.slice(1), look, roads, veg, {
+  startGame(scene, rig, terrain, marvao, towns.slice(1), look, roads, veg, fort, {
     quality,
     setQuality(q) { store.set('raia.q', q); location.reload(); },
     stats: () => `${engine.getFps().toFixed(0)} fps · ${veg.count.toLocaleString()}`

@@ -1,0 +1,235 @@
+import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial } from '@babylonjs/core';
+import { BALANCE } from '../sim/data';
+import type { Game } from '../sim/game';
+import { standing, type Raid } from '../sim/war';
+import type { Look } from '../look';
+import { figureModel } from './models';
+import { idleMatrix, walkMatrix } from './motion';
+import type { Puffs } from './pops';
+import type { Ramparts } from './ramparts';
+
+type P = { x: number; z: number };
+interface Slot extends P { yaw: number; y?: number; bow?: boolean }
+/** Um homem: onde está, para onde olha, a altura extra (em cima da muralha) e há quanto tempo caiu. */
+interface Man extends P { yaw: number; up: number; down: number; pace: number; seed: number }
+interface Arrow { ax: number; ay: number; az: number; bx: number; by: number; bz: number; t: number; dur: number }
+/** Castelhanos que ganharam ou fugiram: voltam para nascente. */
+interface Band { men: Man[]; dir: number; t: number }
+
+const MAX = 256, ARROWS = 48;
+/** Segundos que um homem leva a cair e a desaparecer. */
+const FALL = 2.4;
+
+/**
+ * Tropa e incursões à vista: marcham em coluna, formam em linha, lutam corpo a corpo e caem um a um. Com
+ * muralha, os besteiros sobem às torres da porta e disparam. Cada homem corre para o seu lugar na formação,
+ * por isso as mudanças de ordem veem-se como numa tropa a sério.
+ */
+export class Troops {
+  private foes: { mesh: Mesh; buf: Float32Array }; private ours: { mesh: Mesh; buf: Float32Array };
+  private arrowMesh: Mesh; private arrowBuf = new Float32Array(16 * ARROWS);
+  private arrows: Arrow[] = [];
+  private raids = new Map<number, Man[]>();
+  private soldiers: Man[] = [];
+  private bands: Band[] = [];
+  private time = 0; private last = -1; private shoot = 0; private dust = 0; private cheerT = 0;
+  /** Quem cai, golpes e setas, para o som. */
+  onHit?: (x: number, z: number, what: 'sword' | 'arrow' | 'fall') => void;
+
+  constructor(scene: Scene, look: Look, private game: Game, private ground: (x: number, z: number) => number, private puffs: Puffs, private ramparts?: Ramparts) {
+    const troop = (tunic: [number, number, number], kind: 'castelhano' | 'soldado') => {
+      const mesh = figureModel(scene, tunic, true, kind), buf = new Float32Array(16 * MAX);
+      mesh.makeGeometryUnique();
+      mesh.alwaysSelectAsActiveMesh = true; // mudam de sítio a cada frame
+      mesh.thinInstanceSetBuffer('matrix', buf, 16, false);
+      mesh.thinInstanceCount = 0;
+      look.addCaster(mesh);
+      return { mesh, buf };
+    };
+    this.foes = troop([0.7, 0.12, 0.1], 'castelhano');
+    this.ours = troop([0.16, 0.3, 0.6], 'soldado');
+    const a = MeshBuilder.CreateBox('setas', { width: 0.17, height: 0.17, depth: 2.6 }, scene), m = new StandardMaterial('setas', scene);
+    m.diffuseColor = new Color3(0.35, 0.2, 0.1); m.emissiveColor = new Color3(0.25, 0.16, 0.1); m.specularColor = Color3.Black();
+    a.material = m; a.isPickable = false; a.alwaysSelectAsActiveMesh = true;
+    a.thinInstanceSetBuffer('matrix', this.arrowBuf, 16, false);
+    a.thinInstanceCount = 0;
+    this.arrowMesh = a;
+  }
+
+  /** Vitória: saltam de contentes. */
+  cheer() { this.cheerT = 4; }
+
+  /** Coluna de três a seguir o chefe. */
+  private column(lead: P, yaw: number, n: number, gap: number): Slot[] {
+    const s = Math.sin(yaw), c = Math.cos(yaw);
+    return Array.from({ length: n }, (_, i) => { const row = Math.floor(i / 3) * gap * 1.15, col = ((i % 3) - 1) * gap; return { x: lead.x - s * row + c * col, z: lead.z - c * row - s * col, yaw }; });
+  }
+  /** Linhas de `wide` homens viradas para `yaw`, com a primeira a `back` metros do ponto. */
+  private lines(at: P, yaw: number, n: number, gap: number, wide: number, back: number): Slot[] {
+    const s = Math.sin(yaw), c = Math.cos(yaw);
+    return Array.from({ length: n }, (_, i) => {
+      const r = Math.floor(i / wide), full = Math.min(wide, n - r * wide), col = ((i % wide) - (full - 1) / 2) * gap, row = back + r * gap;
+      return { x: at.x - s * row + c * col, z: at.z - c * row - s * col, yaw };
+    });
+  }
+
+  private spawn(p: Slot): Man { return { x: p.x, z: p.z, yaw: p.yaw, up: p.y ?? 0, down: 0, pace: 0, seed: Math.random() * 10 }; }
+
+  /** Acerta o número de homens de pé: chegam ao pé dos outros, ou caem. */
+  private muster(men: Man[], slots: Slot[], alive: number) {
+    let up = men.filter(m => !m.down).length;
+    for (; up < alive; up++) men.push(this.spawn(slots[Math.min(up, slots.length - 1)]));
+    for (; up > alive; up--) {
+      // Cai quem está à frente.
+      const list = men.filter(m => !m.down), m = list[Math.floor(Math.random() * Math.min(6, list.length))];
+      m.down = 0.01;
+      this.puffs.ring(m.x, this.ground(m.x, m.z) + m.up, m.z, 0.8, 4);
+      this.onHit?.(m.x, m.z, 'fall');
+    }
+  }
+
+  /** Cada um corre para o seu lugar. */
+  private steer(men: Man[], slots: Slot[], dt: number, speed: number) {
+    let n = 0;
+    for (const m of men) {
+      if (m.down) { m.down += dt; continue; }
+      const q = slots[n++];
+      if (!q) continue;
+      const dx = q.x - m.x, dz = q.z - m.z, d = Math.hypot(dx, dz), up = q.y ?? 0;
+      m.up += Math.max(-14 * dt, Math.min(14 * dt, up - m.up)); // sobe e desce a escada da torre
+      if (d > 60) { m.x = q.x; m.z = q.z; m.up = up; } // acabado de carregar o jogo
+      const step = Math.min(d, speed * (d > 6 ? 1.9 : 1.15) * dt);
+      if (d > 0.02) { m.x += (dx / d) * step; m.z += (dz / d) * step; }
+      m.pace = dt > 0 ? m.pace * 0.8 + (d > 0.35 ? 0.2 : 0) : m.pace;
+      const want = d > 0.6 ? Math.atan2(dx, dz) : q.yaw, turn = Math.atan2(Math.sin(want - m.yaw), Math.cos(want - m.yaw));
+      m.yaw += turn * Math.min(1, dt * 9);
+    }
+  }
+
+  private draw(to: { mesh: Mesh; buf: Float32Array }, groups: [Man[], boolean][], scale: number) {
+    let n = 0;
+    for (const [men, fight] of groups) for (const m of men) {
+      if (n >= MAX) break;
+      const y = this.up(m) ;
+      if (m.down) this.fallen(to.buf, n++, m, y, scale);
+      else if (fight && m.pace < 0.35) {
+        // Estocada: avança de repente e recua devagar.
+        const c = (this.time * 1.5 + m.seed) % 1, k = c < 0.18 ? c / 0.18 : 1 - (c - 0.18) / 0.82, r = k * 0.9 * (scale / 1.3);
+        walkMatrix(to.buf, n++, m.x + Math.sin(m.yaw) * r, y, m.z + Math.cos(m.yaw) * r, m.yaw + Math.sin(this.time * 3 + m.seed) * 0.12, scale, k * 1.1, 0.12, 0.2);
+      } else if (m.pace > 0.35) walkMatrix(to.buf, n++, m.x, y, m.z, m.yaw, scale, this.time * 11 + m.seed);
+      else if (this.cheerT > 0 && to === this.ours) walkMatrix(to.buf, n++, m.x, y, m.z, m.yaw, scale, this.time * 8 + m.seed, 0.7, 0.1);
+      else idleMatrix(to.buf, n++, m.x, y, m.z, m.yaw, scale, this.time * 2 + m.seed);
+    }
+    to.mesh.thinInstanceCount = n; to.mesh.thinInstanceBufferUpdated('matrix');
+  }
+  private up(m: Man) { return this.ground(m.x, m.z) + m.up; }
+
+  /** Tomba para trás, fica um instante no chão e some-se. */
+  private fallen(out: Float32Array, i: number, m: Man, y: number, scale: number) {
+    const a = Math.min(1, m.down / 0.45) ** 2 * 1.5, s = scale * Math.max(0.001, Math.min(1, (FALL - m.down) / 0.5));
+    const c = Math.cos(m.yaw), sn = Math.sin(m.yaw), ca = Math.cos(a), sa = Math.sin(a), o = i * 16;
+    // roda à volta do eixo lateral: o alto do corpo vai para −frente
+    out.set([c * s, 0, -sn * s, 0, -sn * sa * s, ca * s, -c * sa * s, 0, sn * ca * s, sa * s, c * ca * s, 0, m.x, y + 0.25 * Math.min(1, a) * scale, m.z, 1], o);
+  }
+
+  private volley(from: { x: number; y: number; z: number }[], at: Man[], dt: number) {
+    const up = at.filter(m => !m.down);
+    if (!from.length || !up.length || (this.shoot -= dt) > 0) return;
+    this.shoot = 0.08 + Math.random() * 0.16;
+    const a = from[Math.floor(Math.random() * from.length)], b = up[Math.floor(Math.random() * up.length)], d = Math.hypot(b.x - a.x, b.z - a.z);
+    if (this.arrows.length < ARROWS) this.arrows.push({ ax: a.x, ay: a.y + 2.2, az: a.z, bx: b.x, by: this.up(b) + 1.2, bz: b.z, t: 0, dur: Math.max(0.35, d / 55) });
+    this.onHit?.(a.x, a.z, 'arrow');
+  }
+
+  /** `scale`: tamanho das figuras (maiores vistas de longe); `yard`: onde a tropa forma quando está em casa. */
+  sync(scale: number, yard: (i: number) => Slot) {
+    const s = this.game.s, dt = this.last < 0 ? 0 : Math.max(0, Math.min(1.5, s.time - this.last)), gap = 1.55 * Math.max(1, scale / 1.15);
+    this.last = s.time; this.time += Math.min(dt, 0.12);
+    this.cheerT = Math.max(0, this.cheerT - dt);
+    const groups: [Man[], boolean][] = [], seen = new Set<number>(), army = s.army, near = (r: Raid) => army && Math.hypot(r.x - army.x, r.z - army.z) < 60;
+    let front: Raid | undefined;
+    for (const r of s.raids) {
+      seen.add(r.id);
+      const men = this.raids.get(r.id) ?? [];
+      if (!men.length) this.raids.set(r.id, men);
+      let slots: Slot[];
+      if (r.fight) {
+        const c = this.face(r);
+        slots = this.lines(c.mid, c.yaw, r.strength, gap, r.gate ? 5 : 7, r.gate ? 3.6 : gap * 0.8);
+        if (!front) front = r;
+        if ((this.dust -= dt) < 0) { this.dust = 0.5; const k = (Math.random() - 0.5) * 8; this.puffs.ring(c.mid.x + Math.cos(c.yaw) * k, this.ground(c.mid.x, c.mid.z), c.mid.z - Math.sin(c.yaw) * k, 1.4, 4); this.onHit?.(c.mid.x, c.mid.z, 'sword'); }
+      } else {
+        const q = r.path?.[0], yaw = q ? Math.atan2(q.x - r.x, q.z - r.z) : men[0]?.yaw ?? 0;
+        slots = this.column(r, yaw, r.strength, gap);
+      }
+      this.muster(men, slots, Math.min(MAX, standing(r)));
+      this.steer(men, slots, dt, BALANCE.raiderSpeed);
+      groups.push([men, !!r.fight]);
+    }
+    // Incursão acabada: os que sobraram voltam para Castela.
+    for (const [id, men] of this.raids) if (!seen.has(id)) {
+      this.raids.delete(id);
+      this.bands.push({ men, dir: Math.atan2(s.raidSpawn.x - this.game.hall.x, s.raidSpawn.z - this.game.hall.z), t: 0 });
+    }
+    this.bands = this.bands.filter(b => {
+      b.t += dt;
+      for (const m of b.men) {
+        if (m.down) { m.down += dt; continue; }
+        m.yaw = b.dir + Math.sin(m.seed) * 0.2; m.pace = 1;
+        m.x += Math.sin(m.yaw) * 8 * dt; m.z += Math.cos(m.yaw) * 8 * dt;
+        if (b.t > 16) m.down = FALL; // já vão longe
+      }
+      b.men = b.men.filter(m => m.down < FALL);
+      groups.push([b.men, false]);
+      return b.men.length > 0;
+    });
+    for (const [men] of groups) for (let k = men.length - 1; k >= 0; k--) if (men[k].down >= FALL) men.splice(k, 1);
+
+    // A nossa tropa: em casa forma no terreiro; na rua marcha; à porta da muralha divide-se entre as torres e o chão.
+    const n = Math.min(128, s.soldiers), foe = s.raids.find(r => r.fight) ?? s.raids.find(near);
+    let ours: Slot[], archers: Slot[] = [];
+    const post = foe && army && !army.path.length;
+    if (post) {
+      const c = this.face(foe!), top = foe!.gate ? this.ramparts?.posts(...foe!.gate) ?? [] : [];
+      archers = top.slice(0, Math.ceil(n / 2)).map(p => ({ x: p.x, z: p.z, y: p.y - this.ground(p.x, p.z), yaw: c.yaw + Math.PI, bow: true }));
+      ours = [...archers, ...this.lines(c.mid, c.yaw + Math.PI, n - archers.length, gap, foe!.gate ? 5 : 7, foe!.gate ? 4.5 : gap * 0.8)];
+    } else if (army) {
+      const q = army.path[0], yaw = q ? Math.atan2(q.x - army.x, q.z - army.z) : this.soldiers[0]?.yaw ?? 0;
+      ours = this.column(army, yaw, n, gap);
+    } else ours = Array.from({ length: n }, (_, i) => yard(i));
+    this.muster(this.soldiers, ours.length ? ours : [yard(0)], n);
+    this.steer(this.soldiers, ours, dt, BALANCE.soldierSpeed);
+    this.soldiers = this.soldiers.filter(m => m.down < FALL);
+
+    // Setas: dos besteiros na muralha e das torres de vigia ali perto.
+    if (front) {
+      const men = this.raids.get(front.id)!, towers = s.buildings.filter(b => b.type === 'torre' && b.built >= 1 && Math.hypot(b.x - front!.x, b.z - front!.z) < 90).map(b => ({ x: b.x, y: this.ground(b.x, b.z) + 12, z: b.z }));
+      this.volley([...archers.map(a => ({ x: a.x, z: a.z, y: this.ground(a.x, a.z) + a.y! })), ...towers], men, dt);
+    }
+    this.drawArrows(dt);
+    this.draw(this.foes, groups, scale);
+    this.draw(this.ours, [[this.soldiers, !!front && !!post]], scale);
+  }
+
+  /** Meio da luta e rumo dos castelhanos: contra a tropa, contra a porta ou contra o alvo. */
+  private face(r: Raid): { mid: P; yaw: number } {
+    const g = this.game, t = g.s.buildings.find(b => b.id === r.targetId) ?? g.hall;
+    if (r.gate) { const c = g.grid.center(...r.gate); return { mid: c, yaw: Math.atan2(c.x - r.x, c.z - r.z) }; }
+    const a = g.s.army && Math.hypot(g.s.army.x - r.x, g.s.army.z - r.z) < 40 ? g.s.army : t;
+    const d = Math.hypot(a.x - r.x, a.z - r.z) || 1, k = Math.min(0.5, 7 / d);
+    return { mid: { x: r.x + (a.x - r.x) * k, z: r.z + (a.z - r.z) * k }, yaw: Math.atan2(a.x - r.x, a.z - r.z) };
+  }
+
+  private drawArrows(dt: number) {
+    this.arrows = this.arrows.filter(a => (a.t += dt / a.dur) < 1);
+    this.arrows.forEach((a, i) => {
+      const arc = Math.min(4, Math.hypot(a.bx - a.ax, a.bz - a.az) * 0.12), at = (t: number) => [a.ax + (a.bx - a.ax) * t, a.ay + (a.by - a.ay) * t + arc * 4 * t * (1 - t), a.az + (a.bz - a.az) * t];
+      const p = at(a.t), q = at(a.t + 0.02);
+      let fx = q[0] - p[0], fy = q[1] - p[1], fz = q[2] - p[2];
+      const l = Math.hypot(fx, fy, fz) || 1; fx /= l; fy /= l; fz /= l;
+      const h = Math.hypot(fx, fz) || 1, rx = fz / h, rz = -fx / h; // lado
+      this.arrowBuf.set([rx, 0, rz, 0, fy * rz, fz * rx - fx * rz, -fy * rx, 0, fx, fy, fz, 0, p[0], p[1], p[2], 1], i * 16);
+    });
+    this.arrowMesh.thinInstanceCount = this.arrows.length; this.arrowMesh.thinInstanceBufferUpdated('matrix');
+  }
+}

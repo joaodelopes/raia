@@ -37,10 +37,10 @@ export class Flags {
     this.add(spots);
   }
 
-  /** Iça bandeiras novas (uma torre acabada de construir). */
-  add(spots: FlagSpot[]) {
-    if (!spots.length) return;
-    const { scene, look } = this;
+  /** Iça bandeiras novas (uma torre acabada de construir); devolve como as arriar. */
+  add(spots: FlagSpot[]): () => void {
+    if (!spots.length) return () => {};
+    const { scene, look } = this, mine: Mesh[] = [];
     const pole = MeshBuilder.CreateCylinder('mastros', { height: 1, diameterTop: 0.7, diameterBottom: 1, tessellation: 6 }, scene);
     pole.bakeTransformIntoVertices(Matrix.Translation(0, 0.5, 0));
     pole.material = this.poleMat; pole.isPickable = false;
@@ -52,6 +52,7 @@ export class Flags {
     pole.thinInstanceSetBuffer('matrix', new Float32Array(poles), 16, true);
     pole.thinInstanceRefreshBoundingInfo(false);
     look.addCaster(pole);
+    mine.push(pole);
 
     // Duas fases de cada feitio, para as bandeiras não baterem todas ao mesmo tempo.
     for (const royal of [true, false]) for (const ph of [0, 1]) {
@@ -73,7 +74,9 @@ export class Flags {
       look.addCaster(mesh);
       const base = new Float32Array(mesh.getVerticesData(VertexBuffer.PositionKind)!);
       this.cloths.push({ mesh, base, pos: new Float32Array(base), nor: new Float32Array(base.length), idx: [...mesh.getIndices()!], phase: ph * 2.4 + (royal ? 0 : 1.1) });
+      mine.push(mesh);
     }
+    return () => { this.cloths = this.cloths.filter(c => !mine.includes(c.mesh)); for (const m of mine) { look.removeCaster(m); m.dispose(); } };
   }
 
   sync(dt: number) {

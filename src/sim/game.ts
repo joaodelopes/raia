@@ -1,6 +1,8 @@
 import { BALANCE, BUILDINGS, BuildingType, RESOURCES, Resource, START_STOCK, Stock, emptyStock } from './data';
 import { GOALS, goalDone } from './goals';
 import { Rng } from '../noise';
+import { Walls } from './walls';
+import { War, type Army, type Raid } from './war';
 import { CELL, Grid, HUB, PLAZA, SIDES, cellOf, findPath, frontCells, keyOf, lotCells, type Cell, type Lot } from './grid';
 
 export interface Vec2 { x: number; z: number; }
@@ -26,17 +28,12 @@ export interface Carrier {
   amount: number;
 }
 
-export interface Raid {
-  id: number;
-  x: number; z: number;
-  targetId: number;
-  strength: number;
-}
-
 export type GameEvent =
   | { kind: 'raidIncoming'; raidId: number; strength: number }
   | { kind: 'raidRepelled'; strength: number; lost: number }
-  | { kind: 'raidWon'; targetType: BuildingType; lost: number }
+  | { kind: 'raidFight'; raidId: number }
+  | { kind: 'raidWon'; targetType: BuildingType | 'muralha'; lost: number; strength: number; defence: number }
+  | { kind: 'walled'; n: number }
   | { kind: 'built'; buildingId: number; type: BuildingType }
   | { kind: 'recruited'; soldiers: number }
   | { kind: 'goal'; index: number }
@@ -50,21 +47,28 @@ export interface Ground {
   height?(x: number, z: number): number;
   blocked?(x: number, z: number, r: number): boolean; // outra vila, rio…
   trail?(x: number, z: number, r: number): boolean; // estrada real fora da grelha (não se constrói em cima, mas uma rua pode lá chegar)
-  reserved?(x: number, z: number, r: number): boolean; // guardado para o castelo e as muralhas
+  reserved?(x: number, z: number, r: number): boolean; // guardado para o castelo
+  castle?(x: number, z: number): boolean; // dentro da cerca do castelo (a muralha pode encostar-se a ela)
+  trace?: Vec2[]; // o traçado verdadeiro das muralhas (linha fechada)
   site?(type: BuildingType, stage: number): Vec2; // sítio de cada fase das obras com lugar marcado
   streets?: number[]; // ruas que já lá estão no começo e ficam para sempre (largo, ruas das portas, estradas reais)
 }
 
 export interface GameState {
-  version: 3;
+  version: 4;
   time: number;
   stock: Stock;
   settlers: number;
   soldiers: number;
   buildings: Building[];
   streets: number[];      // quadrados de rua feitos pelo jogador (ou por um edifício ao ligar-se)
+  walls: number[];        // quadrados de muralha feitos
+  wallQueue: number[];    // e os que estão marcados para fazer, por ordem
+  wallWork: number;       // 0..1 do quadrado em obra
+  wallStone: number;      // quadrados já pagos
   carriers: Carrier[];
   raids: Raid[];
+  army?: Army;            // a tropa, quando está fora do quartel
   threat: number;
   raidsSurvived: number;
   raidCount: number;
@@ -77,12 +81,17 @@ export interface GameState {
   won: boolean;
 }
 
+/** A cadeia do pão, do campo ao forno. */
+export const FOOD: BuildingType[] = ['quinta', 'moinho', 'padaria'];
+/** De onde se tira gente primeiro, quando falta para o pão. */
+const SPARE: BuildingType[] = ['mercado', 'corticeiro', 'armeiro', 'torre', 'pedreira', 'lenhador'];
+
 /** Declive máximo (1 = 45°): os edifícios fazem socalcos; a seara pede encosta mais mansa. */
 export const MAX_SLOPE = { building: 0.72, field: 0.5 };
 
 const maxSlope = (type: BuildingType) => MAX_SLOPE[type === 'quinta' ? 'field' : 'building'];
 
-export type PlaceError = 'territory' | 'slope' | 'overlap' | 'cost' | 'bounds' | 'blocked' | 'reserved' | 'complete' | 'busy' | 'road' | 'noway';
+export type PlaceError = 'territory' | 'slope' | 'overlap' | 'cost' | 'bounds' | 'blocked' | 'reserved' | 'complete' | 'busy' | 'road' | 'noway' | 'wall';
 interface Land { stop: 'bounds' | 'blocked' | 'reserved' | null; trail: boolean; slope: number }
 
 /**
@@ -92,8 +101,9 @@ interface Land { stop: 'bounds' | 'blocked' | 'reserved' | null; trail: boolean;
 export class Game {
   s: GameState;
   events: GameEvent[] = [];
-  private rng: Rng;
   readonly grid: Grid;
+  readonly walls: Walls;
+  readonly war: War;
   /** Todas as ruas (as de sempre e as do jogador). */
   streets = new Set<number>();
   /** Muda sempre que muda uma rua ou um edifício. */
@@ -102,22 +112,27 @@ export class Game {
   private occupied = new Map<number, number>();
   private dist = new Map<number, number>();
   private lands = new Map<number, Land>();
+  private domains: { x: number; z: number; r: number }[] = [];
 
   constructor(private seat: Vec2 & { rot?: number }, raidSpawn: Vec2, public ground: Ground, state?: GameState) {
     this.grid = new Grid(seat);
     this.fixed = new Set([...PLAZA, ...(ground.streets ?? [])]);
-    if (state) {
-      this.s = state;
-    } else {
-      this.s = {
-        version: 3, time: 0, stock: { ...START_STOCK }, settlers: BALANCE.startSettlers, soldiers: BALANCE.startSoldiers,
-        buildings: [], streets: [], carriers: [], raids: [], threat: 0, raidsSurvived: 0, raidCount: 0, nextId: 1,
-        growthTimer: 0, hungerTimer: 0, seed: 20261221, raidSpawn, goal: 0, won: false
-      };
-      this.s.buildings.push({ id: this.s.nextId++, type: 'camara', x: seat.x, z: seat.z, rot: seat.rot ?? 0, lot: [0, 0, 0], built: 1, progress: 0, working: false, workers: 0 });
-    }
-    this.rng = new Rng(this.s.seed + Math.floor(this.s.time));
-    if (this.s.version < 3) this.regrid(this.s.buildings); else this.reindex();
+    const fresh: GameState = {
+      version: 4, time: 0, stock: { ...START_STOCK }, settlers: BALANCE.startSettlers, soldiers: BALANCE.startSoldiers,
+      buildings: [], streets: [], walls: [], wallQueue: [], wallWork: 0, wallStone: 0, carriers: [], raids: [], threat: 0, raidsSurvived: 0, raidCount: 0, nextId: 1,
+      growthTimer: 0, hungerTimer: 0, seed: 20261221, raidSpawn, goal: 0, won: false
+    };
+    this.s = { ...fresh, ...state };
+    if (!state) this.s.buildings.push({ id: this.s.nextId++, type: 'camara', x: seat.x, z: seat.z, rot: seat.rot ?? 0, lot: [0, 0, 0], built: 1, progress: 0, working: false, workers: 0 });
+    this.walls = new Walls(this);
+    this.war = new War(this, new Rng(this.s.seed + Math.floor(this.s.time)));
+    const was = this.s.version as number;
+    this.s.version = 4;
+    // Muralhas de antes de se desenharem à mão: eram "edifícios" em quatro lanços.
+    const old = this.s.buildings as (Omit<Building, 'type'> & { type: string })[], sections = old.filter(b => b.type === 'muralha').length;
+    if (sections) this.s.buildings = old.filter(b => b.type !== 'muralha') as Building[];
+    if (was < 3) this.regrid(this.s.buildings); else this.touch();
+    if (sections) this.walls.inherit(sections);
   }
 
   /** Casa da Câmara: armazém e sede da vila. */
@@ -128,22 +143,29 @@ export class Game {
 
   // ---------- Território e colocação ----------
 
-  inTerritory(x: number, z: number): boolean {
-    return this.s.buildings.some(b => {
-      const r = BUILDINGS[b.type].territory;
-      return r && b.built >= 1 && (x - b.x) ** 2 + (z - b.z) ** 2 < r * r;
-    });
+  inTerritory(x: number, z: number): boolean { return this.domains.some(d => (x - d.x) ** 2 + (z - d.z) ** 2 < d.r * d.r); }
+  /** Círculos de território: a Câmara, as torres de vigia e a torre de menagem. */
+  get territory(): readonly { x: number; z: number; r: number }[] { return this.domains; }
+
+  /** O que um edifício dá; no castelo, conforme a fase. */
+  perk(b: Building, what: 'territory' | 'recruits' | 'housing'): number {
+    if (b.built < 1) return 0;
+    const def = BUILDINGS[b.type];
+    return (def.perks ? def.perks[this.s.buildings.filter(q => q.type === b.type).indexOf(b)]?.[what] : def[what]) ?? 0;
   }
+  private sum(what: 'recruits' | 'housing') { return this.s.buildings.reduce((n, b) => n + this.perk(b, what), 0); }
 
   /** Lote de um edifício já feito (as obras com sítio marcado não têm). */
   private lotOf(b: Building): Lot | null { return b.lot ? this.grid.lot(b.type, ...b.lot) : null; }
 
-  /** Refaz o que se deduz do estado: chão ocupado, ruas e distâncias à Câmara. */
-  private reindex() {
+  /** Alguma coisa mudou no mapa: refaz o que se deduz do estado (chão ocupado, ruas, muralhas, território). */
+  touch() {
     this.occupied.clear();
     for (const b of this.s.buildings) { const l = this.lotOf(b); if (l) for (const k of lotCells(l)) this.occupied.set(k, b.id); }
     this.streets = new Set([...this.fixed, ...this.s.streets]);
     this.dist = this.reach(this.streets);
+    this.domains = this.s.buildings.flatMap(b => { const r = this.perk(b, 'territory'); return r ? [{ x: b.x, z: b.z, r }] : []; });
+    this.walls.sync();
     this.version++;
   }
 
@@ -169,14 +191,17 @@ export class Game {
   }
 
   /** Pode-se usar este quadrado para este edifício? (é o que a grelha pinta no chão) */
-  cellError(type: BuildingType | 'rua', k: number): PlaceError | null {
+  cellError(type: BuildingType | 'rua' | 'muralha', k: number): PlaceError | null {
     const { x, z } = this.grid.center(...cellOf(k));
     if (!this.inTerritory(x, z)) return 'territory';
     if (this.occupied.has(k)) return 'overlap';
-    const l = this.land(k);
-    if (l.stop) return this.streets.has(k) ? 'road' : l.stop;
-    if (type === 'rua') return null;
-    if (this.streets.has(k)) return 'road';
+    const l = this.land(k), street = this.streets.has(k), wall = this.walls.at.has(k);
+    // A muralha pode encostar-se ao castelo e subir qualquer encosta; por cima de uma rua, só a atravessá-la.
+    if (type === 'muralha') return l.stop && !(l.stop === 'reserved' && !this.ground.castle?.(x, z)) ? l.stop : l.trail && !street ? 'blocked' : null;
+    if (l.stop) return street ? 'road' : l.stop;
+    if (type === 'rua') return wall && !street && this.walls.crossing(k) < 0 ? 'wall' : null;
+    if (wall) return 'wall';
+    if (street) return 'road';
     return l.trail ? 'blocked' : l.slope > maxSlope(type) ? 'slope' : null;
   }
 
@@ -206,6 +231,7 @@ export class Game {
     let slope = 0;
     for (const k of cells) {
       if (this.occupied.has(k)) return 'overlap';
+      if (this.walls.at.has(k)) return 'wall';
       const q = this.land(k);
       if (q.stop) return q.stop;
       if (q.trail) return 'blocked';
@@ -214,6 +240,7 @@ export class Game {
     }
     if (slope / cells.length > maxSlope(l.type)) return 'slope';
     for (const k of frontCells(l)) if (this.occupied.has(k)) return 'overlap'; // a porta não pode ficar tapada
+    if (this.walls.at.has(keyOf(...l.door))) return 'wall';
     return this.land(keyOf(...l.door)).stop && !this.streets.has(keyOf(...l.door)) ? 'blocked' : null;
   }
 
@@ -243,21 +270,24 @@ export class Game {
 
   // ---------- Ruas ----------
 
-  /** Peso de uma rua nova: aproveita as que há, não atravessa lotes nem muralhas, nem corre colada a outra. */
+  /** Peso de uma rua nova: aproveita as que há (e as portas), não atravessa lotes, nem corre colada a outra. */
   private paving(avoid?: Set<number>) {
     return (i: number, j: number) => {
       const k = keyOf(i, j);
       if (this.streets.has(k)) return 0.35;
       if (this.occupied.has(k) || avoid?.has(k) || this.land(k).stop) return Infinity;
+      if (this.walls.at.has(k)) return this.walls.crossing(k) < 0 ? Infinity : 30; // só fura a muralha se a porta mais perto ficar longe
       return SIDES.some(([a, b]) => this.streets.has(keyOf(i + a, j + b))) ? 3 : 1;
     };
   }
+  /** Uma rua só passa a muralha a direito. */
+  private axis = (k: number) => (!this.walls.at.has(k) || this.streets.has(k) ? 0 : this.walls.crossing(k));
   private height = (i: number, j: number) => { const { x, z } = this.grid.center(i, j); return this.ground.height?.(x, z) ?? 0; };
 
   /** Rua que falta para a porta deste lote chegar à Câmara ([] se já lá chega, null se não há caminho). */
   link(l: Lot): number[] | null {
     if (this.dist.has(keyOf(...l.door))) return [];
-    const o = { cost: this.paving(new Set(lotCells(l))), height: this.height, turn: 4, min: 0.35 };
+    const o = { cost: this.paving(new Set(lotCells(l))), axis: (i: number, j: number) => this.axis(keyOf(i, j)), height: this.height, turn: 4, min: 0.35 };
     const path = findPath(l.door, cellOf(HUB), { ...o, margin: 12 }) ?? findPath(l.door, cellOf(HUB), { ...o, margin: 60 });
     if (!path) return null;
     const out: number[] = [];
@@ -265,19 +295,23 @@ export class Game {
     return out;
   }
 
-  /** Estrada desenhada pelo jogador: a direito ou com uma curva; se houver alguma coisa pelo meio, dá a volta. */
-  roadPlan(a: Cell, b: Cell): { cells: number[]; ok: boolean } {
+  /** Os dois desenhos em L entre dois quadrados (o lado mais comprido primeiro). */
+  elbows(a: Cell, b: Cell): number[][] {
     const leg = (p: Cell, q: Cell): number[] => {
       const out: number[] = [], di = Math.sign(q[0] - p[0]), dj = Math.sign(q[1] - p[1]);
       for (let [i, j] = p; ; i += di, j += dj) { out.push(keyOf(i, j)); if (i === q[0] && j === q[1]) return out; }
     };
     const long = Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]), bend = (first: boolean): Cell => (first ? [b[0], a[1]] : [a[0], b[1]]);
-    const ways = [bend(long), bend(!long)].map(c => [...new Set([...leg(a, c), ...leg(c, b)])]);
-    const free = (k: number) => this.streets.has(k) || this.cellError('rua', k) === null;
-    const good = ways.find(w => w.every(free));
+    return [bend(long), bend(!long)].map(c => [...new Set([...leg(a, c), ...leg(c, b)])]);
+  }
+
+  /** Estrada desenhada pelo jogador: a direito ou com uma curva; se houver alguma coisa pelo meio, dá a volta. */
+  roadPlan(a: Cell, b: Cell): { cells: number[]; ok: boolean } {
+    const ways = this.elbows(a, b), free = (k: number) => this.streets.has(k) || this.cellError('rua', k) === null;
+    const good = ways.find(w => w.every(free) && this.walls.crosses(w, this.axis));
     if (good) return { cells: good, ok: true };
-    if (free(ways[0][0]) && free(keyOf(...b))) {
-      const w = this.paving(), path = findPath(a, b, { cost: (i, j) => (free(keyOf(i, j)) ? w(i, j) : Infinity), turn: 3, margin: 14, min: 0.35 });
+    if ([a, b].every(c => free(keyOf(...c)) && !this.axis(keyOf(...c)))) {
+      const w = this.paving(), path = findPath(a, b, { cost: (i, j) => (free(keyOf(i, j)) ? w(i, j) : Infinity), axis: (i, j) => this.axis(keyOf(i, j)), turn: 3, margin: 14, min: 0.35 });
       if (path) return { cells: path.map(c => keyOf(...c)), ok: true };
     }
     return { cells: ways[0], ok: false };
@@ -286,7 +320,7 @@ export class Game {
   /** Faz estas ruas; devolve quantos quadrados são novos. */
   pave(cells: number[]): number {
     const fresh = cells.filter(k => !this.streets.has(k) && this.cellError('rua', k) === null);
-    if (fresh.length) { this.s.streets.push(...fresh); this.reindex(); }
+    if (fresh.length) { this.s.streets.push(...fresh); this.touch(); }
     return fresh.length;
   }
 
@@ -297,7 +331,7 @@ export class Game {
     const dist = this.reach(new Set([...this.streets].filter(k => !out.has(k))));
     if (this.s.buildings.some(b => { const l = this.lotOf(b); return l && this.dist.has(keyOf(...l.door)) && !dist.has(keyOf(...l.door)); })) return 'inUse';
     this.s.streets = this.s.streets.filter(k => !out.has(k));
-    this.reindex();
+    this.touch();
     return null;
   }
 
@@ -319,17 +353,17 @@ export class Game {
 
   /** Jogo gravado antes da grelha: cada edifício muda-se para o lote livre mais próximo do sítio onde estava. */
   private regrid(old: Building[]) {
-    this.s.version = 3; this.s.streets = []; this.s.carriers = [];
+    this.s.streets = []; this.s.carriers = [];
     this.s.buildings = old.filter(b => b.type === 'camara' || BUILDINGS[b.type].stages);
     Object.assign(this.hall, { lot: [0, 0, 0], x: this.seat.x, z: this.seat.z, rot: this.seat.rot ?? 0 });
-    this.reindex();
+    this.touch();
     for (const b of old) {
       if (this.s.buildings.includes(b)) continue;
       const l = this.findSpot(b.type, b.x, b.z, 260), road = l && this.link(l);
       if (!l || !road) { for (const r of Object.keys(BUILDINGS[b.type].cost) as Resource[]) this.s.stock[r] += BUILDINGS[b.type].cost[r]!; continue; }
       this.s.buildings.push({ ...b, x: l.x, z: l.z, rot: l.rot, lot: [l.i, l.j, l.r] });
       this.s.streets.push(...road);
-      this.reindex();
+      this.touch();
     }
   }
 
@@ -354,7 +388,7 @@ export class Game {
     if (!lot) return b;
     b.lot = [lot.i, lot.j, lot.r];
     this.s.streets.push(...road!);
-    this.reindex();
+    this.touch();
     // Os materiais saem do castelo às costas de um colono.
     this.dispatch(this.hall, b, undefined, 0);
     return b;
@@ -367,21 +401,21 @@ export class Game {
     const cost = BUILDINGS[b.type].cost;
     for (const r of Object.keys(cost) as Resource[]) this.s.stock[r] += Math.floor(cost[r]! / 2);
     this.s.buildings = this.s.buildings.filter(q => q !== b);
-    this.reindex();
+    this.touch();
   }
 
   // ---------- População ----------
 
   get housing(): number {
-    return this.s.buildings.reduce((n, b) => n + (b.built >= 1 ? BUILDINGS[b.type].housing ?? 0 : 0), 0);
+    return this.sum('housing');
   }
   get employed(): number { return this.s.buildings.reduce((n, b) => n + b.workers, 0); }
   get idle(): number { return this.s.settlers - this.employed; }
   get defence(): number {
     return this.s.soldiers * 1 + this.s.buildings.reduce((n, b) => n + (b.built >= 1 && b.workers >= BUILDINGS[b.type].workers ? BUILDINGS[b.type].defence ?? 0 : 0), 0);
   }
-  /** Soldados que os quartéis conseguem ter (mais os da Câmara). */
-  get garrison(): number { return BALANCE.startSoldiers + this.s.buildings.reduce((n, b) => n + (b.built >= 1 ? BUILDINGS[b.type].recruits ?? 0 : 0), 0); }
+  /** Soldados que os quartéis e a cerca do castelo conseguem ter (mais os da Câmara). */
+  get garrison(): number { return BALANCE.startSoldiers + this.sum('recruits'); }
   get wealth(): number { return RESOURCES.reduce((n, r) => n + this.s.stock[r], 0); }
 
   // ---------- Passo da simulação ----------
@@ -394,9 +428,16 @@ export class Game {
     this.stepProduction(dt);
     this.stepCarriers(dt);
     this.stepPopulation(dt);
-    this.stepThreat(dt);
-    this.stepRaids(dt);
+    this.stepTwigs(dt);
+    this.walls.step(dt);
+    this.war.step(dt);
     this.stepGoals();
+  }
+
+  /** Sem madeira e sem lenhador ninguém fica encalhado: a Câmara junta lenha até dar para um. */
+  private stepTwigs(dt: number) {
+    const s = this.s;
+    if (s.stock.madeira < BUILDINGS.lenhador.cost.madeira! && !this.count('lenhador', false)) s.stock.madeira += BALANCE.twigs * dt;
   }
 
   /** Objetivo cumprido: entrega a recompensa e passa ao seguinte; no fim, a vila está de pé. */
@@ -410,13 +451,15 @@ export class Game {
   }
 
   private stepConstruction(dt: number) {
+    let ready = false;
     for (const b of this.s.buildings) {
       if (b.built >= 1) continue;
       // A obra só avança depois de os materiais chegarem (carregador a caminho = built 0 e sem avanço).
       if (this.s.carriers.some(c => c.to.x === b.x && c.to.z === b.z && c.cargo === undefined && c.amount === 0)) continue;
       b.built = Math.min(1, b.built + dt / BUILDINGS[b.type].buildTime);
-      if (b.built >= 1) this.events.push({ kind: 'built', buildingId: b.id, type: b.type });
+      if (b.built >= 1) { ready = true; this.events.push({ kind: 'built', buildingId: b.id, type: b.type }); }
     }
+    if (ready) this.touch();
   }
 
   private assignWorkers() {
@@ -426,10 +469,27 @@ export class Game {
       const b = this.s.buildings[i];
       while (b.workers > 0 && over > 0) { b.workers--; over--; }
     }
-    for (const b of this.s.buildings) {
+    // Oficina parada larga o colono. Com pouco pão, quem está livre vai primeiro para a comida.
+    for (const b of this.s.buildings) if (b.paused && !b.working) b.workers = 0;
+    const list = this.s.stock.pao < 3 ? [...this.s.buildings].sort((a, b) => (FOOD.includes(b.type) ? 1 : 0) - (FOOD.includes(a.type) ? 1 : 0)) : this.s.buildings;
+    for (const b of list) {
       const need = BUILDINGS[b.type].workers;
-      if (b.built >= 1 && b.workers < need && this.idle > 0) b.workers++;
+      if (b.built >= 1 && !b.paused && b.workers < need && this.idle > 0) b.workers++;
     }
+  }
+
+  /** Oficina a que se pode tirar um colono para o pôr em `to`: a que faz menos falta, e nunca uma da comida. */
+  spare(to: Building): Building | undefined {
+    return this.s.buildings.filter(b => b.workers > 0 && !FOOD.includes(b.type) && b !== to)
+      .sort((a, b) => Number(a.working) - Number(b.working) || SPARE.indexOf(a.type) - SPARE.indexOf(b.type))[0];
+  }
+  /** Muda um colono de outra oficina para o edifício `id`, que não tem ninguém; devolve de onde veio. */
+  reassign(id: number): Building | undefined {
+    const to = this.s.buildings.find(b => b.id === id);
+    if (!to || to.built < 1 || to.workers >= BUILDINGS[to.type].workers) return;
+    const from = this.spare(to);
+    if (from) { from.workers--; to.workers++; to.paused = false; }
+    return from;
   }
 
   private stepProduction(dt: number) {
@@ -507,87 +567,6 @@ export class Game {
     if (s.growthTimer >= every) {
       s.growthTimer = 0;
       if (s.settlers + s.soldiers < this.housing && s.stock.pao > 0) s.settlers++;
-    }
-  }
-
-  private get threatRate() { return (BALANCE.threatPerMinute + BALANCE.threatPerWealth * this.wealth) / 60; }
-  /** Segundos de jogo até à próxima incursão, ao ritmo atual, e a força que trará. */
-  get nextRaid(): { seconds: number; strength: number } {
-    return {
-      seconds: Math.max(0, BALANCE.firstRaidGrace - this.s.time) + (BALANCE.raidAt - this.s.threat) / this.threatRate,
-      strength: BALANCE.raidBase + BALANCE.raidGrowth * this.s.raidCount
-    };
-  }
-
-  /** Segundos até a incursão mais próxima chegar ao seu alvo; null se não houver nenhuma a caminho. */
-  get raidArrives(): number | null {
-    if (!this.s.raids.length) return null;
-    return Math.min(...this.s.raids.map(r => {
-      const b = this.s.buildings.find(q => q.id === r.targetId) ?? this.hall;
-      return Math.max(0, Math.hypot(b.x - r.x, b.z - r.z) - 25) / BALANCE.raiderSpeed;
-    }));
-  }
-
-  private stepThreat(dt: number) {
-    const s = this.s;
-    if (s.time < BALANCE.firstRaidGrace) return;
-    s.threat += dt * this.threatRate;
-    if (s.threat >= BALANCE.raidAt) {
-      s.threat = 0;
-      this.spawnRaid();
-    }
-  }
-
-  spawnRaid() {
-    const s = this.s;
-    const strength = BALANCE.raidBase + BALANCE.raidGrowth * s.raidCount;
-    s.raidCount++;
-    // Alvo: o edifício mais próximo da fronteira (do ponto de entrada).
-    let target = this.hall, best = Infinity;
-    for (const b of s.buildings) {
-      if (BUILDINGS[b.type].stages) continue; // ninguém deita abaixo uma muralha à paulada
-      const d = (b.x - s.raidSpawn.x) ** 2 + (b.z - s.raidSpawn.z) ** 2;
-      if (d < best) { best = d; target = b; }
-    }
-    const raid: Raid = { id: s.nextId++, x: s.raidSpawn.x, z: s.raidSpawn.z, targetId: target.id, strength };
-    s.raids.push(raid);
-    this.events.push({ kind: 'raidIncoming', raidId: raid.id, strength });
-  }
-
-  private stepRaids(dt: number) {
-    const s = this.s;
-    for (const r of [...s.raids]) {
-      const target = s.buildings.find(b => b.id === r.targetId) ?? this.hall;
-      const dx = target.x - r.x, dz = target.z - r.z, d = Math.hypot(dx, dz);
-      const stepLen = BALANCE.raiderSpeed * dt;
-      if (d > 25) { r.x += (dx / d) * Math.min(stepLen, d); r.z += (dz / d) * Math.min(stepLen, d); continue; }
-      this.battle(r, target);
-      s.raids = s.raids.filter(q => q !== r);
-    }
-  }
-
-  /** Combate simples: defesa (soldados + torres + muralhas do castelo) contra a força da incursão. */
-  battle(r: Raid, target: Building) {
-    const s = this.s;
-    const walls = target.type === 'camara' ? BUILDINGS.camara.defence! : 0;
-    const def = this.defence + walls;
-    const roll = 0.75 + this.rng.next() * 0.5;
-    if (def * roll >= r.strength) {
-      const lost = Math.min(s.soldiers, Math.floor(r.strength / 3));
-      s.soldiers -= lost;
-      s.raidsSurvived++;
-      this.events.push({ kind: 'raidRepelled', strength: r.strength, lost });
-    } else {
-      const lost = Math.min(s.soldiers, Math.ceil(r.strength / 2));
-      s.soldiers -= lost;
-      if (target.type === 'camara') {
-        // Saque: perde um terço do que está guardado.
-        for (const k of RESOURCES) s.stock[k] = Math.floor(s.stock[k] * 0.66);
-      } else {
-        s.buildings = s.buildings.filter(b => b !== target);
-        this.reindex();
-      }
-      this.events.push({ kind: 'raidWon', targetType: target.type, lost });
     }
   }
 

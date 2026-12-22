@@ -16,6 +16,10 @@ import { Pads, type Pad, type Rect } from './pads';
 import { CELL } from '../sim/grid';
 import { idleMatrix, popScale, walkMatrix } from './motion';
 import { Puffs, ResourcePops, puffTexture } from './pops';
+import { Troops } from './troops';
+import { Ramparts } from './ramparts';
+import type { Flags } from '../flags';
+import type { HouseKit } from '../models';
 
 const FIG_SCALE = 2.6;
 /** Cores das túnicas dos colonos (cada um a sua, como numa feira). */
@@ -64,15 +68,17 @@ export class GameView {
   private tunics = new Float32Array(3 * 1024);
   private smokeTex: Texture;
   private time = 0;
-  private carriers: Mesh; private cargo: Mesh; private raiders: Mesh; private soldiers: Mesh;
+  private carriers: Mesh; private cargo: Mesh;
+  readonly ramparts: Ramparts;
+  readonly troops: Troops;
   private border?: LinesMesh;
   private posts?: Mesh;
   private borderKey = '';
   private fieldMat?: StandardMaterial;
   private wheatMat?: StandardMaterial;
-  private buf = { car: new Float32Array(16 * 1024), crg: new Float32Array(16 * 1024), rai: new Float32Array(16 * 512), sol: new Float32Array(16 * 128) };
+  private buf = { car: new Float32Array(16 * 1024), crg: new Float32Array(16 * 1024) };
 
-  constructor(private scene: Scene, private terrain: Terrain, private game: Game, private home: Settlement, private look: Look, private roads: Roads, private veg?: Vegetation) {
+  constructor(private scene: Scene, private terrain: Terrain, private game: Game, private home: Settlement, private look: Look, private roads: Roads, flags: Flags, fort?: HouseKit, private veg?: Vegetation) {
     const puff = puffTexture(scene);
     this.smokeTex = puff;
     this.puffs = new Puffs(scene, puff);
@@ -91,9 +97,7 @@ export class GameView {
     this.scaffold = scaffoldModel(scene);
     this.carriers = figureModel(scene, [0.55, 0.42, 0.28], false, 'colono');
     this.cargo = cargoModel(scene);
-    this.raiders = figureModel(scene, [0.7, 0.12, 0.1], true, 'castelhano');
-    this.soldiers = figureModel(scene, [0.16, 0.3, 0.6], true, 'soldado');
-    for (const m of [this.carriers, this.cargo, this.raiders, this.soldiers]) {
+    for (const m of [this.carriers, this.cargo]) {
       m.makeGeometryUnique();
       m.alwaysSelectAsActiveMesh = true; // as instâncias mudam de sítio a cada frame
       look.addCaster(m);
@@ -103,7 +107,9 @@ export class GameView {
     this.pads = new Pads(scene, terrain, look);
     roads.ground = (x, z) => this.pads.groundAt(x, z);
     this.pads.onRoad = (x, z) => roads.near(x, z);
-    this.pads.onChange = (x, z, r) => roads.redrape(x, z, r);
+    this.pads.onChange = (x, z, r) => { roads.redrape(x, z, r); this.ramparts?.redrape(); };
+    this.ramparts = new Ramparts(scene, fort, look, game, (x, z) => this.ground(x, z), flags, this.puffs, veg);
+    this.troops = new Troops(scene, look, game, (x, z) => roads.heightAt(x, z), this.puffs, this.ramparts);
     roads.onPath = (x, z, r) => this.veg?.clearAround(x, z, r); // o caminho abre clareira
     const ground = { heightAt: (x: number, z: number) => this.ground(x, z) };
     this.animals = new Animals(scene, ground, look);
@@ -126,8 +132,6 @@ export class GameView {
     }
     this.ambientHerds();
     this.cargo.thinInstanceSetBuffer('matrix', this.buf.crg, 16, false);
-    this.raiders.thinInstanceSetBuffer('matrix', this.buf.rai, 16, false);
-    this.soldiers.thinInstanceSetBuffer('matrix', this.buf.sol, 16, false);
   }
 
   /**
@@ -409,6 +413,7 @@ export class GameView {
     }
     this.roads.sync(this.game);
     this.pads.flush();
+    this.ramparts.sync(realDt);
     this.pops.sync(realDt, cam?.radius ?? 300);
     this.syncFigures();
     this.syncBorder();
@@ -455,26 +460,13 @@ export class GameView {
     this.carriers.thinInstanceCount = n; this.carriers.thinInstanceBufferUpdated('matrix'); this.carriers.thinInstanceBufferUpdated('tint');
     this.cargo.thinInstanceCount = k; this.cargo.thinInstanceBufferUpdated('matrix');
 
-    let r = 0;
-    for (const raid of s.raids) {
-      const target = s.buildings.find(b => b.id === raid.targetId);
-      const yaw = target ? Math.atan2(target.x - raid.x, target.z - raid.z) : 0;
-      for (let i = 0; i < raid.strength && r < 512; i++) {
-        const row = Math.floor(i / 4), col = (i % 4) - 1.5;
-        this.compose(this.buf.rai, r++, raid.x + Math.cos(yaw) * col * 3 - Math.sin(yaw) * row * 3, raid.z - Math.sin(yaw) * col * 3 - Math.cos(yaw) * row * 3, yaw, this.figScale, i + 1);
-      }
-    }
-    this.raiders.thinInstanceCount = r; this.raiders.thinInstanceBufferUpdated('matrix');
-
-    // Soldados em formação ao lado do quartel; enquanto não há, ao lado da Câmara.
+    // Em casa, a tropa forma ao lado do quartel; enquanto não há, ao lado da Câmara.
     const c = s.buildings.find(b => b.type === 'quartel' && b.built >= 1) ?? this.game.hall;
     const yard = this.bounds.get(c.type)!, cr = Math.cos(c.rot), sr = Math.sin(c.rot);
-    const sol = Math.min(128, s.soldiers);
-    for (let i = 0; i < sol; i++) {
+    this.troops.sync(this.figScale, i => {
       const lx = yard.cx + yard.hx + 3 + Math.floor(i / 5) * 2.6, lz = yard.cz - yard.hz + 2 + (i % 5) * 2.6;
-      this.compose(this.buf.sol, i, c.x + lx * cr + lz * sr, c.z - lx * sr + lz * cr, c.rot + Math.PI);
-    }
-    this.soldiers.thinInstanceCount = sol; this.soldiers.thinInstanceBufferUpdated('matrix');
+      return { x: c.x + lx * cr + lz * sr, z: c.z - lx * sr + lz * cr, yaw: c.rot + Math.PI };
+    });
   }
 
   /** Onde vai um carregador: pela rua do seu edifício, da Câmara para lá ou de volta. */
@@ -512,10 +504,10 @@ export class GameView {
     return ps;
   }
 
-  /** Linha de fronteira do território (Câmara + torres), refeita quando muda. */
+  /** Linha de fronteira do território (Câmara, torres de vigia e torre de menagem), refeita quando muda. */
   private syncBorder() {
-    const owners = this.game.s.buildings.filter(b => b.built >= 1 && BUILDINGS[b.type].territory);
-    const key = owners.map(b => b.id).join(',');
+    const owners = this.game.territory;
+    const key = owners.map(o => `${o.x},${o.z},${o.r}`).join();
     if (key === this.borderKey) return;
     this.borderKey = key;
     this.border?.dispose();
@@ -524,7 +516,7 @@ export class GameView {
     const col = new Color4(0.95, 0.95, 1, 1);
     const posts: number[] = [];
     for (const o of owners) {
-      const R = BUILDINGS[o.type].territory!;
+      const R = o.r;
       const N = Math.ceil((2 * Math.PI * R) / 12);
       const pt = (i: number) => {
         const a = (i / N) * Math.PI * 2;
@@ -533,7 +525,7 @@ export class GameView {
       for (let i = 0; i < N; i += 2) {
         const p = pt(i), q = pt(i + 1);
         // Só o rebordo exterior (fora do território dos outros donos), em tracejado.
-        const inside = owners.some(w => w !== o && (p.x - w.x) ** 2 + (p.z - w.z) ** 2 < BUILDINGS[w.type].territory! ** 2);
+        const inside = owners.some(w => w !== o && (p.x - w.x) ** 2 + (p.z - w.z) ** 2 < w.r ** 2);
         if (inside) continue;
         lines.push([new Vector3(p.x, this.ground(p.x, p.z) + 2, p.z), new Vector3(q.x, this.ground(q.x, q.z) + 2, q.z)]);
         colors.push([col, col]);
@@ -552,15 +544,15 @@ export class GameView {
     this.border.isPickable = false;
   }
 
-  // ---------- Castelo e muralhas, por fases ----------
+  // ---------- Castelo, por fases ----------
 
   private works = new Map<number, { stage: Stage; done: boolean; dust: number }>();
   private preview: Stage | null = null;
   /** Fase pronta: põe as bandeiras. */
   onStage?: (s: Stage) => void;
 
-  /** Fase k do castelo ou das muralhas (na ordem em que se constroem). */
-  stage(type: BuildingType, k: number): Stage | undefined { return this.home.stages[type as 'castelo' | 'muralha']?.[k]; }
+  /** Fase k do castelo. */
+  stage(k: number): Stage | undefined { return this.home.stages[k]; }
 
   /** Mostra (ou esconde, com null) como vai ficar a próxima fase, no sítio dela. */
   showStage(s: Stage | null | undefined) {
@@ -578,7 +570,7 @@ export class GameView {
   private syncStage(b: Building) {
     let w = this.works.get(b.id);
     if (!w) {
-      const k = this.game.s.buildings.filter(q => q.type === b.type).indexOf(b), stage = this.stage(b.type, k);
+      const k = this.game.s.buildings.filter(q => q.type === b.type).indexOf(b), stage = this.stage(k);
       if (!stage) return;
       if (this.preview === stage) this.showStage(null);
       this.works.set(b.id, w = { stage, done: false, dust: 0 });

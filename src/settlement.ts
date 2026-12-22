@@ -20,11 +20,11 @@ export interface SettlementDef {
   reachBehind: number;          // alcance máximo para trás do castelo (m)
   reachSide: number;            // meia-largura máxima (m)
   seed: number;
-  /** Começa só com a Casa da Câmara: o castelo e as muralhas são obras do jogador, por fases. */
+  /** Começa só com a Casa da Câmara: o castelo é obra do jogador, por fases, e as muralhas é ele que as desenha. */
   empty?: boolean;
 }
 
-/** Uma fase das obras com sítio marcado (torre de menagem, um lanço de muralha…): escondida até ser construída. */
+/** Uma fase do castelo (torre de menagem, cerca, torres e cisterna): escondida até ser construída. */
 export interface Stage {
   mesh: Mesh;
   /** Meio da fase e os sítios dos módulos (para a câmara lá ir, cortar árvores e levantar pó). */
@@ -34,9 +34,6 @@ export interface Stage {
   rise: number;
   flags: FlagSpot[];
 }
-
-/** Lanços em que a muralha se constrói. */
-const SECTIONS = 4;
 
 /** Uma porta: centro no chão e direção para fora. */
 export interface Gate { x: number; z: number; ox: number; oz: number }
@@ -50,7 +47,7 @@ export interface Settlement {
   /** Casario com pormenor (perto da câmara) e simples (longe). */
   housesNear: Mesh;
   housesFar: Mesh;
-  /** Contorno das muralhas (pontos no mundo). */
+  /** Contorno das muralhas (pontos no mundo); numa vila vazia, o traçado verdadeiro, que o jogador pode seguir ou não. */
   wall: { x: number; z: number }[];
   /** Muralhas, torres e castelo feitos com os módulos do Blender (nó vazio com uma malha por módulo). */
   fort?: Mesh;
@@ -67,8 +64,8 @@ export interface Settlement {
   castle: { x: number; z: number; hx: number; hz: number; ax: number; az: number };
   /** Sítio da Casa da Câmara, no terreiro mais plano dentro das muralhas, virada à vila. */
   hall: { x: number; z: number; rot: number };
-  /** Fases do castelo e das muralhas, por ordem de construção (só nas vilas que começam vazias). */
-  stages: { castelo: Stage[]; muralha: Stage[] };
+  /** Fases do castelo, por ordem de construção (só nas vilas que começam vazias). */
+  stages: Stage[];
   /** Mastros nas torres. */
   flags: FlagSpot[];
   /** Casas do arrabalde, fora de portas (para os muros dos campos não lhes passarem por cima). */
@@ -210,7 +207,7 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
     const a = poly[i], c = poly[(i + 1) % N];
     const gate = isGate(i);
     if (gate) gates.push(gateOf(a, c, sx, sz));
-    stage = `muralha${Math.floor((i * SECTIONS) / N)}`;
+    if (staged) continue;
     if (fort) {
       fortWall(a, c, sx, sz, 7.5, 2.4, gate);
       if (i % 3 === 0) { // cubelos, como em Marvão
@@ -356,25 +353,22 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
     }
   }
 
-  // Fases das obras: cada uma com a sua malha, que sobe do chão quando é construída.
-  const stages: Settlement['stages'] = { castelo: [], muralha: [] };
-  if (staged) for (const [type, n] of [['castelo', 3], ['muralha', SECTIONS]] as const) for (let k = 0; k < n; k++) {
-    const id = `${type}${k}`, mine = F.filter(f => f.stage === id);
+  // Fases do castelo: cada uma com a sua malha, que sobe do chão quando é construída.
+  const stages: Stage[] = [];
+  if (staged) for (let k = 0; k < 3; k++) {
+    const id = `castelo${k}`, mine = F.filter(f => f.stage === id);
     const m = fort!.build(`${id}_${def.id}`, scene, mine, false);
-    if (id === 'castelo2' && edif && E.length) { // a cisterna (e o seu soco) vem com as torres
+    if (k === 2 && edif && E.length) { // a cisterna (e o seu soco) vem com as torres
       const e = edif.build('cisterna', scene, E, false), soco = b.build('soco_cisterna', scene);
       e.parent = m; soco.parent = m;
     }
     m.setEnabled(false);
     const x = mine.reduce((a, f) => a + f.x, 0) / mine.length, z = mine.reduce((a, f) => a + f.z, 0) / mine.length;
-    stages[type].push({
-      mesh: m, x, z, r: Math.max(...mine.map(f => Math.hypot(f.x - x, f.z - z))), rise: type === 'castelo' ? 26 : 14,
+    stages.push({
+      mesh: m, x, z, r: Math.max(...mine.map(f => Math.hypot(f.x - x, f.z - z))), rise: 26,
       spots: mine.map(f => ({ x: f.x, y: f.y, z: f.z })), flags: flags.filter(f => f.stage === id)
     });
   }
-  // Primeiro os lanços com porta, por onde passam as estradas.
-  const gated = (s: Stage) => gates.some(g => s.spots.some(p => Math.hypot(p.x - g.x, p.z - g.z) < 3)) ? 0 : 1;
-  stages.muralha.sort((p, q) => gated(p) - gated(q));
 
   const mesh = staged ? new Mesh(`vila_${def.id}`, scene) : b.build(`vila_${def.id}`, scene);
   mesh.freezeWorldMatrix();

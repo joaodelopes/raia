@@ -82,6 +82,8 @@ export const kitRef: { kit?: HouseKit; edif?: HouseKit } = {};
 /** Índices dos módulos em fortes.json. */
 export const FORT = { pano: 0, cubelo: 1, torre: 2, menagem: 3, porta: 4 } as const;
 
+export interface KitPool { meshes: Mesh[]; set(list: HouseInstance[]): void }
+
 /**
  * Conjunto de modelos cozidos do Blender, cada um com a sua malha e o seu material: as casas
  * alentejanas (casas.json, casa_<i>) e os módulos das muralhas e do castelo (fortes.json, forte_<i>).
@@ -149,6 +151,38 @@ export class HouseKit {
     if (V.smoke) return V.smoke;
     if (V.chimney === null) return null;
     return [V.chimney, V.h + V.rh * (1 - 0.9 / (V.d / 2)) + 1.9 + 0.7, 0.9];
+  }
+
+  /** Malhas cujas instâncias mudam durante o jogo (as muralhas a crescer): uma por variante, trocadas com `set`. */
+  pool(name: string, scene: Scene): KitPool {
+    const q = new Quaternion(), s = new Vector3(), tr = new Vector3(), mat = new Matrix();
+    const bufs = this.variants.map(() => ({ mats: new Float32Array(0), n: 0 }));
+    const meshes = this.variants.map((_, k) => {
+      const m = geoMesh(`${name}_${k}`, this.geos[k], scene);
+      m.material = this.mats[k];
+      m.isPickable = false; m.alwaysSelectAsActiveMesh = true;
+      m.setEnabled(false); // (sem instâncias não se liga: o material ficava sem a cor de cada uma)
+      return m;
+    });
+    const set = (list: HouseInstance[]) => meshes.forEach((m, k) => {
+      const mine = list.filter(h => h.variant === k), b = bufs[k];
+      m.setEnabled(mine.length > 0);
+      if (!mine.length) return;
+      const grow = mine.length * 16 > b.mats.length;
+      if (grow) b.mats = new Float32Array(Math.ceil(mine.length * 1.5 + 4) * 16);
+      mine.forEach((h, j) => {
+        Quaternion.RotationYawPitchRollToRef(h.rot, 0, 0, q);
+        s.set(h.sx, h.sy, h.sz); tr.set(h.x, h.y, h.z);
+        Matrix.ComposeToRef(s, q, tr, mat);
+        mat.copyToArray(b.mats, j * 16);
+      });
+      if (grow) {
+        m.thinInstanceSetBuffer('matrix', b.mats, 16, false);
+        m.thinInstanceSetBuffer('tint', new Float32Array((b.mats.length / 16) * 3).fill(1), 3, true);
+      } else m.thinInstanceBufferUpdated('matrix');
+      m.thinInstanceCount = mine.length;
+    });
+    return { meshes, set };
   }
 
   /** Cria as malhas (uma por variante, com instâncias) debaixo de um nó vazio. */
