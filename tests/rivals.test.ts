@@ -3,7 +3,7 @@ import { Game, type Building } from '../src/sim/game';
 import { BUILDINGS, type BuildingType, type Resource } from '../src/sim/data';
 import { RIVAL, type RivalEvent } from '../src/sim/rivals';
 import { SCORE_CAP, scoreOf } from '../src/sim/score';
-import { SEATS } from '../src/sim/seats';
+import { SEATS, landName } from '../src/sim/seats';
 import { GOALS, taskProgress } from '../src/sim/goals';
 import type { Cell } from '../src/sim/grid';
 import { Session } from '../src/net/session';
@@ -132,6 +132,18 @@ describe('sala', () => {
     expect(back.seat).toBe(1);
     expect(Math.abs(back.elapsed - c.s.elapsed)).toBeLessThan(4.1);
     expect(a.s.players.get('jogador1')!.here).toBe(true);
+  });
+  it('cada um dá o nome à sua terra; sem nome, fica o do sítio', () => {
+    const { all: [a, b], pass } = room(2);
+    const seen = (p: typeof a, id: string) => { const q = p.s.players.get(id)!; return landName(q.seat, q.land); };
+    a.s.rename('Ana', '  Vila\u200b   Nova da Fronteira de Cima ');
+    pass(1);
+    expect(seen(b, 'jogador0')).toBe('Vila Nova da Fronteira d');
+    expect(seen(a, 'jogador1')).toBe('Escusa');
+    expect(b.s.ranking().map(r => landName(r.seat, r.land)).sort()).toEqual(['Escusa', 'Vila Nova da Fronteira d']);
+    a.s.rename('Ana', '');
+    pass(1);
+    expect(seen(b, 'jogador0')).toBe('Marvão');
   });
   it('a mesma pessoa em dois separadores: manda o mais recente', () => {
     const { all, pass, hub } = room(2);

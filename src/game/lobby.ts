@@ -1,8 +1,8 @@
 import { clock, applyI18n, getLang, setLang, t, type Key } from '../i18n';
 import { openRoom } from '../net/channel';
-import { Session, cleanName, type Ticket } from '../net/session';
+import { LAND_MAX, Session, cleanName, type Ticket } from '../net/session';
 import type { GameState } from '../sim/game';
-import { SEATS } from '../sim/seats';
+import { SEATS, landName } from '../sim/seats';
 import { store } from '../store';
 import type { Terrain } from '../terrain';
 import { UI } from './icons';
@@ -14,7 +14,9 @@ const me = (() => {
   if (!params.has('eu')) store.set('raia.id', id);
   return id;
 })();
-export const ROOM_KEY = `raia.sala.v1${params.has('eu') ? '.' + me : ''}`;
+const own = (key: string) => (params.has('eu') ? `${key}.${me}` : key);
+export const ROOM_KEY = own('raia.sala.v1');
+const NAME_KEY = own('raia.nome'), LAND_KEY = own('raia.terra');
 /** Ao recarregar a página de propósito, salta-se a abertura: 'solo' segue para o jogo a sós, 'sala' volta à partida. */
 export const again = (where: 'solo' | 'sala' | null) => { if (where) store.set('raia.volta', where); location.reload(); };
 export const SOLO_KEYS = ['raia.save.v3', 'raia.save.v2'];
@@ -76,7 +78,7 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
       if (!session) {
         const ch = await (opening ??= openRoom(60000));
         if (!ch) { opening = null; if (!gone) { msg.textContent = t('roomNone'); msg.classList.add('bad'); } return; }
-        if (!session) { session = new Session(ch, me, store.get('raia.nome') ?? ''); beat = window.setInterval(() => session!.tick(), 250); }
+        if (!session) { session = new Session(ch, me, store.get(NAME_KEY) ?? '', Date.now, store.get(LAND_KEY) ?? ''); beat = window.setInterval(() => session!.tick(), 250); }
       }
       if (gone) return;
       const s = session;
@@ -88,19 +90,22 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
     const lobby = (s: Session) => {
       const box = el('div', 'lobby'), map = el('div', 'map'), side = el('div', 'side');
       const name = el('input'); name.type = 'text'; name.maxLength = 16; name.placeholder = t('yourName'); name.value = s.name; name.autocomplete = 'off'; name.setAttribute('aria-label', t('yourName'));
+      const land = el('input'); land.type = 'text'; land.maxLength = LAND_MAX; land.value = s.land; land.autocomplete = 'off'; land.setAttribute('aria-label', t('yourLand'));
       const head = el('div', 'head'), count = el('small');
       head.append(el('h2', '', t('room')), count, button('ghost', t('back'), null, () => { s.sit(-1); clearInterval(timer); front(); }));
       const list = el('div', 'seats'), hint = el('p', 'hint'), dur = el('div', 'row'), seg = el('div', 'seg'), start = button('primary big', '…', UI.flag, () => {
-        s.rename(cleanName(name.value) || t('someone')); store.set('raia.nome', s.name);
+        keep(cleanName(name.value) || t('someone'));
         if (s.running) s.enter(); else s.start(minutes);
       });
       let minutes = 45;
       const durs = [30, 45, 60].map(m => { const b = button(m === minutes ? 'on' : '', `${m} min`, null, () => { minutes = m; durs.forEach(q => q.classList.toggle('on', q === b)); }); seg.append(b); return b; });
       dur.append(el('span', '', t('duration')), seg);
       const field = el('label', 'field'); field.append(el('span', '', t('yourName')), name);
-      name.oninput = () => { s.rename(name.value); store.set('raia.nome', s.name); };
+      const place = el('label', 'field'); place.append(el('span', '', t('yourLand')), land);
+      const keep = (n: string) => { s.rename(n, land.value); store.set(NAME_KEY, s.name); store.set(LAND_KEY, s.land); draw(); };
+      name.oninput = land.oninput = () => keep(name.value);
       const rules = el('ul', 'rules'); for (const k of ['rr1', 'rr2', 'rr3', 'rr4'] as Key[]) rules.append(el('li', '', t(k)));
-      side.append(head, field, list, dur, hint, start);
+      side.append(head, field, place, list, dur, hint, start);
       box.append(map, side, rules);
       root.replaceChildren(box);
 
@@ -126,16 +131,19 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
       let seen = '';
       const draw = () => {
         const who = SEATS.map((_, k) => s.owner(k)), run = s.running, here = [...s.players.values()].filter(p => p.here).length + 1;
-        const key = JSON.stringify([who.map(p => p && [p.name, p.here, p.playing]), s.seat, s.name, run && [run.minutes, Math.floor(run.elapsed / 5)], here, lost, SEATS.map((_, k) => s.free(k)), s.connected]);
+        const key = JSON.stringify([who.map(p => p && [p.name, p.land, p.here, p.playing]), s.seat, s.name, s.land, run && [run.minutes, Math.floor(run.elapsed / 5)], here, lost, SEATS.map((_, k) => s.free(k)), s.connected]);
         if (key === seen) return;
         seen = key;
         count.textContent = here > 1 ? t('roomHere', { n: here }) : t('roomAlone');
         SEATS.forEach((q, k) => {
           const mine = s.seat === k, free = mine || s.free(k), p = who[k], text = mine ? s.name || t('you') : p ? p.name : free ? t('seatFree') : t('seatKept');
           for (const b of [pins[k], rows[k]]) { b.classList.toggle('mine', mine); b.classList.toggle('taken', !free); b.disabled = !free; }
-          pins[k].lastElementChild!.textContent = mine || p ? text : q.name;
-          rows[k].lastElementChild!.textContent = text;
+          // Quem se senta dá o nome à terra; na lista fica também o do sítio, para se saber onde é.
+          const land = landName(k, mine ? s.land : p?.land ?? '');
+          pins[k].lastElementChild!.textContent = rows[k].children[1].textContent = land;
+          rows[k].lastElementChild!.textContent = land === q.name ? text : `${text} · ${q.name}`;
         });
+        land.placeholder = s.seat >= 0 ? SEATS[s.seat].name : t('yourLand');
         dur.classList.toggle('hidden', !!run);
         const ready = s.seat >= 0;
         start.disabled = !ready;

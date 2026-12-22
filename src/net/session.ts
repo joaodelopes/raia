@@ -5,6 +5,8 @@ import type { Channel, Data } from './channel';
 /** O que se sabe de um jogador da sala. */
 export interface Player {
   id: string; name: string; seat: number;
+  /** Nome que deu à terra ('' = o do sítio). */
+  land: string;
   here: boolean; playing: boolean;
   points: number; people: number; soldiers: number; defence: number; shield: number; fighting: boolean;
   town: string;
@@ -21,7 +23,7 @@ export interface Ticket {
 }
 
 interface Wire {
-  id: string; b: number; n: string; s: number; c: number; ok: number; st: number; m: string; d: number; e: number;
+  id: string; b: number; n: string; l: string; s: number; c: number; ok: number; st: number; m: string; d: number; e: number;
   p: number; g: number; a: number; df: number; sh: number; u: number; t: string; r: number;
   ak: Record<string, number>; o: [number, string, Msg][]; f: Finish | null;
 }
@@ -32,7 +34,8 @@ const KEEP = 10 * 60e3;
 const num = (v: unknown, lo = 0, hi = 1e9) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo);
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
 /** Nome limpo: sem espaços a mais nem caracteres invisíveis. */
-export const cleanName = (v: unknown) => text(v, 60).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16);
+export const LAND_MAX = 24;
+export const cleanName = (v: unknown, max = 16) => text(v, 60).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, max).trim();
 
 function finish(v: unknown): Finish | null {
   const f = v as Finish | null;
@@ -44,7 +47,7 @@ function read(d: Readonly<Data>): Wire | null {
   const acks: Record<string, number> = {}, ak = d.ak && typeof d.ak === 'object' ? (d.ak as Data) : {};
   for (const k of Object.keys(ak).slice(0, 32)) acks[k] = num(ak[k]);
   return {
-    id: d.id, b: num(d.b, 0, 1e14), n: cleanName(d.n) || '?', s: Math.floor(num(d.s, -1, SEATS_MAX - 1)), c: num(d.c, 0, 1e14), ok: num(d.ok, 0, 1), st: num(d.st, 0, 1), m: text(d.m, 24), d: num(d.d, 5, 240), e: num(d.e, 0, 1e6),
+    id: d.id, b: num(d.b, 0, 1e14), n: cleanName(d.n) || '?', l: cleanName(d.l, LAND_MAX), s: Math.floor(num(d.s, -1, SEATS_MAX - 1)), c: num(d.c, 0, 1e14), ok: num(d.ok, 0, 1), st: num(d.st, 0, 1), m: text(d.m, 24), d: num(d.d, 5, 240), e: num(d.e, 0, 1e6),
     p: Math.floor(num(d.p, 0, 999)), g: Math.floor(num(d.g, 0, 9999)), a: Math.floor(num(d.a, 0, 9999)), df: Math.floor(num(d.df, 0, 9999)), sh: num(d.sh, 0, 3600), u: num(d.u, 0, 1), t: text(d.t, 4000), r: num(d.r, 0, 255),
     ak: acks, o: Array.isArray(d.o) ? (d.o.filter(q => Array.isArray(q) && typeof q[0] === 'number' && typeof q[1] === 'string' && q[2] && typeof q[2] === 'object').slice(0, 24) as Wire['o']) : [], f: finish(d.f)
   };
@@ -59,6 +62,7 @@ export class Session {
   readonly players = new Map<string, Player>();
   seat = -1;
   name: string;
+  land: string;
   match = ''; minutes = 45;
   fin: Finish | null = null;
   /** Aberta noutro separador: esta fica parada. */
@@ -78,8 +82,8 @@ export class Session {
   private boot: number;
   private sent = 0;
 
-  constructor(private ch: Channel, readonly id: string, name: string, private now: () => number = Date.now) {
-    this.name = cleanName(name);
+  constructor(private ch: Channel, readonly id: string, name: string, private now: () => number = Date.now, land = '') {
+    this.name = cleanName(name); this.land = cleanName(land, LAND_MAX);
     this.boot = now();
     this.publish(true);
   }
@@ -105,7 +109,8 @@ export class Session {
     this.publish(true);
     return true;
   }
-  rename(name: string) { this.name = cleanName(name); this.publish(true); }
+  /** Muda o meu nome e o da minha terra. */
+  rename(name: string, land = this.land) { this.name = cleanName(name); this.land = cleanName(land, LAND_MAX); this.publish(true); }
 
   /** Começa uma partida nova. */
   start(minutes: number) {
@@ -152,9 +157,9 @@ export class Session {
     this.publish(true);
   }
   /** Classificação, comigo incluído. */
-  ranking(): { id: string; name: string; seat: number; points: number; here: boolean; me: boolean }[] {
-    const me = { id: this.id, name: this.name, seat: this.seat, points: this.show?.().points ?? 0, here: true, me: true };
-    return [me, ...[...this.players.values()].filter(p => p.playing && p.seat >= 0).map(p => ({ id: p.id, name: p.name, seat: p.seat, points: p.points, here: p.here, me: false }))]
+  ranking(): { id: string; name: string; land: string; seat: number; points: number; here: boolean; me: boolean }[] {
+    const me = { id: this.id, name: this.name, land: this.land, seat: this.seat, points: this.show?.().points ?? 0, here: true, me: true };
+    return [me, ...[...this.players.values()].filter(p => p.playing && p.seat >= 0).map(p => ({ id: p.id, name: p.name, land: p.land, seat: p.seat, points: p.points, here: p.here, me: false }))]
       .sort((a, b) => b.points - a.points || a.seat - b.seat);
   }
 
@@ -187,7 +192,7 @@ export class Session {
       const playing = !!w.st && !done && (!this.playing || w.m === this.match);
       if (!done) kept |= w.r;
       const old = this.players.get(id);
-      const p: Player = { id, name: w.n, seat: done ? -1 : w.s, here: true, playing, points: w.p, people: w.g, soldiers: w.a, defence: w.df, shield: w.sh, fighting: !!w.u, town: w.t || (old?.town ?? ''), seen: now };
+      const p: Player = { id, name: w.n, land: w.l, seat: done ? -1 : w.s, here: true, playing, points: w.p, people: w.g, soldiers: w.a, defence: w.df, shield: w.sh, fighting: !!w.u, town: w.t || (old?.town ?? ''), seen: now };
       if (old) Object.assign(old, p); else this.players.set(id, p);
       // Dois no mesmo lugar: fica quem já joga, depois quem já o tinha, depois quem chegou primeiro.
       if (this.seat >= 0 && w.s === this.seat && !done && !(this.playing && w.st && w.m !== this.match)) {
@@ -218,7 +223,7 @@ export class Session {
     this.sent = this.now();
     const s = this.playing ? this.show?.() : undefined, away = [...this.players.values()].reduce((n, p) => n | (!p.here && p.playing && p.seat >= 0 ? 1 << p.seat : 0), 0);
     const w: Data = {
-      v: VERSION, id: this.id, b: this.boot, n: this.name, s: this.seat, c: this.claim, ok: this.sure, st: this.playing ? 1 : 0, m: this.match, d: this.minutes, e: Math.floor(this.elapsed / 2) * 2,
+      v: VERSION, id: this.id, b: this.boot, n: this.name, l: this.land, s: this.seat, c: this.claim, ok: this.sure, st: this.playing ? 1 : 0, m: this.match, d: this.minutes, e: Math.floor(this.elapsed / 2) * 2,
       p: s?.points ?? 0, g: s?.people ?? 0, a: s?.soldiers ?? 0, df: s?.defence ?? 0, sh: Math.ceil((s?.shield ?? 0) / 5) * 5, u: s?.fighting ? 1 : 0, r: away, ak: this.acks, o: this.out, f: this.fin, t: s?.town ?? ''
     };
     // A sala leva 4 KB por jogador: se a planta não couber, os outros ficam com a última que viram.

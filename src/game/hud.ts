@@ -1,14 +1,14 @@
 import { RESOURCES, BUILDINGS, BuildingType, Resource, Stock } from '../sim/data';
 import { Game, PlaceError } from '../sim/game';
 import { pathDone, taskProgress, type Task } from '../sim/goals';
-import { clock, getLang, getTown, setLang, t, tk } from '../i18n';
+import { clock, getLang, setLang, t, tk } from '../i18n';
 import { RES_ICON, UI } from './icons';
 import { advise, maker, stuck, supply, type Cause, type Fix, type Vars } from '../sim/advice';
 import { standing } from '../sim/war';
 import { DEALS, TRADE } from '../sim/trade';
 import { RIVAL, type Load } from '../sim/rivals';
 import { SCORE_CAP, SCORE_KINDS, scoreOf } from '../sim/score';
-import { SEATS } from '../sim/seats';
+import { SEATS, landName } from '../sim/seats';
 import type { Player, Session } from '../net/session';
 
 export interface HudCallbacks {
@@ -337,7 +337,7 @@ export class Hud {
   }
   private table() {
     const l = el('div', 'table');
-    this.rank().forEach((r, k) => { const e = el('div', `tr${r.me ? ' me' : ''}${r.here ? '' : ' away'}`); e.append(el('b', '', `${k + 1}.`), this.dot(r.seat), el('span', 'who', r.name), el('small', '', SEATS[r.seat]?.name ?? ''), el('b', '', String(r.points))); l.append(e); });
+    this.rank().forEach((r, k) => { const e = el('div', `tr${r.me ? ' me' : ''}${r.here ? '' : ' away'}`); e.append(el('b', '', `${k + 1}.`), this.dot(r.seat), el('span', 'who', r.name), el('small', '', landName(r.seat, r.land)), el('b', '', String(r.points))); l.append(e); });
     return l;
   }
 
@@ -380,7 +380,7 @@ export class Hud {
       peace.title = t('truceAsk'); peace.setAttribute('aria-label', t('truceAsk')); see.title = t('see'); see.setAttribute('aria-label', t('see'));
       for (const [e, svg, tip] of [[pts, UI.flag, 'pts'], [men, UI.people, 'tipPeople2'], [def, UI.shield, 'tipDefence2']] as const) { const q = el('span', 'num'); q.title = t(tip); q.append(icon(svg), e); row.append(q); }
       acts.append(attack, peace, swap, see);
-      const name = title(id); name.append(el('small', '', SEATS[p.seat].name));
+      const name = title(id); name.append(el('small', '', landName(p.seat, p.land)));
       c.append(name, row, st, acts);
       this.trade.push(() => {
         const q = who(id) ?? p, party = S.parties.find(o => o.to === id), march = S.marches.find(o => o.from === id), e = R.attackError(id);
@@ -439,7 +439,7 @@ export class Hud {
   roomIntro() {
     const S = this.session!, steps = el('ol', 'steps');
     for (const k of ['rr1', 'rr2', 'rr3', 'rr4']) steps.append(el('li', '', tk(k)));
-    this.open('intro', el('h1', '', SEATS[S.seat].name), el('p', 'lead', t('roomLead', { m: Math.ceil(S.left / 60) })), steps, this.controls(), button('primary big', t('start'), () => this.closeModal(), UI.flag));
+    this.open('intro', el('h1', '', landName(S.seat, S.land)), el('p', 'lead', t('roomLead', { m: Math.ceil(S.left / 60) })), steps, this.controls(), button('primary big', t('start'), () => this.closeModal(), UI.flag));
   }
   /** Fim da partida: quem ganhou e a classificação. */
   results() {
@@ -542,7 +542,7 @@ export class Hud {
       const seg = el('div', 'seg');
       for (const [m, svg, name] of [['make', wall ? UI.wall : UI.road, 'roadMake'], ['erase', UI.trash, 'roadErase']] as const) seg.append(button(m === mode ? 'on' : '', t(name), () => { if (m !== mode) this.cb.onTool(what, m); }, svg));
       this.placeBar.replaceChildren(thumb(wall ? 'muralha' : 'estrada', 'pic'), box, seg);
-      if (wall && mode === 'make') this.placeBar.append(button('ghost', t(getTown() === 'Marvão' ? 'wallTrace' : 'wallTrace2'), () => this.cb.onTrace(), UI.flag));
+      if (wall && mode === 'make') this.placeBar.append(button('ghost', t(!this.session || SEATS[this.session.seat].id === 'marvao' ? 'wallTrace' : 'wallTrace2'), () => this.cb.onTrace(), UI.flag));
       this.placeBar.append(button('ghost', t('done'), () => this.cb.onCancel(), UI.check));
     }
     const p = this.placeBar.querySelector('p')!;

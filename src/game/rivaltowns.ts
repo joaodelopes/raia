@@ -11,7 +11,7 @@ import { buildSettlement, castleDistance, homeDef, type Settlement } from '../se
 import { BUILDINGS, type BuildingType } from '../sim/data';
 import { Game, type Building } from '../sim/game';
 import { cellOf, keyOf } from '../sim/grid';
-import { SEATS } from '../sim/seats';
+import { SEATS, landName } from '../sim/seats';
 import type { Terrain } from '../terrain';
 import type { Vegetation } from '../vegetation';
 import { ZONE, type Pad } from './pads';
@@ -28,7 +28,7 @@ interface Mirror {
   seats: Map<number, { key: string; pad: Pad }>; moved: Pad[];
   fields: Map<number, Mesh>; stages: number; shown: boolean;
 }
-interface Tag { el: HTMLElement; name: HTMLElement; points: HTMLElement; key: string }
+interface Tag { el: HTMLElement; land: HTMLElement; name: HTMLElement; points: HTMLElement; key: string }
 
 /**
  * As vilas dos rivais no mapa. Cada uma chega em poucas letras pela sala e desenha-se com os mesmos modelos, todos
@@ -161,11 +161,11 @@ export class RivalTowns {
   private tag(seat: number): Tag {
     let t = this.tags.get(seat);
     if (!t) {
-      const el = document.createElement('button'), dot = document.createElement('i'), name = document.createElement('span'), points = document.createElement('b');
-      el.className = 'tag'; dot.style.background = SEATS[seat].color; el.append(dot, name, points);
+      const el = document.createElement('button'), dot = document.createElement('i'), land = document.createElement('span'), name = document.createElement('small'), points = document.createElement('b');
+      el.className = 'tag'; dot.style.background = SEATS[seat].color; el.append(dot, land, name, points);
       el.onclick = () => this.onPick(seat);
       this.root.append(el);
-      this.tags.set(seat, t = { el, name, points, key: '' });
+      this.tags.set(seat, t = { el, land, name, points, key: '' });
     }
     return t;
   }
@@ -173,18 +173,18 @@ export class RivalTowns {
   private label(players: Player[], mine: number) {
     const cam = this.rig.cam, eng = this.scene.getEngine(), w = eng.getRenderWidth(), h = eng.getRenderHeight(), k = this.scene.getEngine().getRenderingCanvas()!.clientWidth / w;
     const on = new Set<number>(), M = this.scene.getTransformMatrix(), view = cam.viewport.toGlobal(w, h);
-    const show = (seat: number, name: string, points: number, at: { x: number; z: number }, away: boolean, near: number) => {
+    const show = (seat: number, land: string, name: string, points: number, at: { x: number; z: number }, away: boolean, near: number) => {
       this.at.set(at.x, this.terrain.heightAt(at.x, at.z) + 45, at.z);
       const d = Vector3.Distance(cam.position, this.at), p = Vector3.Project(this.at, Matrix.IdentityReadOnly, M, view);
       if (d < near || p.z < 0 || p.z > 1 || p.x < 0 || p.x > w || p.y < 0 || p.y > h) return;
-      const t = this.tag(seat), key = `${name}${points}${away}`;
+      const t = this.tag(seat), key = `${land}/${name}/${points}${away}`;
       on.add(seat);
-      if (t.key !== key) { t.key = key; t.name.textContent = name; t.points.textContent = String(points); t.el.classList.toggle('away', away); }
+      if (t.key !== key) { t.key = key; t.land.textContent = landName(seat, land); t.name.textContent = name; t.points.textContent = String(points); t.el.classList.toggle('away', away); }
       t.el.style.transform = `translate(-50%, -100%) translate(${(p.x * k).toFixed(1)}px, ${(p.y * k).toFixed(1)}px)`;
       t.el.style.zIndex = String(Math.round(4000 - d / 3));
     };
-    for (const p of players) show(p.seat, p.name, p.points, SEATS[p.seat], !p.here, 160);
-    if (this.session.seat >= 0) show(this.session.seat, this.session.name, mine, SEATS[this.session.seat], false, 700);
+    for (const p of players) show(p.seat, p.land, p.name, p.points, SEATS[p.seat], !p.here, 160);
+    if (this.session.seat >= 0) show(this.session.seat, this.session.land, this.session.name, mine, SEATS[this.session.seat], false, 700);
     for (const [seat, t] of this.tags) t.el.classList.toggle('hidden', !on.has(seat));
   }
 }

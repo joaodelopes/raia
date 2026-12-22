@@ -18,3 +18,6 @@ export const SEATS: Seat[] = [
   { id: 'carreiras', name: 'Carreiras', lon: -7.427, lat: 39.366, color: '#12a5a5', town: 20, x: -1083, z: -3357 },
   { id: 'abegoa', name: 'Abegoa', lon: -7.387, lat: 39.4235, color: '#e550a5', town: 180, x: 1569, z: 2188 }
 ];
+
+/** Nome da terra de um jogador: o que ele escreveu ou, sem isso, o do sítio. */
+export const landName = (seat: number, land: string) => land || (SEATS[seat]?.name ?? '');
