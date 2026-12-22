@@ -1,3 +1,4 @@
+import { loadBinary } from './assets';
 import { Mesh, VertexData, Scene, StandardMaterial, Color3 } from '@babylonjs/core';
 import { fbm } from './noise';
 
@@ -24,7 +25,7 @@ export class Terrain {
   static async load(base: string): Promise<Terrain> {
     const [meta, buf] = await Promise.all([
       fetch(`${base}data/terrain.json`).then(r => r.json()),
-      fetch(`${base}data/terrain.f32`).then(r => r.arrayBuffer())
+      loadBinary(`${base}data/terrain.f32`)
     ]);
     return new Terrain(meta, new Float32Array(buf));
   }

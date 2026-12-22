@@ -59,6 +59,10 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `public/models/edif_*`, `edificios.json` | Tudo o resto, de `tools/blender/edificios.py` (com peças comuns em `geo2.py`): igreja e cisterna de Marvão, os edifícios do jogador (lenhador, pedreira, quinta, moinho com velas que giram, padaria com forno, corticeiro, mercado com pelourinho, armeiro, quartel, torre), as pessoas (colono, soldado da Ordem de Cristo, castelhano, carregador), os bichos (porco preto, ovelha merina, galinha), o marco da fronteira com a bandeira, estevas em flor e penedos de granito, os trabalhadores (obreiro, recruta, mulher com cesto e braços com machado, marreta, martelo, enxada, pá e lança), a horta com cerca e espantalho, o curral com alpendre e manjedoura e a cegonha a voar |
 | `public/models/seara.*` | Textura de seara que se repete (espigas, papoilas e centáureas), cozida por `edificios.py` e estendida sobre o relevo à volta das quintas |
 
+## Jogar num link
+
+`npm run build:link` cria `dist-link/`: a mesma versão do jogo, sem service worker, num só ficheiro de código e com os binários juntos em `data/binarios.json`, para pôr numa página privada do Claude.
+
 ## Modelos do Blender
 
 Os modelos são gerados por scripts, sem abrir o Blender (o Blender corre como módulo de Python).

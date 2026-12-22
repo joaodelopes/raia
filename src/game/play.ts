@@ -7,6 +7,7 @@ import { TownLife } from './townlife';
 import { Birds, Butterflies } from './birds';
 import { Flags } from '../flags';
 import { Hud } from './hud';
+import { store } from '../store';
 import { tk, t } from '../i18n';
 import type { Settlement } from '../settlement';
 import type { Look } from '../look';
@@ -30,7 +31,7 @@ export function startGame(scene: Scene, cam: ArcRotateCamera, terrain: Terrain, 
       || (terrain.water ? terrain.water.distToWater(x, z) < r * 0.6 : false)
   };
   let saved: GameState | undefined;
-  try { const raw = localStorage.getItem(SAVE_KEY); if (raw) saved = JSON.parse(raw); } catch { /* gravação estragada: começa de novo */ }
+  try { const raw = store.get(SAVE_KEY); if (raw) saved = JSON.parse(raw); } catch { /* gravação estragada: começa de novo */ }
   const game = new Game(castle, raidSpawn, ground, saved);
   const view = new GameView(scene, terrain, game, marvao.summit, look, roads, veg);
   // Vida nas vilas e no céu: gente nas ruas e cegonhas a planar.
@@ -45,7 +46,7 @@ export function startGame(scene: Scene, cam: ArcRotateCamera, terrain: Terrain, 
   let ghostPos: { x: number; z: number } | null = null;
   let ghostRot = 0;
 
-  const save = () => { try { localStorage.setItem(SAVE_KEY, game.serialize()); } catch { /* sem espaço */ } };
+  const save = () => store.set(SAVE_KEY, game.serialize());
 
   const stopPlacing = () => { ghost?.dispose(); ghost = null; placingType = null; ghostPos = null; hud.placing(false); };
   const hud = new Hud(game, {
@@ -67,7 +68,7 @@ export function startGame(scene: Scene, cam: ArcRotateCamera, terrain: Terrain, 
     onCancel: stopPlacing,
     onDemolish(id) { game.demolish(id); save(); },
     onSpeed(v) { speed = v; },
-    onNewGame() { localStorage.removeItem(SAVE_KEY); location.reload(); }
+    onNewGame() { store.remove(SAVE_KEY); location.reload(); }
   });
 
   const moveGhost = (x: number, z: number) => {

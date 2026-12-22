@@ -15,12 +15,13 @@ import { HouseKit, TreeKit, kitRef } from './models';
 import { createRtsCamera, flyTo, rotate } from './camera';
 import { applyI18n, getLang, setLang, t } from './i18n';
 import { registerSW } from 'virtual:pwa-register';
+import { store } from './store';
 import { startGame } from './game/play';
 
 type Quality = 'high' | 'low';
 const params = new URLSearchParams(location.search);
 const isPhone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820;
-const quality: Quality = (params.get('q') as Quality) || (localStorage.getItem('raia.q') as Quality) || (isPhone ? 'low' : 'high');
+const quality: Quality = (params.get('q') as Quality) || (store.get('raia.q') as Quality) || (isPhone ? 'low' : 'high');
 
 const SETTLEMENTS: SettlementDef[] = [
   { id: 'marvao', name: 'Marvão', lon: -7.377, lat: 39.394, wallDrop: 40, castleAtHighEnd: true, outerHouses: 14, seed: 7, townBearing: 160, reachAhead: 330, reachBehind: 45, reachSide: 95 },
@@ -131,7 +132,7 @@ async function main() {
   const qBtn = $('quality');
   const showQ = () => (qBtn.textContent = `${t('quality')}: ${t(quality)}`);
   showQ();
-  qBtn.onclick = () => { localStorage.setItem('raia.q', quality === 'high' ? 'low' : 'high'); location.reload(); };
+  qBtn.onclick = () => { store.set('raia.q', quality === 'high' ? 'low' : 'high'); location.reload(); };
   $('loading').remove();
 
   let acc = 0;

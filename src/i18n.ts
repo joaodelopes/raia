@@ -1,3 +1,4 @@
+import { store } from './store';
 export type Lang = 'pt' | 'en';
 
 const dict = {
@@ -59,7 +60,7 @@ const dict = {
 
 export type Key = keyof typeof dict['pt'];
 
-let lang: Lang = (localStorage.getItem('raia.lang') as Lang) || (navigator.language.startsWith('pt') ? 'pt' : 'en');
+let lang: Lang = (store.get('raia.lang') as Lang) || (navigator.language.startsWith('pt') ? 'pt' : 'en');
 
 export function t(k: Key, vars?: Record<string, string | number>): string {
   let s: string = dict[lang][k];
@@ -69,7 +70,7 @@ export function t(k: Key, vars?: Record<string, string | number>): string {
 /** Para chaves construídas em tempo de execução (ex.: 'b_' + tipo). */
 export function tk(k: string, vars?: Record<string, string | number>): string { return t(k as Key, vars); }
 export function getLang() { return lang; }
-export function setLang(l: Lang) { lang = l; localStorage.setItem('raia.lang', l); applyI18n(); }
+export function setLang(l: Lang) { lang = l; store.set('raia.lang', l); applyI18n(); }
 
 /** Preenche todos os elementos com data-i18n. */
 export function applyI18n() {

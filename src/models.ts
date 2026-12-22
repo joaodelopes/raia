@@ -1,5 +1,6 @@
 import { Color3, Material, MaterialPluginBase, Matrix, Mesh, MultiMaterial, Quaternion, Scene, StandardMaterial, SubMesh, Texture, UniformBuffer, Vector3, VertexData } from '@babylonjs/core';
 import type { RGB } from './builder';
+import { loadBinary } from './assets';
 import { caricature, shapeOf, warpPoint } from './caricature';
 
 /**
@@ -10,9 +11,7 @@ import { caricature, shapeOf, warpPoint } from './caricature';
 export interface ModelGeo { positions: Float32Array; normals: Float32Array; uvs: Float32Array }
 
 export async function loadBin(url: string): Promise<ModelGeo> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url}: ${res.status}`);
-  const buf = await res.arrayBuffer();
+  const buf = await loadBinary(url);
   const n = new DataView(buf).getUint32(0, true);
   return {
     positions: new Float32Array(buf, 4, n * 3),
@@ -265,9 +264,7 @@ float guNoise(vec2 p) {
 interface TreeGeo extends ModelGeo { colors: Float32Array; nBark: number; nLeaf: number }
 
 async function loadTree(url: string): Promise<TreeGeo> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url}: ${res.status}`);
-  const buf = await res.arrayBuffer();
+  const buf = await loadBinary(url);
   const dv = new DataView(buf);
   if (dv.getUint32(0, true) !== 0x32494152) throw new Error(`${url}: formato`);
   const nBark = dv.getUint32(4, true), nLeaf = dv.getUint32(8, true), n = nBark + nLeaf;
