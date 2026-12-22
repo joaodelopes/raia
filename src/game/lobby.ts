@@ -3,9 +3,13 @@ import { openRoom, type NoRoom } from '../net/channel';
 import { LAND_MAX, Session, cleanName, type Ticket } from '../net/session';
 import type { GameState } from '../sim/game';
 import { SEATS, seatLetter } from '../sim/seats';
+import { CHAPTERS, chapterOf, inherited, type ChapterId } from '../sim/chapters';
+import { chapterSave, won } from '../campaign';
+import { CHAPTER_MAPS } from '../maps';
+import type { Resource, Stock } from '../sim/data';
 import { store } from '../store';
 import type { Terrain } from '../terrain';
-import { UI } from './icons';
+import { RES_ICON, UI } from './icons';
 
 const params = new URLSearchParams(location.search);
 /** Quem sou eu na sala: fica guardado, para o lugar continuar meu se a página fechar (`?eu=` serve para experimentar). */
@@ -17,13 +21,13 @@ const me = (() => {
 const own = (key: string) => (params.has('eu') ? `${key}.${me}` : key);
 export const ROOM_KEY = own('raia.sala.v1');
 const NAME_KEY = own('raia.nome'), LAND_KEY = own('raia.terra');
-/** Ao recarregar a página de propósito, salta-se a abertura: 'solo' segue para o jogo a sós, 'sala' volta à partida. */
-export const again = (where: 'solo' | 'sala' | null) => { if (where) store.set('raia.volta', where); location.reload(); };
+/** Ao recarregar a página de propósito, salta-se a abertura: 'solo' e 'cap:<id>' seguem para o jogo, 'sala' volta à partida, 'campanha' abre a escolha de capítulo. */
+export const again = (where: 'solo' | 'sala' | 'campanha' | `cap:${ChapterId}` | null) => { if (where) store.set('raia.volta', where); location.reload(); };
 export const SOLO_KEYS = ['raia.save.v3', 'raia.save.v2'];
 /** `gap`: segundos de partida que esta vila não viveu (entrou a meio ou esteve fora). */
 export interface RoomSave { ticket: Ticket; gap: number; game: GameState }
-/** O que se vai jogar: a sós em Marvão, ou na sala, num dos oito lugares. */
-export interface Choice { seat: number; room?: { session: Session; saved?: GameState; gap?: number } }
+/** O que se vai jogar: a sós em Marvão, um capítulo da campanha, ou na sala, num dos oito lugares. */
+export interface Choice { seat: number; chapter?: ChapterId; room?: { session: Session; saved?: GameState; gap?: number } }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text?: string) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const button = (cls: string, label: string, svg: string | null, onclick: () => void, note?: string) => {
@@ -33,6 +37,10 @@ const button = (cls: string, label: string, svg: string | null, onclick: () => v
   b.append(s); b.onclick = onclick;
   return b;
 };
+
+/** O que se vê no mapa da campanha (ui/raia.webp, feito por tools/mapa_raia.py). */
+/** O que o quadro do mapa mostra ao alto; a imagem (tools/mapa_raia.py) é mais larga, com o mesmo centro. */
+const RAIA_MAP = { lon0: -7.66, lon1: -6.90, lat0: 38.80, lat1: 39.50 };
 
 const NO_ROOM: Record<NoRoom, Key> = { none: 'roomNone', server: 'roomServer', code: 'roomCode', full: 'roomFull' };
 
@@ -47,10 +55,13 @@ function unfinished(): RoomSave | null {
 
 /** Ecrã de abertura: jogar a sós ou entrar na sala. O mundo só se constrói depois, no sítio escolhido. */
 export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
+  const cap = chapterOf(params.get('cap') ?? '');
+  if (cap) return Promise.resolve({ seat: 0, chapter: cap.id });
   if (['shot', 'novo', 'solo', 'lugar'].some(k => params.has(k))) return Promise.resolve({ seat: Math.max(0, SEATS.findIndex(q => q.id === params.get('lugar'))) });
   const jump = store.get('raia.volta');
   store.remove('raia.volta');
   if (jump === 'solo') return Promise.resolve({ seat: 0 });
+  if (jump?.startsWith('cap:') && chapterOf(jump.slice(4))) return Promise.resolve({ seat: 0, chapter: jump.slice(4) as ChapterId });
   return new Promise(resolve => {
     const root = el('div', 'title');
     root.style.backgroundImage = `url(${import.meta.env.BASE_URL}ui/capa.webp)`;
@@ -63,6 +74,7 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
       const acts = el('div', 'choices');
       if (back) acts.append(button('primary big', t('roomBack'), UI.again, () => connect(back), t('roomLeft', { t: clock(back.ticket.minutes * 60 - back.ticket.elapsed - (Date.now() - back.ticket.at) / 1000) })));
       acts.append(button(back ? 'ghost big' : 'primary big', solo ? t('soloGo') : t('solo'), UI.flag, () => { clearInterval(beat); session?.close(); go({ seat: 0 }); }, t('soloNote')));
+      acts.append(button('ghost big', t('campaign'), UI.crown, () => campaign(), t('campaignNote')));
       acts.append(button('ghost big', t('room'), UI.people, () => connect(), t('roomNote')));
       const lang = el('div', 'seg');
       for (const [l, name] of [['pt', 'Português'], ['en', 'English']] as const) lang.append(button(l === getLang() ? 'on' : '', name, null, () => { setLang(l); applyI18n(); front(); }));
@@ -159,8 +171,52 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
       const timer = window.setInterval(() => { if (!root.isConnected) clearInterval(timer); else draw(); }, 250);
     };
 
+    /** O mapa da raia com as quatro terras; ao lado, a história da que está escolhida. */
+    const campaign = (pick?: ChapterId) => {
+      const done = won(), open = (id: ChapterId) => !!store.get(chapterSave(id));
+      let at = pick ?? CHAPTERS.find(c => open(c.id) && !done[c.id])?.id ?? CHAPTERS.find(c => !done[c.id])?.id ?? 'marvao';
+      const box = el('div', 'lobby campaign'), map = el('div', 'map'), land = el('div', 'land'), side = el('div', 'side'), head = el('div', 'head'), text = el('div', 'chapter');
+      map.append(land);
+      head.append(el('h2', '', t('campaign')), el('small'), button('ghost', t('back'), null, () => front()));
+      map.style.backgroundImage = `url(${import.meta.env.BASE_URL}ui/raia.webp)`;
+      const pins = CHAPTERS.map((c, k) => {
+        const b = el('button', 'pin chap'), d = CHAPTER_MAPS[c.id].home, i = el('i', '', String(k + 1)), label = el('div');
+        label.append(el('span', '', t(`${c.id}.town` as Key)), el('small', '', String(c.year)));
+        if (c.id === 'vide' || c.id === 'campomaior') b.classList.add('lab-w');
+        if (done[c.id]) { i.innerHTML = UI.check; b.classList.add('won'); }
+        b.append(i, label);
+        b.style.left = `${(100 * (d.lon - RAIA_MAP.lon0)) / (RAIA_MAP.lon1 - RAIA_MAP.lon0)}%`; b.style.top = `${(100 * (RAIA_MAP.lat1 - d.lat)) / (RAIA_MAP.lat1 - RAIA_MAP.lat0)}%`;
+        b.onclick = () => { at = c.id; show(); };
+        land.append(b);
+        return b;
+      });
+      const goods = (title: string, s: Partial<Stock>) => {
+        const p = el('p', 'hint gift', title);
+        for (const [r, n] of Object.entries(s) as [Resource, number][]) { const i = el('i', 'ic'), c = el('b', '', String(n)); i.innerHTML = RES_ICON[r]; c.prepend(i); c.title = t(`r_${r}` as Key); p.append(c); }
+        return p;
+      };
+      const show = () => {
+        const c = chapterOf(at)!, k = CHAPTERS.indexOf(c), going = open(at), best = done[at], gift = inherited(at, Object.keys(done));
+        pins.forEach((b, i) => b.classList.toggle('mine', i === k));
+        const l = (title: string, body: string) => { const p = el('p'); p.append(el('b', '', title), ` ${body}`); return p; };
+        const kids: HTMLElement[] = [el('small', 'over', `${t('chapterN', { n: k + 1 })} · ${t(`${at}.town` as Key)}, ${c.year}`), el('h1', '', t(`${at}.title` as Key)), el('p', 'lead', t(`${at}.story` as Key)), l(`${t('chapterWin')}:`, t(`${at}.win` as Key))];
+        if (Object.keys(c.legacy).length) kids.push(goods(t('legacyGives'), c.legacy));
+        if (Object.keys(gift).length) kids.push(goods(t('legacyHas'), gift));
+        text.replaceChildren(...kids);
+        const go1 = () => { clearInterval(beat); session?.close(); go({ seat: 0, chapter: at }); };
+        const main = button('primary big', going ? t('chapterGo') : t('chapterStart'), UI.flag, go1, best ? t('chapterDone', { m: best }) : going ? t('chapterOpen') : t('chapterTime', { m: c.minutes }));
+        const redo = button('ghost', t('chapterAgain'), UI.again, () => { if (redo.dataset.sure) { store.remove(chapterSave(at)); go1(); } else { redo.dataset.sure = '1'; redo.lastElementChild!.textContent = t('sure'); } });
+        const list = el('div', 'steps4');
+        CHAPTERS.forEach((q, i) => { const b = button(q.id === at ? 'on' : '', String(i + 1), null, () => { at = q.id; show(); }); b.setAttribute('aria-label', t(`${q.id}.town` as Key)); if (done[q.id]) b.classList.add('won'); list.append(b); });
+        side.replaceChildren(head, text, list, main, ...(going ? [redo] : []));
+      };
+      show();
+      box.append(map, side);
+      root.replaceChildren(box);
+    };
+
     // Vindo da própria sala: volta à partida que ficou a meio ou, se já acabou, à escolha de lugar para outra.
-    if (jump === 'sala') void connect(unfinished() ?? undefined); else front();
+    if (jump === 'sala') void connect(unfinished() ?? undefined); else if (jump === 'campanha') campaign(); else front();
   });
 }
 

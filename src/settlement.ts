@@ -21,6 +21,8 @@ export interface SettlementDef {
   reachBehind: number;          // alcance máximo para trás do castelo (m)
   reachSide: number;            // meia-largura máxima (m)
   seed: number;
+  /** Até onde (m) se procura o cume à volta do ponto dado (350, se não se disser). */
+  search?: number;
   /** Começa só com a Casa da Câmara: o castelo é obra do jogador, por fases, e as muralhas é ele que as desenha. */
   empty?: boolean;
 }
@@ -90,8 +92,9 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
   // O traçado (cume, muralha, Câmara) sai sempre do relevo completo, para um jogo gravado servir nas duas qualidades.
 
   // 1) Cume real perto do ponto indicado.
+  const seek = def.search ?? 350;
   let sx = p0.x, sz = p0.z, sh = -1;
-  for (let dz = -350; dz <= 350; dz += 10) for (let dx = -350; dx <= 350; dx += 10) {
+  for (let dz = -seek; dz <= seek; dz += 10) for (let dx = -seek; dx <= seek; dx += 10) {
     const h = plan.heightAt(p0.x + dx, p0.z + dz);
     if (h > sh) { sh = h; sx = p0.x + dx; sz = p0.z + dz; }
   }

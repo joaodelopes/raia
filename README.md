@@ -2,7 +2,7 @@
 
 Jogo de estratégia e construção de reino passado na Raia Alentejana. PWA para browser e telemóvel, totalmente offline.
 
-Estado: **passo 3 — fatia jogável de Marvão** (em curso). Por cima do protótipo técnico (relevo real, vegetação, vilas amuralhadas, PWA offline) já há:
+Estado: **passo 3 — Marvão e a campanha pela raia** (em curso). Por cima do protótipo técnico (relevo real, vegetação, vilas amuralhadas, PWA offline) já há:
 
 - 11 edifícios: casa, lenhador, pedreira, monte e seara, moinho de vento, padaria, corticeiro, mercado, armeiro, quartel e torre de vigia
 - cadeias de produção (trigo → farinha → pão; cortiça → moeda; madeira → armas) com colonos a levar os bens pelas estradas
@@ -14,6 +14,7 @@ Estado: **passo 3 — fatia jogável de Marvão** (em curso). Por cima do protó
 - três maneiras de ganhar, à escolha: pelas armas, pela moeda ou pela palavra
 - Castela com vida própria: três vilas que crescem, seis atalaias no meio da raia para ocupar, guarnecer e tomar, e cercos à vila com acampamento, surtida e fome
 - três épocas a sós: Idade Média, século XVI (lagar, misericórdia, casa da pólvora, arcabuzes) e século XVII (fundição, baluartes em estrela, canhões, mosquetes e piques); os cercos passam a trazer canhões que abrem brecha na muralha, e as vilas de Castela podem ser tomadas
+- uma campanha de quatro capítulos, cada um no relevo verdadeiro da sua terra: Marvão (1226), Castelo de Vide (1492), Campo Maior (1640) e Elvas (1658), com objetivos, vizinhos e vilas de Castela próprios; Elvas tem o aqueduto da Amoreira e o forte de Santa Luzia, e acaba nas Linhas de Elvas. Podem jogar-se por qualquer ordem, e cada um ganho deixa materiais aos outros
 - qualidade que se ajusta sozinha ao aparelho (ou à mão, nas definições)
 - território com fronteira, colocação com fantasma (verde/vermelho), menu tátil, pausa e velocidades, gravação automática no dispositivo
 
@@ -30,7 +31,7 @@ npm test               # testes da simulação
 npm run build && npm run servidor  # o jogo e a sala de rivais em http://localhost:8080
 ```
 
-Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
+Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade; `?cap=vide` (ou `marvao`, `campomaior`, `elvas`) abre logo um capítulo.
 
 ## Estrutura
 
@@ -42,6 +43,9 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `src/sim/war.ts` | Incursões, cercos e tropa: caminho à volta das muralhas até ao alvo ou à porta, acampamento, surtida, luta com baixas ao longo do tempo, brecha na porta |
 | `src/sim/castile.ts` | Castela a sós com o jogador: vilas que crescem, atalaias (levantar a torre, guarnição, portagem, território), colunas dos dois lados, por onde vem cada incursão e quando é cerco. Todos os números em `RAIA`, os sítios em `MARVAO` |
 | `src/sim/eras.ts` | As três épocas: o que cada uma pede, custa e traz, e quanto valem a pólvora e as armas novas |
+| `src/sim/chapters.ts` | Os capítulos da campanha: ano, épocas, objetivos, com que se começa, o cerco final, atalaias e vilas de Castela, e o que cada um deixa aos outros |
+| `src/maps.ts`, `src/campaign.ts` | O mapa de cada capítulo (relevo, vila, vizinho, estrada para Castela, aqueduto) e o que já se ganhou, guardado no aparelho |
+| `src/game/landmarks.ts` | Monumentos que já lá estão: o aqueduto de arcos em andares e o forte em estrela |
 | `src/sim/bastion.ts` | Baluartes: encaixe na muralha (rumo e forma saem do traçado), quadrados que ocupam e contorno para desenhar |
 | `src/sim/trade.ts` | Comércio e diplomacia com Castelo de Vide: negócios, carga e viagem das récuas, amizade, presentes, pedidos, aliados e tréguas com Castela |
 | `src/sim/advice.ts` | Avisos: o problema, porque acontece e o que o resolve (construir, retomar, mudar um colono, ver no mapa) |
@@ -50,7 +54,7 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `src/sim/grid.ts` | A grelha de 7 m, alinhada com a Câmara e o castelo: lotes dos edifícios (frente, fundo, porta, quatro rotações) e caminhos em ângulo reto |
 | `src/game/ramparts.ts` | Desenho das muralhas livres com os módulos do Blender: panos, cubelos nos cantos, torres às portas, bandeiras e obra em curso |
 | `src/game/bastions.ts`, `src/game/cannons.ts` | Baluartes gerados do contorno (escarpa até ao chão, cordão, canhoneiras, guarita) e a artilharia: peças, coice, fumo, balas; serve também às armas de fogo da tropa |
-| `src/textos-epocas.ts` | Textos das épocas, em português e inglês |
+| `src/textos-epocas.ts`, `src/textos-campanha.ts` | Textos das épocas e da campanha, em português e inglês |
 | `src/game/troops.ts` | Tropa e castelhanos à vista, com o equipamento de cada época: coluna em marcha, linhas na luta, besteiros nas torres com setas, quem cai, a fuga e a festa; os aliados chegam pela estrada com pendões verdes |
 | `src/game/caravans.ts` | Récuas de mulas à vista: esperam carga à porta da Câmara, saem pela porta da vila e seguem a estrada de Castelo de Vide |
 | `src/audio/` | Som sem ficheiros: `samples.ts` calcula os sons e os instrumentos (sino, ferramentas, bichos, batalha, viola, flauta, coro), `music.ts` tem as peças escritas em notas e `sound.ts` mistura tudo com Web Audio, pela distância à câmara |
@@ -68,7 +72,7 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `src/sim/rivals.ts`, `src/sim/score.ts`, `src/sim/seats.ts` | Sala de rivais: ataques, tréguas e trocas entre jogadores, pontos (100 para ganhar) e os oito sítios |
 | `src/net/` | A sala: canal de presença (`channel.ts`), a ligação a um servidor próprio (`socket.ts`), partida partilhada e recados com confirmação (`session.ts`), a vila escrita em poucas letras (`snapshot.ts`) e a ligação ao jogo (`room.ts`) |
 | `server/` | Servidor próprio: entrega `dist/` e junta os jogadores (`servidor.ts`); a sala em memória, sem regras do jogo (`sala.ts`) |
-| `src/game/lobby.ts` | Ecrã de entrada e sala de espera |
+| `src/game/lobby.ts` | Ecrã de entrada, mapa da campanha e sala de espera |
 | `src/game/towns.ts`, `src/game/rivaltowns.ts`, `src/game/frontier.ts` | Vilas que não são a nossa, desenhadas no mapa com nome: as dos rivais, e as de Castela com as atalaias e o acampamento do cerco |
 | `src/pace.ts` | Mede os quadros por segundo e baixa ou sobe a qualidade quando é preciso |
 | `tests/` | Testes da simulação (Vitest) |
@@ -86,6 +90,8 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `src/i18n.ts` | Português e inglês |
 | `public/data/terrain.*` | Recorte do relevo (gerado por `tools/dem.py`) |
 | `public/data/rios.json` | Linhas de água traçadas do relevo por `tools/rivers.py` (enchimento de depressões, escoamento D8, área drenada) |
+| `public/data/mapa_*.json` | Relevo e rios de Castelo de Vide, Campo Maior e Elvas, por `tools/mapas.py` (em centímetros, só com as diferenças; tira a barragem do Caia, que é de 1967, e alisa os telhados das vilas de agora) |
+| `public/ui/raia.webp` | O mapa da raia da campanha, por `tools/mapa_raia.py` |
 | `public/tex/*.jpg` | Texturas próprias, desenhadas em código por `tools/textures.py` (que também gera `src/texmeta.ts`) |
 | `public/ui/*.webp` | Miniaturas dos edifícios para o menu, fotografadas dos modelos 3D por `tools/miniaturas.mjs` |
 | `public/models/casa_*` | Casas alentejanas modeladas no Blender por `tools/blender/casas.py`: telha de canudo uma a uma, molduras, portadas e chaminé, cozidas (cor, sombra e relevo) para uma malha leve |
@@ -144,4 +150,6 @@ RAIA_ONLY=padaria,seara ~/bpyenv/bin/python tools/blender/edificios.py  # só al
 
 ## Dados
 
-Relevo: Copernicus DEM GLO-30 © DLR e.V. 2010-2014 e © Airbus Defence and Space GmbH 2014-2018, fornecido no âmbito do COPERNICUS pela União Europeia e ESA.
+Relevo: Copernicus DEM GLO-30 © DLR e.V. 2010-2014 e © Airbus Defence and Space GmbH 2014-2018, fornecido no âmbito do COPERNICUS pela União Europeia e ESA. Linha de fronteira do mapa da campanha: Natural Earth (domínio público).
+
+O que não é fiel na campanha: as vilas de Castela têm nomes verdadeiros, mas ficam na beira de cada mapa, que acaba antes da fronteira; as atalaias têm nomes de sítios da zona e estão em cabeços verdadeiros, mas não onde houve torres; o aqueduto da Amoreira segue o vale certo e chega aos 31 m, com um traçado aproximado.

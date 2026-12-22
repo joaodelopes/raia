@@ -37,7 +37,7 @@
     /* Em cima: recursos, gente, defesa, incursões */
     .top { top: var(--t); left: var(--l); right: var(--r); display: flex; justify-content: flex-end; gap: 10px; pointer-events: none; }
     .top .bar { display: flex; align-items: center; height: 48px; padding: 0 8px; pointer-events: auto; }
-    .top .bar:first-child { position: absolute; left: 50%; transform: translateX(-50%); }
+    .top .bar:first-child { margin: 0 auto; }
     .bar .group { display: flex; } .bar .group + .group { border-left: 1px solid var(--line); margin-left: 6px; padding-left: 6px; }
     .chip { display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; height: 36px; font-size: 15px; white-space: nowrap; }
     .chip b { font-variant-numeric: tabular-nums; min-width: 1.2em; } .chip .ic svg { width: 24px; height: 24px; }
@@ -143,6 +143,14 @@
     @media (max-width: 860px) and (orientation: portrait) { .title { padding: 8px; } .title:has(> .front) { align-items: end; padding-bottom: 5vh; } .lobby { grid-template: 'map' 'side' 'rules' / 1fr; padding: 12px; gap: 12px; } .title .pin { font-size: 11px; } .pin span { max-width: 84px; overflow: hidden; text-overflow: ellipsis; } .front { padding: 20px; } }
     @media (max-height: 479px) { .front { width: min(620px, 100%); grid-template-columns: 1fr 1.3fr; align-items: center; padding: 16px 20px; } .front h1 { font-size: 44px; } .front > .choices { grid-column: 2; grid-row: 1 / 4; } .lobby { gap: 12px; padding: 12px; } .title { padding: 8px; } }
 
+    /* Campanha: o mapa da raia e os capítulos */
+    .lobby.campaign { width: min(980px, 100%); grid-template: 'map side' 1fr / auto 1fr; } .campaign .map { height: min(560px, calc(100dvh - 68px)); aspect-ratio: .776; background: #a9b86a center / auto 100%; } .campaign .land { position: absolute; top: 0; bottom: 0; left: 50%; aspect-ratio: .842; transform: translateX(-50%); }
+    .title .pin.chap { --c: #c8442c; font-size: 14px; line-height: 1.15; } .pin.chap i { width: 32px; height: 32px; font-size: 15px; } .pin.chap div { position: absolute; left: calc(100% + 6px); text-align: left; } .pin.chap.lab-w div { left: auto; right: calc(100% + 6px); text-align: right; white-space: normal; } .pin.chap.lab-w span { display: block; width: min-content; min-width: 58px; } .pin.chap small { display: block; font-size: 12px; } .title .pin.chap.won { --c: #b98a1e; } .pin.chap.won i { background: var(--c); border-color: #fff; color: #fff; } .pin.chap.mine i { width: 42px; height: 42px; font-size: 19px; }
+    .chapter { display: grid; gap: 10px; align-content: start; } .chapter .over { color: var(--gold); font-weight: 600; font-size: 13px; } .chapter h1 { font-size: 30px; line-height: 1.05; } .chapter p { margin: 0; line-height: 1.45; } .campaign .side { grid-template-rows: auto 1fr; } .campaign .side .big small { display: block; font-size: 12.5px; font-weight: 500; opacity: .85; }
+    .steps4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .gift { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .gift b { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); font-size: 14px; } .gift .ic svg { width: 20px; height: 20px; display: block; } .title .steps4 button { min-height: 40px; background: rgba(255,255,255,.08); justify-content: center; } .title .steps4 button.won { color: var(--gold); } .title .steps4 button.on { background: var(--ink); color: #20302a; }
+    @media (max-width: 860px) and (orientation: portrait) { .lobby.campaign { grid-template: 'map' 'side' / 1fr; } .campaign .map { height: auto; width: 100%; aspect-ratio: 1.12; } .chapter h1 { font-size: 26px; } }
+    @media (max-height: 479px) { .sheet > button.primary.big:last-child { position: sticky; bottom: 0; } .campaign .map { height: calc(100dvh - 42px); aspect-ratio: .842; } .chapter { gap: 6px; } .chapter h1 { font-size: 23px; } .chapter p { font-size: 13.5px; line-height: 1.35; } .title .campaign button.big { min-height: 46px; } .title .steps4 button { min-height: 32px; } }
+
     /* Rivais: nomes no mapa, classificação, cartões e janelas */
     .tags { position: fixed; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; } .tag { font: inherit; font-weight: 700; font-size: 13px; color: var(--ink); position: absolute; left: 0; top: 0; pointer-events: auto; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px 5px 8px; border: 1px solid var(--line); border-radius: 11px; background: rgba(24,31,30,.82); white-space: nowrap; box-shadow: 0 3px 10px rgba(0,0,0,.3); } .tag b { color: var(--gold); } .tag small { color: var(--dim); font-weight: 500; font-size: 12px; } .tag.away, .away .who { opacity: .55; }
     .tag i, .dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(255,255,255,.85); box-sizing: border-box; flex: none; display: inline-block; }
@@ -171,7 +179,7 @@
     .need .mark { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); box-sizing: border-box; display: grid; place-items: center; } .need.done .mark { background: var(--green); border-color: var(--green); color: #fff; } .need.done .mark svg { width: 12px; height: 12px; } .need.done .what { color: var(--dim); } .need.done b { color: var(--green); }
     .sheet.age { justify-items: center; text-align: center; } .sheet.age .year { font-size: 15px; font-weight: 700; letter-spacing: 3px; color: var(--dim); } .sheet.age .novel { width: 100%; text-align: left; } .sheet.age h3 { justify-self: start; } .sheet.age button { justify-self: stretch; }
 
-    @media (max-width: 1360px) { .top .bar:first-child { position: static; transform: none; margin-right: auto; } }
+    @media (max-width: 1360px) { .top .bar:first-child { margin-left: 0; } }
     /* Com o menu aberto, os comandos sobem para não ficarem por baixo dele. */
     @media (min-width: 1024px) and (max-width: 1479px) and (min-height: 620px) { #gamehud:has(.dock:not(.hidden)) :is(.speed, .camctl) { bottom: calc(var(--b) + 194px); } }
     @media (min-width: 1024px) and (max-width: 1239px) { .late .chip { padding: 0 5px; gap: 4px; font-size: 13.5px; } .late .chip .ic svg { width: 20px; height: 20px; } }

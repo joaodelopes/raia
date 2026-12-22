@@ -6,12 +6,16 @@ import { ERAS } from './eras';
 export type Task =
   | { kind: 'build'; type: BuildingType; n: number }
   | { kind: 'stock'; res: Resource; n: number }
-  | { kind: 'settlers' | 'soldiers' | 'raids' | 'walled' | 'trips' | 'friend' | 'helped' | 'posts' | 'villages' | 'era' | 'guns'; n: number };
+  | { kind: 'post'; id: string; n: number }
+  | { kind: 'settlers' | 'soldiers' | 'raids' | 'walled' | 'trips' | 'friend' | 'helped' | 'posts' | 'villages' | 'era' | 'guns' | 'sieges' | 'lines'; n: number };
 
 /** Uma maneira de chegar ao fim: pelas armas, pela moeda ou pela palavra. */
 export interface Path { id: 'guerra' | 'comercio' | 'diplomacia'; tasks: Task[] }
-/** `paths`: além das tarefas, basta cumprir um destes caminhos. `solo`: só a sós com Castela, não na sala. */
-export interface Goal { id: string; tasks: Task[]; paths?: Path[]; reward?: Partial<Stock>; solo?: boolean }
+/**
+ * `paths`: além das tarefas, basta cumprir um destes caminhos. `solo`: só a sós com Castela, não na sala.
+ * `finale`: enquanto for o objetivo em curso, vem o grande cerco com que o capítulo acaba (Ground.finale).
+ */
+export interface Goal { id: string; tasks: Task[]; paths?: Path[]; reward?: Partial<Stock>; solo?: boolean; finale?: boolean }
 
 const toEra = (n: number): Task[] => [...ERAS[n].need, { kind: 'era', n }];
 
@@ -45,7 +49,8 @@ export function taskProgress(t: Task, g: Game): number {
   const v = t.kind === 'build' ? g.count(t.type) : t.kind === 'stock' ? Math.floor(g.s.stock[t.res])
     : t.kind === 'settlers' ? g.s.settlers : t.kind === 'walled' ? g.walls.sheltered : t.kind === 'soldiers' ? g.s.soldiers + (g.castile?.away ?? 0)
     : t.kind === 'posts' ? g.castile?.held('nossa').length ?? 0 : t.kind === 'villages' ? g.castile?.conquered.length ?? 0
-    : t.kind === 'era' ? g.era : t.kind === 'guns' ? g.guns
+    : t.kind === 'post' ? Number(g.castile?.held('nossa').some(p => p.id === t.id) ?? false)
+    : t.kind === 'era' ? g.era : t.kind === 'guns' ? g.guns : t.kind === 'sieges' ? g.castile?.s.held ?? 0 : t.kind === 'lines' ? Number(!!g.s.last?.won)
     : t.kind === 'trips' ? g.s.trade.done : t.kind === 'friend' ? Math.floor(g.s.trade.friend) : t.kind === 'helped' ? g.s.trade.helped : g.s.raidsSurvived;
   return Math.min(t.n, v);
 }

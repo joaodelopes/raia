@@ -1,11 +1,12 @@
 import { store } from './store';
 import { seatLetter } from './sim/seats';
 import * as epocas from './textos-epocas';
+import * as campanha from './textos-campanha';
 export type Lang = 'pt' | 'en';
 
 const dict = {
   pt: {
-    ...epocas.pt,
+    ...epocas.pt, ...campanha.pt,
     loading: 'A carregar o relevo…',
     quality: 'Qualidade', volFx: 'Sons', volMusic: 'Música', auto: 'Automática', slowGame: 'O jogo está a custar a este aparelho. Na qualidade leve fica mais rápido, sem sombras. A partida continua onde está.', slowGo: 'Passar a leve', slowStay: 'Ficar assim', high: 'Alta', low: 'Baixa',
     trees: 'árvores', offlineReady: 'Pronto para jogar offline',
@@ -103,7 +104,7 @@ const dict = {
     win_guerra: 'Marvão está de pé!', win_comercio: 'Marvão, terra de mercadores!', win_diplomacia: 'Marvão, terra de amigos!', winText: 'Em {m} minutos ergueste o castelo e as muralhas, juntaste {c} colonos e repeliste {r} incursões.', keepPlaying: 'Continuar a jogar'
   },
   en: {
-    ...epocas.en,
+    ...epocas.en, ...campanha.en,
     loading: 'Loading terrain…',
     quality: 'Quality', volFx: 'Sounds', volMusic: 'Music', auto: 'Automatic', slowGame: 'This device is struggling with the game. Light quality runs faster, without shadows. Your match carries on where it is.', slowGo: 'Switch to light', slowStay: 'Stay like this', high: 'High', low: 'Low',
     trees: 'trees', offlineReady: 'Ready to play offline',
@@ -206,14 +207,20 @@ export type Key = keyof typeof dict['pt'];
 
 let lang: Lang = (store.get('raia.lang') as Lang) || (navigator.language.startsWith('pt') ? 'pt' : 'en');
 
-let town = 'Marvão';
+let town = 'Marvão', neighbour = 'Castelo de Vide', chapter = '';
 /** Na sala joga-se noutros sítios: os textos passam a falar da terra do jogador. */
 export function setTown(name: string) { town = name; }
 export const getTown = () => town;
+/** O capítulo em que se está tem um texto só seu para esta chave? */
+export const hasOwn = (k: string) => !!chapter && `${chapter}.${k}` in dict[lang];
+/** Num capítulo da campanha: a terra, o vizinho e os textos próprios (chaves `<capítulo>.<chave>`). */
+export function setChapter(id: string, home: string, near: string) { chapter = id; town = home; neighbour = near; }
 
 export function t(k: Key, vars?: Record<string, string | number>): string {
-  let s: string = dict[lang][k];
-  if (town !== 'Marvão') s = s.replaceAll('Marvão', () => town);
+  const all = dict[lang] as Record<string, string>, own = chapter && all[`${chapter}.${k}`];
+  let s = own || all[k];
+  // Os textos comuns falam de Marvão e de Castelo de Vide: noutra terra, trocam-se os dois nomes de uma vez.
+  if (!own && !k.includes('.') && (town !== 'Marvão' || neighbour !== 'Castelo de Vide')) s = s.replace(/Marvão|Castelo de Vide/g, m => (m === 'Marvão' ? town : neighbour));
   if (vars) for (const [a, b] of Object.entries(vars)) s = s.replace(`{${a}}`, () => String(b));
   return s;
 }

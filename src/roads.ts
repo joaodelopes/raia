@@ -84,7 +84,7 @@ export class Roads {
   /** Da Câmara à estrada de Castelo de Vide, até onde ela sai do território. */
   vide!: Route;
 
-  constructor(private scene: Scene, private terrain: Terrain, private look: Look, private towns: Settlement[]) {
+  constructor(private scene: Scene, private terrain: Terrain, private look: Look, private towns: Settlement[], castile?: P) {
     this.home = towns[0];
     this.ground = (x, z) => terrain.heightAt(x, z);
     const m = new StandardMaterial('estrada', scene);
@@ -145,13 +145,13 @@ export class Roads {
       this.trunk(line[line.length - 1], to, line);
     };
     const gA = this.gateToward(mar, rest[0]?.center ?? mar.center);
-    const east = { x: terrain.xMax - 40, z: mar.summit.z - 400 };
+    const east = castile ?? { x: terrain.xMax - 40, z: mar.summit.z - 400 }; // para onde fica Castela
     const gE = this.gateToward({ ...mar, gates: mar.gates.length > 1 ? mar.gates.filter(g => g !== gA) : mar.gates }, east);
     if (rest[0]) {
       const gB = this.gateToward(rest[0], mar.center);
       leave(gA, gB);
       const gW = rest[0].gates.find(g => g !== gB) ?? gB;
-      this.trunk(gW, { x: terrain.xMin + 40, z: rest[0].center.z + 250 }, []);
+      this.trunk(gW, { x: rest[0].center.x < 0 ? terrain.xMin + 40 : terrain.xMax - 40, z: rest[0].center.z + 250 }, []);
     }
     leave(gE, east);
     this.streets = [...net];

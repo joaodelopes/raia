@@ -1,5 +1,5 @@
 import { BALANCE, BUILDINGS, BuildingType, ENOUGH, POWDER, RESOURCES, Resource, START_STOCK, Stock, emptyStock } from './data';
-import { GOALS, goalDone, pathDone, taskProgress, type Goal } from './goals';
+import { GOALS, goalDone, pathDone, taskProgress, type Goal, type Task } from './goals';
 import { ERAS } from './eras';
 import { bastionAt, type BastionLot } from './bastion';
 import { Rng } from '../noise';
@@ -53,7 +53,7 @@ export type GameEvent =
   | { kind: 'hunger' }
   | { kind: 'siegeIncoming'; raidId: number; strength: number }
   | { kind: 'siege' | 'storm'; strength: number }
-  | { kind: 'siegeOver' }
+  | { kind: 'siegeOver'; relief?: boolean }
   | { kind: 'sortieWon'; lost: number; get: Partial<Stock> }
   | { kind: 'sortieLost'; lost: number; strength: number }
   | { kind: 'breach' | 'gunLost'; n: number }
@@ -75,10 +75,17 @@ export interface Ground {
   trace?: Vec2[]; // o traçado verdadeiro das muralhas (linha fechada)
   site?(type: BuildingType, stage: number): Vec2; // sítio de cada fase das obras com lugar marcado
   raia?: RaiaSites; // as vilas de Castela e as atalaias (só a sós)
-  eras?: { from: number; to: number }; // as épocas por onde a partida passa (sem isto, fica-se na Idade Média)
+  eras?: { from: number; to: number; need?: Task[] }; // as épocas por onde a partida passa (sem isto, fica-se na Idade Média) e, num capítulo, o que é preciso para a última
   goals?: Goal[]; // objetivos próprios, em vez dos de Marvão
+  start?: Start; // com que gente e materiais se começa
+  growth?: number; // multiplica o tempo entre chegadas de colonos
+  finale?: Finale; // o grande cerco com que acaba um capítulo
   streets?: number[]; // ruas que já lá estão no começo e ficam para sempre (largo, ruas das portas, estradas reais)
 }
+
+export interface Start { settlers?: number; soldiers?: number; stock?: Partial<Stock> }
+/** O grande cerco: quantos homens e canhões trazem, quanto aguentam à nossa porta até chegar socorro e com que antecedência se sabe deles. */
+export interface Finale { men: number; guns: number; seconds: number; warn: number }
 
 export interface GameState {
   version: 7;
@@ -110,6 +117,7 @@ export interface GameState {
   raidSpawn: Vec2;
   goal: number;           // objetivo em curso (índice em GOALS)
   won: boolean;
+  last?: { in: number; raid?: number; won?: boolean }; // o grande cerco: segundos até aparecer, qual é, e se já o vencemos
   path?: string;          // o caminho por que se ganhou (guerra, comercio, diplomacia)
 }
 
@@ -157,7 +165,7 @@ export class Game {
     this.grid = new Grid(seat);
     this.fixed = new Set([...PLAZA, ...(ground.streets ?? [])]);
     const fresh: GameState = {
-      version: 7, era: ground.eras?.from ?? 0, time: 0, stock: { ...START_STOCK }, settlers: BALANCE.startSettlers, soldiers: BALANCE.startSoldiers,
+      version: 7, era: ground.eras?.from ?? 0, time: 0, stock: ground.start?.stock ? { ...emptyStock(), ...ground.start.stock } : { ...START_STOCK }, settlers: ground.start?.settlers ?? BALANCE.startSettlers, soldiers: ground.start?.soldiers ?? BALANCE.startSoldiers,
       buildings: [], streets: [], walls: [], wallQueue: [], wallWork: 0, wallStone: 0, carriers: [], raids: [], trade: freshTrade(), threat: 0, raidsSurvived: 0, raidCount: 0, nextId: 1,
       growthTimer: 0, hungerTimer: 0, seed: 20261221, raidSpawn, goal: 0, won: false
     };
@@ -166,13 +174,13 @@ export class Game {
     this.walls = new Walls(this);
     this.war = new War(this, new Rng(this.s.seed + Math.floor(this.s.time)));
     this.trade = new Trade(this, new Rng(this.s.seed + 77 + Math.floor(this.s.time)));
-    if (ground.raia) { this.s.castile ??= freshCastile(ground.raia, this.s.time); this.castile = new Castile(this, ground.raia, new Rng(this.s.seed + 131 + Math.floor(this.s.time))); }
+    if (ground.raia) { this.s.castile ??= freshCastile(ground.raia, this.s.time); this.castile = new Castile(this, ground.raia, new Rng(this.s.seed + 131 + Math.floor(this.s.time))); this.castile.newEra(); }
     const was = this.s.version as number;
     this.s.version = 7;
     if (was < 5 && this.s.goal >= 4) this.s.goal++; // entrou um objetivo novo: as récuas
     if (was < 6 && this.castile && this.s.goal >= 6) this.s.goal++; // e outro: a primeira atalaia
     // As épocas vieram depois: quem estava a acabar (ou já tinha ganhado) segue para o século XVI.
-    if (was < 7 && ground.eras && this.s.goal >= 9) { this.s.goal = 9; this.s.won = false; }
+    if (was < 7 && ground.eras && !ground.goals && this.s.goal >= 9) { this.s.goal = 9; this.s.won = false; }
     // Muralhas de antes de se desenharem à mão: eram "edifícios" em quatro lanços.
     const old = this.s.buildings as (Omit<Building, 'type'> & { type: string })[], sections = old.filter(b => b.type === 'muralha').length;
     if (sections) this.s.buildings = old.filter(b => b.type !== 'muralha') as Building[];
@@ -502,12 +510,14 @@ export class Game {
   get lastEra(): number { return this.ground.eras?.to ?? 0; }
   /** Já se sabe fazer isto? */
   allows(type: BuildingType) { return (BUILDINGS[type].era ?? 0) <= this.era; }
+  /** O que a vila tem de ter para passar a esta época. */
+  eraNeed(era: number): Task[] { return (era === this.lastEra && this.ground.eras?.need) || (ERAS[era]?.need ?? []); }
   /** O que ainda falta para passar à época seguinte: gente e edifícios, depois materiais; null se já se pode. */
   advanceError(): 'last' | 'busy' | 'need' | 'siege' | 'cost' | null {
     const next = ERAS[this.era + 1];
     if (!next || this.era >= this.lastEra) return 'last';
     if (this.s.advance !== undefined) return 'busy';
-    if (next.need.some(t => taskProgress(t, this) < t.n)) return 'need';
+    if (this.eraNeed(this.era + 1).some(t => taskProgress(t, this) < t.n)) return 'need';
     return this.war.besieged ? 'siege' : this.affordable(next.cost) ? null : 'cost';
   }
   /** Começa as obras da época seguinte na Casa da Câmara. */
@@ -710,7 +720,7 @@ export class Game {
     }
     // Crescimento: chega gente se houver casa e pão.
     s.growthTimer += dt;
-    const every = this.s.buildings.reduce((t, b) => (b.built >= 1 ? t * (BUILDINGS[b.type].growth ?? 1) : t), BALANCE.growthEvery * (this.trade.level >= 3 ? TRADE.growth : 1));
+    const every = this.s.buildings.reduce((t, b) => (b.built >= 1 ? t * (BUILDINGS[b.type].growth ?? 1) : t), BALANCE.growthEvery * (this.ground.growth ?? 1) * (this.trade.level >= 3 ? TRADE.growth : 1));
     if (s.growthTimer >= every) {
       s.growthTimer = 0;
       if (s.settlers + s.soldiers < this.housing && s.stock.pao > 0 && !this.war.besieged) s.settlers++;

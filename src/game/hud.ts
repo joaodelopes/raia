@@ -1,7 +1,7 @@
 import { RESOURCES, BUILDINGS, BuildingType, Resource, Stock } from '../sim/data';
 import { Game, PlaceError } from '../sim/game';
 import { pathDone, taskProgress, type Task } from '../sim/goals';
-import { clock, isTown, landName, getLang, place, setLang, t, tk } from '../i18n';
+import { clock, hasOwn, isTown, landName, getLang, place, setLang, t, tk } from '../i18n';
 import { RES_ICON, UI } from './icons';
 import { advise, maker, stuck, supply, type Cause, type Fix, type Vars } from '../sim/advice';
 import { standing } from '../sim/war';
@@ -12,6 +12,7 @@ import { SEATS } from '../sim/seats';
 import type { Player, Session } from '../net/session';
 import { RAIA } from '../sim/castile';
 import { ERAS, unlocked } from '../sim/eras';
+import type { ChapterId } from '../sim/chapters';
 import { SIDE_COLOR } from './frontier';
 
 export interface HudCallbacks {
@@ -47,7 +48,9 @@ export type Tool = 'rua' | 'muralha';
 /** Definições que vivem fora do jogo (qualidade gráfica, medições). */
 export type Quality = 'auto' | 'high' | 'low';
 /** `quality` é a escolha do jogador; `high` diz se se está a desenhar em qualidade alta. */
-export interface HudSettings { quality: Quality; high: boolean; setQuality(q: Quality): void; stats(): string; sound?: { volume: { fx: number; music: number }; setVolume(what: 'fx' | 'music', v: number): void } }
+export interface HudSettings { quality: Quality; high: boolean; setQuality(q: Quality): void; stats(): string; sound?: { volume: { fx: number; music: number }; setVolume(what: 'fx' | 'music', v: number): void }; campaign?: HudCampaign }
+/** O capítulo que se está a jogar: número, o que herdou dos outros, o que lhes vai deixar e para onde se segue (`go` sem nada volta ao ecrã da campanha). */
+export interface HudCampaign { n: number; year: number; gift: Partial<Stock>; legacy: Partial<Stock>; last: boolean; next?: { id: ChapterId; name: string }; go(id?: ChapterId): void }
 
 /** Separadores do menu de construção, pela ordem em que fazem falta. */
 let TABS: [string, BuildingType[]][] = [
@@ -130,6 +133,8 @@ export class Hud {
 
   /** Nomes por cima do mapa: as vilas dos jogadores, na sala, ou as atalaias e as vilas de Castela. */
   readonly tags = el('div', 'tags');
+
+  private get campaign() { return this.settings.campaign; }
 
   constructor(private game: Game, public cb: HudCallbacks, private settings: HudSettings, private session?: Session) {
     this.root.id = 'gamehud';
@@ -675,7 +680,7 @@ export class Hud {
 
   private taskLabel(k: Task) {
     return k.kind === 'build' ? tk('b_' + k.type) : k.kind === 'stock' ? tk('r_' + k.res) : k.kind === 'settlers' ? t('settlers') : k.kind === 'soldiers' ? t('soldiers') : k.kind === 'walled' ? t('walled')
-      : k.kind === 'trips' ? t('trips') : k.kind === 'friend' ? t('friendship') : k.kind === 'helped' ? t('helped') : k.kind === 'posts' ? t('posts') : k.kind === 'villages' ? t('villages') : k.kind === 'era' ? tk('eraGo_' + ERAS[k.n].id) : k.kind === 'guns' ? t('guns') : t('raidsRepelled');
+      : k.kind === 'trips' ? t('trips') : k.kind === 'friend' ? t('friendship') : k.kind === 'helped' ? t('helped') : k.kind === 'posts' ? t('posts') : k.kind === 'villages' ? t('villages') : k.kind === 'era' ? tk('eraGo_' + ERAS[k.n].id) : k.kind === 'guns' ? t('guns') : k.kind === 'post' ? t('holdPost', { o: place(k.id) }) : k.kind === 'sieges' ? t('sieges') : k.kind === 'lines' ? t('lines') : t('raidsRepelled');
   }
 
   private renderGoals() {
@@ -706,6 +711,8 @@ export class Hud {
       if (k.kind === 'era' && !done) { row.classList.add('go'); row.onclick = () => this.eraSheet(); if (soon !== undefined) fill.style.width = `${soon * 100}%`; }
       if (k.kind === 'guns' && !done) { row.classList.add('go'); row.onclick = () => this.suggest('fundicao'); }
       if ((k.kind === 'posts' || k.kind === 'villages') && !done) { row.classList.add('go'); row.onclick = () => this.openRaia(); }
+      if (k.kind === 'post' && !done) { row.classList.add('go'); row.onclick = () => this.openRaia(k.id); }
+      if (k.kind === 'friend' || k.kind === 'helped') { if (!done) { row.classList.add('go'); row.onclick = () => this.openTrade(); } }
       if (k.kind === 'walled' && !done) { row.classList.add('go'); row.onclick = () => this.cb.onTool('muralha', 'make'); }
       body.append(row);
     });
@@ -745,7 +752,7 @@ export class Hud {
     const g = this.game, next = ERAS[g.era + 1], e = g.advanceError();
     if (!next || e === 'last') return;
     const head = el('div', 'head'); head.append(el('h2', '', tk('era_' + next.id)), button('icon', '', () => this.closeModal(), UI.close, t('close')));
-    const list = el('div', 'needs'); list.append(...next.need.map(k => this.needRow(k)));
+    const list = el('div', 'needs'); list.append(...this.game.eraNeed(this.game.era + 1).map(k => this.needRow(k)));
     const cost = el('p', 'costline'); cost.append(t('eraTime', { n: next.seconds }), this.costRow(next.cost));
     cost.querySelectorAll<HTMLElement>('.c').forEach(q => q.classList.toggle('lack', g.s.stock[q.dataset.r as Resource] < Number(q.dataset.n)));
     const go = button('primary big', tk('eraGo_' + next.id), () => { this.closeModal(); this.cb.onEra(); this.update(); }, UI.crown); go.disabled = e !== null;
@@ -878,13 +885,23 @@ export class Hud {
 
   /** Abertura: o que se quer do jogador e como se mexe no mapa. */
   intro(start: () => void) {
-    const steps = el('ol', 'steps');
-    for (const k of ['intro1', 'intro2', 'intro3', ...(this.game.lastEra ? ['intro4'] : [])]) steps.append(el('li', '', tk(k)));
-    this.open('intro', el('h1', '', 'Raia'), el('p', 'lead', t('introLead')), steps, this.controls(), button('primary big', t('start'), () => { this.closeModal(); start(); }, UI.flag));
+    const steps = el('ol', 'steps'), c = this.campaign, own = c && hasOwn('intro4');
+    for (const k of ['intro1', 'intro2', 'intro3', ...((c ? own : this.game.lastEra) ? ['intro4'] : [])]) steps.append(el('li', '', tk(k)));
+    const gift = c && Object.keys(c.gift).length ? [this.costRow(c.gift, 'reward')] : [];
+    for (const g of gift) g.prepend(t('aboutLegacy'));
+    this.open('intro', ...(c ? [el('small', 'over', `${t('chapterN', { n: c.n })} · ${c.year}`)] : []), el('h1', '', c ? tk('title') : 'Raia'), el('p', 'lead', t('introLead')), steps, ...gift, this.controls(), button('primary big', t('start'), () => { this.closeModal(); start(); }, UI.flag));
   }
 
   victory(after: () => void) {
-    const s = this.game.s;
+    const s = this.game.s, c = this.campaign;
+    if (c) {
+      // Fim de um capítulo: o que se fez, o que ele deixa às outras terras, e o que vem a seguir.
+      const left = Object.keys(c.legacy).length ? [this.costRow(c.legacy, 'reward')] : [];
+      for (const g of left) g.prepend(t('aboutLegacy'));
+      this.open('intro', el('small', 'over', `${t('chapterN', { n: c.n })} · ${c.year}`), el('h1', '', tk('winTitle')), el('p', 'lead', tk('winText', { m: Math.round(s.time / 60), c: s.settlers, r: s.raidsSurvived })), ...left, ...(c.last ? [el('p', '', t('campaignEnd'))] : []),
+        button('primary big', c.next ? t('chapterNext', { c: c.next.name }) : t('campaignBack'), () => c.go(c.next?.id), UI.flag), ...(c.next ? [button('ghost', t('campaignBack'), () => c.go())] : []), button('ghost', t('keepPlaying'), () => { this.closeModal(); after(); }));
+      return;
+    }
     this.open('intro', el('h1', '', tk('win_' + (s.path ?? 'guerra'))), el('p', 'lead', t(this.game.lastEra ? 'winEras' : 'winText', { m: Math.round(s.time / 60), c: s.settlers, r: s.raidsSurvived })),
       button('primary big', t('keepPlaying'), () => { this.closeModal(); after(); }, UI.play), button('ghost', t('newGame'), () => this.cb.onNewGame()));
   }
@@ -903,13 +920,14 @@ export class Hud {
       r.append(el('span', '', t(what === 'fx' ? 'volFx' : 'volMusic')), i);
       return r;
     };
-    const ng = button('ghost danger', t(this.session ? 'roomExit' : 'newGame'), () => { if (armed(ng, t(this.session ? 'sure' : 'newGameConfirm'))) this.cb.onNewGame(); });
+    const leave = this.campaign && button('ghost', t('leaveChapter'), () => this.campaign!.go());
+    const ng = button('ghost danger', t(this.session ? 'roomExit' : this.campaign ? 'chapterAgain' : 'newGame'), () => { if (armed(ng, t(this.session ? 'sure' : 'newGameConfirm'))) this.cb.onNewGame(); });
     const head = el('div', 'head'); head.append(el('h2', '', t('settings')), button('icon', '', () => this.closeModal(), UI.close, t('close')));
     this.open('settings', head,
       seg(t('language'), [['pt', 'Português'], ['en', 'English']], getLang(), v => { setLang(v as 'pt' | 'en'); this.renderAll(); this.openSettings(); }),
       seg(t('quality'), [['auto', t('auto')], ['high', t('high')], ['low', t('low')]], this.settings.quality, v => this.settings.setQuality(v as Quality)),
       vol('fx'), vol('music'),
-      el('h3', '', t('controls')), this.controls(), ng, el('small', 'credits', `${t('credits')} · ${this.settings.stats()} ${t('trees')}`));
+      el('h3', '', t('controls')), this.controls(), ...(leave ? [leave] : []), ng, el('small', 'credits', `${t('credits')} · ${this.settings.stats()} ${t('trees')}`));
   }
 
   // ---------- Atualização (4 vezes por segundo) ----------
@@ -951,7 +969,7 @@ export class Hud {
     });
     const wall = !!goal?.tasks.some(k => k.kind === 'walled' && taskProgress(k, g) < k.n), wc = this.cards.querySelector('[data-tool=muralha]');
     if (wc) { wc.classList.toggle('want', wall); wc.querySelector('.badge')!.textContent = g.walls.at.size ? `${Math.round((100 * g.walls.built.size) / g.walls.at.size)}%` : ''; }
-    this.dock.querySelectorAll<HTMLElement>('[data-tab]').forEach((b, i) => b.classList.toggle('want', TABS[i][1].some(q => wanted.has(q)) || (wall && TABS[i][0] === 'defesa') || (TABS[i][0] === 'rivais' && !!s.rivals && (s.rivals.offers.length > 0 || Object.keys(s.rivals.asks).length > 0)) || (TABS[i][0] === 'raia' && (!!hit || !!goal?.tasks.some(k => (k.kind === 'posts' || k.kind === 'villages') && taskProgress(k, g) < k.n))) || (TABS[i][0] === 'vizinhos' && (!!s.trade.ask || !!goal?.tasks.some(k => k.kind === 'trips' && taskProgress(k, g) < k.n)))));
+    this.dock.querySelectorAll<HTMLElement>('[data-tab]').forEach((b, i) => b.classList.toggle('want', TABS[i][1].some(q => wanted.has(q)) || (wall && TABS[i][0] === 'defesa') || (TABS[i][0] === 'rivais' && !!s.rivals && (s.rivals.offers.length > 0 || Object.keys(s.rivals.asks).length > 0)) || (TABS[i][0] === 'raia' && (!!hit || !!goal?.tasks.some(k => (k.kind === 'posts' || k.kind === 'post' || k.kind === 'villages') && taskProgress(k, g) < k.n))) || (TABS[i][0] === 'vizinhos' && (!!s.trade.ask || !!goal?.tasks.some(k => (k.kind === 'trips' || k.kind === 'friend') && taskProgress(k, g) < k.n)))));
     if (this.selected !== null) this.renderInfo();
     // Pedido novo (ou acabado): o separador dos vizinhos muda de cartões.
     if (TABS[this.tab][0] === 'vizinhos' && this.asked !== this.askKey) this.renderDock();

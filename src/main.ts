@@ -7,19 +7,20 @@ import { Fields, FieldWalls } from './fields';
 import { insidePoly } from './vegetation';
 import { setBuilderQuality } from './builder';
 import { Terrain } from './terrain';
-import { Rivers } from './rivers';
 import { GroundClutter } from './clutter';
 import { Vegetation } from './vegetation';
-import { buildSettlement, homeDef, SettlementDef } from './settlement';
+import { buildSettlement } from './settlement';
 import { HouseKit, TreeKit, kitRef } from './models';
 import { RtsCamera } from './camera';
-import { applyI18n, landName, setTown, t } from './i18n';
+import { applyI18n, landName, setChapter, setTown, t } from './i18n';
 import { Pacer } from './pace';
 import { registerSW } from 'virtual:pwa-register';
 import { store } from './store';
 import { startGame } from './game/play';
 import { again, openTitle } from './game/lobby';
-import { SEATS } from './sim/seats';
+import { chapterOf } from './sim/chapters';
+import { aqueduct } from './game/landmarks';
+import { CHAPTER_MAPS, homeMap, loadMap } from './maps';
 
 type Quality = 'high' | 'low';
 const params = new URLSearchParams(location.search);
@@ -27,9 +28,6 @@ const isPhone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width
 /** Escolha do jogador; 'auto' começa pelo que o aparelho costuma aguentar e ajusta a nitidez enquanto se joga. */
 const asked = params.get('q') ?? store.get('raia.q'), auto = asked !== 'high' && asked !== 'low';
 const quality: Quality = auto ? (isPhone || store.get('raia.leve') ? 'low' : 'high') : asked;
-
-/** O vizinho com quem se negoceia, já feito. */
-const CASTELO_DE_VIDE: SettlementDef = { id: 'cvide', name: 'Castelo de Vide', lon: -7.4565, lat: 39.417, wallDrop: 22, castleAtHighEnd: false, outerHouses: 260, seed: 11, townBearing: 90, reachAhead: 150, reachBehind: 60, reachSide: 80 };
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -47,11 +45,10 @@ async function main() {
   setBuilderQuality(high);
 
   const base = import.meta.env.BASE_URL;
-  const relief = Terrain.load(base);
+  const marvao = loadMap(base, homeMap(0)), relief = marvao.then(m => m.terrain);
   // A abertura mostra-se enquanto os modelos chegam: a sós em Marvão, ou na sala, num dos oito lugares.
   const chosen = openTitle(relief);
-  const [full, rivers, kit, trees, fort, edif] = await Promise.all([
-    relief, Rivers.load(base),
+  const [kit, trees, fort, edif] = await Promise.all([
     // Casas modeladas no Blender; se falharem, o casario volta a ser gerado em código.
     params.has('nokit') ? Promise.resolve(undefined) : HouseKit.load(scene, base, high).catch(e => { console.warn('casas', e); return undefined; }),
     params.has('nokit') ? Promise.resolve(undefined) : TreeKit.load(scene, base, high).catch(e => { console.warn('árvores', e); return undefined; }),
@@ -59,8 +56,10 @@ async function main() {
     params.has('nokit') ? Promise.resolve(undefined) : HouseKit.load(scene, base, high, 'edificios', 'edif').catch(e => { console.warn('edifícios', e); return undefined; })
   ]);
 
-  const choice = await chosen, seat = SEATS[choice.seat];
+  const choice = await chosen, chapter = choice.chapter && chapterOf(choice.chapter), map = chapter ? CHAPTER_MAPS[chapter.id] : homeMap(choice.seat);
   if (choice.room) setTown(landName(choice.seat, choice.room.session.land));
+  if (chapter) setChapter(chapter.id, map.home.name, map.neighbour.name);
+  const { terrain: full, rivers } = await (map.file ? loadMap(base, map) : marvao);
   await new Promise(ok => setTimeout(ok, 30)); // deixa pintar a mensagem de espera
   rivers.carve(full); // leito do Sever e das ribeiras escavado no relevo real
   const terrain = full.decimate(high ? 1 : 2);
@@ -75,21 +74,25 @@ async function main() {
   kitRef.edif = edif;
   edif?.brighten('camara', 1.32); // cal acabada de pintar: é o edifício que manda na vila
   fort?.tint(new Color3(1.16, 1.07, 0.92)); // muralhas de granito dourado ao sol, não cinzento
-  const towns = [homeDef(seat), CASTELO_DE_VIDE].map(d => buildSettlement(scene, terrain, d, kit, fort, edif, full));
+  const towns = [map.home, map.neighbour].map(d => buildSettlement(scene, terrain, d, kit, fort, edif, full));
   const mine = towns[0], built = towns.filter(tw => !tw.def.empty);
   // Dentro das muralhas o chão é calçada de granito e terra batida.
   for (const tw of built) terrain.paintPolygon(tw.wall, [0.2, 0.22, 0.08]); // erva entre as casas, com terra batida e pouca rocha
   const streetCells = new Set<string>();
   for (const tw of towns) { const st = buildStreets(scene, terrain, tw.streets, tw.streetW, streetCells); if (st) look.addReceiver(st); }
+  const castile = map.castile && terrain.lonLatToWorld(...map.castile);
   // Estradas reais entre as portas das vilas e a fronteira; os caminhos dos edifícios ligam-se a elas.
-  const roads = new Roads(scene, terrain, look, towns);
+  const roads = new Roads(scene, terrain, look, towns, castile);
   // Campos em mosaico com muros de pedra seca; o terreno pinta cada parcela (seara, lavrado, pousio, vinha).
-  const fields = new Fields(terrain, { towns: towns.map(s => s.wall), water: rivers });
+  // Um forte em estrela conta como uma vila: não há lavouras nem sobreiros lá dentro.
+  const forts = (chapter?.raia.posts ?? []).filter(p => p.fort), keeps = forts.map(p => [0, 1, 2, 3, 4, 5, 6, 7].map(k => ({ x: p.x + Math.cos(k * Math.PI / 4) * 58, z: p.z + Math.sin(k * Math.PI / 4) * 58 })));
+  const fields = new Fields(terrain, { towns: [...towns.map(s => s.wall), ...keeps], water: rivers });
   tmesh.material?.dispose();
   tmesh.material = createTerrainMaterial(scene, high, { tex: fields.texture(scene), grid: fields.grid, size: fields.size });
   const outer = towns.flatMap(tw => tw.outer);
+  const canal = map.aqueduct && aqueduct(scene, look, map.aqueduct.map(p => terrain.lonLatToWorld(...p)), terrain, high);
   const fwalls = new FieldWalls(scene, terrain, fields, (x, z) =>
-    towns.some(tw => insidePoly(tw.wall, x, z, 25)) || rivers.distToWater(x, z) < 10 || roads.near(x, z) || outer.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < 110));
+    towns.some(tw => insidePoly(tw.wall, x, z, 25)) || keeps.some(k => insidePoly(k, x, z, 0)) || rivers.distToWater(x, z) < 10 || roads.near(x, z) || (canal?.near(x, z) ?? 99) < 4 || outer.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < 110));
   for (const s of mine.stages) for (const m of s.mesh.getChildMeshes()) { look.addCaster(m); look.addReceiver(m); }
   for (const c of fwalls.casters) look.addCaster(c);
   for (const c of fwalls.receivers) look.addReceiver(c);
@@ -101,7 +104,7 @@ async function main() {
     detail: high ? 2 : 1,
     nearDist: high ? 340 : 200,
     shadeDist: high ? 520 : 0,
-    exclusions: [{ x: mine.hall.x, z: mine.hall.z, r: 42 }], // clareira onde a vila começa
+    exclusions: [{ x: mine.hall.x, z: mine.hall.z, r: 42 }, ...(canal?.spots ?? []), ...forts.map(p => ({ x: p.x, z: p.z, r: 58 }))], // clareiras onde a vila começa, por baixo dos arcos e nos fortes
     walls: built.map(s => s.wall),
     rivers,
     villages: towns.map(s => ({ x: s.center.x, z: s.center.z })),
@@ -137,17 +140,18 @@ async function main() {
     }
   });
 
+  const back = choice.room ? 'sala' : chapter ? `cap:${chapter.id}` as const : 'solo';
   const hud = startGame(scene, rig, terrain, mine, towns.slice(1), look, roads, veg, fort, {
     quality: auto ? 'auto' : quality, high,
-    setQuality(q) { store.set('raia.q', q); store.remove('raia.leve'); again(choice.room ? 'sala' : 'solo'); },
+    setQuality(q) { store.set('raia.q', q); store.remove('raia.leve'); again(back); },
     stats: () => `${engine.getFps().toFixed(0)} fps · ${veg.count.toLocaleString()}`
-  }, choice.room && { ...choice.room, full });
+  }, choice.room && { ...choice.room, full }, { chapter, castile, canal: canal?.near });
   $('loading').remove();
 
   engine.runRenderLoop(() => scene.render());
   if (auto && !params.has('shot')) keepPace(engine, crisp, () => {
     if (hud.modalOpen) return false; // não tapa a abertura nem os resultados: fica para depois
-    if (high) hud.message(t('slowGame'), () => { store.set('raia.leve', '1'); again(choice.room ? 'sala' : 'solo'); }, [t('slowGo'), t('slowStay')]);
+    if (high) hud.message(t('slowGame'), () => { store.set('raia.leve', '1'); again(back); }, [t('slowGo'), t('slowStay')]);
     return true;
   });
   addEventListener('resize', () => engine.resize());

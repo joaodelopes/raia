@@ -8,6 +8,7 @@ import type { BuildingType } from '../sim/data';
 import { Game, type Ground, type Vec2 } from '../sim/game';
 import { keyOf, type Cell } from '../sim/grid';
 import type { Gun } from './cannons';
+import { starFort, type Fort } from './landmarks';
 import { Towns, type Label, type Mirror, type RGB, type TownScene } from './towns';
 import type { Pad } from './pads';
 import type { Squad } from './troops';
@@ -31,6 +32,7 @@ export class Frontier extends Towns {
   private wait = 0;
   private loose = { list: [] as HouseInstance[], seats: new Map<number, { key: string; pad: Pad }>(), moved: [] as Pad[], zone: POSTS, fields: new Map<number, Mesh>(), cleared: new Set<number>() };
   private postKey = '';
+  private forts = new Map<string, Fort>(); private top = new Map<string, number>(); // altura do mastro de cada atalaia
   private flags = new Map<string, { key: string; lower: () => void }>();
   private tents?: Mesh; private campAt = '';
   /** Os canhões do cerco, o pano de muralha para onde atiram e quanto falta para cada tiro. */
@@ -86,7 +88,15 @@ export class Frontier extends Towns {
     L.list = [];
     this.C.sites.posts.forEach((p, k) => {
       const q = this.C.post(p.id), h = this.game.hall, rot = Math.atan2(h.x - p.x, h.z - p.z);
+      if (p.fort) {
+        // Forte em estrela: a casa do governador ao meio do pátio e as muralhas à volta, que já lá estão desde o começo.
+        const y = this.put(L, { id: k + 1, type: 'quartel', x: p.x, z: p.z, rot, built: 1 }, TINT[q.side], new Set()), { scene, look, veg, view } = this.c;
+        if (!this.forts.has(p.id)) { this.forts.set(p.id, starFort(scene, look, p, rot, (x, z) => view.ground(x, z), veg)); view.cannons.set(p.id, this.forts.get(p.id)!.guns); }
+        this.top.set(p.id, y + HOUSE);
+        return;
+      }
       const y = this.put(L, { id: k + 1, type: 'torre', x: p.x, z: p.z, rot, built: q.up }, TINT[q.side], new Set());
+      this.top.set(p.id, y + TOWER);
       // Ainda sem torre: só as pedras do que lá houve.
       if (q.up <= 0 && edif) {
         L.list.pop();
@@ -160,7 +170,7 @@ export class Frontier extends Towns {
         // Quem defende fica entre a torre e quem chega.
         const yaw = Math.atan2(b.x - at.x, b.z - at.z), mid = { x: at.x + Math.sin(yaw) * 10, z: at.z + Math.cos(yaw) * 10 };
         out.push({ key: p.id, ours: p.side === 'nossa', n: upright(p.men, f, true), ...mid, yaw, form: 'line' }, { key: `b${b.id}`, ours: b.ours, n: upright(b.men, f, false), ...mid, yaw: yaw + Math.PI, form: 'line' });
-      } else out.push({ key: p.id, ours: p.side === 'nossa', n: p.men, ...at, yaw: 0.4, form: 'ring', r: 8.5 });
+      } else out.push({ key: p.id, ours: p.side === 'nossa', n: p.men, ...at, yaw: 0.4, form: 'ring', r: this.forts.has(p.id) ? 15 : 8.5 });
     }
     for (const b of C.s.bands) {
       if (b.fight || !this.near(b, 1400)) continue;
@@ -190,9 +200,9 @@ export class Frontier extends Towns {
       if (key !== this.postKey) { this.postKey = key; this.drawPosts(); redo = true; }
       this.refresh(redo, this.loose.list);
       // Bandeiras: só as que se podem ver.
-      for (const [k, p] of C.sites.posts.entries()) {
-        const q = C.post(p.id), y = this.loose.seats.get(k + 1)!.pad.top;
-        this.raise(p.id, q.side !== 'livre' && q.up >= 1 && this.near(p, 2400) ? p : null, y + TOWER, q.side);
+      for (const p of C.sites.posts) {
+        const q = C.post(p.id);
+        this.raise(p.id, q.side !== 'livre' && q.up >= 1 && this.near(p, 2400) ? p : null, this.top.get(p.id), q.side);
       }
       for (const [k, q] of C.sites.villages.entries()) { const m = this.mirrors.get(VILLAGE + k); this.raise(q.id, m?.shown ? { x: q.x, z: q.z } : null, this.c.view.ground(q.x, q.z) + 9, this.side(q.id)); }
       this.camp();
@@ -218,6 +228,8 @@ export class Frontier extends Towns {
 }
 /** Altura do terraço da torre de vigia, onde fica o mastro. */
 const TOWER = 13.6;
+/** O mesmo no telhado da casa do governador de um forte. */
+const HOUSE = 9;
 
 /** Tenda redonda às riscas, com a porta para −z. */
 function tent(): Builder {

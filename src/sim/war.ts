@@ -1,4 +1,4 @@
-import type { Building, Game, Vec2 } from './game';
+import type { Building, Finale, Game, Vec2 } from './game';
 import { BALANCE, BUILDINGS, POWDER, RESOURCES, WALL, type Resource } from './data';
 import { RAIA } from './castile';
 import { CELL, HUB, cellOf, findPath, keyOf, type Cell } from './grid';
@@ -54,7 +54,9 @@ export class War {
   private get threatRate() { return (BALANCE.threatPerMinute + BALANCE.threatPerWealth * Math.min(BALANCE.threatWealthMax, this.game.wealth)) / 60; }
   /** A próxima incursão: segundos até lá (ao ritmo atual), a força que trará, o que vem fazer e a defesa que vai encontrar. */
   get next(): { seconds: number; strength: number; kind: 'raid' | 'siege' | 'post'; post?: string; defence: number } {
-    const s = this.game.s, C = this.game.castile, post = C?.barrier(), siege = !post && this.willSiege;
+    const s = this.game.s, C = this.game.castile, f = this.finale;
+    if (f && s.last) return { seconds: Math.max(0, s.last.in), strength: f.men, kind: this.game.walls.shelters(this.game.hall.lot) ? 'siege' : 'raid', defence: this.defence };
+    const post = C?.barrier(), siege = !post && this.willSiege;
     return {
       seconds: Math.max(0, BALANCE.firstRaidGrace - s.time, s.trade.truce) + (BALANCE.raidAt - s.threat) / this.threatRate,
       strength: this.strength + (siege ? RAIA.siege.extra : 0),
@@ -98,9 +100,35 @@ export class War {
   /** Defesa contra o próximo ataque: a de sempre, mais a muralha se o alvo estiver lá dentro. */
   get defence() { return this.game.defence + this.game.trade.allies + (this.game.walls.shelters(this.target.lot) ? WALL.defence : 0); }
 
+  /** O grande cerco com que o capítulo acaba, se já for a vez dele: até lá, as outras incursões ficam à espera. */
+  get finale() { const g = this.game; return g.goals[g.s.goal]?.finale && !g.s.last?.won ? g.ground.finale : undefined; }
+  private stepFinale(f: Finale, dt: number) {
+    const s = this.game.s, last = (s.last ??= { in: f.warn });
+    if (last.raid !== undefined) {
+      if (s.raids.some(r => r.id === last.raid)) return;
+      s.last = { in: f.warn * 1.6 }; // entraram na vila, levaram o que quiseram e vão voltar
+      return;
+    }
+    if ((last.in -= dt) > 0) return;
+    const raid: Raid = { id: s.nextId++, x: s.raidSpawn.x, z: s.raidSpawn.z, home: { ...s.raidSpawn }, targetId: this.target.id, strength: f.men, siege: { on: false, left: f.seconds, wear: 0, guns: f.guns } };
+    last.raid = raid.id;
+    if (this.game.castile) this.game.castile.s.sieges++;
+    s.raids.push(raid);
+    this.game.events.push({ kind: 'siegeIncoming', raidId: raid.id, strength: f.men });
+  }
+  /** Um cerco que acabou bem para nós. */
+  private lifted(r: Raid) {
+    const { s, castile } = this.game;
+    s.raidsSurvived++;
+    s.raids = s.raids.filter(o => o !== r);
+    if (castile) castile.s.held = (castile.s.held ?? 0) + 1;
+    if (s.last?.raid === r.id) s.last.won = true;
+  }
+
   step(dt: number) {
-    const s = this.game.s;
-    if (s.time >= BALANCE.firstRaidGrace && !(s.trade.truce > 0) && !this.besieged && (s.threat += dt * this.threatRate) >= BALANCE.raidAt) { s.threat = 0; this.spawn(); }
+    const s = this.game.s, f = this.finale;
+    if (f) this.stepFinale(f, dt);
+    else if (s.time >= BALANCE.firstRaidGrace && !(s.trade.truce > 0) && !this.besieged && (s.threat += dt * this.threatRate) >= BALANCE.raidAt) { s.threat = 0; this.spawn(); }
     if (this.seen !== this.game.walls.version) { // a muralha mudou: quem ainda vem a caminho procura outra entrada
       this.seen = this.game.walls.version;
       for (const r of s.raids) if (!r.fight && !r.siege?.on) r.path = undefined;
@@ -214,9 +242,8 @@ export class War {
     this.bombard(r, dt);
     if (!r.siege) return;
     if (q.left > 0) return;
-    s.raidsSurvived++;
-    s.raids = s.raids.filter(o => o !== r);
-    events.push({ kind: 'siegeOver' });
+    this.lifted(r);
+    events.push({ kind: 'siegeOver', relief: s.last?.raid === r.id });
   }
   /** Quanto os nossos canhões atrapalham os deles. */
   private get cover() { return this.game.powder ? this.game.guns : 0; }
@@ -256,8 +283,7 @@ export class War {
   private settleSortie(r: Raid) {
     const s = this.game.s, f = r.fight!;
     if (f.win) {
-      s.raidsSurvived++;
-      s.raids = s.raids.filter(q => q !== r);
+      this.lifted(r);
       for (const [k, n] of Object.entries(RAIA.siege.loot)) s.stock[k as Resource] += n;
       this.game.events.push({ kind: 'sortieWon', lost: f.fallen, get: RAIA.siege.loot });
       return;
@@ -280,7 +306,7 @@ export class War {
   private settle(r: Raid) {
     const s = this.game.s, f = r.fight!, t = this.at(r.targetId) ?? this.game.hall;
     if (r.from && this.game.rivals) { this.game.rivals.settle(r); if (!f.win && r.gate) this.breach(r.gate); return; }
-    if (f.win) { s.raidsSurvived++; this.game.events.push({ kind: 'raidRepelled', strength: r.strength, lost: f.fallen }); return; }
+    if (f.win) { s.raidsSurvived++; if (s.last?.raid === r.id) s.last.won = true; this.game.events.push({ kind: 'raidRepelled', strength: r.strength, lost: f.fallen }); return; }
     if (r.gate) this.breach(r.gate);
     else if (t.type === 'camara') for (const k of RESOURCES) s.stock[k] = Math.floor(s.stock[k] * 0.66); // saque: perde um terço do que está guardado
     else { s.buildings = s.buildings.filter(b => b !== t); this.game.touch(); }

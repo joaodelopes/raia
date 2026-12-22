@@ -7,7 +7,7 @@ export const RAIA = {
   growEvery: 480, sizeMax: 8,          // segundos que uma vila leva a crescer um degrau, e o maior tamanho
   firstMove: 900, moveEvery: 420,      // quando Castela ocupa a primeira atalaia livre, e de quanto em quanto tempo tenta outra
   watchEvery: 300,                     // segundos para chegar mais um homem a cada atalaia deles
-  tower: 3,                            // o que a torre soma à guarnição
+  tower: 3, fort: 10,                  // o que a torre soma à guarnição, e um forte em estrela
   cost: { madeira: 3, pedra: 5 } as Partial<Stock>, raise: 30, // levantar a torre numa atalaia livre: materiais e segundos
   pace: 9,                             // m/s da nossa tropa em viagem, sem carga
   men: 8,                              // homens que cabem numa atalaia nossa
@@ -20,10 +20,14 @@ export const RAIA = {
   town: { wall: 4, high: 4, gun: 4, reach: 700, toll: 9, back: 8 } // tomar uma vila deles: muralha (e a das grandes), quanto vale um canhão nosso, terra, portagem e força de quem a vem buscar
 };
 
-/** Os três caminhos que vêm de Castela: em cada um há uma vila, uma atalaia ao longe e outra à vista da nossa vila. */
-export interface PostSite extends Vec2 { id: string; lane: number; far: boolean }
+/**
+ * Os três caminhos que vêm de Castela: em cada um há uma vila, uma atalaia ao longe e outra à vista da nossa vila.
+ * `fort`: em vez de uma torre, um forte em estrela (Santa Luzia, em Elvas).
+ */
+export interface PostSite extends Vec2 { id: string; lane: number; far: boolean; fort?: boolean }
 export interface VillageSite extends Vec2 { id: string; name: string; lane: number }
-export interface RaiaSites { posts: PostSite[]; villages: VillageSite[] }
+/** `back`: o lado de Castela, de onde vem quem quer retomar uma vila perdida (nascente, se não se disser). */
+export interface RaiaSites { posts: PostSite[]; villages: VillageSite[]; back?: Vec2 }
 
 /**
  * A raia de Marvão. As atalaias ficam em cabeços verdadeiros do relevo; as vilas têm nomes de aldeias que existem do
@@ -50,7 +54,7 @@ export interface Village { id: string; size: number; grow: number }
 export interface PostFight { t: number; dur: number; win: boolean; lostIn: number; lostOut: number }
 /** Homens em viagem entre uma vila e uma atalaia (nossos ou deles). */
 export interface Band extends Vec2 { id: number; ours: boolean; men: number; guns?: number; post: string; path: Vec2[]; back?: boolean; raid?: boolean; fight?: PostFight }
-export interface CastileState { villages: Village[]; posts: Post[]; bands: Band[]; moveIn: number; sieges: number }
+export interface CastileState { villages: Village[]; posts: Post[]; bands: Band[]; moveIn: number; sieges: number; /** Cercos aguentados. */ held?: number }
 
 export type CastileEvent =
   | { kind: 'postOurs' | 'postTheirs' | 'postAttack' | 'postHeld' | 'postLost' | 'postWon' | 'postFail' | 'postJoin'; post: string; men: number; lost?: number }
@@ -63,7 +67,7 @@ export type PostError = 'men' | 'out' | 'siege' | 'cost' | 'full' | 'far' | 'gun
 /** Castela no começo; num jogo gravado antes de haver vilas, já com o tamanho que teriam (`time` em segundos). */
 export const freshCastile = (sites: RaiaSites, time = 0): CastileState => ({
   villages: sites.villages.map((v, k) => ({ id: v.id, size: Math.min(RAIA.sizeMax, 1 + Math.floor(time / RAIA.growEvery)), grow: k * 90 })),
-  posts: sites.posts.map(p => ({ id: p.id, side: 'livre', men: 0, up: 0, toll: 0, watch: 0 })),
+  posts: sites.posts.map(p => ({ id: p.id, side: 'livre', men: 0, up: p.fort ? 1 : 0, toll: 0, watch: 0 })),
   bands: [], moveIn: Math.max(RAIA.firstMove - time, 240), sieges: 0
 });
 
@@ -79,7 +83,7 @@ export const upright = (men: number, f: PostFight | undefined, inside: boolean) 
  */
 export class Castile {
   constructor(private game: Game, readonly sites: RaiaSites, private rng: Rng) {}
-  /** Anos novos, vida nova: no século XVII já se podem tomar as vilas deles. */
+  /** No século XVII já se podem tomar as vilas deles. */
   newEra() {
     if (this.game.era < 2 || this.s.posts.some(p => p.town)) return;
     for (const v of this.s.villages) this.s.posts.push({ id: v.id, side: 'deles', men: 2 + v.size, up: 1, toll: 0, watch: 0, town: true });
@@ -124,7 +128,7 @@ export class Castile {
   defence(p: Post) {
     const men = Math.round(p.men * (p.side === 'deles' ? this.foe : this.game.arms));
     if (p.town) return men + RAIA.town.wall + ((this.s.villages.find(v => v.id === p.id)?.size ?? 1) >= 6 ? RAIA.town.high : 0);
-    return men + (p.up >= 1 ? RAIA.tower : 0);
+    return men + (p.up < 1 ? 0 : this.site(p.id).fort ? RAIA.fort : RAIA.tower);
   }
   force(men: number, guns = 0) { return Math.round(men * RAIA.force * this.game.arms) + guns * RAIA.town.gun; }
   /** Canhões que podem ir com a tropa: os que estão no armazém, só contra uma vila. */
@@ -191,8 +195,8 @@ export class Castile {
   /** Põe uma coluna castelhana a caminho de uma atalaia, vinda do lado da vila dela. */
   private march(id: string, men: number, raid = false) {
     const to = this.site(id), town = this.post(id).town, w = this.sites.villages.find(q => q.lane === to.lane)!;
-    // Quem vem buscar uma vila perdida vem de mais longe, de Valência de Alcântara.
-    const v = town ? { x: to.x + 900, z: to.z } : w, k = Math.min(1, RAIA.appear / Math.hypot(v.x - to.x, v.z - to.z));
+    // Quem vem buscar uma vila perdida vem de mais longe, de dentro de Castela.
+    const b = this.sites.back ?? { x: 1, z: 0 }, v = town ? { x: to.x + b.x * 900, z: to.z + b.z * 900 } : w, k = Math.min(1, RAIA.appear / Math.hypot(v.x - to.x, v.z - to.z));
     this.s.bands.push({ id: this.game.s.nextId++, ours: false, raid, men, post: id, x: to.x + (v.x - to.x) * k, z: to.z + (v.z - to.z) * k, path: [beside(to, v)] });
   }
   /** A próxima atalaia livre que Castela quer: primeiro as de fora, e só depois as que ficam atrás delas. */
