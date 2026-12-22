@@ -40,6 +40,8 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `src/sim/grid.ts` | A grelha de 7 m, alinhada com a Câmara e o castelo: lotes dos edifícios (frente, fundo, porta, quatro rotações) e caminhos em ângulo reto |
 | `src/game/ramparts.ts` | Desenho das muralhas livres com os módulos do Blender: panos, cubelos nos cantos, torres às portas, bandeiras e obra em curso |
 | `src/game/troops.ts` | Tropa e castelhanos à vista: coluna em marcha, linhas na luta, besteiros nas torres com setas, quem cai, a fuga e a festa |
+| `src/audio/` | Som sem ficheiros: `samples.ts` calcula os sons e os instrumentos (sino, ferramentas, bichos, batalha, viola, flauta, coro), `music.ts` tem as peças escritas em notas e `sound.ts` mistura tudo com Web Audio, pela distância à câmara |
+| `src/game/soundscape.ts` | Liga o jogo aos sons: golpes das ferramentas, obras, rebate da Câmara, horas na igreja, luta |
 | `src/roads.ts` | Ruas e estradas: as da vila seguem a grelha; as estradas reais saem pelas portas e, fora do território, seguem o relevo |
 | `src/roadtiles.ts` | Desenho das ruas da grelha, um ladrilho por quadrado que se liga aos vizinhos (calçada ao pé da Câmara, terra batida mais longe) |
 | `src/game/pads.ts` | Obras na encosta: molda o terreno debaixo de cada edifício (terreiro a meia altura, muro baixo, taludes) e troca essas quadrículas por uma malha fina |

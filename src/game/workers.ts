@@ -56,6 +56,8 @@ export class Workers {
   private time = 0;
   private m = new Matrix(); private t1 = new Matrix(); private t2 = new Matrix();
   private fx: WorkFx;
+  /** Cada golpe de ferramenta, para o som. */
+  onStrike?: (fx: Fx, x: number, z: number) => void;
   /** Último golpe de cada posto (para soltar as faíscas/lascas uma vez por golpe). */
   private beats = new Map<string, number>();
 
@@ -149,7 +151,9 @@ export class Workers {
         if (sp.fx && sp_ && on && dt > 0) {
           const key = `${id}:${i}`, beat = Math.floor(t * sp_);
           if (this.beats.has(key) && this.beats.get(key) !== beat) {
-            this.fx.burst(sp.fx, L.bx + sp.tx * cr + sp.tz * sr, wy + (sp.fy ?? 0.5), L.bz - sp.tx * sr + sp.tz * cr);
+            const hx = L.bx + sp.tx * cr + sp.tz * sr, hz = L.bz - sp.tx * sr + sp.tz * cr;
+            this.fx.burst(sp.fx, hx, wy + (sp.fy ?? 0.5), hz);
+            this.onStrike?.(sp.fx, hx, hz);
           }
           this.beats.set(key, beat);
         }

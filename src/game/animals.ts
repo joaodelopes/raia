@@ -56,6 +56,12 @@ export class Animals {
     return id;
   }
 
+  /** Um bicho ao calhas até `r` metros deste sítio. */
+  near(x: number, z: number, r: number): { kind: AnimalKind; x: number; z: number } | null {
+    const l = [...this.kinds].flatMap(([kind, e]) => e.list.filter(a => Math.hypot(a.x - x, a.z - z) < r).map(a => ({ kind, x: a.x, z: a.z })));
+    return l[Math.floor(Math.random() * l.length)] ?? null;
+  }
+
   removeHerd(id: number) {
     for (const e of this.kinds.values()) e.list = e.list.filter(a => a.herd !== id);
   }

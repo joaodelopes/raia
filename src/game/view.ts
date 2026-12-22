@@ -62,7 +62,7 @@ export class GameView {
   readonly pads: Pads;
   /** Retângulo ocupado por cada modelo (coordenadas locais): centro e meias-medidas, com folga. */
   private bounds = new Map<string, { cx: number; cz: number; hx: number; hz: number }>();
-  private animals: Animals;
+  readonly animals: Animals;
   private workers: Workers;
   private extraTpl = new Map<string, Mesh>();
   private tunics = new Float32Array(3 * 1024);
@@ -468,6 +468,9 @@ export class GameView {
       return { x: c.x + lx * cr + lz * sr, z: c.z - lx * sr + lz * cr, yaw: c.rot + Math.PI };
     });
   }
+
+  /** Avisa a cada golpe de ferramenta (som). */
+  set onStrike(f: NonNullable<Workers['onStrike']>) { this.workers.onStrike = f; }
 
   /** Onde vai um carregador: pela rua do seu edifício, da Câmara para lá ou de volta. */
   private carrierAt(c: Carrier) {

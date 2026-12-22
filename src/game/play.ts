@@ -10,6 +10,8 @@ import { Birds, Butterflies } from './birds';
 import { Flags } from '../flags';
 import { Hud, type HudSettings, type Tool } from './hud';
 import { stronger, type Fix } from '../sim/advice';
+import { Sound } from '../audio/sound';
+import { Soundscape } from './soundscape';
 import { GOALS } from '../sim/goals';
 import type { RtsCamera } from '../camera';
 import { store } from '../store';
@@ -118,11 +120,13 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
     if (!placingType || !spot) return;
     const type = placingType, keep = turned, r = spot === 'marcado' ? game.place(type, 0, 0) : game.build(spot);
     if (typeof r === 'string') { hud.toast(tk('e_' + r), 'bad'); return; }
+    sound.play('pousar', r.x, r.z);
     stopPlacing();
     save();
     if (again) { startPlacing(type); turned = keep; }
   };
   const home = () => rig.flyTo(new Vector3(marvao.hall.x, terrain.heightAt(marvao.hall.x, marvao.hall.z), marvao.hall.z), 150);
+  const sound = new Sound();
   const hud = new Hud(game, {
     onPick: startPlacing,
     onTool: (what, mode) => startTool(what, mode),
@@ -139,7 +143,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
     onZoom: f => rig.zoomBy(f),
     onHome: home,
     onRaid: () => seeRaid()
-  }, settings);
+  }, { ...settings, sound });
   const seeRaid = () => { const r = game.s.raids[0]; if (r) rig.flyTo(new Vector3(r.x, terrain.heightAt(r.x, r.z), r.z), r.fight ? 90 : 220); };
   /** Botão de um aviso: faz (ou mostra) o que resolve o problema. */
   const fix = (f: Fix) => {
@@ -218,6 +222,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
       if (e && e !== 'none') hud.toast(tk('e_' + e), 'bad');
     } else if (!p.ok) { hud.toast(what === 'muralha' ? t('e_wallRoad') : t('noRoad'), 'bad'); return false; } else if (what === 'muralha') game.walls.add(p.cells); else game.pave(p.cells);
     save();
+    { const q = game.grid.center(...c); sound.play('pousar', q.x, q.z, 0.7); }
     zone.mark([], true);
     hud.toolBar(what, mode);
     return true;
@@ -295,8 +300,10 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
   });
 
   const name = (type: BuildingType) => tk('b_' + type);
+  const scape = new Soundscape(sound, game, view, view.animals, cam);
   const handleEvents = () => {
     for (const e of game.drainEvents()) {
+      scape.event(e);
       switch (e.kind) {
         case 'raidIncoming': hud.toast(t('ev_raid', { n: e.strength }), 'bad', hud.remedy('raid')); break;
         case 'raidFight': hud.toast(t('ev_fight'), 'bad', { why: '', fix: { kind: 'raid' } }); break;
@@ -323,6 +330,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
     let n = 0;
     while (acc >= STEP && n++ < 40) { game.step(STEP); acc -= STEP; }
     view.sync(dt * (speed ? 1 : 0));
+    scape.sync(dt, dt * (speed ? 1 : 0));
     showGrid();
     const sc = Math.max(1.0, Math.min(2.2, cam.radius / 110));
     townLife.sync(dt * (speed ? 1 : 0), sc, game.s.settlers);
@@ -339,6 +347,6 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
   if (!saved && !new URLSearchParams(location.search).has('novo')) { setSpeed(0); hud.intro(() => setSpeed(1)); }
 
   // Atalho para testes e depuração.
-  (window as unknown as { raiaGame: unknown }).raiaGame = { game, view, hud, zone, setSpeed, startPlacing, startTool, drawTrace, fix, moveGhost, turnGhost, build, focus: (x: number, z: number) => cam.target.copyFrom(new Vector3(x, terrain.heightAt(x, z), z)) };
+  (window as unknown as { raiaGame: unknown }).raiaGame = { sound, game, view, hud, zone, setSpeed, startPlacing, startTool, drawTrace, fix, moveGhost, turnGhost, build, focus: (x: number, z: number) => cam.target.copyFrom(new Vector3(x, terrain.heightAt(x, z), z)) };
   return game;
 }

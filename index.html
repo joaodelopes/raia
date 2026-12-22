@@ -111,6 +111,8 @@
     .steps li { counter-increment: s; display: grid; grid-template-columns: 28px 1fr; align-items: center; gap: 11px; } .steps li::before { content: counter(s); width: 28px; height: 28px; border-radius: 50%; background: rgba(255,193,69,.2); color: var(--gold); display: grid; place-items: center; font-weight: 700; }
     .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .controls div { display: grid; padding: 8px 11px; border-radius: 11px; background: rgba(255,255,255,.07); } .controls span { color: var(--dim); font-size: 13px; }
     .modal button.big { min-height: 50px; font-size: 17px; } .row { display: flex; justify-content: space-between; align-items: center; } .seg { display: flex; background: rgba(255,255,255,.08); border-radius: 12px; padding: 3px; } .modal .seg button, #gamehud .seg button { height: 34px; padding: 0 14px; } .modal .seg button.on, #gamehud .seg button.on { background: var(--ink); color: #20302a; }
+    input[type=range] { appearance: none; width: 190px; height: 34px; background: none; cursor: pointer; } input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: rgba(255,255,255,.22); } input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: rgba(255,255,255,.22); }
+    input[type=range]::-webkit-slider-thumb { appearance: none; width: 22px; height: 22px; margin-top: -8px; border-radius: 50%; background: var(--gold); } input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--gold); }
     .credits { color: var(--dim); }
 
     @media (max-width: 1360px) { .top .bar:first-child { position: static; transform: none; margin-right: auto; } }

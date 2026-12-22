@@ -1,0 +1,72 @@
+import { cellOf } from '../sim/grid';
+import type { Building, Game, GameEvent } from '../sim/game';
+import type { Sound } from '../audio/sound';
+import type { Animals } from './animals';
+import type { Fx } from './sparks';
+import type { GameView } from './view';
+
+const TOOL: Record<Fx, string> = { lascas: 'machado', cortica: 'cortica', pedra: 'pedra', faiscas: 'bigorna', terra: 'enxada' };
+/** Segundos entre toques das horas na igreja. */
+const HOUR = 170;
+
+/** Liga o que se passa no jogo aos sons: ferramentas, obras, bichos, sinos e batalha. */
+export class Soundscape {
+  private beast = 3; private mill = 1; private hammer = 0; private hour = 60; private rooster = 14; private stork = 8;
+  private coins = 0;
+
+  constructor(private sound: Sound, private game: Game, view: GameView, private animals: Animals, private cam: { target: { x: number; z: number }; radius: number; alpha: number }) {
+    this.coins = game.s.stock.moeda;
+    view.onStrike = (fx, x, z) => sound.play(TOOL[fx], x, z);
+    view.troops.onHit = (x, z, what) => {
+      if (what === 'arrow') sound.play('seta', x, z);
+      else if (what === 'fall') sound.play('queda', x, z);
+      else for (let i = 0; i < 3; i++) sound.play(Math.random() < 0.5 ? 'espada' : 'espada2', x, z, 0.6 + Math.random() * 0.4, i * 0.13 + Math.random() * 0.1);
+    };
+    // Cada botão responde ao dedo.
+    document.addEventListener('click', e => { if ((e.target as HTMLElement).closest?.('#gamehud button, .modal button')) sound.play('toque'); }, true);
+  }
+
+  event(e: GameEvent) {
+    const { sound, game } = this, h = game.hall, r = game.s.raids[0] ?? h;
+    switch (e.kind) {
+      case 'raidIncoming': sound.alarm(h.x, h.z); sound.cue('alarm'); break;
+      case 'raidFight': sound.play('grito', r.x, r.z); break;
+      case 'raidRepelled': sound.play('viva', this.cam.target.x, this.cam.target.z); sound.cue('goal'); break;
+      case 'raidWon': sound.play('desabar', this.cam.target.x, this.cam.target.z); sound.cue('lost'); break;
+      case 'built': sound.cue('built'); break;
+      case 'goal': case 'walled': sound.cue('goal'); break;
+      case 'victory': sound.cue('victory'); for (let i = 0; i < 6; i++) sound.play('sino', this.cam.target.x, this.cam.target.z, 0.7, 0.4 + i * 1.3); break;
+    }
+  }
+
+  /** `dt` = 0 com o jogo em pausa: calam-se as obras e os bichos, ficam o vento e a música. */
+  sync(real: number, dt: number) {
+    const { sound, game, cam } = this, s = game.s;
+    const fight = s.raids.some(r => r.fight), close = game.war.arrives, danger = fight || (close !== null && close < 40);
+    // Com a câmara a rodar à volta do alvo, a direita do ecrã é perpendicular a ela.
+    sound.sync(real, { x: cam.target.x, z: cam.target.z, radius: cam.radius, rx: -Math.sin(cam.alpha), rz: Math.cos(cam.alpha) }, danger);
+    if (!dt || !sound.ready) return;
+    const near = (b: { x: number; z: number }) => Math.hypot(b.x - cam.target.x, b.z - cam.target.z) < 160, any = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)] as T | undefined;
+    const done = (type: Building['type']) => s.buildings.filter(b => b.type === type && b.built >= 1 && near(b));
+    if (cam.radius < 260) {
+      if ((this.beast -= dt) < 0) {
+        this.beast = 1.8 + Math.random() * 4;
+        const a = this.animals.near(cam.target.x, cam.target.z, 110);
+        if (a) sound.play(a.kind === 'ovelha' && Math.random() < 0.45 ? 'chocalho' : a.kind, a.x, a.z, 0.6 + Math.random() * 0.4);
+      }
+      if ((this.hammer -= dt) < 0) {
+        this.hammer = 0.26 + Math.random() * 0.2 + (Math.random() < 0.2 ? 0.7 : 0);
+        const b = any(s.buildings.filter(q => q.built < 1 && q.built > 0 && near(q)));
+        if (b) sound.play('martelo', b.x, b.z, 0.5 + Math.random() * 0.4);
+        else if (s.wallQueue.length && !game.walls.waiting) { const c = game.grid.center(...cellOf(s.wallQueue[0])); sound.play('pedra', c.x, c.z, 0.8); }
+      }
+      if ((this.mill -= dt) < 0) { this.mill = 2.4 + Math.random() * 1.6; const b = any(done('moinho').filter(q => q.working)); if (b) sound.play('ranger', b.x, b.z, 0.6 + Math.random() * 0.4); }
+      if ((this.rooster -= dt) < 0) { this.rooster = 35 + Math.random() * 50; const b = any(done('quinta')); if (b) sound.play('galo', b.x, b.z); }
+      if ((this.stork -= dt) < 0) { this.stork = 25 + Math.random() * 40; const b = any([...done('igreja'), ...done('camara')]); if (b) sound.play('cegonha', b.x, b.z); }
+    }
+    if (s.stock.moeda > this.coins + 0.9) { const b = any(done('mercado')); if (b) sound.play('moeda', b.x, b.z); }
+    this.coins = s.stock.moeda;
+    // As horas: três badaladas na igreja.
+    if (!danger && (this.hour -= dt) < 0) { this.hour = HOUR; const b = s.buildings.find(q => q.type === 'igreja' && q.built >= 1); if (b) for (let i = 0; i < 3; i++) sound.play('sino', b.x, b.z, 1, i * 2.1); }
+  }
+}

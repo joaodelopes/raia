@@ -26,7 +26,7 @@ export interface HudCallbacks {
 /** O que se desenha no chão, quadrado a quadrado. */
 export type Tool = 'rua' | 'muralha';
 /** Definições que vivem fora do jogo (qualidade gráfica, medições). */
-export interface HudSettings { quality: 'high' | 'low'; setQuality(q: 'high' | 'low'): void; stats(): string }
+export interface HudSettings { quality: 'high' | 'low'; setQuality(q: 'high' | 'low'): void; stats(): string; sound?: { volume: { fx: number; music: number }; setVolume(what: 'fx' | 'music', v: number): void } }
 
 /** Separadores do menu de construção, pela ordem em que fazem falta. */
 const TABS: [string, BuildingType[]][] = [
@@ -364,8 +364,8 @@ export class Hud {
     const key = JSON.stringify([list, this.allAdvice]);
     if (key === this.adviceKey) return;
     this.adviceKey = key;
-    // Num telemóvel deitado não cabem os dois: o aviso recolhe o objetivo, que volta quando o aviso passar.
-    if (innerHeight < 480 && this.advice.classList.contains('hidden') === list.length > 0) this.goals.classList.toggle('shut', list.length > 0);
+    // Em ecrãs baixos não cabem os dois: o aviso recolhe o objetivo, que volta quando o aviso passar.
+    if (innerHeight < 720 && this.advice.classList.contains('hidden') === list.length > 0) this.goals.classList.toggle('shut', list.length > 0);
     this.advice.classList.toggle('hidden', !list.length);
     this.advice.replaceChildren(...(this.allAdvice ? list : list.slice(0, 1)).map(a => {
       const e = el('div', a.bad ? 'adv bad' : 'adv'), text = el('div');
@@ -475,11 +475,19 @@ export class Hud {
       r.append(el('span', '', label), s);
       return r;
     };
+    const vol = (what: 'fx' | 'music') => {
+      const r = el('label', 'row'), i = el('input'), s = this.settings.sound;
+      i.type = 'range'; i.min = '0'; i.max = '100'; i.value = String(Math.round((s?.volume[what] ?? 0) * 100));
+      i.oninput = () => s?.setVolume(what, +i.value / 100);
+      r.append(el('span', '', t(what === 'fx' ? 'volFx' : 'volMusic')), i);
+      return r;
+    };
     const ng = button('ghost danger', t('newGame'), () => { if (armed(ng, t('newGameConfirm'))) this.cb.onNewGame(); });
     const head = el('div', 'head'); head.append(el('h2', '', t('settings')), button('icon', '', () => this.closeModal(), UI.close, t('close')));
     this.open('settings', head,
       seg(t('language'), [['pt', 'Português'], ['en', 'English']], getLang(), v => { setLang(v as 'pt' | 'en'); this.renderAll(); this.openSettings(); }),
       seg(t('quality'), [['high', t('high')], ['low', t('low')]], this.settings.quality, v => this.settings.setQuality(v as 'high' | 'low')),
+      vol('fx'), vol('music'),
       el('h3', '', t('controls')), this.controls(), ng, el('small', 'credits', `${t('credits')} · ${this.settings.stats()} ${t('trees')}`));
   }
 
