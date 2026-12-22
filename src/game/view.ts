@@ -11,7 +11,7 @@ import { kitRef, GustPlugin, SwayPlugin } from '../models';
 import { hash2 } from '../noise';
 import { Animals, AnimalKind } from './animals';
 import { Workers } from './workers';
-import { Pads, type Pad } from './pads';
+import { Pads, type Pad, type Rect } from './pads';
 import { idleMatrix, popScale, walkMatrix } from './motion';
 import { Puffs, ResourcePops, puffTexture } from './pops';
 
@@ -34,7 +34,8 @@ const EXTRAS: Partial<Record<BuildingType, [string, number, number, number][]>> 
   quinta: [['horta', -7, 8.5, 0], ['curral', -7, -15.5, 0]],
   casa: [['horta', 0, 7.6, 0]]
 };
-const EXTRA_R: Record<string, number> = { horta: 4.4, curral: 6.4 };
+/** Retângulo da seara da quinta (coordenadas locais). */
+const FIELD = { x0: 1.5, x1: 14.5, z0: -10, z1: 10 };
 /** Edifícios com lume aceso: fumo na chaminé quando trabalham (posição local da chaminé). */
 const SMOKE: Partial<Record<BuildingType, [number, number, number]>> = {
   padaria: [4.5, 5.2, 0], armeiro: [3, 7.8, 1.5], quinta: [-10, 7.2, 0], casa: [2, 8.4, 0.9]
@@ -95,6 +96,8 @@ export class GameView {
     this.carriers.thinInstanceSetBuffer('tint', this.tunics, 3, false);
     this.pads = new Pads(scene, terrain, look);
     roads.ground = (x, z) => this.pads.groundAt(x, z);
+    this.pads.onRoad = (x, z) => roads.near(x, z);
+    this.pads.onChange = (x, z, r) => roads.redrape(x, z, r);
     roads.onPath = (x, z, r) => this.veg?.clearAround(x, z, r); // o caminho abre clareira
     const ground = { heightAt: (x: number, z: number) => this.ground(x, z) };
     this.animals = new Animals(scene, ground, look);
@@ -141,7 +144,7 @@ export class GameView {
       new GustPlugin(m, 0.38); // o vento a passar na seara
       this.fieldMat = m;
     }
-    const X0 = 1.5, X1 = 14.5, Z0 = -10, Z1 = 10, TOP = 0.62, TILE = 4;
+    const X0 = FIELD.x0, X1 = FIELD.x1, Z0 = FIELD.z0, Z1 = FIELD.z1, TOP = 0.62, TILE = 4;
     const rot = body.rotation.y, c = Math.cos(rot), s = Math.sin(rot);
     const { x: bx, y: by, z: bz } = body.position;
     const h = (lx: number, lz: number) => this.ground(bx + lx * c + lz * s, bz - lx * s + lz * c) - by;
@@ -223,15 +226,27 @@ export class GameView {
     const g = this.templates.get(type)!.clone(`fantasma_${type}`)!;
     g.makeGeometryUnique();
     g.setEnabled(true);
-    const mat = new StandardMaterial('fantasma', this.scene);
-    mat.alpha = 0.6; mat.diffuseColor = Color3.White(); mat.specularColor = Color3.Black();
-    g.material = mat;
-    g.getChildMeshes().forEach(c => (c.material = mat));
+    // Laje por baixo, para se ver o espaço que ocupa; tudo à frente do terreno e das árvores.
+    const b = this.yard(type);
+    const slab = MeshBuilder.CreateBox('laje', { width: b.hx * 2 + 1, depth: b.hz * 2 + 1, height: 0.7 }, this.scene);
+    const mat = new StandardMaterial('laje', this.scene);
+    mat.disableLighting = true; mat.alpha = 0.75;
+    slab.position.set(b.cx, -0.35, b.cz); slab.parent = g; slab.material = mat;
+    for (const m of [g, ...g.getChildMeshes()] as Mesh[]) { m.isPickable = false; m.renderingGroupId = 1; m.renderOverlay = true; }
     return g;
   }
 
   setGhostValid(g: Mesh, ok: boolean) {
-    (g.material as StandardMaterial).emissiveColor = ok ? new Color3(0.05, 0.35, 0.05) : new Color3(0.5, 0.05, 0.05);
+    const c = ok ? new Color3(0.45, 1, 0.3) : new Color3(1, 0.12, 0.06);
+    for (const m of [g, ...g.getChildMeshes()]) {
+      m.overlayColor = c; m.overlayAlpha = ok ? 0.12 : 0.5;
+      if (m.name === 'laje') (m.material as StandardMaterial).emissiveColor = c;
+    }
+  }
+
+  disposeGhost(g: Mesh) {
+    g.getChildMeshes().find(m => m.name === 'laje')?.material?.dispose(); // (o resto do material é o dos edifícios)
+    g.dispose();
   }
 
   /** Altura do chão, contando com os terreiros dos edifícios. */
@@ -244,10 +259,33 @@ export class GameView {
     return { x: x + b.cx * c + b.cz * s, z: z - b.cx * s + b.cz * c, hx: b.hx, hz: b.hz };
   }
 
+  /** Retângulo local do terreiro de um edifício (o da quinta inclui a seara). */
+  private yard(type: BuildingType) {
+    const b = this.bounds.get(type)!;
+    if (type !== 'quinta' || !kitRef.edif) return b;
+    const x0 = Math.min(b.cx - b.hx, FIELD.x0 - 0.8), x1 = Math.max(b.cx + b.hx, FIELD.x1 + 0.8), z0 = Math.min(b.cz - b.hz, FIELD.z0 - 0.8), z1 = Math.max(b.cz + b.hz, FIELD.z1 + 0.8);
+    return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2 };
+  }
+
+  /** Terreiros de um edifício: o seu e os dos anexos (horta, curral), todos à mesma cota. */
+  private padRects(type: BuildingType, x: number, z: number, rot: number): { main: Rect; extras: Rect[]; top: number } {
+    const c = Math.cos(rot), s = Math.sin(rot);
+    const b = this.yard(type);
+    const main = { x: x + b.cx * c + b.cz * s, z: z - b.cx * s + b.cz * c, hx: b.hx, hz: b.hz, rot };
+    const extras = (EXTRAS[type] ?? []).filter(e => this.extraTpl.has(e[0])).map(([name, lx, lz, lr]) =>
+      ({ ...this.padRect(name, x + lx * c + lz * s, z - lx * s + lz * c, rot + lr), rot: rot + lr }));
+    return { main, extras, top: this.pads.topFor([main, ...extras]) };
+  }
+
   /** Altura a que um edifício assenta (a do seu terreiro), para o fantasma de colocação. */
-  seatBuilding(type: BuildingType, x: number, z: number, rot: number) {
-    const r = this.padRect(type, x, z, rot);
-    return this.pads.topFor(r.x, r.z, rot, r.hx, r.hz);
+  seatBuilding(type: BuildingType, x: number, z: number, rot: number) { return this.padRects(type, x, z, rot).top; }
+
+  /** Rumo de um edifício: atravessado na encosta, com as traseiras para cima; em chão plano, virado ao castelo. */
+  facing(x: number, z: number) {
+    const g = this.terrain.gradAt(x, z), c = this.game.castle;
+    const dx = c.x - x, dz = c.z - z, l = Math.hypot(dx, dz) || 1;
+    const w = Math.min(1, Math.hypot(g.x, g.z) / 0.16);
+    return Math.atan2((dx / l) * (1 - w) + g.x * w * 4, (dz / l) * (1 - w) + g.z * w * 4) + Math.PI / 2;
   }
 
   /** Altura de assentamento: o ponto mais baixo da pegada, para não flutuar em encosta. */
@@ -277,8 +315,9 @@ export class GameView {
         const body = this.templates.get(b.type)!.clone(`b_${b.id}`)!;
         body.setEnabled(true);
         // Primeiro aplana-se o terreiro (com muro de pedra do lado de baixo); o edifício assenta nele.
-        const pr = this.padRect(b.type, b.x, b.z, b.rot);
-        const pad = this.pads.add(pr.x, pr.z, b.rot, pr.hx, pr.hz);
+        const pr = this.padRects(b.type, b.x, b.z, b.rot);
+        const pad = this.pads.add(pr.main, pr.top, b.id, true);
+        const yard = pr.extras.map(e => this.pads.add(e, pr.top, b.id, false));
         body.position.set(b.x, pad.top, b.z);
         body.rotation.y = b.rot;
         body.metadata = { buildingId: b.id };
@@ -288,10 +327,11 @@ export class GameView {
         sc.setEnabled(true); sc.position.copyFrom(body.position); sc.rotation.y = b.rot;
         this.look.addCaster(sc);
         // O que já estava pronto (jogo gravado) aparece assente; o resto salta quando a obra acaba.
-        e = { body, scaffold: sc, built: false, pads: [pad], pop: b.built >= 1 ? 9 : 0, prog: b.progress };
+        e = { body, scaffold: sc, built: false, pads: [pad, ...yard], pop: b.built >= 1 ? 9 : 0, prog: b.progress };
         this.meshes.set(b.id, e);
         // Terreiro de terra batida à volta do edifício (a seara fica com erva seca).
         this.veg?.clearAround(b.x, b.z, BUILDINGS[b.type].footprint + 6);
+        for (const q of e.pads) this.veg?.clearAround(q.x, q.z, this.pads.reach(q) - q.R * 0.35);
         if (b.type === 'quinta' && kitRef.edif) this.makeField(body);
         this.roads.connect(b.id, b.x, b.z, BUILDINGS[b.type].footprint);
         this.terrain.paint(b.x, b.z, BUILDINGS[b.type].footprint * 0.5 + 4, b.type === 'quinta' ? [0.5, 0.2, 0] : [0.15, 0.4, 0.03]);
@@ -315,21 +355,17 @@ export class GameView {
           const a = b.rot + 2.2 + i * 2.1 + (b.id % 5) * 0.4; // à volta, sem cair em cima do edifício
           return this.animals.addHerd(kind, b.x + Math.sin(a) * at, b.z + Math.cos(a) * at, n, r);
         });
-        // Hortas e currais, assentes no ponto mais baixo (como os edifícios), sem árvores por cima.
+        // Hortas e currais, no mesmo terreiro do edifício.
         e.extras = [];
         for (const [name, lx, lz, lr] of EXTRAS[b.type] ?? []) {
           const tpl = this.extraTpl.get(name);
           if (!tpl) continue;
-          const [wx, wz] = toWorld(lx, lz), r = EXTRA_R[name] ?? 4;
+          const [wx, wz] = toWorld(lx, lz);
           const m = tpl.clone(`${name}_${b.id}`)!;
           m.setEnabled(true);
-          const pr = this.padRect(name, wx, wz, b.rot + lr);
-          const pad = this.pads.add(pr.x, pr.z, b.rot + lr, pr.hx, pr.hz);
-          e.pads.push(pad);
-          m.position.set(wx, pad.top, wz);
+          m.position.set(wx, e.body.position.y, wz);
           m.rotation.y = b.rot + lr;
           this.look.addCaster(m); this.look.addReceiver(m);
-          this.veg?.clearAround(wx, wz, r + 2);
           e.extras.push(m);
         }
         this.workers.add(b.id, b.type, b.x, e.body.position.y, b.z, b.rot, () => b.working);
@@ -362,6 +398,7 @@ export class GameView {
       this.workers.remove(id);
       this.roads.disconnect(id);
     }
+    this.pads.flush();
     this.pops.sync(realDt, cam?.radius ?? 300);
     this.syncFigures();
     this.syncBorder();

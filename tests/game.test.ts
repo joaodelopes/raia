@@ -15,10 +15,25 @@ describe('colocação', () => {
   it('recusa sobreposição, encosta íngreme e falta de recursos', () => {
     const g = newGame();
     expect(g.canPlace('casa', 10, 0)).toBe('overlap');
-    const steep = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { slope: () => 0.6, inBounds: () => true });
+    const steep = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { slope: () => 0.8, inBounds: () => true });
     expect(steep.canPlace('casa', 100, 0)).toBe('slope');
     g.s.stock.madeira = 0;
     expect(g.canPlace('casa', 100, 0)).toBe('cost');
+  });
+  it('aceita encosta com socalco, mas a seara pede encosta mais mansa', () => {
+    const hill = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { slope: () => 0.6, inBounds: () => true });
+    expect(hill.canPlace('casa', 100, 0)).toBeNull();
+    expect(hill.canPlace('quinta', 100, 0)).toBe('slope');
+  });
+  it('encaixa no sítio bom mais próximo', () => {
+    const g = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { slope: x => (x < 200 ? 0.9 : 0.1), inBounds: () => true });
+    expect(g.findSpot('casa', 300, 10)).toEqual({ x: 300, z: 10 });
+    const p = g.findSpot('casa', 170, 0)!;
+    expect(g.canPlace('casa', p.x, p.z)).toBeNull();
+    expect(Math.hypot(p.x - 170, p.z)).toBeLessThan(40);
+    expect(g.findSpot('casa', 100, 0, 40)).toBeNull();
+    g.s.stock.madeira = 0; // sem materiais o sítio continua bom
+    expect(g.findSpot('casa', 300, 10)).toEqual({ x: 300, z: 10 });
   });
   it('desconta o custo ao colocar', () => {
     const g = newGame();

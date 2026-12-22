@@ -108,10 +108,17 @@ export class Hud {
 
   setSpeed(v: number) { this.speedBtns.forEach((b, i) => b.classList.toggle('on', [0, 1, 2, 4][i] === v)); }
 
-  placing(on: boolean, err?: PlaceError | null) {
-    this.placeBar.classList.toggle('hidden', !on);
-    this.placeMsg.textContent = err ? tk('e_' + err) : err === null ? '' : t('tapToPlace');
-    (this.placeBar.querySelector('.ok') as HTMLButtonElement).disabled = err !== null;
+  /** Barra de colocação. Com rato basta clicar no mapa; com o dedo escolhe-se o sítio e confirma-se. */
+  placing(type: BuildingType | null, err?: PlaceError | 'none' | null, mouse = matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    this.placeBar.classList.toggle('hidden', !type);
+    if (!type) return;
+    const def = BUILDINGS[type];
+    this.placeMsg.textContent = err === 'cost' ? `${t('missing')}: ${(Object.keys(def.cost) as Resource[]).filter(r => this.game.s.stock[r] < def.cost[r]!).map(r => `${Math.ceil(def.cost[r]! - this.game.s.stock[r])} ${ICON[r]}`).join(' ')}`
+      : err === 'none' ? t('noSpot') : err ? tk('e_' + err) : mouse ? t('clickToPlace') : err === null ? '' : t('tapToPlace');
+    this.placeMsg.classList.toggle('bad', !!err);
+    const ok = this.placeBar.querySelector('.ok') as HTMLButtonElement;
+    ok.disabled = err !== null;
+    ok.classList.toggle('hidden', mouse);
   }
 
   select(id: number | null) {

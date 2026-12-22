@@ -28,10 +28,12 @@ export class Route {
 /** Quadrícula (m) das estradas locais e das estradas reais (que atravessam o mapa todo). */
 const CELL = 8, COARSE = 24;
 const TRUNK_W = 5.4, BRANCH_W = 4.0;
+/** Altura (m) da estrada acima do chão. */
+const LIFT = 0.24;
 
 const keyOf = (x: number, z: number) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
 
-interface Branch { id: number; x: number; z: number; r: number; cells: string[]; meshes: Mesh[]; route: Route }
+interface Branch { id: number; x: number; z: number; r: number; cells: string[]; pts: P[]; meshes: Mesh[]; route: Route }
 interface Bridge { ax: number; az: number; bx: number; bz: number; hw: number; ya: number; yb: number; hump: number }
 
 /**
@@ -47,6 +49,9 @@ export class Roads {
   private marks = new Set<string>();
   private branches = new Map<number, Branch>();
   private bridges: Bridge[] = [];
+  private laid = new Set<Mesh>();
+  /** Que caminho desenhou cada quadrícula: os outros que passam por lá não a repetem. */
+  private drawn = new Map<string, number>();
   private mat: StandardMaterial;
   private stoneMat: StandardMaterial;
   private home: Settlement;
@@ -123,6 +128,23 @@ export class Roads {
     return h;
   }
 
+  /** O chão mudou (obras de um edifício): assenta outra vez as estradas dentro deste círculo. */
+  redrape(x: number, z: number, r: number) {
+    for (const m of this.laid) {
+      if (m.isDisposed()) { this.laid.delete(m); continue; }
+      const s = m.getBoundingInfo().boundingSphere;
+      if (Math.hypot(s.centerWorld.x - x, s.centerWorld.z - z) > s.radiusWorld + r) continue;
+      const pos = m.getVerticesData('position')!;
+      let moved = false;
+      for (let i = 0; i < pos.length; i += 3) {
+        if (Math.hypot(pos[i] - x, pos[i + 2] - z) > r) continue;
+        const y = this.heightAt(pos[i], pos[i + 2]) + LIFT;
+        if (Math.abs(y - pos[i + 1]) > 0.01) { pos[i + 1] = y; moved = true; }
+      }
+      if (moved) m.updateVerticesData('position', pos);
+    }
+  }
+
   route(id: number) { return this.branches.get(id)?.route; }
 
   /** Liga um edifício (raio r) à rede. Se cair em cima de um caminho existente, refaz os caminhos. */
@@ -146,6 +168,25 @@ export class Roads {
     // As quadrículas que outro caminho também usa ficam; as outras voltam a ser campo.
     const used = new Set([...this.branches.values()].flatMap(o => o.cells));
     for (const k of b.cells) if (!used.has(k) && !this.trunkCells.has(k)) this.nodes.delete(k);
+    // Os troços partilhados que este caminho tinha desenhado passam para os que ficam.
+    for (const k of b.cells) if (this.drawn.get(k) === id) this.drawn.delete(k);
+    for (const o of this.branches.values()) this.draw(o);
+  }
+
+  /** Desenha os troços deste caminho que ainda ninguém desenhou, com um pouco de sobreposição nos entroncamentos. */
+  private draw(b: Branch) {
+    const n = b.pts.length, last = n - 1;
+    const missing = (i: number) => i < last && !this.trunkCells.has(b.cells[i]) && !this.drawn.has(b.cells[i]);
+    const need = b.pts.map((_, i) => (i === last ? !b.meshes.length : i > 0 && missing(i)));
+    for (let i = 0; i < n; i++) {
+      if (!need[i]) continue;
+      let j = i;
+      while (j + 1 < n && need[j + 1]) j++;
+      for (let k = i; k <= j && k < last; k++) this.drawn.set(b.cells[k], b.id);
+      const run = b.pts.slice(Math.max(0, i - 1), Math.min(n, j + 2));
+      if (run.length > 1) b.meshes.push(...this.lay(catmull(run, 2.5), BRANCH_W, `estrada_${b.id}`, j === last));
+      i = j;
+    }
   }
 
   private build(id: number, x: number, z: number, r: number, obstacles: { x: number; z: number; r: number }[]) {
@@ -179,19 +220,10 @@ export class Roads {
     fixed.push(true);
     relax(pts, fixed, 5);
     cells.forEach((k, i) => { if (!this.nodes.has(k)) this.nodes.set(k, pts[i]); });
-    // Só se desenha o que é novo: os troços fora da rede, com um pouco de sobreposição nos entroncamentos.
-    const meshes: Mesh[] = [];
-    const isNew = pts.map((_, i) => i === pts.length - 1 || !fixed[i]);
-    for (let i = 0; i < pts.length; i++) {
-      if (!isNew[i]) continue;
-      let j = i;
-      while (j + 1 < pts.length && isNew[j + 1]) j++;
-      const run = pts.slice(Math.max(0, i - 1), Math.min(pts.length, j + 2));
-      if (run.length > 1) meshes.push(...this.lay(catmull(run, 2.5), BRANCH_W, `estrada_${id}`, j === pts.length - 1));
-      i = j;
-    }
     const route = new Route([...g.path, ...catmull(pts, 3)]);
-    this.branches.set(id, { id, x, z, r, cells, meshes, route });
+    const branch: Branch = { id, x, z, r, cells, pts, meshes: [], route };
+    this.branches.set(id, branch);
+    this.draw(branch);
   }
 
   /** Da porta do castelo até à porta da vila, pelas ruas. */
@@ -335,7 +367,6 @@ export class Roads {
       [0.4, 1, [1.1, 1.08, 1.04]], [0.72, 1, [0.94, 0.93, 0.88]], [1, 0, [0.95, 0.95, 0.85]]
     ];
     const W = cross.length;
-    const LIFT = 0.24;
     for (let s = 0; s < n - 1; s += 100) {
       const e = Math.min(n - 1, s + 100);
       const pos: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [];
@@ -369,7 +400,8 @@ export class Roads {
       if (nor[W * 3 + 1] < 0) for (let i = 0; i < nor.length; i++) nor[i] = -nor[i];
       vd.positions = pos; vd.uvs = uv; vd.colors = col; vd.indices = idx; vd.normals = nor;
       const m = new Mesh(name, this.scene);
-      vd.applyToMesh(m);
+      vd.applyToMesh(m, true);
+      this.laid.add(m);
       m.hasVertexAlpha = true;
       m.material = this.mat;
       m.isPickable = false;

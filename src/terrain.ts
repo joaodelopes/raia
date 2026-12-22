@@ -60,8 +60,17 @@ export class Terrain {
     return this.heights[row * n + col] - this.meta.minH;
   }
 
-  /** Altura do terreno (m acima do ponto mais baixo do mapa) em x,z. */
+  /** Terreno moldado pelos edifícios (terreiros, muros e taludes), posto pelo jogo. */
+  works?: { apply(x: number, z: number, h: number): number; inside(x: number, z: number): boolean };
+
+  /** Altura do chão em x,z (m acima do ponto mais baixo do mapa), já com os terreiros dos edifícios. */
   heightAt(x: number, z: number): number {
+    const h = this.baseAt(x, z);
+    return this.works ? this.works.apply(x, z, h) : h;
+  }
+
+  /** Altura do relevo real, antes de qualquer obra. */
+  baseAt(x: number, z: number): number {
     const m = this.meta, n = m.n;
     const fc = (x / m.widthM + 0.5) * (n - 1);
     const fr = (0.5 - z / m.depthM) * (n - 1);
@@ -73,18 +82,97 @@ export class Terrain {
     return tx + tz <= 1 ? a + (b - a) * tx + (d - a) * tz : e + (d - e) * (1 - tx) + (b - e) * (1 - tz);
   }
 
-  /** Declive aproximado (0 = plano, 1 = 45°). */
-  slopeAt(x: number, z: number): number {
+  /** Inclinação do relevo real: quanto sobe por metro para nascente (x) e para norte (z). */
+  gradAt(x: number, z: number): { x: number; z: number } {
     const s = 15;
-    const dx = this.heightAt(x + s, z) - this.heightAt(x - s, z);
-    const dz = this.heightAt(x, z + s) - this.heightAt(x, z - s);
-    return Math.hypot(dx, dz) / (2 * s);
+    return { x: (this.baseAt(x + s, z) - this.baseAt(x - s, z)) / (2 * s), z: (this.baseAt(x, z + s) - this.baseAt(x, z - s)) / (2 * s) };
+  }
+
+  /** Declive aproximado do relevo real (0 = plano, 1 = 45°). */
+  slopeAt(x: number, z: number): number {
+    const g = this.gradAt(x, z);
+    return Math.hypot(g.x, g.z);
+  }
+
+  /** Onde um raio (do olho para o rato) toca no chão, sem percorrer os triângulos todos da malha. */
+  raycast(o: { x: number; y: number; z: number }, d: { x: number; y: number; z: number }, max = 9000): { x: number; z: number } | null {
+    let t = 0, prev = 0;
+    const gap = (k: number) => o.y + d.y * k - this.heightAt(o.x + d.x * k, o.z + d.z * k);
+    while (t < max) {
+      const g = gap(t);
+      if (g <= 0) {
+        let a = prev, b = t;
+        for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (gap(m) > 0) a = m; else b = m; }
+        const x = o.x + d.x * b, z = o.z + d.z * b;
+        return x > this.xMin && x < this.xMax && z > this.zMin && z < this.zMax ? { x, z } : null;
+      }
+      prev = t;
+      t += Math.max(0.5, g * 0.4); // longe do chão anda depressa; perto, com cuidado
+    }
+    return null;
   }
 
   get xMin() { return -this.meta.widthM / 2; }
   get xMax() { return this.meta.widthM / 2; }
   get zMin() { return -this.meta.depthM / 2; }
   get zMax() { return this.meta.depthM / 2; }
+
+  // ---------- Quadrículas da malha que as obras substituem por outra mais fina ----------
+
+  private indices?: Uint32Array;
+  private normals?: Float32Array;
+  private hidden = new Set<number>();
+
+  /** Tamanho (m) de uma quadrícula da malha. */
+  get cellX() { return this.meta.widthM / (this.meta.n - 1); }
+  get cellZ() { return this.meta.depthM / (this.meta.n - 1); }
+
+  /** Quadrículas (linha · (n−1) + coluna) tocadas por um círculo. */
+  cellsIn(x: number, z: number, r: number): number[] {
+    const m = this.meta, n = m.n - 1, out: number[] = [];
+    const c0 = Math.max(0, Math.floor(((x - r) / m.widthM + 0.5) * n)), c1 = Math.min(n - 1, Math.floor(((x + r) / m.widthM + 0.5) * n));
+    const r0 = Math.max(0, Math.floor((0.5 - (z + r) / m.depthM) * n)), r1 = Math.min(n - 1, Math.floor((0.5 - (z - r) / m.depthM) * n));
+    for (let q = r0; q <= r1; q++) for (let c = c0; c <= c1; c++) {
+      const b = this.cellBox(q * n + c);
+      const dx = Math.max(b.x0 - x, 0, x - b.x1), dz = Math.max(b.z0 - z, 0, z - b.z1);
+      if (dx * dx + dz * dz < r * r) out.push(q * n + c);
+    }
+    return out;
+  }
+  cellBox(k: number) {
+    const m = this.meta, n = m.n - 1, c = k % n, r = Math.floor(k / n);
+    return { x0: (c / n - 0.5) * m.widthM, x1: ((c + 1) / n - 0.5) * m.widthM, z0: (0.5 - (r + 1) / n) * m.depthM, z1: (0.5 - r / n) * m.depthM };
+  }
+
+  /** Deixa de desenhar estas quadrículas (e volta a desenhar as outras). */
+  hideCells(cells: Set<number>) {
+    if (!this.indices) return;
+    if (cells.size === this.hidden.size && [...cells].every(k => this.hidden.has(k))) return;
+    const n = this.meta.n;
+    for (const k of this.hidden) if (!cells.has(k)) {
+      const a = Math.floor(k / (n - 1)) * n + (k % (n - 1)), b = a + 1, d = a + n, e = d + 1;
+      this.indices.set([a, d, b, b, d, e], k * 6);
+    }
+    for (const k of cells) this.indices.fill(0, k * 6, k * 6 + 6);
+    this.hidden = new Set(cells);
+    this.mesh.updateIndices(this.indices);
+  }
+
+  /** Cor, pesos do solo e normal da malha grande em x,z (para a malha fina não se notar): [cor ×3, splat ×3, normal ×3]. */
+  sample(x: number, z: number, out: number[]) {
+    const m = this.meta, n = m.n;
+    const fc = Math.max(0, Math.min(n - 1.001, (x / m.widthM + 0.5) * (n - 1))), fr = Math.max(0, Math.min(n - 1.001, (0.5 - z / m.depthM) * (n - 1)));
+    const c = Math.floor(fc), r = Math.floor(fr), tx = fc - c, tz = fr - r;
+    const a = r * n + c, up = tx + tz <= 1;
+    const i0 = up ? a : a + n + 1, i1 = a + 1, i2 = a + n;
+    const w1 = up ? tx : 1 - tz, w2 = up ? tz : 1 - tx, w0 = 1 - w1 - w2;
+    for (let k = 0; k < 3; k++) {
+      out[k] = this.colors![i0 * 4 + k] * w0 + this.colors![i1 * 4 + k] * w1 + this.colors![i2 * 4 + k] * w2;
+      out[3 + k] = this.splat![i0 * 4 + k] * w0 + this.splat![i1 * 4 + k] * w1 + this.splat![i2 * 4 + k] * w2;
+      out[6 + k] = this.normals![i0 * 3 + k] * w0 + this.normals![i1 * 3 + k] * w1 + this.normals![i2 * 3 + k] * w2;
+    }
+    return out;
+  }
 
   /** Cria a malha. step = 1 (512²) em qualidade alta, 2 (256²) em aparelhos fracos. */
   private splat?: Float32Array;
@@ -231,6 +319,8 @@ export class Terrain {
     vd.normals = normals;
     const mesh = new Mesh('terrain', scene);
     vd.applyToMesh(mesh, false);
+    mesh.setIndices(indices, n * n, true); // atualizável: as obras escondem quadrículas
+    this.indices = indices; this.normals = new Float32Array(normals);
     mesh.setVerticesData('splat', splat, true, 4);
     this.splat = splat; this.colors = colors; this.grid = n;
     const mat = new StandardMaterial('terrainMat', scene);

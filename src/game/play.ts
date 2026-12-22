@@ -1,7 +1,9 @@
 import { Scene, PointerEventTypes, Mesh, Vector3, ArcRotateCamera } from '@babylonjs/core';
-import { Game, GameState, PlaceError } from '../sim/game';
+import { Game, GameState } from '../sim/game';
 import { BUILDINGS, BuildingType } from '../sim/data';
 import { Terrain } from '../terrain';
+import { insidePoly } from '../vegetation';
+import { BuildZone } from './zone';
 import { GameView } from './view';
 import { TownLife } from './townlife';
 import { Birds, Butterflies } from './birds';
@@ -26,14 +28,31 @@ export function startGame(scene: Scene, cam: ArcRotateCamera, terrain: Terrain, 
   const ground = {
     slope: (x: number, z: number) => terrain.slopeAt(x, z),
     inBounds: (x: number, z: number) => x > terrain.xMin + 50 && x < terrain.xMax - 50 && z > terrain.zMin + 50 && z < terrain.zMax - 50,
-    blocked: (x: number, z: number, r: number) => towns.some(s => Math.hypot(x - s.center.x, z - s.center.z) < s.radius + r)
-      || roads.trunkNear(x, z, r * 0.7 + 3)
+    // Constrói-se até junto às muralhas e às casas do arrabalde, não só fora de um grande círculo.
+    blocked: (x: number, z: number, r: number) => towns.some(s => Math.hypot(x - s.center.x, z - s.center.z) < s.radius + 300
+        && (insidePoly(s.wall, x, z, r + 7) || s.outer.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < (r + 8) ** 2)
+          || s.gates.some(g => Math.hypot(g.x + g.ox * 8 - x, g.z + g.oz * 8 - z) < r + 9)))
+      || roads.trunkNear(x, z, r * 0.8 + 4)
       || (terrain.water ? terrain.water.distToWater(x, z) < r * 0.6 : false)
   };
   let saved: GameState | undefined;
   try { const raw = store.get(SAVE_KEY); if (raw) saved = JSON.parse(raw); } catch { /* gravação estragada: começa de novo */ }
   const game = new Game(castle, raidSpawn, ground, saved);
   const view = new GameView(scene, terrain, game, marvao.summit, look, roads, veg);
+  view.pads.clearance = (x, z) => {
+    let d = Infinity;
+    for (const s of towns) {
+      if (Math.hypot(x - s.center.x, z - s.center.z) > s.radius + 400) continue;
+      for (const o of s.outer) d = Math.min(d, Math.hypot(o.x - x, o.z - z) - 7);
+      for (let i = 0, j = s.wall.length - 1; i < s.wall.length; j = i++) {
+        const a = s.wall[i], b = s.wall[j], dx = b.x - a.x, dz = b.z - a.z;
+        const u = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
+        d = Math.min(d, Math.hypot(x - a.x - u * dx, z - a.z - u * dz) - 2);
+      }
+    }
+    return d;
+  };
+  const zone = new BuildZone(scene, terrain, game);
   // Vida nas vilas e no céu: gente nas ruas e cegonhas a planar.
   const townLife = new TownLife(scene, roads, look, towns);
   const flags = new Flags(scene, look, towns.flatMap(s => s.flags));
@@ -48,56 +67,68 @@ export function startGame(scene: Scene, cam: ArcRotateCamera, terrain: Terrain, 
 
   const save = () => store.set(SAVE_KEY, game.serialize());
 
-  const stopPlacing = () => { ghost?.dispose(); ghost = null; placingType = null; ghostPos = null; hud.placing(false); };
+  const stopPlacing = () => { if (ghost) view.disposeGhost(ghost); ghost = null; placingType = null; ghostPos = null; zone.hide(); hud.placing(null); };
+  const startPlacing = (type: BuildingType) => {
+    stopPlacing();
+    placingType = type;
+    ghost = view.ghost(type);
+    ghost.setEnabled(false);
+    zone.show(type);
+    hud.placing(type, game.affordable(BUILDINGS[type].cost) ? undefined : 'cost');
+    hud.select(null);
+  };
+  /** Constrói onde está o fantasma; com `again` fica pronto para pôr outro igual. */
+  const build = (again = false) => {
+    if (!placingType || !ghostPos) return;
+    const type = placingType, r = game.place(type, ghostPos.x, ghostPos.z, ghostRot);
+    if (typeof r === 'string') { hud.toast(tk('e_' + r), 'bad'); return; }
+    stopPlacing();
+    save();
+    if (again) startPlacing(type);
+  };
   const hud = new Hud(game, {
-    onPick(type) {
-      stopPlacing();
-      placingType = type;
-      ghost = view.ghost(type);
-      ghost.setEnabled(false);
-      hud.placing(true);
-      hud.select(null);
-    },
-    onConfirm() {
-      if (!placingType || !ghostPos) return;
-      const r = game.place(placingType, ghostPos.x, ghostPos.z, ghostRot);
-      if (typeof r === 'string') { hud.toast(tk('e_' + r), 'bad'); return; }
-      stopPlacing();
-      save();
-    },
+    onPick: startPlacing,
+    onConfirm: () => build(),
     onCancel: stopPlacing,
     onDemolish(id) { game.demolish(id); save(); },
     onSpeed(v) { speed = v; },
     onNewGame() { store.remove(SAVE_KEY); location.reload(); }
   });
 
-  const moveGhost = (x: number, z: number) => {
+  /** Leva o fantasma para o sítio bom mais próximo do ponto tocado. */
+  const moveGhost = (x: number, z: number, mouse: boolean) => {
     if (!ghost || !placingType) return;
-    ghostPos = { x, z };
-    // Edifícios virados para o castelo, como numa aldeia que cresce à volta dele.
-    ghostRot = Math.atan2(castle.x - x, castle.z - z) + Math.PI / 2;
+    const spot = game.findSpot(placingType, x, z);
+    ghostPos = spot;
+    const p = spot ?? { x, z };
+    ghostRot = view.facing(p.x, p.z);
     ghost.setEnabled(true);
-    ghost.position.set(x, view.seatBuilding(placingType, x, z, ghostRot), z);
+    ghost.position.set(p.x, view.seatBuilding(placingType, p.x, p.z, ghostRot), p.z);
     ghost.rotation.y = ghostRot;
-    const err: PlaceError | null = game.canPlace(placingType, x, z);
+    const err = spot ? game.canPlace(placingType, p.x, p.z) : 'none';
     view.setGhostValid(ghost, err === null);
-    hud.placing(true, err);
+    hud.placing(placingType, err, mouse);
   };
 
   const pickGround = () => {
-    const p = scene.pick(scene.pointerX, scene.pointerY, m => m.name === 'terrain');
-    return p?.hit && p.pickedPoint ? p.pickedPoint : null;
+    const r = scene.createPickingRay(scene.pointerX, scene.pointerY, null, cam);
+    return terrain.raycast(r.origin, r.direction);
   };
 
   scene.onPointerObservable.add(info => {
+    const ev = info.event as PointerEvent, mouse = ev.pointerType === 'mouse';
     if (info.type === PointerEventTypes.POINTERTAP) {
+      if (ev.button > 0) { if (ev.button === 2) stopPlacing(); return; }
       const p = pickGround();
       if (!p) return;
-      if (placingType) { moveGhost(p.x, p.z); return; }
-      hud.select(view.buildingAt(p.x, p.z));
-    } else if (info.type === PointerEventTypes.POINTERMOVE && placingType && (info.event as PointerEvent).pointerType === 'mouse') {
+      if (!placingType) { hud.select(view.buildingAt(p.x, p.z)); return; }
+      // Com rato, um clique constrói; com o dedo, o primeiro toque escolhe e o segundo no mesmo sítio confirma.
+      const again = !mouse && ghostPos && Math.hypot(p.x - ghostPos.x, p.z - ghostPos.z) < BUILDINGS[placingType].footprint;
+      if (!again) moveGhost(p.x, p.z, mouse);
+      if (mouse || again) build(ev.shiftKey);
+    } else if (info.type === PointerEventTypes.POINTERMOVE && placingType && mouse && !ev.buttons) {
       const p = pickGround();
-      if (p) moveGhost(p.x, p.z);
+      if (p) moveGhost(p.x, p.z, true);
     }
   });
   window.addEventListener('keydown', (e: KeyboardEvent) => {

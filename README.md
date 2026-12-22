@@ -30,7 +30,8 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | --- | --- |
 | `src/sim/` | Simulação pura (sem Babylon): dados do jogo, economia, população, incursões; gravável em JSON |
 | `src/game/` | Modelos dos edifícios, desenho do estado, interface e controlo (toques, colocação, gravação) |
-| `src/game/pads.ts` | Socalcos: cada edifício, horta e curral assenta num terreiro plano com muro de pedra seca do lado de baixo da encosta (nada fica enterrado no relevo) |
+| `src/game/pads.ts` | Obras na encosta: molda o terreno debaixo de cada edifício (terreiro a meia altura, muro baixo, taludes) e troca essas quadrículas por uma malha fina |
+| `src/game/zone.ts` | Mancha no mapa que mostra onde se pode construir (clara, com pontinhos) e onde não (vermelha) |
 | `src/game/workers.ts` | Trabalhadores animados à porta de cada edifício (lenhador a rachar lenha, pedreiros, ferreiro na bigorna, padeiro com a pá, recrutas no estafermo, vendedores e fregueses no mercado, sentinela na torre); corpo e braço com ferramenta que roda no ombro |
 | `src/game/townlife.ts`, `src/game/birds.ts`, `src/game/animals.ts` | Gente a passear nas ruas das vilas, cegonhas a planar sobre os montes, porcos, ovelhas e galinhas |
 | `src/game/sparks.ts` | Faíscas da bigorna, lascas de lenha e de cortiça, pó e lascas de pedra e torrões de terra, soltos a cada golpe dos trabalhadores |

@@ -55,7 +55,7 @@ export class GroundClutter {
       const x = (i + hash2(i, j, 92)) * step, z = (j + hash2(i, j, 93)) * step;
       if ((x - target.x) ** 2 + (z - target.z) ** 2 > R * R) continue;
       const [dry, dirt, rock] = this.terrain.splatAt(x, z);
-      if (dirt + rock > 0.45 || this.terrain.slopeAt(x, z) > 0.55 || this.blocked(x, z)) continue;
+      if (dirt + rock > 0.45 || this.terrain.slopeAt(x, z) > 0.55 || this.blocked(x, z) || this.terrain.works?.inside(x, z)) continue;
       const y = this.terrain.heightAt(x, z) - 0.05;
       const k = 0.7 + hash2(i, j, 94) * 0.7;
       Quaternion.RotationYawPitchRollToRef(hash2(i, j, 95) * 6.28, 0, 0, q);

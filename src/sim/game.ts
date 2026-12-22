@@ -63,6 +63,9 @@ export interface GameState {
   raidSpawn: Vec2;
 }
 
+/** Declive máximo (1 = 45°): os edifícios fazem socalcos; a seara pede encosta mais mansa. */
+export const MAX_SLOPE = { building: 0.72, field: 0.5 };
+
 export type PlaceError = 'territory' | 'slope' | 'overlap' | 'cost' | 'bounds' | 'blocked';
 
 /**
@@ -103,13 +106,27 @@ export class Game {
     const def = BUILDINGS[type];
     if (!this.ground.inBounds(x, z)) return 'bounds';
     if (!this.inTerritory(x, z)) return 'territory';
-    if (this.ground.slope(x, z) > (type === 'quinta' ? 0.22 : 0.4)) return 'slope';
+    if (this.ground.slope(x, z) > MAX_SLOPE[type === 'quinta' ? 'field' : 'building']) return 'slope';
     if (this.ground.blocked?.(x, z, def.footprint)) return 'blocked';
     for (const b of this.s.buildings) {
       const r = def.footprint + BUILDINGS[b.type].footprint + 3;
       if ((x - b.x) ** 2 + (z - b.z) ** 2 < r * r) return 'overlap';
     }
     if (!this.affordable(def.cost)) return 'cost';
+    return null;
+  }
+
+  /** O sítio bom mais próximo deste (ou o próprio); null se não houver nenhum a menos de `max` metros. */
+  findSpot(type: BuildingType, x: number, z: number, max = 45): Vec2 | null {
+    const ok = (e: PlaceError | null) => e === null || e === 'cost';
+    if (ok(this.canPlace(type, x, z))) return { x, z };
+    for (let r = 4; r <= max; r += 4) {
+      const n = Math.max(8, Math.ceil((2 * Math.PI * r) / 6));
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+        if (ok(this.canPlace(type, px, pz))) return { x: px, z: pz };
+      }
+    }
     return null;
   }
 
