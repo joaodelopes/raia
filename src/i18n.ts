@@ -5,7 +5,7 @@ export type Lang = 'pt' | 'en';
 const dict = {
   pt: {
     loading: 'A carregar o relevo…',
-    quality: 'Qualidade', volFx: 'Sons', volMusic: 'Música', high: 'Alta', low: 'Baixa',
+    quality: 'Qualidade', volFx: 'Sons', volMusic: 'Música', auto: 'Automática', slowGame: 'O jogo está a custar a este aparelho. Na qualidade leve fica mais rápido, sem sombras. A partida continua onde está.', slowGo: 'Passar a leve', slowStay: 'Ficar assim', high: 'Alta', low: 'Baixa',
     trees: 'árvores', offlineReady: 'Pronto para jogar offline',
     rotL: 'Rodar à esquerda', rotR: 'Rodar à direita',
     credits: 'Relevo: Copernicus DEM GLO-30 (UE/ESA)',
@@ -89,7 +89,7 @@ const dict = {
   },
   en: {
     loading: 'Loading terrain…',
-    quality: 'Quality', volFx: 'Sounds', volMusic: 'Music', high: 'High', low: 'Low',
+    quality: 'Quality', volFx: 'Sounds', volMusic: 'Music', auto: 'Automatic', slowGame: 'This device is struggling with the game. Light quality runs faster, without shadows. Your match carries on where it is.', slowGo: 'Switch to light', slowStay: 'Stay like this', high: 'High', low: 'Low',
     trees: 'trees', offlineReady: 'Ready to play offline',
     rotL: 'Rotate left', rotR: 'Rotate right',
     credits: 'Terrain: Copernicus DEM GLO-30 (EU/ESA)',

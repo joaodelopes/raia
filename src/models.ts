@@ -338,7 +338,10 @@ export class TreeKit {
     new SwayPlugin(leaf);
     const mm = new MultiMaterial('arvore', scene);
     mm.subMaterials.push(bark, leaf);
-    const mk = (name: string, g: TreeGeo) => {
+    // Ao longe o tronco usa o material das folhas (metade dos desenhos), com a cor média da casca nos vértices.
+    const BARK = [138 / 209 * 1.12 / 1.18, 129 / 216 / 1.18, 118 / 198 * 0.9 / 1.05];
+    const mk = (name: string, g: TreeGeo, lite = false) => {
+      if (lite) for (let i = 0; i < g.nBark; i++) for (let j = 0; j < 3; j++) g.colors[i * 4 + j] *= BARK[j];
       const m = new Mesh(name, scene);
       const vd = new VertexData();
       const n = g.nBark + g.nLeaf;
@@ -346,10 +349,13 @@ export class TreeKit {
       for (let i = 0; i < n; i++) idx[i] = i;
       vd.positions = g.positions; vd.normals = g.normals; vd.uvs = g.uvs; vd.colors = g.colors; vd.indices = idx;
       vd.applyToMesh(m, false);
-      m.subMeshes = [];
-      new SubMesh(0, 0, n, 0, g.nBark, m);
-      new SubMesh(1, 0, n, g.nBark, g.nLeaf, m);
-      m.material = mm;
+      if (!lite) {
+        m.subMeshes = [];
+        new SubMesh(0, 0, n, 0, g.nBark, m);
+        new SubMesh(1, 0, n, g.nBark, g.nLeaf, m);
+      }
+      m.metadata = { leaf: g.nBark };
+      m.material = lite ? leaf : mm;
       m.isPickable = false;
       m.setEnabled(false);
       return m;
@@ -359,7 +365,7 @@ export class TreeKit {
       // Em qualidade baixa o modelo de perto tem menos cartões (maiores) e só as pernadas.
       const [a, b] = await Promise.all([loadTree(`${base}models/arv_${sp}${high ? '' : '_m'}.bin`), loadTree(`${base}models/arv_${sp}_l.bin`)]);
       near.set(sp, mk(`arv_${sp}`, a));
-      far.set(sp, mk(`arv_${sp}_l`, b));
+      far.set(sp, mk(`arv_${sp}_l`, b, true));
     }));
     return new TreeKit(near, far);
   }

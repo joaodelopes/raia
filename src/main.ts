@@ -13,7 +13,8 @@ import { Vegetation } from './vegetation';
 import { buildSettlement, homeDef, SettlementDef } from './settlement';
 import { HouseKit, TreeKit, kitRef } from './models';
 import { RtsCamera } from './camera';
-import { applyI18n, landName, setTown } from './i18n';
+import { applyI18n, landName, setTown, t } from './i18n';
+import { Pacer } from './pace';
 import { registerSW } from 'virtual:pwa-register';
 import { store } from './store';
 import { startGame } from './game/play';
@@ -23,7 +24,9 @@ import { SEATS } from './sim/seats';
 type Quality = 'high' | 'low';
 const params = new URLSearchParams(location.search);
 const isPhone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820;
-const quality: Quality = (params.get('q') as Quality) || (store.get('raia.q') as Quality) || (isPhone ? 'low' : 'high');
+/** Escolha do jogador; 'auto' começa pelo que o aparelho costuma aguentar e ajusta a nitidez enquanto se joga. */
+const asked = params.get('q') ?? store.get('raia.q'), auto = asked !== 'high' && asked !== 'low';
+const quality: Quality = auto ? (isPhone || store.get('raia.leve') ? 'low' : 'high') : asked;
 
 /** O vizinho com quem se negoceia, já feito. */
 const CASTELO_DE_VIDE: SettlementDef = { id: 'cvide', name: 'Castelo de Vide', lon: -7.4565, lat: 39.417, wallDrop: 22, castleAtHighEnd: false, outerHouses: 260, seed: 11, townBearing: 90, reachAhead: 150, reachBehind: 60, reachSide: 80 };
@@ -34,7 +37,8 @@ async function main() {
   applyI18n();
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const engine = new Engine(canvas, quality === 'high', { stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('shot') }, true);
-  engine.setHardwareScalingLevel(quality === 'high' ? 1 / Math.min(devicePixelRatio, 1.5) : 1.25);
+  const crisp = quality === 'high' ? 1 / Math.min(devicePixelRatio, 1.5) : 1.25;
+  engine.setHardwareScalingLevel(crisp);
 
   const scene = new Scene(engine);
   scene.skipPointerMovePicking = true;
@@ -87,14 +91,16 @@ async function main() {
   const fwalls = new FieldWalls(scene, terrain, fields, (x, z) =>
     towns.some(tw => insidePoly(tw.wall, x, z, 25)) || rivers.distToWater(x, z) < 10 || roads.near(x, z) || outer.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < 110));
   for (const s of mine.stages) for (const m of s.mesh.getChildMeshes()) { look.addCaster(m); look.addReceiver(m); }
-  for (const c of fwalls.casters) { look.addCaster(c); look.addReceiver(c); }
+  for (const c of fwalls.casters) look.addCaster(c);
+  for (const c of fwalls.receivers) look.addReceiver(c);
   for (const tw of towns) for (const m of [tw.mesh, tw.housesNear, ...tw.housesNear.getChildMeshes(), tw.housesFar, ...(tw.fort?.getChildMeshes() ?? []), ...(tw.landmarks?.getChildMeshes() ?? [])]) { look.addCaster(m); look.addReceiver(m); }
 
   const veg = new Vegetation(scene, terrain, {
     density: quality === 'high' ? 0.6 : 0.3,
     chunkSize: 500,
     detail: high ? 2 : 1,
-    nearDist: high ? 520 : 320,
+    nearDist: high ? 340 : 200,
+    shadeDist: high ? 520 : 0,
     exclusions: [{ x: mine.hall.x, z: mine.hall.z, r: 42 }], // clareira onde a vila começa
     walls: built.map(s => s.wall),
     rivers,
@@ -109,6 +115,7 @@ async function main() {
   scene.onAfterRenderObservable.addOnce(() => {
     veg.build();
     for (const c of veg.casters) look.addCaster(c);
+    look.onShadows.push(on => veg.shadowPass(on));
   });
 
   const { hall } = mine;
@@ -119,8 +126,8 @@ async function main() {
   const clutter = high ? new GroundClutter(scene, terrain, (x, z) => rivers.distToWater(x, z) < 9 || onStreet(streetCells, x, z) || roads.near(x, z) || fields.cultivated(x, z)) : null;
   veg.onClear.push(() => clutter?.refresh());
   scene.onBeforeRenderObservable.add(() => {
-    veg.cull(cam.target, cullDist + cam.radius * 0.5);
-    fwalls.cull(cam.target, Math.min(1500, 650 + cam.radius * 0.8));
+    veg.cull(cam, cam.target, cullDist + cam.radius * 0.5);
+    fwalls.cull(cam.globalPosition, cam.target, Math.min(1500, 650 + cam.radius * 0.8));
     clutter?.update(cam.target, cam.radius);
     // Casario com pormenor só quando a câmara está perto da vila.
     for (const tw of towns) {
@@ -130,19 +137,39 @@ async function main() {
     }
   });
 
-  startGame(scene, rig, terrain, mine, towns.slice(1), look, roads, veg, fort, {
-    quality,
-    setQuality(q) { store.set('raia.q', q); again(choice.room ? 'sala' : 'solo'); },
+  const hud = startGame(scene, rig, terrain, mine, towns.slice(1), look, roads, veg, fort, {
+    quality: auto ? 'auto' : quality, high,
+    setQuality(q) { store.set('raia.q', q); store.remove('raia.leve'); again(choice.room ? 'sala' : 'solo'); },
     stats: () => `${engine.getFps().toFixed(0)} fps · ${veg.count.toLocaleString()}`
   }, choice.room && { ...choice.room, full });
   $('loading').remove();
 
   engine.runRenderLoop(() => scene.render());
+  if (auto && !params.has('shot')) keepPace(engine, crisp, () => {
+    if (hud.modalOpen) return false; // não tapa a abertura nem os resultados: fica para depois
+    if (high) hud.message(t('slowGame'), () => { store.set('raia.leve', '1'); again(choice.room ? 'sala' : 'solo'); }, [t('slowGo'), t('slowStay')]);
+    return true;
+  });
   addEventListener('resize', () => engine.resize());
   (window as unknown as { raia: unknown }).raia = { kit: { MeshBuilder, StandardMaterial, Color3, Plane }, engine, scene, cam, rig, terrain, veg, towns, roads };
 
   // Na sala não se descarrega o jogo inteiro para jogar sem rede, nem se muda de versão a meio de uma partida.
   if (!choice.room) registerSW({ immediate: true, onOfflineReady() { const el = $('offline'); el.hidden = false; setTimeout(() => (el.hidden = true), 4000); } });
+}
+
+/** Mede as imagens por segundo de 3 em 3 segundos e tira ou devolve nitidez. `giveUp` chama-se se nem assim chegar, até dizer que tratou do caso. */
+function keepPace(engine: Engine, crisp: number, giveUp: () => boolean) {
+  const steps = [1, 1.2, 1.45, 1.75], pacer = new Pacer(steps.length);
+  let frames = 0, since = performance.now() + 5000, told = false; // os primeiros segundos ainda são de carregar
+  engine.onEndFrameObservable.add(() => {
+    const now = performance.now();
+    if (document.hidden || now < since) { frames = 0; if (document.hidden) since = now + 1500; return; }
+    frames++;
+    if (now - since < 3000) return;
+    if (pacer.feed((frames * 1000) / (now - since))) engine.setHardwareScalingLevel(crisp * steps[pacer.level]);
+    if (pacer.slow >= 3 && !told) told = giveUp();
+    frames = 0; since = now;
+  });
 }
 
 main().catch(err => {

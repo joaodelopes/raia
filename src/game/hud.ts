@@ -37,7 +37,9 @@ export type TradeAct = 'send' | 'repeat' | 'gift' | 'help' | 'truce';
 /** O que se desenha no chão, quadrado a quadrado. */
 export type Tool = 'rua' | 'muralha';
 /** Definições que vivem fora do jogo (qualidade gráfica, medições). */
-export interface HudSettings { quality: 'high' | 'low'; setQuality(q: 'high' | 'low'): void; stats(): string; sound?: { volume: { fx: number; music: number }; setVolume(what: 'fx' | 'music', v: number): void } }
+export type Quality = 'auto' | 'high' | 'low';
+/** `quality` é a escolha do jogador; `high` diz se se está a desenhar em qualidade alta. */
+export interface HudSettings { quality: Quality; high: boolean; setQuality(q: Quality): void; stats(): string; sound?: { volume: { fx: number; music: number }; setVolume(what: 'fx' | 'music', v: number): void } }
 
 /** Separadores do menu de construção, pela ordem em que fazem falta. */
 let TABS: [string, BuildingType[]][] = [
@@ -448,7 +450,9 @@ export class Hud {
       button('primary big', t('roomAgain'), () => this.cb.onNewGame(), UI.again), button('ghost', t('look'), () => this.closeModal()));
   }
   /** Aviso que pede uma só ação. */
-  message(text: string, act: () => void) { this.open('intro', el('p', 'lead', text), button('primary big', t('resume'), act, UI.play)); }
+  message(text: string, act: () => void, [yes, no]: [string, string?] = [t('resume')]) {
+    this.open('intro', el('p', 'lead', text), button('primary big', yes, act, UI.play), ...(no ? [button('ghost', no, () => this.closeModal())] : []));
+  }
 
   private flowRow(type: BuildingType) {
     const def = BUILDINGS[type], row = el('div', 'flow');
@@ -750,7 +754,7 @@ export class Hud {
     const head = el('div', 'head'); head.append(el('h2', '', t('settings')), button('icon', '', () => this.closeModal(), UI.close, t('close')));
     this.open('settings', head,
       seg(t('language'), [['pt', 'Português'], ['en', 'English']], getLang(), v => { setLang(v as 'pt' | 'en'); this.renderAll(); this.openSettings(); }),
-      seg(t('quality'), [['high', t('high')], ['low', t('low')]], this.settings.quality, v => this.settings.setQuality(v as 'high' | 'low')),
+      seg(t('quality'), [['auto', t('auto')], ['high', t('high')], ['low', t('low')]], this.settings.quality, v => this.settings.setQuality(v as Quality)),
       vol('fx'), vol('music'),
       el('h3', '', t('controls')), this.controls(), ng, el('small', 'credits', `${t('credits')} · ${this.settings.stats()} ${t('trees')}`));
   }

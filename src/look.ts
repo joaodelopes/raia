@@ -1,7 +1,7 @@
 import {
   Scene, Color3, Color4, Vector3, HemisphericLight, DirectionalLight, CascadedShadowGenerator, ShadowGenerator,
-  DefaultRenderingPipeline, ImageProcessingConfiguration, Camera, Mesh, MeshBuilder, StandardMaterial, DynamicTexture,
-  Texture, AbstractMesh, ColorCurves, VertexData, SSAO2RenderingPipeline, ArcRotateCamera, Effect, PostProcess
+  DefaultRenderingPipeline, Frustum, ImageProcessingConfiguration, Matrix, Camera, Mesh, MeshBuilder, StandardMaterial, DynamicTexture,
+  Texture, AbstractMesh, ColorCurves, VertexData, SSAO2RenderingPipeline, ArcRotateCamera, Constants, Effect, PostProcess
 } from '@babylonjs/core';
 
 /** Raio máximo (px a 720p) do desfoque ao longe no efeito miniatura (?dof= para afinar). */
@@ -62,12 +62,45 @@ import { hash2 } from './noise';
  * tons e cores vivas. A ideia é a de um diorama pintado, com arte própria.
  */
 export interface Look {
+  /** Avisados antes (true) e depois (false) de desenhar as sombras. */
+  onShadows: ((on: boolean) => void)[];
   sun: DirectionalLight;
   shadows?: ShadowGenerator;
   addCaster(m: AbstractMesh): void;
   removeCaster(m: AbstractMesh): void;
   addReceiver(m: AbstractMesh): void;
   attachCamera(camera: Camera): void;
+}
+
+/** Malhas com esta máscara só entram nas sombras: a câmara não as desenha. */
+export const SHADOW_ONLY = 0x10000000;
+
+/**
+ * Cada faixa de sombra só desenha o que lhe pode fazer sombra. O Babylon desenha tudo em todas; aqui sai o que
+ * fica fora da faixa, visto do sol, e aquilo cuja sombra nunca chega ao que a câmara vê.
+ */
+function cullCasters(csm: CascadedShadowGenerator, sun: DirectionalLight, scene: Scene) {
+  const map = csm.getShadowMap()!, lists: AbstractMesh[][] = [[], [], []], planes = Frustum.GetPlanes(Matrix.Identity()), p = new Vector3();
+  map.getCustomRenderList = (layer, all, count) => {
+    const list = (lists[layer] ??= []), view = csm.getCascadeViewMatrix(layer), lo = csm.getCascadeMinExtents(layer), hi = csm.getCascadeMaxExtents(layer), cam = scene.activeCamera;
+    if (!all || !view || !lo || !hi || !cam) return null;
+    if (layer === 0) Frustum.GetPlanesToRef(cam.getTransformationMatrix(), planes);
+    list.length = 0;
+    const L = sun.direction, texel = (hi.x - lo.x) / csm.mapSize;
+    next: for (let k = 0; k < count; k++) {
+      const m = all[k];
+      if (!m.isVisible || !m.isEnabled()) continue;
+      if (!m.alwaysSelectAsActiveMesh) {
+        const s = m.getBoundingInfo().boundingSphere, r = s.radiusWorld, c = s.centerWorld;
+        if (r < texel * 1.5) continue;
+        Vector3.TransformCoordinatesToRef(c, view, p);
+        if (p.x + r < lo.x || p.x - r > hi.x || p.y + r < lo.y || p.y - r > hi.y || p.z - r > hi.z) continue;
+        for (const q of planes) if (q.dotCoordinate(c) < -r && Vector3.Dot(q.normal, L) <= 0) continue next;
+      }
+      list.push(m);
+    }
+    return list;
+  };
 }
 
 export const HORIZON = new Color3(0.93, 0.88, 0.78);
@@ -112,6 +145,7 @@ export function setupLook(scene: Scene, high: boolean): Look {
 
   buildSky(scene, high);
 
+  const onShadows: Look['onShadows'] = [];
   let shadows: ShadowGenerator | undefined;
   if (high) {
     const csm = new CascadedShadowGenerator(2048, sun);
@@ -126,11 +160,14 @@ export function setupLook(scene: Scene, high: boolean): Look {
     csm.darkness = 0.12;
     csm.cascadeBlendPercentage = 0.1;
     csm.depthClamp = true;
+    cullCasters(csm, sun, scene);
+    csm.getShadowMap()!.onBeforeBindObservable.add(() => { for (const f of onShadows) f(true); });
+    csm.getShadowMap()!.onAfterUnbindObservable.add(() => { for (const f of onShadows) f(false); });
     shadows = csm;
-
   }
 
   return {
+    onShadows,
     sun,
     shadows,
     addCaster(m) { shadows?.addShadowCaster(m, false); },
@@ -158,11 +195,12 @@ export function setupLook(scene: Scene, high: boolean): Look {
       ao.expensiveBlur = true;
       // Efeito miniatura (como nos jogos de construção de reinos): nítido do alvo da câmara para a
       // frente, desfocado ao longe, no alto do ecrã. A focagem acompanha a distância ao alvo.
-      const depth = scene.enableDepthRenderer(camera, false, true, Texture.BILINEAR_SAMPLINGMODE, true).getDepthMap();
+      // A profundidade já sai do desenho da cena (é a que a oclusão usa): não se desenha tudo outra vez para a ter.
+      const pre = scene.prePassRenderer!, depth = () => pre.getRenderTarget().textures[pre.getIndex(Constants.PREPASS_DEPTH_TEXTURE_TYPE)];
       Effect.ShadersStore.contornoFragmentShader = OUTLINE_FS;
       const ol = new PostProcess('contorno', 'contorno', ['texelSize', 'width'], ['depthSampler'], 1.0, camera);
       ol.onApply = eff => {
-        eff.setTexture('depthSampler', depth);
+        eff.setTexture('depthSampler', depth());
         eff.setFloat2('texelSize', 1 / ol.width, 1 / ol.height);
         eff.setFloat('width', Math.max(1, ol.height / 900));
       };
@@ -170,7 +208,7 @@ export function setupLook(scene: Scene, high: boolean): Look {
       const pp = new PostProcess('miniatura', 'miniatura', ['texelSize', 'focus', 'strength'], ['depthSampler'], 1.0, camera);
       pp.onApply = eff => {
         const t = (camera as ArcRotateCamera).target;
-        eff.setTexture('depthSampler', depth);
+        eff.setTexture('depthSampler', depth());
         eff.setFloat2('texelSize', 1 / pp.width, 1 / pp.height);
         eff.setFloat('focus', t ? Vector3.Distance(camera.position, t) : 300);
         eff.setFloat('strength', MINIATURE * pp.height / 720);

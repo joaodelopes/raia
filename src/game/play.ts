@@ -198,7 +198,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     const p = SEATS[seat];
     rig.flyTo(new Vector3(p.x, terrain.heightAt(p.x, p.z), p.z), 230);
   };
-  const rivalTowns = session && new RivalTowns(scene, terrain, room.full, fort, look, roads, flags, veg, view, session, rig, settings.quality === 'high', hud.tags, seat => (seat === session.seat ? home() : hud.openRivals(seat)));
+  const rivalTowns = session && new RivalTowns(scene, terrain, room.full, fort, look, roads, flags, veg, view, session, rig, settings.high, hud.tags, seat => (seat === session.seat ? home() : hud.openRivals(seat)));
   if (session) {
     view.troops.rival = seat => ({ x: SEATS[seat].x, z: SEATS[seat].z, color: rgb(SEATS[seat].color) });
     view.troops.seatOf = id => session.players.get(id)?.seat;
@@ -444,5 +444,5 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
 
   // Atalho para testes e depuração.
   (window as unknown as { raiaGame: unknown }).raiaGame = { session, rivals, rivalTowns, see, sound, game, view, hud, zone, setSpeed, startPlacing, startTool, drawTrace, fix, moveGhost, turnGhost, build, focus: (x: number, z: number) => cam.target.copyFrom(new Vector3(x, terrain.heightAt(x, z), z)) };
-  return game;
+  return hud;
 }

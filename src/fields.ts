@@ -3,6 +3,7 @@ import type { Terrain } from './terrain';
 import { fbm, hash2 } from './noise';
 import { insidePoly } from './vegetation';
 import { tex, texQuality } from './textures';
+import { SHADOW_ONLY } from './look';
 
 /**
  * Campos em mosaico, como à volta de Marvão e de Castelo de Vide: parcelas irregulares (Voronoi
@@ -170,9 +171,9 @@ export class Fields {
   }
 }
 
-/** Troço de muro de pedra seca com 2,4 m ao longo de +x (base mais larga, cimo irregular, meio enterrado). */
-function wallModel(scene: Scene): Mesh {
-  const L = 2.4, H = 0.95, WB = 0.38, WT = 0.24, D = -0.45, ST = 6;
+/** Troço de muro de pedra seca com 2,4 m ao longo de +x (base mais larga, cimo irregular, meio enterrado). `lite`: a direito, para longe. */
+function wallModel(scene: Scene, lite: boolean, mat: StandardMaterial): Mesh {
+  const L = 2.4, H = 0.95, WB = 0.38, WT = 0.24, D = -0.45, ST = lite ? 1 : 6;
   const pos: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [];
   const top = (k: number) => (k === 0 || k === ST ? H : H + (hash2(k, 3, 11) - 0.5) * 0.14);
   // lados (z = +1 e z = -1) e cimo, estação a estação
@@ -198,7 +199,7 @@ function wallModel(scene: Scene): Mesh {
   }
   for (let k = 0; k < ST; k++) { const a = tb + k * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   // topos (só se veem nas pontas soltas)
-  for (const e of [-1, 1]) {
+  if (!lite) for (const e of [-1, 1]) {
     const x = (e * L) / 2, h = top(e < 0 ? 0 : ST), b = pos.length / 3;
     pos.push(x, D, WB, x, h, WT, x, h, -WT, x, D, -WB);
     uv.push(0, 0, 0, 0.6, 0.3, 0.6, 0.3, 0);
@@ -212,11 +213,6 @@ function wallModel(scene: Scene): Mesh {
   vd.normals = nor;
   const m = new Mesh('muro', scene);
   vd.applyToMesh(m);
-  const mat = new StandardMaterial('muro', scene);
-  mat.diffuseTexture = tex('pedra', scene);
-  if (texQuality.high) { mat.bumpTexture = tex('pedra_n', scene); mat.bumpTexture.level = 0.9; }
-  mat.diffuseColor = new Color3(1.3, 1.2, 1.04);
-  mat.specularColor = Color3.Black();
   m.material = mat;
   m.setEnabled(false);
   m.isPickable = false;
@@ -225,13 +221,19 @@ function wallModel(scene: Scene): Mesh {
 
 /** Muros de pedra seca entre parcelas, por quadrículas que se escondem ao longe. */
 export class FieldWalls {
-  private chunks: { mesh: Mesh; mats: Float32Array; cx: number; cz: number }[] = [];
+  /** `far` leva todos os troços e faz a sombra; `near` só aparece ao pé da câmara. */
+  private chunks: { near: Mesh; far: Mesh; mats: Float32Array; cx: number; cz: number; c: Vector3 }[] = [];
   count = 0;
   /** Pontos encostados aos muros para a vegetação pôr sebes. */
   hedges: { x: number; z: number }[] = [];
 
-  constructor(scene: Scene, terrain: Terrain, fields: Fields, blocked: (x: number, z: number) => boolean, readonly casters: Mesh[] = []) {
-    const base = wallModel(scene);
+  constructor(scene: Scene, terrain: Terrain, fields: Fields, blocked: (x: number, z: number) => boolean, readonly casters: Mesh[] = [], readonly receivers: Mesh[] = []) {
+    const mat = new StandardMaterial('muro', scene);
+    mat.diffuseTexture = tex('pedra', scene);
+    if (texQuality.high) { mat.bumpTexture = tex('pedra_n', scene); mat.bumpTexture.level = 0.9; }
+    mat.diffuseColor = new Color3(1.3, 1.2, 1.04);
+    mat.specularColor = Color3.Black();
+    const base = wallModel(scene, false, mat), lite = wallModel(scene, true, mat);
     const CS = 400;
     const buckets = new Map<string, number[]>();
     const m = new Matrix(), q = new Quaternion(), s = new Vector3(), p = new Vector3();
@@ -274,21 +276,31 @@ export class FieldWalls {
     }
     for (const [key, arr] of buckets) {
       const [cx, cz] = key.split(':').map(Number);
-      const mesh = base.clone(`muros_${key}`)!;
-      mesh.makeGeometryUnique();
-      mesh.setEnabled(true);
       const mats = new Float32Array(arr);
-      mesh.thinInstanceAllowAutomaticStaticBufferRecreation = true;
-      mesh.thinInstanceSetBuffer('matrix', mats, 16, true);
-      mesh.thinInstanceRefreshBoundingInfo(false);
-      this.chunks.push({ mesh, mats, cx: (cx + 0.5) * CS, cz: (cz + 0.5) * CS });
-      casters.push(mesh);
+      const [near, far] = [base, lite].map((src, k) => {
+        const mesh = src.clone(`${k ? 'muroslonge' : 'muros'}_${key}`)!;
+        mesh.makeGeometryUnique();
+        mesh.setEnabled(true);
+        mesh.isVisible = false;
+        mesh.thinInstanceAllowAutomaticStaticBufferRecreation = true;
+        mesh.thinInstanceSetBuffer('matrix', mats, 16, true);
+        mesh.thinInstanceRefreshBoundingInfo(false);
+        receivers.push(mesh);
+        return mesh;
+      });
+      casters.push(far);
+      this.chunks.push({ near, far, mats, cx: (cx + 0.5) * CS, cz: (cz + 0.5) * CS, c: far.getBoundingInfo().boundingSphere.centerWorld.clone() });
     }
   }
 
   /** Só as quadrículas perto da câmara (os muros são baixos: ao longe não se veem). */
-  cull(cam: Vector3, maxDist: number) {
-    for (const c of this.chunks) c.mesh.isVisible = Math.hypot(c.cx - cam.x, c.cz - cam.z) < maxDist + 290;
+  cull(eye: Vector3, target: Vector3, maxDist: number) {
+    for (const c of this.chunks) {
+      const vis = Math.hypot(c.cx - target.x, c.cz - target.z) < maxDist + 290, near = vis && Vector3.Distance(c.c, eye) - 290 < 170;
+      c.near.isVisible = near;
+      c.far.isVisible = vis;
+      c.far.layerMask = near ? SHADOW_ONLY : 0x0fffffff;
+    }
   }
 
   /** Tira os muros num círculo (onde se constrói ou passa uma estrada). */
@@ -301,7 +313,7 @@ export class FieldWalls {
         for (const k of [0, 1, 2, 4, 5, 6, 8, 9, 10]) c.mats[i + k] = 0;
         changed = true;
       }
-      if (changed) c.mesh.thinInstanceBufferUpdated('matrix');
+      if (changed) { c.near.thinInstanceBufferUpdated('matrix'); c.far.thinInstanceBufferUpdated('matrix'); }
     }
   }
 }

@@ -1,5 +1,5 @@
 import { loadBinary } from './assets';
-import { Mesh, VertexData, Scene, StandardMaterial, Color3 } from '@babylonjs/core';
+import { Mesh, VertexData, Scene, StandardMaterial, Color3, SubMesh } from '@babylonjs/core';
 import { fbm } from './noise';
 
 export interface TerrainMeta {
@@ -120,6 +120,8 @@ export class Terrain {
   // ---------- Quadrículas da malha que as obras substituem por outra mais fina ----------
 
   private indices?: Uint32Array;
+  /** Onde estão, no índice da malha, os dois triângulos de cada quadrícula. */
+  private slot = new Uint32Array(0);
   private normals?: Float32Array;
   private hidden = new Set<number>();
 
@@ -151,9 +153,9 @@ export class Terrain {
     const n = this.meta.n;
     for (const k of this.hidden) if (!cells.has(k)) {
       const a = Math.floor(k / (n - 1)) * n + (k % (n - 1)), b = a + 1, d = a + n, e = d + 1;
-      this.indices.set([a, d, b, b, d, e], k * 6);
+      this.indices.set([a, d, b, b, d, e], this.slot[k]);
     }
-    for (const k of cells) this.indices.fill(0, k * 6, k * 6 + 6);
+    for (const k of cells) this.indices.fill(0, this.slot[k], this.slot[k] + 6);
     this.hidden = new Set(cells);
     this.mesh.updateIndices(this.indices);
   }
@@ -300,14 +302,19 @@ export class Terrain {
         colors[i * 4] = col[0]; colors[i * 4 + 1] = col[1]; colors[i * 4 + 2] = col[2]; colors[i * 4 + 3] = 1;
       }
     }
-    const indices = new Uint32Array((n - 1) * (n - 1) * 6);
+    // Índice em blocos de 64 por 64 quadrículas: cada um é uma submalha, e só se desenham os que estão à vista.
+    const indices = new Uint32Array((n - 1) * (n - 1) * 6), blocks: [number, number, number, number][] = [], BLOCK = 64;
+    this.slot = new Uint32Array((n - 1) * (n - 1));
     let k = 0;
-    for (let r = 0; r < n - 1; r++) {
-      for (let c = 0; c < n - 1; c++) {
+    for (let br = 0; br < n - 1; br += BLOCK) for (let bc = 0; bc < n - 1; bc += BLOCK) {
+      const r1 = Math.min(n - 1, br + BLOCK), start = k;
+      for (let r = br; r < r1; r++) for (let c = bc; c < Math.min(n - 1, bc + BLOCK); c++) {
         const a = r * n + c, b = a + 1, d = a + n, e = d + 1;
+        this.slot[r * (n - 1) + c] = k;
         indices[k++] = a; indices[k++] = d; indices[k++] = b;
         indices[k++] = b; indices[k++] = d; indices[k++] = e;
       }
+      blocks.push([br * n + bc, (r1 - br + 1) * n - bc, start, k - start]);
     }
     // Coordenadas de textura no mundo: um ladrilho de pormenor a cada 9 m.
     const uvs = new Float32Array(n * n * 2);
@@ -320,6 +327,8 @@ export class Terrain {
     const mesh = new Mesh('terrain', scene);
     vd.applyToMesh(mesh, false);
     mesh.setIndices(indices, n * n, true); // atualizável: as obras escondem quadrículas
+    mesh.subMeshes = [];
+    for (const [v0, vn, i0, count] of blocks) new SubMesh(0, v0, Math.min(vn, n * n - v0), i0, count, mesh);
     this.indices = indices; this.normals = new Float32Array(normals);
     mesh.setVerticesData('splat', splat, true, 4);
     this.splat = splat; this.colors = colors; this.grid = n;
