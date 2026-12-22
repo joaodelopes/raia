@@ -65,7 +65,7 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `server/` | Servidor próprio: entrega `dist/` e junta os jogadores (`servidor.ts`); a sala em memória, sem regras do jogo (`sala.ts`) |
 | `src/game/lobby.ts` | Ecrã de entrada e sala de espera |
 | `src/game/towns.ts`, `src/game/rivaltowns.ts`, `src/game/frontier.ts` | Vilas que não são a nossa, desenhadas no mapa com nome: as dos rivais, e as de Castela com as atalaias e o acampamento do cerco |
-| `src/game/pace.ts` | Mede os quadros por segundo e baixa ou sobe a qualidade quando é preciso |
+| `src/pace.ts` | Mede os quadros por segundo e baixa ou sobe a qualidade quando é preciso |
 | `tests/` | Testes da simulação (Vitest) |
 | `src/terrain.ts` | Relevo real (Copernicus DEM 30 m) e pesos das texturas do solo por vértice |
 | `src/terrainMaterial.ts` | Mistura de texturas do terreno (erva, erva seca, terra, rocha) em duas escalas, com relevo de cada textura (qualidade alta), rajadas de vento a varrer a erva, sombras de nuvens a passar e o desenho das parcelas (regos, restolho, flores, linhas de vinha) |
