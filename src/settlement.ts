@@ -263,12 +263,12 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
     stage = 'castelo0';
     for (const q of style.plan.keep) piece(q);
     stage = 'castelo1';
-    for (const { from, to, h, th, gate, arms } of style.plan.runs) {
+    for (const { from, to, h, th, gate, over } of style.plan.runs) {
       const a = at(...from), c = at(...to), rot = faceOut(a, c, cxC, czC), sy = h / 7.5, sz = th / 2.4;
       if (gate === undefined) { panels(a, c, rot, sy, sz); continue; }
       const len = Math.hypot(c.x - a.x, c.z - a.z), dx = (c.x - a.x) / len, dz = (c.z - a.z) / len, g = gate * K, m = { x: a.x + dx * g, z: a.z + dz * g };
       put(FORT.porta, m.x, m.z, rot, 1, sy, sz, 0.3); // a soleira da porta fica à cota do caminho, não abaixo
-      if (arms) { const p = F[F.length - 1], k = fort.index('brasao'); if (k >= 0) F.push({ ...p, variant: k, tint: [1, 1, 1] }); }
+      if (over) { const p = F[F.length - 1], k = fort.index(over); if (k >= 0) F.push({ ...p, variant: k, tint: over === 'brasao' ? [1, 1, 1] : p.tint }); }
       panels(a, { x: m.x - dx * 3, z: m.z - dz * 3 }, rot, sy, sz);
       panels({ x: m.x + dx * 3, z: m.z + dz * 3 }, c, rot, sy, sz);
     }

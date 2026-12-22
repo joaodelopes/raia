@@ -3,11 +3,13 @@
 O que cada um tem de seu (inventário do património, SIPA, e as descrições das câmaras):
   Castelo de Vide  torre de menagem retangular no ângulo sul, com janelões de assento em três faces, ameias
                    estreitas de remate piramidal e duas saídas telhadas no eirado
-  Elvas            torre de menagem de 9 × 8 varas com telhado de quatro águas, torre poligonal de nove faces
-                   com dois níveis de troneiras, cúpula e lanternim (1488-90), torres lisas e casa do alcaide
-  Campo Maior      torres esbeltas retangulares com remate arredondado, uma com janela manuelina, a torre facetada
+  Elvas            torre de menagem de 9 × 8 varas com ameias largas, torre mais baixa do outro lado da porta e balcão
+                   entre as duas, torre poligonal de nove faces com dois níveis de troneiras, cúpula de pedra e
+                   lanternim (1488-90), torres lisas e casa do alcaide
+  Campo Maior      torres retangulares com ameias chanfradas, uma com janela manuelina, a torre facetada
                    da porta da vila com as armas de D. Manuel, e a torre de menagem que explodiu em 1732. Dela só se
                    sabe que era grande: aqui segue as torres dionisinas de Beja e Estremoz.
+Depois conferido com as fotografias do Wikimedia Commons (categorias «Castelo de Elvas» e «Castelo de Campo Maior»).
 
 Mesmas convenções de muralhas.py: a face de fora é -y e o módulo entra 4 m no chão.
 Saída: public/models/forte_<i>.* e fortes_<castelo>.json
@@ -98,7 +100,9 @@ def terrace(G, W, D, H, t=0.7, drop=1.0, floor=GRANITE, col=(0.95, 0.93, 0.9)):
 
 
 def merlons(G, W, D, H, kind='larga', t=0.7):
-    """Ameias nas quatro faces: 'larga' com seteira, 'piramide' estreita com remate piramidal."""
+    """Ameias nas quatro faces: 'larga' com seteira, 'piramide' estreita com remate piramidal, 'cunha' com o alto
+    chanfrado e uma em cada canto (as de Campo Maior)."""
+    if kind == 'cunha': return wedges(G, W, D, H, t)
     w, h, gap = (1.15, 1.2, 2.2) if kind == 'larga' else (0.85, 1.0, 1.6)
     for k in range(4):
         L, off = (W, D / 2) if k % 2 == 0 else (D, W / 2)
@@ -115,6 +119,27 @@ def merlons(G, W, D, H, kind='larga', t=0.7):
                 ap = Vector((c, -off + t / 2, H + h + 0.65))
                 for j in range(4): face_out(G=sub, pts=[b[j], b[(j + 1) % 4], ap], out=(b[j] + b[(j + 1) % 4]) / 2 - Vector((c, -off + t / 2, H + h - 0.5)), mat=GRANITE, col=ASHLAR)
         merge(G, sub, 0, 0, 0, k * math.pi / 2)
+
+
+def wedges(G, W, D, H, t=0.7, w=0.95, h=0.85, c=0.62):
+    def one(x, y, wx, wy, up):
+        G.box((x, y, H + h * up / 2), (wx, wy, h * up), GRANITE, skip=('-z', '+z'))
+        lo = [(x + sx * (wx / 2 + 0.07), y + sy * (wy / 2 + 0.07)) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        hi = [(x + sx * wx * 0.3, y + sy * wy * 0.24) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        z = H + h * up
+        for k in range(4):
+            k1 = (k + 1) % 4
+            G.quad_out([(*lo[k], z), (*lo[k1], z), (*hi[k1], z + c), (*hi[k], z + c)], OUT4[k], GRANITE, ASHLAR)
+        G.quad_out([(*q, z + c) for q in hi], (0, 0, 1), GRANITE, ASHLAR)
+    for sx in (-1, 1):
+        for sy in (-1, 1): one(sx * (W / 2 - w / 2), sy * (D / 2 - w / 2), w, w, 1.18)
+    for L, M, turn in ((W, D, False), (D, W, True)):
+        n = max(1, round((L - 2 * w) / 1.75) - 1)
+        for i in range(n):
+            a = -L / 2 + w + (i + 1) * (L - 2 * w) / (n + 1)
+            for s in (-1, 1):
+                b = s * (M / 2 - t / 2)
+                one(*((b, a, t, w * 0.86) if turn else (a, b, w * 0.86, t)), 1.0)
 
 
 def cord(G, W, D, z, out=0.18, h=0.24, col=(1.12, 1.1, 1.04)):
@@ -180,33 +205,43 @@ def menagem_vide(high, rng):
 # ------------------------------------------------------------------ Elvas
 
 def menagem_elvas(high, rng):
-    """9 × 8 varas, 19 de altura: ameias largas com seteira, dois níveis de frestas e telhado de quatro águas."""
+    """Torre lisa de alvenaria dourada com cunhais, ameias largas e poucas frestas; a porta alta dá para o balcão."""
     G = Geo()
-    W, D, H = 10.0, 9.0, 18.5
-    door = dict(x=-1.4, w=1.4, sill=6.8, spring=8.8, kind='pointed', depth=0.8, trim='cantaria', back=WOOD, back_col=(0.42, 0.24, 0.12))
-    win = lambda x: dict(x=x, w=1.1, sill=12.6, spring=14.0, kind='round', depth=0.8, trim='cantaria')
-    body(G, W, D, H, ([win(0.0)], [win(0.0)], [door], []), zb=2.2, batter=0.9, high=high)
+    W, D, H = 11.0, 10.0, 18.5
+    door = dict(x=2.6, w=1.5, sill=9.0, spring=10.9, kind='round', depth=0.9, trim='cantaria', back=WOOD, back_col=(0.3, 0.18, 0.1))
+    win = dict(x=0.0, w=1.1, sill=12.6, spring=14.0, kind='round', depth=0.8, trim='cantaria')
+    # a face +x é a que olha para a porta do castelo quando a torre está virada para fora
+    body(G, W, D, H, ([], [door], [win], []), zb=2.2, batter=0.9, high=high)
     for k in range(4):
         off = D / 2 if k % 2 == 0 else W / 2
-        for u in (-2.6, 2.6): slit(G, k, off, u, 9.4, cross=True); slit(G, k, off, u, 16.0, cross=True)
-    cord(G, W, D, 11.2); cord(G, W, D, H - 1.0)
-    terrace(G, W, D, H, drop=0.6)
+        for u, z in ((-2.4, 7.4), (0.6, 14.9)): slit(G, k, off, u, z)
+    terrace(G, W, D, H, drop=1.0)
     merlons(G, W, D, H)
-    # telhado de quatro águas por dentro das ameias, com cumeeira curta
-    w, d, z0, hgt, c = W - 2.6, D - 2.6, H + 0.75, 3.4, 0.6
-    block(G, 0, 0, w, d, H - 0.6, z0, CAL, LIME, top=False)
-    X, Y = w / 2 + 0.35, d / 2 + 0.35
-    P = [Vector((-X, -Y, z0)), Vector((X, -Y, z0)), Vector((X, Y, z0)), Vector((-X, Y, z0))]
-    R = [Vector((-c, 0, z0 + hgt)), Vector((c, 0, z0 + hgt))]
-    for k in range(4):
-        e0, e1 = P[k], P[(k + 1) % 4]
-        top = (R[0] + R[1]) / 2 if k % 2 == 0 else (R[1] if k == 1 else R[0])
-        up = top - (e0 + e1) / 2; L = up.length
-        inn = (X - c) / L if k % 2 == 0 else Y / L
-        slope(G, e0, e1, up, L, high, rng, inn, inn)
-    for p, r in ((P[0], R[0]), (P[1], R[1]), (P[2], R[1]), (P[3], R[0]), (R[0], R[1])):
-        ridge(G, p + Vector((0, 0, 0.12)), r + Vector((0, 0, 0.12)), 0.17, (0.72, 0.37, 0.22))
-    ellipsoid(G, (0, 0, z0 + hgt + 0.5), 0.3, 0.3, 0.42, GRANITE, ASHLAR, 8, 4)
+    return G
+
+
+def torre_porta(high, rng):
+    """A torre mais baixa que, com a menagem, aperta a porta de Elvas."""
+    G = Geo()
+    W, D, H = 7.0, 6.4, 13.6
+    body(G, W, D, H, zb=1.8, batter=0.7, high=high)
+    for k in range(4): slit(G, k, D / 2 if k % 2 == 0 else W / 2, 0.4, 8.8)
+    terrace(G, W, D, H)
+    merlons(G, W, D, H)
+    return G
+
+
+def balcao(high, rng):
+    """Balcão de matacães por cima da porta, de torre a torre: posto no mesmo sítio e rumo do módulo 'porta'."""
+    G = Geo()
+    w, y, z = 6.6, -1.2, 6.5
+    for k in range(6): # mísulas de dois degraus
+        x = -w / 2 + 0.55 + k * (w - 1.1) / 5
+        G.box((x, y - 0.55, z - 0.2), (0.42, 1.1, 0.42), GRANITE, ASHLAR, skip=('+z', '+y'))
+        G.box((x, y - 0.3, z - 0.58), (0.42, 0.6, 0.36), GRANITE, ASHLAR, skip=('+z', '+y'))
+    G.box((0, y - 0.65, z + 0.12), (w, 1.3, 0.24), GRANITE, ASHLAR)
+    G.box((0, y - 1.05, z + 0.72), (w, 0.5, 1.0), GRANITE, skip=('-z',))
+    for k in range(4): G.box((-w / 2 + 0.55 + k * (w - 1.1) / 3, y - 1.05, z + 1.6), (0.9, 0.5, 0.8), GRANITE, skip=('-z',))
     return G
 
 
@@ -241,7 +276,7 @@ def facet_top(G, pt, n, R, a0, H, t=0.75, drop=1.0, merl=2, kind='larga'):
         sub = Geo()
         for i in range(merl):
             c = (i + 0.5 - merl / 2) * side / merl
-            sub.box((c, -off + t / 2, H + 0.6), (side / merl * 0.6, t, 1.2), GRANITE, skip=('-z',))
+            sub.box((c, -off + t / 2, H + 0.6), (side / merl * (0.84 if kind == 'cega' else 0.6), t, 1.2), GRANITE, skip=('-z',))
             sub.quad_out([(c - 0.06, -off - 0.012, H + 0.2), (c + 0.06, -off - 0.012, H + 0.2), (c + 0.06, -off - 0.012, H + 0.95), (c - 0.06, -off - 0.012, H + 0.95)], (0, -1, 0), DARK, BLACK)
         merge(G, sub, 0, 0, 0, rz)
 
@@ -255,7 +290,7 @@ def troneira(G, off, u, z, high):
 
 
 def poligonal(high, rng):
-    """Torre de nove faces de 1488-90: dois níveis de troneiras, cúpula caiada e lanternim."""
+    """Torre de nove faces de 1488-90: dois níveis de troneiras, cúpula de pedra e lanternim."""
     G = Geo()
     n, R, H = 9, 6.2, 10.5
     pt, a0 = prism(G, n, R, H, 2.0, 1.0)
@@ -265,26 +300,19 @@ def poligonal(high, rng):
         for z in (3.0, 6.8): troneira(sub, off, 0.0, z, high)
         merge(G, sub, 0, 0, 0, rz)
     for z in (5.6, H - 1.0): lathe(G, (0, 0, 0), [(R, z - 0.12), (R + 0.2, z - 0.12), (R + 0.2, z + 0.12), (R, z + 0.12)], n, GRANITE, (1.12, 1.1, 1.04), smooth=False, rot0=a0)
-    facet_top(G, pt, n, R, a0, H)
-    # tambor, cúpula e lanternim
-    m = 18 if high else 12
-    lathe(G, (0, 0, 0), [(3.9, H - 1.0), (3.9, H + 1.2)], n, CAL, LIME, smooth=False, rot0=a0)
-    lathe(G, (0, 0, 0), [(3.9, H + 1.2), (4.15, H + 1.2), (4.15, H + 1.45), (3.9, H + 1.45)], n, GRANITE, ASHLAR, smooth=False, rot0=a0)
-    ellipsoid(G, (0, 0, H + 1.4), 3.8, 3.8, 3.1, CAL, LIME, m, 6 if high else 4, bottom=0.0)
-    if high:
-        for k in range(n):  # nervuras da cúpula
-            a = a0 + 2 * math.pi * k / n
-            for j in range(6):
-                q0, q1 = math.pi / 2 * j / 6.6, math.pi / 2 * (j + 1) / 6.6
-                p = lambda q: (math.cos(a) * math.cos(q) * 3.86, math.sin(a) * math.cos(q) * 3.86, H + 1.4 + math.sin(q) * 3.16)
-                beam(G, p(q0), p(q1), 0.22, 0.12, GRANITE, ASHLAR)
-    z = H + 4.35
-    for k in range(6):
-        a = 2 * math.pi * k / 6
-        G.box((math.cos(a) * 0.62, math.sin(a) * 0.62, z + 0.65), (0.22, 0.22, 1.3), CAL, LIME, rz=a, skip=('-z', '+z'))
-    tube(G, (0, 0, z), (0, 0, z + 1.2), 0.42, 6, DARK, BLACK, caps=False, smooth=False)
-    lathe(G, (0, 0, 0), [(0.0, z + 1.3), (0.95, z + 1.3), (0.95, z + 1.45), (0.0, z + 2.35)], 8, CAL, LIME, smooth=False)
-    ellipsoid(G, (0, 0, z + 2.5), 0.2, 0.2, 0.26, METAL, (0.85, 0.66, 0.25), 7, 4)
+    facet_top(G, pt, n, R, a0, H, drop=0.7, merl=1, kind='cega')
+    # cúpula lisa de argamassa a nascer do eirado, e o lanternim de quatro pilastras
+    m, stone = 20 if high else 12, (0.92, 0.9, 0.84)
+    lathe(G, (0, 0, 0), [(4.75, H - 0.7), (4.75, H + 0.1), (4.5, H + 0.1)], m, GRANITE, stone)
+    ellipsoid(G, (0, 0, H + 0.1), 4.5, 4.5, 3.5, GRANITE, stone, m, 7 if high else 4, bottom=0.0)
+    z = H + 3.35
+    lathe(G, (0, 0, 0), [(0.78, z), (0.78, z + 1.9), (1.05, z + 1.9), (1.05, z + 2.08), (0.0, z + 2.08)], 10 if high else 8, GRANITE, stone)
+    for k in range(4):
+        a = math.pi / 4 + k * math.pi / 2
+        G.box((math.cos(a) * 0.82, math.sin(a) * 0.82, z + 1.0), (0.34, 0.34, 2.0), GRANITE, stone, rz=a, skip=('-z', '+z'))
+        sub = Geo(); sub.quad_out([(-0.09, -0.8, z + 0.6), (0.09, -0.8, z + 0.6), (0.09, -0.8, z + 1.6), (-0.09, -0.8, z + 1.6)], (0, -1, 0), DARK, BLACK)
+        merge(G, sub, 0, 0, 0, k * math.pi / 2)
+    ellipsoid(G, (0, 0, z + 2.05), 0.8, 0.8, 0.72, GRANITE, stone, 10 if high else 8, 4, bottom=0.0)
     return G
 
 
@@ -343,33 +371,34 @@ def paco(high, rng):
 
 def esbelta(window):
     def fn(high, rng):
-        """Torre retangular alta e fina, com sala abobadada ao nível do adarve e remate arredondado por cima."""
+        """Torre retangular mais alta do que a muralha, de alvenaria com cunhais de granito e ameias chanfradas."""
         G = Geo()
-        W, D, H = 5.6, 5.0, 14.5
+        W, D, H = 6.6, 6.0, 14.6
         ops = [[], [], [dict(x=0.0, w=1.0, sill=7.0, spring=8.7, kind='round', depth=0.7, back=WOOD, back_col=(0.42, 0.24, 0.12))], []]
-        if window: ops[0] = [dict(x=0.0, w=1.3, sill=8.2, spring=10.2, kind='round', depth=0.6, trim='marmore', mainel=True)]
+        if window: ops[0] = [dict(x=0.0, w=1.5, sill=10.3, spring=12.0, kind='round', depth=0.6)]
         body(G, W, D, H, ops, zb=1.8, batter=0.7, high=high)
         for k in range(4):
             off = D / 2 if k % 2 == 0 else W / 2
-            slit(G, k, off, 0.0, 4.6)
-            if k % 2 or not window and k == 0: slit(G, k, off, 0.0, 9.6)
-        if window:  # colunelos torcidos e verga lavrada, à manuelina
-            for s in (-1, 1):
-                x = s * 1.12
-                tube(G, (x, -D / 2 - 0.14, 7.9), (x, -D / 2 - 0.14, 11.3), 0.12, 8 if high else 5, ROUGH, MARBLE, smooth=False)
-                if high:
-                    for j in range(14): ellipsoid(G, (x + math.cos(j * 0.9) * 0.05, -D / 2 - 0.16 + math.sin(j * 0.9) * 0.03, 8.0 + j * 0.24), 0.16, 0.14, 0.09, ROUGH, MARBLE, 7, 3)
-                ellipsoid(G, (x, -D / 2 - 0.14, 11.5), 0.2, 0.2, 0.32, ROUGH, MARBLE, 7, 4)
-                G.box((x, -D / 2 - 0.14, 7.8), (0.42, 0.34, 0.24), ROUGH, MARBLE, skip=('+y',))
-            G.box((0, -D / 2 - 0.1, 11.55), (2.0, 0.2, 0.2), ROUGH, MARBLE, skip=('+y',))
-            G.box((0, -D / 2 - 0.1, 11.95), (0.66, 0.16, 0.6), ROUGH, MARBLE, skip=('+y',))
-        cord(G, W, D, H - 1.3)
+            slit(G, k, off, 0.3, 5.4)
+            if k % 2 or not window and k == 0: slit(G, k, off, -0.2, 11.2, hw=0.26, hh=0.55)
+        if window:  # janela manuelina: moldura lavrada, arco conopial e peitoril de painel
+            y = -D / 2
+            for sx in (-1, 1):
+                x = sx * 1.08
+                G.box((x, y - 0.12, 11.25), (0.3, 0.26, 4.3), ROUGH, MARBLE, skip=('+y',))
+                tube(G, (sx * 0.84, y - 0.16, 10.2), (sx * 0.84, y - 0.16, 12.1), 0.1, 8 if high else 5, ROUGH, MARBLE, smooth=False)
+                beam(G, (sx * 0.84, y - 0.14, 12.1), (sx * 0.5, y - 0.14, 12.78), 0.2, 0.2, ROUGH, MARBLE)
+                beam(G, (sx * 0.5, y - 0.14, 12.78), (0, y - 0.14, 13.3), 0.2, 0.2, ROUGH, MARBLE)
+                ellipsoid(G, (x, y - 0.14, 13.55), 0.18, 0.18, 0.3, ROUGH, MARBLE, 7, 4)
+            G.box((0, y - 0.16, 10.2), (2.5, 0.36, 0.2), ROUGH, MARBLE, skip=('+y',))
+            G.box((0, y - 0.08, 9.65), (2.1, 0.18, 0.95), ROUGH, tuple(c * 0.86 for c in MARBLE), skip=('+y',))
+            G.box((0, y - 0.14, 9.1), (2.5, 0.3, 0.2), ROUGH, MARBLE, skip=('+y',))
+            G.box((0, y - 0.12, 13.4), (2.3, 0.24, 0.16), ROUGH, MARBLE, skip=('+y',))
+            ellipsoid(G, (0, y - 0.16, 13.45), 0.2, 0.16, 0.34, ROUGH, MARBLE, 7, 4)
+            if high:
+                for k in range(6): ellipsoid(G, (-0.8 + k * 0.32, y - 0.18, 9.65), 0.12, 0.05, 0.26, ROUGH, MARBLE, 6, 3)
         terrace(G, W, D, H)
-        merlons(G, W, D, H)
-        # extradorso da abóbada: pirâmide truncada de cantos redondos, caiada
-        prof = [(1.0, H - 1.0), (1.0, H + 0.2), (0.93, H + 0.9), (0.74, H + 1.5), (0.42, H + 1.85), (0.0, H + 1.95)]
-        lathe(G, (0, 0, 0), prof, 16 if high else 8, CAL, LIME, sx=1.85, sy=1.6, rot0=math.pi / 8)
-        ellipsoid(G, (0, 0, H + 2.05), 0.2, 0.2, 0.3, GRANITE, ASHLAR, 7, 3)
+        merlons(G, W, D, H, 'cunha')
         return G
     return fn
 
@@ -386,7 +415,7 @@ def menagem_cm(high, rng):
     cord(G, W, W, 9.4); cord(G, W, W, H - 1.2)
     balcony(G, 0, W / 2, 12.4, 3.0, 0.95, high); balcony(G, 2, W / 2, 13.4, 3.0, 0.95, high)
     terrace(G, W, W, H)
-    merlons(G, W, W, H)
+    merlons(G, W, W, H, 'cunha')
     w, z0, z1 = 7.4, H - 1.0, H + 5.2
     sub = Geo()
     for k in range(4):
@@ -395,7 +424,7 @@ def menagem_cm(high, rng):
         merge(sub, merge(Geo(), s, 0, -w / 2), 0, 0, 0, k * math.pi / 2)
     if high: quoins(sub, w, w, H - 0.6, z1 - 0.3)
     merge(G, sub)
-    cord(G, w, w, z1 - 1.1); terrace(G, w, w, z1); merlons(G, w, w, z1)
+    cord(G, w, w, z1 - 1.1); terrace(G, w, w, z1); merlons(G, w, w, z1, 'cunha')
     return G
 
 
@@ -432,18 +461,20 @@ ST = dict(tint=(TRIM, GRANITE), hidden=HID, ext=0.2, ray=0.6, wobble=0.03, lean=
 # (nome, função, textura, opções, medidas); os números começam depois dos cinco módulos comuns.
 MODULES = [
     ('menagem_vide', menagem_vide, 1024, ST, dict(W=13.0, D=10.5, H=21.0, floor=20.0)),
-    ('menagem_elvas', menagem_elvas, 1024, ST, dict(W=10.0, D=9.0, H=18.5, floor=22.7)),
+    ('menagem_elvas', menagem_elvas, 1024, ST, dict(W=11.0, D=10.0, H=18.5, floor=17.5)),
     ('poligonal', poligonal, 1024, ST, dict(D=12.4, H=10.5)),
     ('torre_lisa', torre_lisa, 1024, ST, dict(W=6.2, D=5.6, H=12.0, floor=11.0)),
     ('paco', paco, 1024, dict(wobble=0.05, lean=0.003), dict(W=13.0, D=6.4, H=6.6)),
-    ('esbelta', esbelta(False), 1024, ST, dict(W=5.6, D=5.0, H=14.5, floor=16.3)),
-    ('esbelta_janela', esbelta(True), 1024, ST, dict(W=5.6, D=5.0, H=14.5, floor=16.3)),
+    ('esbelta', esbelta(False), 1024, ST, dict(W=6.6, D=6.0, H=14.6, floor=13.6)),
+    ('esbelta_janela', esbelta(True), 1024, ST, dict(W=6.6, D=6.0, H=14.6, floor=13.6)),
     ('menagem_cm', menagem_cm, 1024, ST, dict(W=12.0, D=12.0, H=23.2, floor=22.2)),
     ('facetada', facetada, 1024, ST, dict(D=8.0, H=12.5, floor=11.5)),
     ('brasao', brasao, 256, dict(float=True, ext=0.05, ray=0.15, ao_samples=16), {}),
+    ('torre_porta', torre_porta, 1024, ST, dict(W=7.0, D=6.4, H=13.6, floor=12.6)),
+    ('balcao', balcao, 512, dict(tint=(TRIM, GRANITE), float=True, ext=0.1, ray=0.4, sat=1.2, bevel=0.05), {}),
 ]
 FIRST = 5
-SETS = {'vide': ['menagem_vide', 'paco', 'brasao'], 'elvas': ['menagem_elvas', 'poligonal', 'torre_lisa', 'paco', 'brasao'],
+SETS = {'vide': ['menagem_vide', 'paco', 'brasao'], 'elvas': ['menagem_elvas', 'poligonal', 'torre_lisa', 'paco', 'torre_porta', 'balcao'],
         'campomaior': ['esbelta', 'esbelta_janela', 'menagem_cm', 'facetada', 'brasao']}
 
 

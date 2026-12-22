@@ -21,7 +21,7 @@ export interface Piece {
 }
 
 /** Um pano de muralha a direito; com `gate`, a porta fica nesse ponto (metros desde o princípio). */
-export interface Run { from: [number, number]; to: [number, number]; h: number; th: number; gate?: number; arms?: boolean }
+export interface Run { from: [number, number]; to: [number, number]; h: number; th: number; gate?: number; over?: 'brasao' | 'balcao' }
 
 export interface CastlePlan {
   /** Fase 1: a torre de menagem. */
@@ -32,8 +32,8 @@ export interface CastlePlan {
   rest: Piece[];
 }
 
-const loop = (p: [number, number][], h: number, th: number, gate: { side: number; at?: number; arms?: boolean }): Run[] =>
-  p.map((a, i) => { const b = p[(i + 1) % p.length]; return { from: a, to: b, h, th, ...(i === gate.side ? { gate: gate.at ?? Math.hypot(b[0] - a[0], b[1] - a[1]) / 2, arms: gate.arms } : {}) }; });
+const loop = (p: [number, number][], h: number, th: number, gate: { side: number; at?: number; over?: Run['over'] }): Run[] =>
+  p.map((a, i) => { const b = p[(i + 1) % p.length]; return { from: a, to: b, h, th, ...(i === gate.side ? { gate: gate.at ?? Math.hypot(b[0] - a[0], b[1] - a[1]) / 2, over: gate.over } : {}) }; });
 /** Torre quadrada de canto, com o balcão virado para fora na diagonal. */
 const corner = (u: number, v: number): Piece => ({ name: 'torre', u, v, face: (Math.atan2(v, u) * 180) / Math.PI, w: 7.5 / 6.5, h: 14 / 12, flag: [10.6, 1.7, false] });
 const W = 27.2, D = 18.7;
@@ -50,7 +50,7 @@ const PLANS = {
     keep: [{ name: 'menagem_vide', u: 15, v: -12.6, face: -90, flag: [19.6, 2.6, true] }],
     runs: [
       ...loop([[-24, -12.5], [20.5, -16.5], [20.5, 13], [-24, 16.5]], 9.5, 2.8, { side: 1, at: 13 }),
-      { from: [22, -18], to: [W, -14], h: 5.4, th: 1.8 }, { from: [W, -15], to: [W, 15], h: 5.4, th: 1.8, gate: 15 }, { from: [W, 14], to: [21, 16.5], h: 5.4, th: 1.8 }
+      { from: [22, -18], to: [W + 0.8, -14], h: 5.4, th: 1.8 }, { from: [W, -15], to: [W, 15], h: 5.4, th: 1.8, gate: 15 }, { from: [W + 0.8, 14], to: [21, 16.5], h: 5.4, th: 1.8 }
     ],
     rest: [
       { name: 'cubelo', u: -24.6, v: -3.5, face: 180, h: 1.15, flag: [8.6, 1.35, false] }, { name: 'cubelo', u: -24.6, v: 7.5, face: 180, h: 1.15, flag: [8.6, 1.35, false] },
@@ -59,25 +59,26 @@ const PLANS = {
     ]
   },
   /**
-   * Quadrilátero irregular: menagem no ângulo poente, a torre poligonal de D. João II no ângulo sul, duas torres
-   * lisas a noroeste, um cubelo grande no ângulo norte e a casa do alcaide encostada ao ângulo nascente.
+   * Quadrilátero irregular: a porta apertada entre a menagem e uma torre mais baixa, com um balcão por cima, a torre
+   * poligonal de D. João II no outro ângulo da frente, duas torres lisas a noroeste, um cubelo grande no ângulo norte
+   * e a casa do alcaide encostada ao ângulo nascente (pelas fotografias e pelo inventário).
    */
   elvas: {
-    keep: [{ name: 'menagem_elvas', u: 20.5, v: -13, face: -90, flag: [23.6, 2.6, true] }],
-    runs: loop([[-24, -10.5], [W - 2, -16.5], [W, 14], [-21, 17.5]], 9.5, 3, { side: 1, at: 16.5, arms: true }),
+    keep: [{ name: 'menagem_elvas', u: 23.7, v: -13, face: 0, flag: [17.6, 2.6, true] }],
+    runs: loop([[-24, -10.5], [W - 2, -16.5], [W, 14], [-21, 17.5]], 9.5, 3, { side: 1, at: 12.2, over: 'balcao' }),
     rest: [
-      { name: 'poligonal', u: 24, v: 13, face: 40, w: 0.92 }, { name: 'torre_lisa', u: 8, v: -15, face: -90 }, { name: 'torre_lisa', u: -8, v: -13.4, face: -90, h: 0.92 },
+      { name: 'torre_porta', u: 25.8, v: 2.1, face: 0 }, { name: 'poligonal', u: 23.6, v: 14.2, face: 40, w: 0.9 }, { name: 'torre_lisa', u: 8, v: -15, face: -90 }, { name: 'torre_lisa', u: -8, v: -13.4, face: -90, h: 0.92 },
       { name: 'cubelo', u: -22.5, v: -9.6, face: 180, w: 1.35, h: 1.1, flag: [8.6, 1.5, false] }, { name: 'torre_lisa', u: -20.5, v: 15.8, face: 90, w: 1.05, h: 0.84 },
       { name: 'paco', u: -8.5, v: 12, face: -90, seat: [6.7, 3.4] }, { name: 'poco', edif: true, u: 5, v: 2, face: 0 }
     ]
   },
-  /** Meia elipse com seis torres esbeltas (a do norte com a janela manuelina) e a menagem que explodiu em 1732. */
+  /** Meia elipse com seis torres altas de ameias chanfradas (a do norte com a janela manuelina) e a menagem que explodiu em 1732. */
   campomaior: {
     keep: [{ name: 'menagem_cm', u: -15, v: 0, face: 180, flag: [22.6, 2.8, true] }],
-    runs: loop([[-25, -11.5], [0, -17.6], [W, -14.5], [W, 14.5], [0, 17.6], [-25, 11.5]], 9, 2.8, { side: 2, arms: true }),
+    runs: loop([[-25, -11.5], [0, -17.6], [W, -14.5], [W, 14.5], [0, 17.6], [-25, 11.5]], 9, 2.8, { side: 2, over: 'brasao' }),
     rest: [
-      { name: 'esbelta', u: -24.5, v: -11.5, face: 180, flag: [16.6, 1.4, false] }, { name: 'esbelta', u: 0, v: -17, face: -90 }, { name: 'esbelta_janela', u: 26, v: -14, face: 0, flag: [16.6, 1.6, true] },
-      { name: 'esbelta', u: 26, v: 14, face: 0, flag: [16.6, 1.6, true] }, { name: 'esbelta', u: 0, v: 17, face: 90 }, { name: 'esbelta', u: -24.5, v: 11.5, face: 180, flag: [16.6, 1.4, false] },
+      { name: 'esbelta', u: -24.5, v: -11.5, face: 180, flag: [13.7, 1.6, false] }, { name: 'esbelta', u: 0, v: -17, face: -90 }, { name: 'esbelta_janela', u: 26, v: -14, face: 0, flag: [13.7, 1.7, true] },
+      { name: 'esbelta', u: 26, v: 14, face: 0, flag: [13.7, 1.7, true] }, { name: 'esbelta', u: 0, v: 17, face: 90 }, { name: 'esbelta', u: -24.5, v: 11.5, face: 180, flag: [13.7, 1.6, false] },
       { name: 'cisterna', edif: true, u: 9, v: 0, face: 0, seat: [7.2, 5.2] }
     ]
   }
@@ -104,7 +105,7 @@ const GREY: RGB = tag([0.62, 0.6, 0.56], 'cal'), YELLOW: RGB = tag([1.0, 0.78, 0
 const TORRE = { name: 'torre', floor: 10.6 };
 export const STYLES: Record<TownStyleId, TownStyle> = {
   marvao: { plan: PLANS.marvao, stone: [1.12, 1.1, 1.06], gate: TORRE, sets: false, trims: [[C.barraAzul, 0.45], [C.barraOcre, 0.27], [C.barraAlmagre, 0.16], [GREY, 0.12]] },
-  vide: { plan: PLANS.vide, stone: [1.36, 1.29, 1.2], gate: TORRE, sets: true, house: { name: 'gotica', share: 0.45 }, trims: [[C.barraOcre, 0.4], [GREY, 0.3], [C.barraAzul, 0.18], [C.barraAlmagre, 0.12]] },
-  campomaior: { plan: PLANS.campomaior, stone: [1.5, 1.38, 1.2], gate: { name: 'facetada', floor: 12 }, sets: true, house: { name: 'florida', share: 0.45 }, trims: [[C.barraAzul, 0.62], [C.barraOcre, 0.26], [C.barraAlmagre, 0.12]] },
-  elvas: { plan: PLANS.elvas, stone: [1.42, 1.24, 1.04], gate: { name: 'cubelo', floor: 8.6 }, sets: true, house: { name: 'varanda', share: 0.45 }, trims: [[YELLOW, 0.78], [GREY, 0.14], [C.barraAzul, 0.08]] }
+  vide: { plan: PLANS.vide, stone: [1.24, 1.17, 1.07], gate: TORRE, sets: true, house: { name: 'gotica', share: 0.45 }, trims: [[C.barraOcre, 0.4], [GREY, 0.3], [C.barraAzul, 0.18], [C.barraAlmagre, 0.12]] },
+  campomaior: { plan: PLANS.campomaior, stone: [1.38, 1.28, 1.13], gate: { name: 'facetada', floor: 12 }, sets: true, house: { name: 'florida', share: 0.45 }, trims: [[C.barraAzul, 0.62], [C.barraOcre, 0.26], [C.barraAlmagre, 0.12]] },
+  elvas: { plan: PLANS.elvas, stone: [1.38, 1.2, 0.97], gate: { name: 'cubelo', floor: 8.6 }, sets: true, house: { name: 'varanda', share: 0.45 }, trims: [[YELLOW, 0.78], [GREY, 0.14], [C.barraAzul, 0.08]] }
 };
