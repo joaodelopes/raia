@@ -134,7 +134,9 @@ export class Trade {
     const s = this.s, g = this.game;
     s.giftIn = Math.max(0, s.giftIn - dt);
     if (s.truce > 0 && (s.truce = Math.max(0, s.truce - dt)) === 0) g.events.push({ kind: 'truceOver' });
-    for (const q of s.trips) if (q.ready) q.t += dt / TRADE.seconds; else this.fill(q);
+    // Com a vila cercada ninguém sai, e quem vem espera ao longe.
+    const shut = g.war.besieged;
+    for (const q of s.trips) if (q.ready) q.t = shut ? Math.max(q.t, Math.min(0.92, q.t + dt / TRADE.seconds)) : q.t + dt / TRADE.seconds; else if (!shut) this.fill(q);
     for (const q of s.trips.filter(o => o.t >= 1)) {
       for (const r of RESOURCES) g.s.stock[r] += q.get[r] ?? 0;
       s.done++;

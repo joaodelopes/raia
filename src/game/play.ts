@@ -13,7 +13,6 @@ import { stronger, type Fix } from '../sim/advice';
 import { TRADE } from '../sim/trade';
 import { Sound } from '../audio/sound';
 import { Soundscape } from './soundscape';
-import { GOALS } from '../sim/goals';
 import type { RtsCamera } from '../camera';
 import { store } from '../store';
 import { clock, tk, t } from '../i18n';
@@ -30,6 +29,9 @@ import { scoreOf } from '../sim/score';
 import { SEATS } from '../sim/seats';
 import { ROOM_KEY, SOLO_KEYS, again, type RoomSave } from './lobby';
 import { RivalTowns, rgb } from './rivaltowns';
+import { Frontier } from './frontier';
+import type { TownScene } from './towns';
+import { MARVAO } from '../sim/castile';
 
 const [SAVE_KEY, OLD_KEY] = SOLO_KEYS; // (a gravação antiga passa para a grelha ao abrir)
 /** Na sala, segundos que se recuperam de seguida depois de a página estar parada; o resto perde-se. */
@@ -63,6 +65,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     castle: (x: number, z: number) => near(vila, x, z) && castleDistance(vila, x, z) < 3,
     trace: vila.wall,
     streets: roads.streets,
+    raia: room ? undefined : MARVAO, // a sós, há Castela do outro lado
     site: (_type: BuildingType, k: number) => vila.stages[k] ?? vila.hall
   };
   let saved = room?.saved;
@@ -192,18 +195,30 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     onRotate: d => rig.rotate((d * Math.PI) / 4),
     onZoom: f => rig.zoomBy(f),
     onHome: home,
-    onRaid: () => seeRaid()
+    onRaid: () => seeRaid(),
+    onPost(what, id, men) {
+      const C = game.castile!, p = C.site(id);
+      if (what === 'see') { rig.flyTo(new Vector3(p.x, terrain.heightAt(p.x, p.z), p.z), 200); return; }
+      if (what === 'recall') { const n = C.post(id).men; C.recall(id); hud.toast(t('ev_recall', { n, o: tk('p_' + id) })); }
+      else {
+        const e = C.send(id, men!);
+        if (e) hud.toast(tk('pe_' + e), 'bad'); else { hud.toast(t('ev_postSent', { n: men!, o: tk('p_' + id), t: clock(C.travel(id)) }), 'gold'); sound.play('pousar', vila.hall.x, vila.hall.z); }
+      }
+      save();
+    }
   }, { ...settings, sound }, session);
   const see = (seat: number) => {
     const p = SEATS[seat];
     rig.flyTo(new Vector3(p.x, terrain.heightAt(p.x, p.z), p.z), 230);
   };
-  const rivalTowns = session && new RivalTowns(scene, terrain, room.full, fort, look, roads, flags, veg, view, session, rig, settings.high, hud.tags, seat => (seat === session.seat ? home() : hud.openRivals(seat)));
+  const stage3d: TownScene = { scene, terrain, fort, look, roads, flags, veg, view, rig, high: settings.high, tags: hud.tags };
+  const rivalTowns = session && new RivalTowns(stage3d, room.full, session, seat => (seat === session.seat ? home() : hud.openRivals(seat)));
+  const frontier = game.castile && new Frontier(stage3d, game, id => hud.openRaia(id));
   if (session) {
     view.troops.rival = seat => ({ x: SEATS[seat].x, z: SEATS[seat].z, color: rgb(SEATS[seat].color) });
     view.troops.seatOf = id => session.players.get(id)?.seat;
   }
-  const seeRaid = () => { const r = game.s.raids[0]; if (r) rig.flyTo(new Vector3(r.x, terrain.heightAt(r.x, r.z), r.z), r.fight ? 90 : 220); };
+  const seeRaid = () => { const r = game.s.raids[0] ?? game.castile?.assault?.band; if (r) rig.flyTo(new Vector3(r.x, terrain.heightAt(r.x, r.z), r.z), r.fight ? 90 : 220); };
   const truce = () => { if (!game.trade.makeTruce()) hud.toast(t('ev_truce', { m: TRADE.truce.seconds / 60 }), 'good'); };
   /** Botão de um aviso: faz (ou mostra) o que resolve o problema. */
   const fix = (f: Fix) => {
@@ -212,6 +227,8 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     else if (f.kind === 'raid') seeRaid();
     else if (f.kind === 'trade') hud.openTrade();
     else if (f.kind === 'rivals') hud.openRivals();
+    else if (f.kind === 'raia') hud.openRaia(f.id);
+    else if (f.kind === 'sortie') { if (!game.war.sortie()) { hud.toast(t('ev_sortie'), 'gold'); seeRaid(); } hud.update(); }
     else if (f.kind === 'truce') { truce(); hud.update(); }
     else {
       const b = game.s.buildings.find(q => q.id === f.id);
@@ -362,7 +379,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     if (e.key === 'b' || e.key === 'B') hud.toggleMenu();
   });
 
-  const name = (type: BuildingType) => tk('b_' + type), goods = (l: Load[]) => l.map(([r, n]) => `${n} ${tk('r_' + r).toLowerCase()}`).join(', ');
+  const name = (type: BuildingType) => tk('b_' + type), post = (id: string) => tk('p_' + id), goods = (l: Load[]) => l.map(([r, n]) => `${n} ${tk('r_' + r).toLowerCase()}`).join(', ');
   const scape = new Soundscape(sound, game, view, view.animals, cam);
   const handleEvents = () => {
     for (const e of game.drainEvents()) {
@@ -380,11 +397,27 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
         case 'friend': hud.toast(`${tk('ev_friend_' + e.level)} ${tk('perk_' + e.level)}.`, 'gold'); break;
         case 'ask': hud.toast(t('ev_ask', { n: e.n, r: tk('r_' + e.res).toLowerCase() }), 'info', { why: '', fix: { kind: 'trade' } }); break;
         case 'askGone': hud.toast(t('ev_askGone')); break;
+        case 'siegeIncoming': hud.toast(t('ev_siegeComes', { n: e.strength }), 'bad', hud.remedy('raid')); break;
+        case 'siege': hud.toast(t('ev_siege'), 'bad', hud.remedy('siege')); seeRaid(); break;
+        case 'storm': hud.toast(t('ev_storm', { n: e.strength }), 'bad', { why: '', fix: { kind: 'raid' } }); break;
+        case 'siegeOver': hud.toast(t('ev_siegeOver'), 'gold'); view.troops.cheer(); break;
+        case 'sortieWon': hud.toast(t('ev_sortieWon', { n: e.lost, x: goods(Object.entries(e.get) as Load[]) }), 'gold'); view.troops.cheer(); break;
+        case 'sortieLost': hud.toast(t('ev_sortieLost', { n: e.lost, m: e.strength }), 'bad', stronger(game)); break;
+        case 'postOurs': hud.toast(t('ev_postOurs', { o: post(e.post), m: game.castile!.reach(e.post) }), 'gold'); break;
+        case 'postJoin': hud.toast(t('ev_postJoin', { o: post(e.post), n: e.men }), 'good'); break;
+        case 'postTheirs': hud.toast(t('ev_postTheirs', { o: post(e.post) }), 'bad', { why: '', fix: { kind: 'raia', id: e.post } }); break;
+        case 'postAttack': hud.toast(t('ev_postAttack', { o: post(e.post), n: e.men }), 'bad', hud.remedy('postRaid')); break;
+        case 'postHeld': hud.toast(t('ev_postHeld', { o: post(e.post), n: e.lost ?? 0 }), 'good'); break;
+        case 'postLost': hud.toast(t('ev_postLost', { o: post(e.post) }), 'bad', { why: '', fix: { kind: 'raia', id: e.post } }); break;
+        case 'postWon': hud.toast(t('ev_postWon', { o: post(e.post), n: e.lost ?? 0 }), 'gold'); break;
+        case 'postFail': hud.toast(t('ev_postFail', { o: post(e.post), n: e.lost ?? 0, m: e.men }), 'bad'); break;
+        case 'villageGrew': if (e.size === 3 || e.size === 6) hud.toast(t(e.size === 3 ? 'ev_grew' : 'ev_walls', { v: MARVAO.villages.find(q => q.id === e.village)!.name }), 'info', { why: '', fix: { kind: 'raia' } }); break;
+        case 'bandHome': hud.toast(t('ev_back', { n: e.men })); break;
         case 'truceOver': hud.toast(t('ev_truceOver'), 'bad'); break;
         case 'walled': hud.toast(t('ev_walled', { n: e.n }), 'gold'); break;
         case 'built': hud.toast(t('ev_built', { b: name(e.type) }), 'good'); break;
         case 'recruited': hud.toast(t('ev_recruit', { n: e.soldiers })); break;
-        case 'goal': hud.toast(t('ev_goal', { g: tk('g_' + GOALS[e.index].id) }), 'gold'); break;
+        case 'goal': hud.toast(t('ev_goal', { g: tk('g_' + game.goals[e.index].id) }), 'gold'); break;
         case 'victory': setSpeed(0); hud.victory(() => setSpeed(1)); break;
         case 'march': hud.toast(t('ev_march', { p: rivals!.name(e.from), n: e.men, t: clock(e.seconds) }), 'bad', stronger(game)); break;
         case 'held': hud.toast(t('ev_held', { p: rivals!.name(e.from), n: e.lost }), 'good'); view.troops.cheer(); break;
@@ -426,6 +459,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     view.sync(dt * (speed ? 1 : 0));
     scape.sync(dt, dt * (speed ? 1 : 0));
     rivalTowns?.sync(dt, scoreOf(game).total);
+    frontier?.sync(dt);
     showGrid();
     const sc = Math.max(1.0, Math.min(2.2, cam.radius / 110));
     townLife.sync(dt * (speed ? 1 : 0), sc, game.s.settlers);
@@ -443,6 +477,6 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   else if (!saved && !new URLSearchParams(location.search).has('novo')) { setSpeed(0); hud.intro(() => setSpeed(1)); }
 
   // Atalho para testes e depuração.
-  (window as unknown as { raiaGame: unknown }).raiaGame = { session, rivals, rivalTowns, see, sound, game, view, hud, zone, setSpeed, startPlacing, startTool, drawTrace, fix, moveGhost, turnGhost, build, focus: (x: number, z: number) => cam.target.copyFrom(new Vector3(x, terrain.heightAt(x, z), z)) };
+  (window as unknown as { raiaGame: unknown }).raiaGame = { session, rivals, rivalTowns, frontier, see, sound, game, view, hud, zone, setSpeed, startPlacing, startTool, drawTrace, fix, moveGhost, turnGhost, build, focus: (x: number, z: number) => cam.target.copyFrom(new Vector3(x, terrain.heightAt(x, z), z)) };
   return hud;
 }

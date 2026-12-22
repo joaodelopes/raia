@@ -10,6 +10,8 @@ import { RIVAL, type Load } from '../sim/rivals';
 import { SCORE_CAP, SCORE_KINDS, scoreOf } from '../sim/score';
 import { SEATS } from '../sim/seats';
 import type { Player, Session } from '../net/session';
+import { RAIA } from '../sim/castile';
+import { SIDE_COLOR } from './frontier';
 
 export interface HudCallbacks {
   onPick(type: BuildingType): void;
@@ -29,7 +31,10 @@ export interface HudCallbacks {
   onZoom(f: number): void;
   onHome(): void;
   onRaid(): void;
+  onPost(what: PostAct, id: string, men?: number): void;
 }
+/** O que se pode fazer com uma atalaia. */
+export type PostAct = 'see' | 'send' | 'recall';
 /** O que se pode fazer com os outros jogadores. */
 export type RivalAct = 'see' | 'attack' | 'peace' | 'noPeace' | 'swap' | 'yes' | 'no';
 /** O que se pode fazer com os vizinhos. */
@@ -47,6 +52,7 @@ let TABS: [string, BuildingType[]][] = [
   ['comida', ['quinta', 'moinho', 'padaria']],
   ['comercio', ['corticeiro', 'mercado']],
   ['defesa', ['armeiro', 'quartel', 'torre', 'castelo']],
+  ['raia', []], // as atalaias e o que Castela anda a fazer
   ['vizinhos', []] // récuas, amizade e tréguas
 ];
 const SPEEDS = [0, 1, 2, 4];
@@ -81,10 +87,11 @@ const words = (v: Vars = {}) => {
   if (v.n !== undefined) out.n = v.n;
   if (v.d !== undefined) out.d = v.d;
   if (v.p !== undefined) out.p = v.p;
+  if (v.o !== undefined) out.o = tk('p_' + v.o);
   return out;
 };
 export const reason = (c: Cause) => (c.why ? tk('w_' + c.why, words(c.vars)) : '');
-const FIX_ICON: Record<Fix['kind'], string> = { build: UI.hammer, look: UI.home, resume: UI.play, move: UI.people, wall: UI.wall, raid: UI.swords, trade: UI.hands, truce: UI.flag, rivals: UI.people };
+const FIX_ICON: Record<Fix['kind'], string> = { build: UI.hammer, look: UI.home, resume: UI.play, move: UI.people, wall: UI.wall, raid: UI.swords, trade: UI.hands, truce: UI.flag, rivals: UI.people, raia: UI.flag, sortie: UI.swords };
 const wide = () => innerWidth >= 1024 && innerHeight >= 620;
 
 /** Interface do jogo em HTML por cima do mapa: serve rato e dedos, e diz sempre qual é o próximo passo. */
@@ -115,12 +122,14 @@ export class Hud {
   private modal: HTMLElement | null = null;
   private root = el('div');
 
-  /** Nomes dos jogadores por cima das vilas (só na sala). */
+  /** Nomes por cima do mapa: as vilas dos jogadores, na sala, ou as atalaias e as vilas de Castela. */
   readonly tags = el('div', 'tags');
 
   constructor(private game: Game, public cb: HudCallbacks, private settings: HudSettings, private session?: Session) {
     this.root.id = 'gamehud';
-    if (session) { TABS = [...TABS, ['rivais', []]]; document.body.append(this.tags); this.root.classList.add('room'); }
+    document.body.append(this.tags);
+    if (session) { TABS = [...TABS, ['rivais', []]]; this.root.classList.add('room'); }
+    if (!game.castile) TABS = TABS.filter(([id]) => id !== 'raia');
     this.fab = button('fab primary', t('build'), () => this.toggleMenu(), UI.hammer);
     this.renderAll();
     document.body.append(this.root);
@@ -218,9 +227,10 @@ export class Hud {
       this.cards.append(card);
     }
     this.trade = [];
-    this.cards.classList.toggle('deals', ['vizinhos', 'rivais'].includes(TABS[this.tab][0]));
+    this.cards.classList.toggle('deals', ['vizinhos', 'rivais', 'raia'].includes(TABS[this.tab][0]));
     if (TABS[this.tab][0] === 'vizinhos') this.renderTrade();
     if (TABS[this.tab][0] === 'rivais') this.renderRivals();
+    if (TABS[this.tab][0] === 'raia') this.renderRaia();
     this.dock.replaceChildren(tabs, this.cards);
     // A roda do rato anda para os lados quando os cartões não cabem todos.
     this.cards.onwheel = e => { if (this.cards.scrollWidth > this.cards.clientWidth && !e.deltaX) { this.cards.scrollLeft += e.deltaY; e.preventDefault(); } };
@@ -294,6 +304,88 @@ export class Hud {
   /** Abre o menu nos vizinhos. */
   openTrade() { this.openTab('vizinhos'); }
   private openTab(tab: string) { this.tab = TABS.findIndex(([id]) => id === tab); this.renderDock(); this.toggleMenu(true); this.cards.scrollLeft = 0; this.dock.querySelectorAll('[data-tab]')[this.tab]?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }
+
+  // ---------- A raia: Castela e as atalaias ----------
+
+  /** De onde vem a próxima incursão, em poucas palavras. */
+  private nextRaid() {
+    const n = this.game.war.next, C = this.game.castile!;
+    return n.kind === 'post' ? t('nextPost', { o: tk('p_' + n.post), n: n.strength }) : t(n.kind === 'siege' ? 'nextSiege' : 'nextRaid', { o: tk('lane_' + C.lane), n: n.strength });
+  }
+
+  private renderRaia() {
+    const C = this.game.castile!, S = this.game.s;
+    {
+      // Castela: o que vem aí e como vão as vilas dela.
+      const c = el('div', 'deal castile'), next = el('small', 'st'), clk = el('b', 'n'), head = el('div', 'top2'), list = el('div', 'towns');
+      head.append(el('b', '', t('castile')), clk);
+      c.append(head, next, list);
+      const rows = C.sites.villages.map(v => { const r = el('span', 'vrow'), n = el('b'), bar = el('span', 'track'), fill = el('span', 'fill'); bar.append(fill); r.append(el('span', 'who', v.name), bar, n); list.append(r); return { v, r, n, fill }; });
+      this.trade.push(() => {
+        const w = this.game.war, truce = S.trade.truce > 0;
+        clk.textContent = w.arrives !== null ? '' : clock(w.next.seconds); next.textContent = `${this.nextRaid()}${truce ? `. ${t('truceNow')}` : ''}`;
+        for (const { v, r, n, fill } of rows) { const size = C.s.villages.find(q => q.id === v.id)!.size; n.textContent = String(size); fill.style.width = `${(100 * size) / RAIA.sizeMax}%`; r.classList.toggle('watched', C.watched(v.lane)); r.title = t(C.watched(v.lane) ? 'villageWatched' : 'villageGrows'); }
+      });
+      this.cards.append(c);
+    }
+    const grid = el('div', 'dealgrid posts');
+    // As de fora em cima e as de dentro em baixo: cada coluna é um caminho para Castela.
+    for (const p of [...C.sites.posts].sort((a, b) => Number(b.far) - Number(a.far) || a.lane - b.lane)) {
+      const c = el('div', 'deal small post'), text = el('button', 'who2'), name = el('b'), st = el('small', 'st'), dot = el('i', 'dot');
+      const go = button('', '…', () => this.postSheet(p.id), UI.flag);
+      c.dataset.post = p.id;
+      name.append(dot, el('span', '', tk('p_' + p.id))); text.append(name, st); text.title = t('seeMap'); text.onclick = () => this.cb.onPost('see', p.id);
+      c.append(text, go);
+      let was = '';
+      this.trade.push(() => {
+        const q = C.post(p.id), ours = C.s.bands.find(b => b.ours && !b.back && b.post === p.id), hit = C.s.bands.find(b => !b.ours && b.post === p.id && q.side === 'nossa');
+        dot.style.background = SIDE_COLOR[q.side]; c.classList.toggle('danger', !!hit);
+        st.textContent = C.fightAt(p.id) ? t('rsFight') : hit ? t('postHit', { n: hit.men }) : ours ? t('postGoing', { n: ours.men }) : q.side === 'livre' ? t('postFree') : t('postOurs', { n: q.men, d: C.defence(q) });
+        const act = q.side === 'livre' ? 'occupy' : q.side === 'deles' ? 'attack' : 'manage';
+        if (act !== was) { was = act; go.lastElementChild!.textContent = t(act); go.firstElementChild!.innerHTML = act === 'attack' ? UI.swords : act === 'occupy' ? UI.flag : UI.people; go.className = act === 'attack' ? 'hit' : ''; }
+        go.disabled = !!ours;
+      });
+      grid.append(c);
+    }
+    this.cards.append(grid);
+    for (const f of this.trade) f();
+  }
+
+  /** Abre o menu na raia; com uma atalaia, também a janela para lhe mandar homens. */
+  openRaia(id?: string) {
+    this.openTab('raia');
+    const c = id ? this.cards.querySelector<HTMLElement>(`[data-post="${id}"]`) : null;
+    if (c) { c.scrollIntoView({ inline: 'center', block: 'nearest' }); c.classList.add('pulse'); this.postSheet(id!); }
+  }
+
+  /** Quantos homens mandar a uma atalaia, o que custa e o que se ganha. */
+  private postSheet(id: string) {
+    const C = this.game.castile!, p = C.post(id), side = p.side, max = C.room(id), e = C.sendError(id), site = C.site(id);
+    const head = el('div', 'head'); head.append(el('h2', '', tk('p_' + id)), button('icon', '', () => this.closeModal(), UI.close, t('close')));
+    const kids: Node[] = [head, el('p', '', side === 'nossa' ? t('postMine', { n: p.men, of: RAIA.men, d: C.defence(p) }) : side === 'deles' ? t('postFoe', { n: p.men, d: C.defence(p) }) : t('postWhat')), el('p', 'hint', t('postGives', { m: C.reach(id), s: RAIA.toll }) + (site.far ? ` ${t('postFar', { v: C.sites.villages.find(v => v.lane === site.lane)!.name })}` : ''))];
+    if (max > 0 && (!e || e === 'cost')) {
+      const range = el('input'), men = el('b', 'big'), odds = el('b'), bar = el('span', 'track'), fill = el('span', 'fill'), left = el('p', 'hint'), row = el('label', 'row');
+      range.type = 'range'; range.min = '1'; range.max = String(max); range.value = String(side === 'deles' ? max : Math.min(max, side === 'livre' ? 2 : 1)); range.setAttribute('aria-label', t('soldiers'));
+      bar.append(fill); row.append(el('span', '', t('soldiers')), range, men);
+      const go = button('primary big', t(side === 'livre' ? 'occupy' : side === 'deles' ? 'attack' : 'reinforce'), () => { const n = +range.value; this.closeModal(); this.cb.onPost('send', id, n); this.update(); }, side === 'deles' ? UI.swords : UI.flag);
+      const draw = () => {
+        const n = +range.value, k = C.odds(n, id);
+        men.textContent = `${n}/${max}`; fill.style.width = `${k * 100}%`; fill.style.background = k > 0.65 ? 'var(--green)' : k > 0.3 ? 'var(--gold)' : 'var(--red)';
+        odds.textContent = t(k >= 0.95 ? 'odds4' : k > 0.65 ? 'odds3' : k > 0.3 ? 'odds2' : k > 0 ? 'odds1' : 'odds0');
+        left.textContent = `${t('attackLeft', { n: Math.floor(this.game.s.soldiers) - n })} ${t('postTime', { t: clock(C.travel(id)) })}`;
+      };
+      range.oninput = draw; draw();
+      kids.push(row);
+      if (side === 'deles') { kids.push(bar, odds); if (this.game.s.trade.truce > 0) kids.push(el('p', 'bad', t('postTruce'))); }
+      kids.push(left);
+      if (C.needsTower(id)) { const c = el('p', 'costline'); c.append(t('postTower'), this.costRow(RAIA.cost)); c.querySelectorAll<HTMLElement>('.c').forEach(q => q.classList.toggle('lack', this.game.s.stock[q.dataset.r as Resource] < Number(q.dataset.n))); kids.push(c); go.disabled = e === 'cost'; }
+      kids.push(go);
+    } else if (e) kids.push(el('p', 'bad', tk('pe_' + e)));
+    const more = el('div', 'acts');
+    more.append(button('ghost', t('seeMap'), () => { this.closeModal(); this.cb.onPost('see', id); }, UI.home));
+    if (side === 'nossa') more.append(button('ghost', t('recall'), () => { this.closeModal(); this.cb.onPost('recall', id); this.update(); }, UI.people));
+    this.open('settings', ...kids, more);
+  }
 
   // ---------- Rivais: a sala, até oito jogadores ----------
 
@@ -563,7 +655,7 @@ export class Hud {
 
   private taskLabel(k: Task) {
     return k.kind === 'build' ? tk('b_' + k.type) : k.kind === 'stock' ? tk('r_' + k.res) : k.kind === 'settlers' ? t('settlers') : k.kind === 'soldiers' ? t('soldiers') : k.kind === 'walled' ? t('walled')
-      : k.kind === 'trips' ? t('trips') : k.kind === 'friend' ? t('friendship') : k.kind === 'helped' ? t('helped') : t('raidsRepelled');
+      : k.kind === 'trips' ? t('trips') : k.kind === 'friend' ? t('friendship') : k.kind === 'helped' ? t('helped') : k.kind === 'posts' ? t('posts') : t('raidsRepelled');
   }
 
   private renderGoals() {
@@ -591,6 +683,7 @@ export class Hud {
       const type = k.kind === 'build' ? k.type : k.kind === 'settlers' ? 'casa' : k.kind === 'soldiers' ? 'quartel' : null;
       if (type && !done) { row.classList.add('go'); row.title = t('showMe'); row.onclick = () => this.suggest(type); }
       if (k.kind === 'trips' && !done) { row.classList.add('go'); row.onclick = () => this.openTrade(); }
+      if (k.kind === 'posts' && !done) { row.classList.add('go'); row.onclick = () => this.openRaia(); }
       if (k.kind === 'walled' && !done) { row.classList.add('go'); row.onclick = () => this.cb.onTool('muralha', 'make'); }
       body.append(row);
     });
@@ -638,6 +731,7 @@ export class Hud {
       const e = el('div', a.bad ? 'adv bad' : 'adv'), text = el('div');
       text.append(el('b', '', tk('a_' + a.id, words(a.title))), el('p', '', reason(a)));
       if (a.fix) text.append(this.fixButton(a.fix));
+      if (a.also) text.append(this.fixButton(a.also));
       e.append(icon(UI.warn), text);
       return e;
     }));
@@ -684,7 +778,7 @@ export class Hud {
     }
     const live = this.infoLive!;
     const f = !done ? b.built : b.working && def.cycle ? b.progress / def.cycle : 0;
-    live.status.textContent = !done ? `${t('st_building')} · ${Math.floor(b.built * 100)}%` : b.paused && !b.working ? t('st_paused') : b.workers < def.workers ? t('st_noWorker')
+    live.status.textContent = this.game.cutOff(b) && def.cycle ? t('st_siege') : !done ? `${t('st_building')} · ${Math.floor(b.built * 100)}%` : b.paused && !b.working ? t('st_paused') : b.workers < def.workers ? t('st_noWorker')
       : b.working ? t('st_working') : def.recruits && this.game.s.soldiers >= this.game.garrison ? t('st_full') : def.inputs ? t('st_waiting') : t('st_idle');
     live.bar.style.width = `${f * 100}%`;
     live.bar.parentElement!.classList.toggle('hidden', !f);
@@ -773,11 +867,12 @@ export class Hud {
     this.pop.parentElement!.classList.toggle('low', s.settlers + s.soldiers >= g.housing);
     const defence = g.war.defence, next = g.war.next, eta = g.war.arrives;
     this.def.textContent = String(Math.floor(defence));
-    const f = s.raids.find(r => r.fight);
+    const f = s.raids.find(r => r.fight), camp = g.war.camp, hit = g.castile?.assault;
     const truce = s.trade.truce;
-    this.raid.textContent = truce > 0 && eta === null ? `${t('truceNow')} ${clock(truce)}` : f ? t('fightNow', { a: standing(f), b: Math.floor(defence) }) : eta !== null ? `${t('raidNow')} ${clock(eta)}` : clock(next.seconds);
-    this.raidChip.classList.toggle('now', s.raids.length > 0 || !!s.rivals?.marches.length);
-    this.raidChip.classList.toggle('low', !s.raids.length && next.seconds < 90 && next.strength > defence);
+    this.raid.textContent = truce > 0 && eta === null ? `${t('truceNow')} ${clock(truce)}` : f ? t('fightNow', { a: standing(f), b: Math.floor(f.siege ? f.fight!.defence : defence) }) : camp ? `${t('siegeNow')} ${clock(camp.siege!.left / (g.trade.allies ? RAIA.siege.helped : 1))}` : eta !== null ? `${t('raidNow')} ${clock(eta)}` : clock(next.seconds);
+    this.raidChip.classList.toggle('now', s.raids.length > 0 || !!hit || !!s.rivals?.marches.length);
+    this.raidChip.classList.toggle('low', !s.raids.length && next.seconds < 90 && next.strength > next.defence);
+    if (g.castile) this.raidChip.title = `${t('tipRaid')}. ${this.nextRaid()}`;
     this.renderGoals();
     this.renderAdvice();
 
@@ -793,7 +888,7 @@ export class Hud {
     });
     const wall = !!goal?.tasks.some(k => k.kind === 'walled' && taskProgress(k, g) < k.n), wc = this.cards.querySelector('[data-tool=muralha]');
     if (wc) { wc.classList.toggle('want', wall); wc.querySelector('.badge')!.textContent = g.walls.at.size ? `${Math.round((100 * g.walls.built.size) / g.walls.at.size)}%` : ''; }
-    this.dock.querySelectorAll<HTMLElement>('[data-tab]').forEach((b, i) => b.classList.toggle('want', TABS[i][1].some(q => wanted.has(q)) || (wall && TABS[i][0] === 'defesa') || (TABS[i][0] === 'rivais' && !!s.rivals && (s.rivals.offers.length > 0 || Object.keys(s.rivals.asks).length > 0)) || (TABS[i][0] === 'vizinhos' && (!!s.trade.ask || !!goal?.tasks.some(k => k.kind === 'trips' && taskProgress(k, g) < k.n)))));
+    this.dock.querySelectorAll<HTMLElement>('[data-tab]').forEach((b, i) => b.classList.toggle('want', TABS[i][1].some(q => wanted.has(q)) || (wall && TABS[i][0] === 'defesa') || (TABS[i][0] === 'rivais' && !!s.rivals && (s.rivals.offers.length > 0 || Object.keys(s.rivals.asks).length > 0)) || (TABS[i][0] === 'raia' && (!!hit || !!goal?.tasks.some(k => k.kind === 'posts' && taskProgress(k, g) < k.n))) || (TABS[i][0] === 'vizinhos' && (!!s.trade.ask || !!goal?.tasks.some(k => k.kind === 'trips' && taskProgress(k, g) < k.n)))));
     if (this.selected !== null) this.renderInfo();
     // Pedido novo (ou acabado): o separador dos vizinhos muda de cartões.
     if (TABS[this.tab][0] === 'vizinhos' && this.asked !== (s.trade.ask ? s.trade.ask.res + s.trade.ask.n : '')) this.renderDock();

@@ -2,9 +2,12 @@ import { describe, it, expect } from 'vitest';
 import { Game } from '../src/sim/game';
 import { BUILDINGS, type BuildingType, type Resource } from '../src/sim/data';
 import { GOALS, taskProgress } from '../src/sim/goals';
+import { MARVAO, RAIA } from '../src/sim/castile';
 import type { Cell } from '../src/sim/grid';
 
-const newGame = () => new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { slope: () => 0, inBounds: () => true });
+/** A raia de Marvão à volta de uma Câmara no ponto (0, 0). */
+const near = <T extends { x: number; z: number }>(l: T[]) => l.map(p => ({ ...p, x: p.x - 2741, z: p.z + 513 }));
+const newGame = () => new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { slope: () => 0, inBounds: () => true, raia: { posts: near(MARVAO.posts), villages: near(MARVAO.villages) } });
 /** Muralha em retângulo, com dois arrastos. */
 const box = (g: Game, a: Cell, b: Cell) => { for (const p of [g.walls.plan(a, b), g.walls.plan(b, a)]) { expect(p.ok).toBe(true); g.walls.add(p.cells); } };
 const run = (g: Game, seconds: number) => { for (let t = 0; t < seconds; t += 0.25) g.step(0.25); };
@@ -18,10 +21,11 @@ describe('partidas inteiras', () => {
       const p = g.findSpot(type, 60, 0, 500);
       return !!p && typeof g.build(p) !== 'string';
     };
-    const log: string[] = [];
+    const log: string[] = [], seen: string[] = [];
     let last = -1;
     while (!g.s.won && g.s.time < 3 * 3600) {
       run(g, 5);
+      for (const e of g.drainEvents()) if (/^(raid(Inc|Rep|Won)|siege|storm|sortie|post)/.test(e.kind)) seen.push(`${(g.s.time / 60).toFixed(0)}:${e.kind}${'strength' in e ? e.strength : ''}${'post' in e ? '=' + e.post + e.men : ''}`);
       if (g.s.goal !== last) { last = g.s.goal; log.push(`${GOALS[last]?.id ?? 'fim'} ${(g.s.time / 60).toFixed(0)}min`); }
       const goal = GOALS[g.s.goal];
       if (!goal) break;
@@ -31,6 +35,13 @@ describe('partidas inteiras', () => {
       if (path === 'diplomacia' && goal.paths && g.s.stock.pao > 25) T.gift();
       if (path !== 'guerra') for (const b of g.s.buildings) if (b.type === 'quartel') b.paused = g.s.soldiers >= 8;
       if (path !== 'guerra' && goal.paths && g.s.stock.moeda > 120) T.makeTruce();
+      // Atalaias: ocupa as que os objetivos pedem, com homens que cheguem para as tomar.
+      if (open('posts')) {
+        const C = g.castile!, id = MARVAO.posts.map(p => p.id).filter(i => C.post(i).side !== 'nossa').sort((a, b) => C.post(a).men - C.post(b).men)[0];
+        const men = C.post(id).side === 'livre' ? 2 : Math.ceil((C.defence(C.post(id)) * 1.3) / RAIA.force);
+        if (g.s.soldiers >= men + 1) C.send(id, men);
+      }
+      if (g.war.camp && g.war.sortieOdds > 0.8) g.war.sortie();
       if (g.s.buildings.some(b => b.built < 1)) continue;
       const need = tasks.find(t => t.kind === 'build' && taskProgress(t, g) < t.n);
       if (need?.kind === 'build') {
@@ -47,7 +58,8 @@ describe('partidas inteiras', () => {
       else if (g.s.settlers + g.s.soldiers >= g.housing) put('casa');
       else if (open('soldiers') && g.s.soldiers >= g.garrison) put('quartel');
     }
-    console.log(path, log.join(' · '), `amizade ${T.s.friend} récuas ${T.s.done} incursões ${g.s.raidsSurvived}/${g.s.raidCount}`);
+    console.log(path, log.join(' · '), `amizade ${T.s.friend} récuas ${T.s.done} incursões ${g.s.raidsSurvived}/${g.s.raidCount}`, g.s.castile!.villages.map(v => v.size).join('/'), g.s.castile!.posts.map(p => `${p.id}:${p.side}${p.men}`).join(' '), `cercos ${g.s.castile!.sieges}`);
+    if (process.env.VER) console.log(seen.join(' '));
     expect(g.s.won).toBe(true);
     expect(g.s.path).toBe(path);
     expect(g.s.time).toBeLessThan(100 * 60);

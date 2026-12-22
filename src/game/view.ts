@@ -1,5 +1,5 @@
 import { tex } from '../builder';
-import { Mesh, Scene, Vector3, Color3, MeshBuilder, LinesMesh, Color4, StandardMaterial, ParticleSystem, DynamicTexture, Texture, VertexData } from '@babylonjs/core';
+import { Mesh, Scene, Vector3, Color3, MeshBuilder, Color4, StandardMaterial, ParticleSystem, DynamicTexture, Texture, VertexData } from '@babylonjs/core';
 import type { Look } from '../look';
 import type { Door, Roads } from '../roads';
 import type { Settlement, Stage } from '../settlement';
@@ -73,7 +73,7 @@ export class GameView {
   readonly ramparts: Ramparts;
   readonly troops: Troops;
   readonly caravans: Caravans;
-  private border?: LinesMesh;
+  private border?: Mesh; private borderMat?: StandardMaterial;
   private posts?: Mesh;
   private borderKey = '';
   private fieldMat?: StandardMaterial;
@@ -512,35 +512,34 @@ export class GameView {
     return ps;
   }
 
-  /** Linha de fronteira do território (Câmara, torres de vigia e torre de menagem), refeita quando muda. */
+  /** Linhas de fronteira: a do nosso território, com marcos, e a vermelho a terra à volta das atalaias de Castela. */
   private syncBorder() {
-    const owners = this.game.territory;
-    const key = owners.map(o => `${o.x},${o.z},${o.r}`).join();
+    const mine = this.game.territory, theirs = this.game.castile?.land('deles') ?? [], r = (this.scene.activeCamera as { radius?: number } | null)?.radius ?? 300;
+    // De longe as tiras são mais largas, senão não se viam.
+    const wide = r < 260 ? 0.7 : r < 520 ? 1.5 : r < 950 ? 3 : 5.5;
+    const key = [mine, theirs].map(l => l.map(o => `${o.x},${o.z},${o.r}`).join()).join('|') + wide;
     if (key === this.borderKey) return;
     this.borderKey = key;
     this.border?.dispose();
-    const lines: Vector3[][] = [];
-    const colors: Color4[][] = [];
-    const col = new Color4(0.95, 0.95, 1, 1);
-    const posts: number[] = [];
-    for (const o of owners) {
-      const R = o.r;
-      const N = Math.ceil((2 * Math.PI * R) / 12);
-      const pt = (i: number) => {
-        const a = (i / N) * Math.PI * 2;
-        return { x: o.x + Math.cos(a) * R, z: o.z + Math.sin(a) * R };
-      };
-      for (let i = 0; i < N; i += 2) {
-        const p = pt(i), q = pt(i + 1);
-        // Só o rebordo exterior (fora do território dos outros donos), em tracejado.
-        const inside = owners.some(w => w !== o && (p.x - w.x) ** 2 + (p.z - w.z) ** 2 < w.r ** 2);
-        if (inside) continue;
-        lines.push([new Vector3(p.x, this.ground(p.x, p.z) + 2, p.z), new Vector3(q.x, this.ground(q.x, q.z) + 2, q.z)]);
-        colors.push([col, col]);
-        // Um marco com a bandeira a cada quatro traços, com a bandeira ao longo da fronteira.
-        if (i % 8 === 0) posts.push(p.x, p.z, -((i / N) * Math.PI * 2 + Math.PI / 2));
+    const pos: number[] = [], col: number[] = [], idx: number[] = [], posts: number[] = [];
+    const draw = (owners: readonly { x: number; z: number; r: number }[], c: [number, number, number], mark: boolean) => {
+      for (const o of owners) {
+        const N = Math.ceil((2 * Math.PI * o.r) / 12);
+        const pt = (i: number, d = 0) => { const a = (i / N) * Math.PI * 2; return { x: o.x + Math.cos(a) * (o.r + d), z: o.z + Math.sin(a) * (o.r + d) }; };
+        for (let i = 0; i < N; i += 2) {
+          const p = pt(i);
+          // Só o rebordo exterior (fora do território dos outros donos), em tracejado.
+          if (owners.some(w => w !== o && (p.x - w.x) ** 2 + (p.z - w.z) ** 2 < w.r ** 2)) continue;
+          const n = pos.length / 3;
+          for (const f of [0, 0.6, 1.2]) for (const d of [-wide / 2, wide / 2]) { const q = pt(i + f, d); pos.push(q.x, this.ground(q.x, q.z) + 1.2, q.z); col.push(...c, 1); }
+          for (const k of [0, 2]) idx.push(n + k, n + k + 1, n + k + 2, n + k + 1, n + k + 3, n + k + 2);
+          // Um marco com a bandeira a cada quatro traços, com a bandeira ao longo da fronteira.
+          if (mark && i % 8 === 0) posts.push(p.x, p.z, -((i / N) * Math.PI * 2 + Math.PI / 2));
+        }
       }
-    }
+    };
+    draw(mine, [0.95, 0.95, 1], true);
+    draw(theirs, [1, 0.12, 0.06], false);
     if (this.posts) {
       const n = posts.length / 3, m = new Float32Array(Math.max(1, n) * 16), S = 1.4;
       for (let j = 0; j < n; j++) this.compose(m, j, posts[j * 3], posts[j * 3 + 1], posts[j * 3 + 2], S);
@@ -548,8 +547,15 @@ export class GameView {
       this.posts.thinInstanceCount = n;
       this.posts.thinInstanceRefreshBoundingInfo(false);
     }
-    this.border = MeshBuilder.CreateLineSystem('fronteira', { lines, colors }, this.scene);
-    this.border.isPickable = false;
+    if (!this.borderMat) {
+      const m = this.borderMat = new StandardMaterial('fronteira', this.scene);
+      m.disableLighting = true; m.emissiveColor = Color3.White(); m.specularColor = Color3.Black(); m.backFaceCulling = false; m.zOffset = -2;
+    }
+    const vd = new VertexData();
+    vd.positions = pos; vd.colors = col; vd.indices = idx; vd.normals = pos.map((_, k) => (k % 3 === 1 ? 1 : 0));
+    const b = this.border = new Mesh('fronteira', this.scene);
+    vd.applyToMesh(b);
+    b.material = this.borderMat; b.isPickable = false; b.freezeWorldMatrix();
   }
 
   // ---------- Castelo, por fases ----------

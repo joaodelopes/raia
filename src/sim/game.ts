@@ -4,6 +4,7 @@ import { Rng } from '../noise';
 import { Walls } from './walls';
 import { Trade, TRADE, freshTrade, type TradeState } from './trade';
 import { War, type Army, type Raid } from './war';
+import { Castile, freshCastile, type CastileEvent, type CastileState, type RaiaSites } from './castile';
 import type { RivalEvent, Rivals, RivalsState } from './rivals';
 import { CELL, Grid, HUB, PLAZA, SIDES, cellOf, findPath, frontCells, keyOf, lotCells, type Cell, type Lot } from './grid';
 
@@ -45,6 +46,12 @@ export type GameEvent =
   | { kind: 'goal'; index: number }
   | { kind: 'victory' }
   | { kind: 'hunger' }
+  | { kind: 'siegeIncoming'; raidId: number; strength: number }
+  | { kind: 'siege' | 'storm'; strength: number }
+  | { kind: 'siegeOver' }
+  | { kind: 'sortieWon'; lost: number; get: Partial<Stock> }
+  | { kind: 'sortieLost'; lost: number; strength: number }
+  | CastileEvent
   | RivalEvent;
 
 /** Consulta ao relevo, injetada pela camada de desenho (e por testes). */
@@ -59,11 +66,12 @@ export interface Ground {
   castle?(x: number, z: number): boolean; // dentro da cerca do castelo (a muralha pode encostar-se a ela)
   trace?: Vec2[]; // o traçado verdadeiro das muralhas (linha fechada)
   site?(type: BuildingType, stage: number): Vec2; // sítio de cada fase das obras com lugar marcado
+  raia?: RaiaSites; // as vilas de Castela e as atalaias (só a sós)
   streets?: number[]; // ruas que já lá estão no começo e ficam para sempre (largo, ruas das portas, estradas reais)
 }
 
 export interface GameState {
-  version: 5;
+  version: 6;
   time: number;
   stock: Stock;
   settlers: number;
@@ -78,6 +86,7 @@ export interface GameState {
   raids: Raid[];
   army?: Army;            // a tropa, quando está fora do quartel
   trade: TradeState;      // Castelo de Vide e Castela
+  castile?: CastileState; // as vilas de Castela e as atalaias da raia
   rivals?: RivalsState;   // os outros jogadores (só na sala)
   threat: number;
   raidsSurvived: number;
@@ -116,6 +125,8 @@ export class Game {
   readonly walls: Walls;
   readonly war: War;
   readonly trade: Trade;
+  /** Castela do outro lado da raia, quando se joga a sós. */
+  readonly castile?: Castile;
   /** Os outros jogadores, quando se joga na sala. */
   rivals?: Rivals;
   /** Todas as ruas (as de sempre e as do jogador). */
@@ -132,7 +143,7 @@ export class Game {
     this.grid = new Grid(seat);
     this.fixed = new Set([...PLAZA, ...(ground.streets ?? [])]);
     const fresh: GameState = {
-      version: 5, time: 0, stock: { ...START_STOCK }, settlers: BALANCE.startSettlers, soldiers: BALANCE.startSoldiers,
+      version: 6, time: 0, stock: { ...START_STOCK }, settlers: BALANCE.startSettlers, soldiers: BALANCE.startSoldiers,
       buildings: [], streets: [], walls: [], wallQueue: [], wallWork: 0, wallStone: 0, carriers: [], raids: [], trade: freshTrade(), threat: 0, raidsSurvived: 0, raidCount: 0, nextId: 1,
       growthTimer: 0, hungerTimer: 0, seed: 20261221, raidSpawn, goal: 0, won: false
     };
@@ -141,9 +152,11 @@ export class Game {
     this.walls = new Walls(this);
     this.war = new War(this, new Rng(this.s.seed + Math.floor(this.s.time)));
     this.trade = new Trade(this, new Rng(this.s.seed + 77 + Math.floor(this.s.time)));
+    if (ground.raia) { this.s.castile ??= freshCastile(ground.raia, this.s.time); this.castile = new Castile(this, ground.raia, new Rng(this.s.seed + 131 + Math.floor(this.s.time))); }
     const was = this.s.version as number;
-    this.s.version = 5;
+    this.s.version = 6;
     if (was < 5 && this.s.goal >= 4) this.s.goal++; // entrou um objetivo novo: as récuas
+    if (was < 6 && this.castile && this.s.goal >= 6) this.s.goal++; // e outro: a primeira atalaia
     // Muralhas de antes de se desenharem à mão: eram "edifícios" em quatro lanços.
     const old = this.s.buildings as (Omit<Building, 'type'> & { type: string })[], sections = old.filter(b => b.type === 'muralha').length;
     if (sections) this.s.buildings = old.filter(b => b.type !== 'muralha') as Building[];
@@ -160,7 +173,7 @@ export class Game {
   // ---------- Território e colocação ----------
 
   inTerritory(x: number, z: number): boolean { return this.domains.some(d => (x - d.x) ** 2 + (z - d.z) ** 2 < d.r * d.r); }
-  /** Círculos de território: a Câmara, as torres de vigia e a torre de menagem. */
+  /** Círculos de território: a Câmara, as torres de vigia, a torre de menagem e as atalaias que tomámos. */
   get territory(): readonly { x: number; z: number; r: number }[] { return this.domains; }
 
   /** O que um edifício dá; no castelo, conforme a fase. */
@@ -180,7 +193,7 @@ export class Game {
     for (const b of this.s.buildings) { const l = this.lotOf(b); if (l) for (const k of lotCells(l)) this.occupied.set(k, b.id); }
     this.streets = new Set([...this.fixed, ...this.s.streets]);
     this.dist = this.reach(this.streets);
-    this.domains = this.s.buildings.flatMap(b => { const r = this.perk(b, 'territory'); return r ? [{ x: b.x, z: b.z, r }] : []; });
+    this.domains = [...this.s.buildings.flatMap(b => { const r = this.perk(b, 'territory'); return r ? [{ x: b.x, z: b.z, r }] : []; }), ...(this.castile?.land('nossa') ?? [])];
     this.walls.sync();
     this.version++;
   }
@@ -446,6 +459,7 @@ export class Game {
     this.stepPopulation(dt);
     this.stepTwigs(dt);
     this.walls.step(dt);
+    if (this.castile) { this.s.raidSpawn = this.castile.origin(); this.castile.step(dt); }
     this.war.step(dt);
     this.trade.step(dt);
     this.rivals?.step(dt);
@@ -458,17 +472,17 @@ export class Game {
     if (s.stock.madeira < BUILDINGS.lenhador.cost.madeira! && !this.count('lenhador', false)) s.stock.madeira += BALANCE.twigs * dt;
   }
 
-  /** Os objetivos desta partida. Na sala ganha-se por pontos, por isso o último não conta. */
-  get goals() { return this.rivals ? GOALS.slice(0, -1) : GOALS; }
+  /** Os objetivos desta partida. Na sala ganha-se por pontos, por isso o último não conta; sem Castela no mapa, não há atalaias. */
+  get goals() { const l = this.castile ? GOALS : GOALS.filter(g => g.id !== 'atalaia'); return this.rivals ? l.slice(0, -1) : l; }
 
   /** Objetivo cumprido: entrega a recompensa e passa ao seguinte; no fim, a vila está de pé. */
   private stepGoals() {
-    const s = this.s, g = this.goals[s.goal];
+    const s = this.s, list = this.goals, g = list[s.goal];
     if (!g || !goalDone(g, this)) return;
     for (const r of Object.keys(g.reward ?? {}) as Resource[]) s.stock[r] += g.reward![r]!;
     this.events.push({ kind: 'goal', index: s.goal });
     s.goal++;
-    if (!this.rivals && s.goal >= GOALS.length) { s.won = true; s.path = g.paths?.find(p => pathDone(p, this))?.id; this.events.push({ kind: 'victory' }); }
+    if (!this.rivals && s.goal >= list.length) { s.won = true; s.path = g.paths?.find(p => pathDone(p, this))?.id; this.events.push({ kind: 'victory' }); }
   }
 
   private stepConstruction(dt: number) {
@@ -513,11 +527,14 @@ export class Game {
     return from;
   }
 
+  /** Com a vila cercada, o que ficou fora das muralhas não trabalha. */
+  cutOff(b: Building) { return this.war.besieged && !this.walls.shelters(b.lot); }
+
   private stepProduction(dt: number) {
     const s = this.s;
     for (const b of this.s.buildings) {
       const def = BUILDINGS[b.type];
-      if (b.built < 1 || !def.cycle || b.workers < def.workers) continue;
+      if (b.built < 1 || !def.cycle || b.workers < def.workers || this.cutOff(b)) continue;
       if (!b.working) {
         if (b.paused || (def.recruits && (this.idle <= 0 || s.soldiers >= this.garrison))) continue; // um soldado é um colono armado
         if (def.inputs && !this.affordable(def.inputs)) continue;
@@ -572,7 +589,7 @@ export class Game {
     const s = this.s;
     // Consumo de pão.
     s.hungerTimer += dt;
-    const period = 60 / Math.max(0.0001, BALANCE.breadPerSettlerPerMinute * (s.settlers + s.soldiers));
+    const period = 60 / Math.max(0.0001, BALANCE.breadPerSettlerPerMinute * (s.settlers + s.soldiers + (this.castile?.away ?? 0)));
     let hungry = false;
     while (s.hungerTimer >= period) {
       s.hungerTimer -= period;
@@ -587,7 +604,7 @@ export class Game {
     const every = this.s.buildings.reduce((t, b) => (b.built >= 1 ? t * (BUILDINGS[b.type].growth ?? 1) : t), BALANCE.growthEvery * (this.trade.level >= 3 ? TRADE.growth : 1));
     if (s.growthTimer >= every) {
       s.growthTimer = 0;
-      if (s.settlers + s.soldiers < this.housing && s.stock.pao > 0) s.settlers++;
+      if (s.settlers + s.soldiers < this.housing && s.stock.pao > 0 && !this.war.besieged) s.settlers++;
     }
   }
 

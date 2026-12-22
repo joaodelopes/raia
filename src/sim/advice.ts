@@ -1,5 +1,6 @@
 import { FOOD, type Building, type Game } from './game';
-import { BUILDINGS, type BuildingType, type Resource } from './data';
+import { BALANCE, BUILDINGS, type BuildingType, type Resource } from './data';
+import { RAIA } from './castile';
 import { RIVAL } from './rivals';
 
 /** O que se pode fazer com um toque para resolver um aviso. */
@@ -10,12 +11,14 @@ export type Fix =
   | { kind: 'raid' }
   | { kind: 'trade' }
   | { kind: 'rivals' }
+  | { kind: 'raia'; id?: string }
+  | { kind: 'sortie' }
   | { kind: 'truce' };
-export type Vars = { b?: BuildingType; c?: BuildingType; r?: Resource; n?: number; d?: number; p?: string };
+export type Vars = { b?: BuildingType; c?: BuildingType; r?: Resource; n?: number; d?: number; p?: string; o?: string };
 /** Porque é que uma coisa não anda, e como se resolve. Os textos estão em i18n (w_<why>). */
 export interface Cause { why: string; vars?: Vars; fix?: Fix }
-/** Um aviso: o problema (a_<id>), a causa e a solução. */
-export interface Advice extends Cause { id: string; title?: Vars; bad: boolean }
+/** Um aviso: o problema (a_<id>), a causa e a solução (`also`: outra saída). */
+export interface Advice extends Cause { id: string; title?: Vars; bad: boolean; also?: Fix }
 
 const TYPES = Object.keys(BUILDINGS) as BuildingType[];
 /** Quem produz cada recurso. */
@@ -40,6 +43,7 @@ function make(g: Game, type: BuildingType, why = 'none', depth = 0): Cause {
 export function stuck(g: Game, b: Building, depth = 0): Cause | null {
   const def = BUILDINGS[b.type], v = { b: b.type };
   if (b.built < 1) return { why: 'building', vars: v, fix: { kind: 'look', id: b.id } };
+  if (g.cutOff(b)) return { why: 'siege', vars: v, fix: { kind: 'raid' } };
   if (b.paused && !b.working) return { why: 'paused', vars: v, fix: { kind: 'resume', id: b.id } };
   if (b.workers < def.workers) {
     if (FOOD.includes(b.type) && g.spare(b)) return { why: 'move', vars: v, fix: { kind: 'move', id: b.id } };
@@ -82,10 +86,23 @@ export function stronger(g: Game): Cause {
   return t.why === 'none' ? { ...t, why: 'tower' } : t;
 }
 
+/** A vila está cercada: abrir as portas e lutar, ou esperar que desistam. */
+function siege(g: Game): Advice {
+  const w = g.war, camp = w.camp!, q = camp.siege!, bread = g.s.stock.pao, left = q.left / (g.trade.allies ? RAIA.siege.helped : 1);
+  const need = Math.ceil((left / 60) * BALANCE.breadPerSettlerPerMinute * (g.s.settlers + g.s.soldiers + g.castile!.away)), title = { n: camp.strength, d: w.sortieForce };
+  if (camp.fight || q.sortie) return { id: 'siege', title, bad: true, why: 'sortieNow', fix: { kind: 'raid' } };
+  if (w.sortieOdds >= 0.8) return { id: 'siege', title, bad: true, why: 'sortie', fix: { kind: 'sortie' } };
+  // Só se conta o pão: o tempo certo está no contador em cima.
+  return bread > need ? { id: 'siege', title, bad: false, why: 'siegeHold', fix: { kind: 'raid' }, also: w.sortieError() ? undefined : { kind: 'sortie' } } : { id: 'siege', title, bad: true, why: 'siegeBread', vars: { n: need }, fix: { kind: w.sortieError() ? 'raid' : 'sortie' } };
+}
+
 /** Os avisos de agora, do mais urgente para o menos. */
 export function advise(g: Game): Advice[] {
   const s = g.s, out: Advice[] = [], war = g.war, march = s.rivals?.marches[0], raid = s.raids[0];
-  if (raid || march) {
+  const C = g.castile, hit = C?.assault?.band;
+  if (hit) { const p = C!.post(hit.post), d = C!.defence(p), sure = d * 0.75 >= hit.men; out.push({ id: 'postRaid', title: { o: p.id, n: hit.men, d }, bad: !sure, why: sure ? 'postOk' : 'postWeak', fix: { kind: 'raia', id: p.id } }); }
+  if (g.war.besieged) out.push(siege(g));
+  else if (raid || march) {
     const n = raid?.strength ?? g.rivals!.force(march!.men), from = raid ? raid.from : march!.from, d = Math.floor(from ? war.guard : war.defence), sure = d * 0.75 >= n;
     const how: Cause = sure ? { why: 'raidOk', fix: raid && { kind: 'raid' } } : stronger(g);
     out.push(from ? { id: 'rival', title: { n, d, p: g.rivals?.name(from) }, bad: !sure, ...how } : { id: 'raid', title: { n, d }, bad: !sure, ...how });
@@ -93,7 +110,8 @@ export function advise(g: Game): Advice[] {
   if (s.stock.pao < 1) out.push({ id: 'hunger', bad: true, ...bread(g) });
   else if (s.stock.pao < 5) { const c = bread(g); if (c.why !== 'breadWay' && c.why !== 'soldiersEat') out.push({ id: 'bread', bad: true, ...c }); }
   const next = war.next;
-  if (!raid && !march && next.seconds < 150 && war.defence * 0.75 < next.strength) {
+  if (next.kind === 'post' && next.seconds < 150 && next.defence * 0.75 < next.strength) out.push({ id: 'weakPost', title: { o: next.post, n: next.strength, d: next.defence }, bad: true, why: C!.sendError(next.post!) ? 'noReinforce' : 'reinforce', fix: { kind: 'raia', id: next.post } });
+  else if (!raid && !march && next.kind !== 'post' && next.seconds < 150 && war.defence * 0.75 < next.strength) {
     // Já não há tempo para obras: se houver moeda, compram-se tréguas.
     const peace = next.seconds < 100 && g.trade.truceError() === null;
     out.push({ id: 'weak', title: { n: next.strength, d: Math.floor(war.defence) }, bad: true, ...(peace ? { why: 'truce', vars: { n: g.trade.truceCost }, fix: { kind: 'truce' } as Fix } : stronger(g)) });

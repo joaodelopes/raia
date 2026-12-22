@@ -2,7 +2,7 @@ import { Color3, DynamicTexture, Matrix, Mesh, MeshBuilder, Scene, StandardMater
 import type { Look } from './look';
 import { hash2 } from './noise';
 
-export interface FlagSpot { x: number; y: number; z: number; size: number; royal: boolean }
+export interface FlagSpot { x: number; y: number; z: number; size: number; royal: boolean; castile?: boolean }
 
 /** Panos: colunas ao longo do vento, linhas na altura. */
 const NX = 12, NY = 5;
@@ -20,7 +20,7 @@ export class Flags {
   private time = 0;
 
   private poleMat: StandardMaterial;
-  private mats: Record<'royal' | 'plain', StandardMaterial>;
+  private mats: Record<'royal' | 'castile' | 'plain', StandardMaterial>;
 
   constructor(private scene: Scene, private look: Look, spots: FlagSpot[]) {
     const pm = new StandardMaterial('mastro', scene);
@@ -28,12 +28,14 @@ export class Flags {
     this.poleMat = pm;
     const royalMat = new StandardMaterial('bandeira_real', scene);
     royalMat.diffuseTexture = royalTexture(scene);
+    const castileMat = new StandardMaterial('bandeira_castela', scene);
+    castileMat.diffuseTexture = castileTexture(scene);
     const plainMat = new StandardMaterial('galhardete', scene);
-    for (const m of [royalMat, plainMat]) {
+    for (const m of [royalMat, castileMat, plainMat]) {
       m.specularColor = Color3.Black(); m.backFaceCulling = false; m.twoSidedLighting = true;
       m.emissiveColor = new Color3(0.16, 0.16, 0.16); // pano fino: a luz passa
     }
-    this.mats = { royal: royalMat, plain: plainMat };
+    this.mats = { royal: royalMat, castile: castileMat, plain: plainMat };
     this.add(spots);
   }
 
@@ -55,11 +57,11 @@ export class Flags {
     mine.push(pole);
 
     // Duas fases de cada feitio, para as bandeiras não baterem todas ao mesmo tempo.
-    for (const royal of [true, false]) for (const ph of [0, 1]) {
-      const list = spots.filter((s, i) => s.royal === royal && i % 2 === ph);
+    for (const kind of ['royal', 'castile', 'plain'] as const) for (const ph of [0, 1]) {
+      const list = spots.filter((s, i) => (s.castile ? 'castile' : s.royal ? 'royal' : 'plain') === kind && i % 2 === ph), royal = kind !== 'plain';
       if (!list.length) continue;
       const mesh = cloth(scene, royal);
-      mesh.material = royal ? this.mats.royal : this.mats.plain;
+      mesh.material = this.mats[kind];
       mesh.isPickable = false;
       const mats: number[] = [], cols: number[] = [];
       for (const s of list) {
@@ -114,6 +116,29 @@ function cloth(scene: Scene, royal: boolean): Mesh {
   const m = new Mesh(royal ? 'bandeiras_reais' : 'galhardetes', scene);
   vd.applyToMesh(m, true);
   return m;
+}
+
+/** Castela e Leão, esquartelada: castelos de ouro em vermelho e leões de púrpura em prata. */
+function castileTexture(scene: Scene): DynamicTexture {
+  const W = 256, H = 176, t = new DynamicTexture('bandeira_castela', { width: W, height: H }, scene, true), c = t.getContext() as CanvasRenderingContext2D;
+  for (const [x, y, lion] of [[0, 0, 0], [W / 2, 0, 1], [0, H / 2, 1], [W / 2, H / 2, 0]]) {
+    const cx = x + W / 4, cy = y + H / 4;
+    c.fillStyle = lion ? '#fbf6ea' : '#d8241c'; c.fillRect(x, y, W / 2, H / 2);
+    c.fillStyle = lion ? '#7a2a8c' : '#ffcf33';
+    if (lion) {
+      // Leão rampante, em traços largos para se ler de longe.
+      c.beginPath(); c.arc(cx + 12, cy - 18, 13, 0, Math.PI * 2); c.fill();
+      c.lineCap = 'round'; c.strokeStyle = '#7a2a8c';
+      for (const [w, ...q] of [[20, 6, -12, -10, 14], [9, 8, -4, 30, -8], [9, 2, 4, 26, 10], [10, -10, 14, 8, 32], [10, -12, 16, -20, 32]]) { c.lineWidth = w; c.beginPath(); c.moveTo(cx + q[0], cy + q[1]); c.lineTo(cx + q[2], cy + q[3]); c.stroke(); }
+      c.lineWidth = 6; c.beginPath(); c.moveTo(cx - 16, cy + 14); c.quadraticCurveTo(cx - 42, cy + 6, cx - 30, cy - 24); c.stroke();
+    } else {
+      c.fillRect(cx - 30, cy - 4, 60, 34);
+      for (const [d, h] of [[-30, 22], [-9, 32], [12, 22]]) { c.fillRect(cx + d, cy - h, 18, h); for (const k of [0, 7, 14]) c.fillRect(cx + d + k - 1, cy - h - 6, 5, 7); }
+      c.fillStyle = '#2f5fbf'; c.fillRect(cx - 6, cy + 10, 12, 20); for (const d of [-24, 16]) c.fillRect(cx + d, cy + 6, 8, 10);
+    }
+  }
+  t.update();
+  return t;
 }
 
 function royalTexture(scene: Scene): DynamicTexture {
