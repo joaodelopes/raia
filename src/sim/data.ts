@@ -56,7 +56,7 @@ export const BALANCE = {
   threatPerWealth: 0.02,           // por unidade de recursos guardados, por minuto
   raidAt: 100,
   raidBase: 3, raidGrowth: 2,      // soldados castelhanos na incursão n: base + growth*n
-  raiderSpeed: 3.5,
+  raiderSpeed: 5,
   firstRaidGrace: 300              // segundos sem incursões no início
 };
 

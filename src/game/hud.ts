@@ -382,8 +382,8 @@ export class Hud {
     this.pop.textContent = `${s.settlers + s.soldiers}/${g.housing}`;
     this.pop.parentElement!.classList.toggle('low', s.settlers + s.soldiers >= g.housing);
     this.def.textContent = String(Math.floor(g.defence));
-    const next = g.nextRaid;
-    this.raid.textContent = s.raids.length ? t('raidNow') : clock(next.seconds);
+    const next = g.nextRaid, eta = g.raidArrives;
+    this.raid.textContent = eta !== null ? `${t('raidNow')} ${clock(eta)}` : clock(next.seconds);
     this.raidChip.classList.toggle('now', s.raids.length > 0);
     this.raidChip.classList.toggle('low', !s.raids.length && next.seconds < 90 && next.strength > g.defence);
     this.renderGoals();

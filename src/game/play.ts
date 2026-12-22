@@ -24,8 +24,9 @@ const STEP = 0.1; // passo fixo da simulação (s)
 /** Junta simulação, desenho e interface; trata de toques, gravação e do relógio do jogo. */
 export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao: Settlement, others: Settlement[], look: Look, roads: Roads, veg: Vegetation, settings: HudSettings) {
   const cam = rig.cam;
-  // Castela fica a nascente: as incursões entram pelo bordo este do mapa, à latitude de Marvão.
-  const raidSpawn = { x: terrain.xMax - 250, z: marvao.summit.z - 400 };
+  // Castela fica a nascente: as incursões avistam-se a 1300 m da Câmara, a uns minutos de marcha.
+  const east = Math.atan2(marvao.summit.z - 400 - marvao.hall.z, terrain.xMax - marvao.hall.x);
+  const raidSpawn = { x: marvao.hall.x + Math.cos(east) * 1300, z: marvao.hall.z + Math.sin(east) * 1300 };
   const towns = [marvao, ...others];
   /** Distância (m) à linha da muralha de uma vila. */
   const toWall = (s: Settlement, x: number, z: number) => {

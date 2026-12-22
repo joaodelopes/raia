@@ -326,6 +326,15 @@ export class Game {
     };
   }
 
+  /** Segundos até a incursão mais próxima chegar ao seu alvo; null se não houver nenhuma a caminho. */
+  get raidArrives(): number | null {
+    if (!this.s.raids.length) return null;
+    return Math.min(...this.s.raids.map(r => {
+      const b = this.s.buildings.find(q => q.id === r.targetId) ?? this.hall;
+      return Math.max(0, Math.hypot(b.x - r.x, b.z - r.z) - 25) / BALANCE.raiderSpeed;
+    }));
+  }
+
   private stepThreat(dt: number) {
     const s = this.s;
     if (s.time < BALANCE.firstRaidGrace) return;

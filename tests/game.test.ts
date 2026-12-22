@@ -107,6 +107,20 @@ describe('gravação', () => {
   });
 });
 
+describe('incursões', () => {
+  it('chegam ao alvo no tempo que a interface anuncia', () => {
+    const g = new Game({ x: 0, z: 0 }, { x: 1300, z: 0 }, flat);
+    expect(g.raidArrives).toBeNull();
+    g.spawnRaid();
+    const eta = g.raidArrives!;
+    expect(eta).toBeCloseTo((1300 - 25) / BALANCE.raiderSpeed, 0);
+    run(g, eta - 5);
+    expect(g.s.raids.length).toBe(1);
+    run(g, 10);
+    expect(g.s.raids.length).toBe(0);
+  });
+});
+
 describe('objetivos', () => {
   it('castelo e muralhas fazem-se por fases, no sítio marcado', () => {
     const g = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { ...flat, site: (_t, k) => ({ x: 500 + k, z: 7 }) });
