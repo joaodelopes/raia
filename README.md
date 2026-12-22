@@ -35,6 +35,7 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `src/game/townlife.ts`, `src/game/birds.ts`, `src/game/animals.ts` | Gente a passear nas ruas das vilas, cegonhas a planar sobre os montes, porcos, ovelhas e galinhas |
 | `src/game/sparks.ts` | Faíscas da bigorna, lascas de lenha e de cortiça, pó e lascas de pedra e torrões de terra, soltos a cada golpe dos trabalhadores |
 | `src/streets.ts` | Ruas e becos calcetados das vilas: fitas de calçada de granito estendidas sobre o relevo |
+| `src/townprops.ts` | Adereços das vilas (lenha, barris, bancos com sardinheiras, roupa a secar, poços de picota, carroças, hortas e laranjeiras) nos quintais, encostados às paredes e à volta das casas do arrabalde |
 | `src/fields.ts` | Mosaico de parcelas à volta das vilas (seara, lavrado, pousio com flores, pasto, vinha) em Voronoi deformado, e os muros de pedra seca nas suas fronteiras, com sebes encostadas |
 | `tests/` | Testes da simulação (Vitest) |
 | `src/terrain.ts` | Relevo real (Copernicus DEM 30 m) e pesos das texturas do solo por vértice |

@@ -139,8 +139,21 @@ float spNoise(vec2 p) {
   w = max(vec4(0.0), w + h * 0.6 - 0.25);
   w = w * w * w;
   w /= max(1e-4, w.x + w.y + w.z + w.w);
-  vec3 mixC = g * w.x + d * w.y + e * w.z + r * w.w;
   float spNear = 1.0 - smoothstep(70.0, 320.0, length(vSpPos - vEyePosition.xyz));
+  // Tapetes de flores da primavera alentejana no prado: azedas amarelas, soagem roxa, margaças
+  // brancas. De longe são manchas de cor; de perto, pintas.
+  {
+    float carpet = smoothstep(0.6, 0.78, spNoise(p / 150.0 + 11.0) * 0.7 + spNoise(p / 41.0) * 0.3);
+    float kind = spNoise(p / 420.0 + 4.0);
+    vec3 fcol = kind < 0.45 ? vec3(1.05, 0.84, 0.16) : kind < 0.66 ? vec3(0.56, 0.3, 0.86) : vec3(0.98, 0.97, 0.9);
+    float far = kind < 0.45 ? 0.2 : kind < 0.66 ? 0.16 : 0.07;          // de longe, o branco quase não se vê
+    float sp = smoothstep(0.55, 0.68, spNoise(p * 1.7 + kind * 9.0)) * 0.9 + smoothstep(0.7, 0.8, spNoise(p * 4.3)) * 0.4;
+    float amt = carpet * mix(far, sp * 0.85, spNear) * (1.0 - w.y * 0.7);
+    g = mix(g, fcol * (0.75 + 0.35 * spLum(g)), amt);
+  }
+  // Tufos: o prado nunca é relva aparada; manchas mais escuras de erva alta e mais claras de rasa.
+  g *= mix(1.0, 0.82 + 0.3 * spNoise(p / 3.1 + 2.0), spNear * 0.8);
+  vec3 mixC = g * w.x + d * w.y + e * w.z + r * w.w;
   float fType = 0.0, fk = 0.0, fu = 0.0;
   vec2 fdir = vec2(1.0, 0.0);
 #ifdef SPLAT_FIELDS

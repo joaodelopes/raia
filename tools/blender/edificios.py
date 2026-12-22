@@ -1396,6 +1396,124 @@ def default_boost(c, n, mat):
     return 1.0
 
 
+# ------------------------------------------------------------------ adereços das vilas
+# Pequenas coisas que enchem quintais, ruas e portas: lenha, barris, bancos com vasos, roupa a secar,
+# poço de picota, carroça e laranjeira. Frente = -y.
+
+def geranium_pot(G, c, s=1.0, col=(0.88, 0.16, 0.2), seed=0):
+    x, y, z = c
+    lathe(G, (x, y, z), [(0.0, 0.0), (0.13 * s, 0.0), (0.18 * s, 0.26 * s), (0.2 * s, 0.28 * s), (0.0, 0.28 * s)], 8, ROUGH, CLAY)
+    ellipsoid(G, (x, y, z + 0.36 * s), 0.24 * s, 0.24 * s, 0.16 * s, ROUGH, (0.24, 0.5, 0.2), 7, 3)
+    rr = random.Random(seed)
+    for k in range(6):
+        a = k * 1.05 + rr.random() * 0.5
+        ellipsoid(G, (x + math.cos(a) * 0.16 * s, y + math.sin(a) * 0.16 * s, z + 0.44 * s + rr.uniform(0, 0.06) * s), 0.075 * s, 0.075 * s, 0.06 * s, ROUGH, col, 6, 3)
+
+
+def lenha(high, rng):
+    """Lenha empilhada contra a parede, seguras por estacas, com o cepo e o machado espetado."""
+    G = Geo()
+    logs(G, (0, 0.2, 0), 6, 0.12, 2.0, high, axis='x', rows=5, seed=4)
+    for sx in (-1.15, 1.15):   # estacas a segurar a pilha
+        tube(G, (sx, 0.2, -0.2), (sx, 0.2, 1.25), 0.05, 6, WOOD, WOOD_D)
+    logs(G, (0, 0.85, 0), 4, 0.1, 1.6, high, axis='x', rows=3, seed=7, col_bark=(0.5, 0.38, 0.26))
+    lathe(G, (0.0, -1.0, 0), [(0.0, 0.0), (0.3, 0.0), (0.27, 0.42), (0.0, 0.42)], 9, WOOD, WOOD_D, cols=None)
+    lathe(G, (0.0, -1.0, 0.0), [(0.26, 0.425), (0.0, 0.43)], 9, ROUGH, (0.8, 0.64, 0.44))
+    beam(G, (0.02, -1.0, 0.4), (0.3, -1.1, 0.95), 0.04, 0.04, WOOD, WOOD_L)
+    G.box((0.02, -1.0, 0.43), (0.05, 0.18, 0.12), METAL, IRON)
+    for k in range(5):   # achas soltas
+        a = rng.random() * 3.0
+        beam(G, (0.6 + 0.08 * k, -0.9, 0.05), (0.6 + 0.08 * k + math.cos(a) * 0.4, -0.9 + math.sin(a) * 0.4, 0.05), 0.08, 0.08, WOOD, (0.78, 0.6, 0.4))
+    return G
+
+
+def barris(high, rng):
+    """Barris, um caixote de laranjas e sacas encostados à parede."""
+    G = Geo()
+    barrel(G, (-0.55, 0.1, 0), 0.34, 0.9)
+    barrel(G, (0.2, 0.25, 0), 0.3, 0.8, col=(0.6, 0.42, 0.24), water=True)
+    crate(G, (0.85, -0.2, 0), (0.6, 0.45, 0.36), high, rz=0.2, fill=(1.0, 0.55, 0.08), seed=2)
+    sack(G, (-0.1, -0.45, 0), (0.42, 0.36, 0.5), rz=0.4)
+    talha(G, (-1.15, -0.2, 0), 0.75)
+    return G
+
+
+def banco(high, rng):
+    """Banco de granito à porta, com vasos de sardinheiras e um cântaro de barro."""
+    G = Geo()
+    for sx in (-0.65, 0.65):
+        block(G, sx, 0, 0.22, 0.38, -0.2, 0.4, GRANITE, (1.1, 1.08, 1.02))
+    block(G, 0, 0, 1.7, 0.46, 0.4, 0.5, GRANITE, (1.12, 1.1, 1.04))
+    geranium_pot(G, (-1.15, 0.05, 0), 1.0, (0.9, 0.14, 0.18), 1)
+    geranium_pot(G, (1.15, 0.1, 0), 0.9, (0.95, 0.4, 0.62), 2)
+    geranium_pot(G, (0.45, 0.0, 0.5), 0.7, (0.92, 0.2, 0.2), 3)
+    talha(G, (1.55, -0.25, 0), 0.6)
+    return G
+
+
+def estendal(high, rng):
+    """Roupa a secar numa corda entre dois paus, com o cesto de verga no chão."""
+    G = Geo()
+    for sx in (-1.9, 1.9):
+        tube(G, (sx, 0, -0.2), (sx, 0, 1.95), 0.05, 6, WOOD, WOOD_D)
+    beam(G, (-1.9, 0, 1.85), (1.9, 0, 1.78), 0.025, 0.025, CLOTH, (0.85, 0.82, 0.74))
+    cols = [(0.96, 0.95, 0.9), (0.3, 0.45, 0.78), (0.9, 0.9, 0.86), (0.82, 0.25, 0.18), (0.95, 0.8, 0.35), (0.96, 0.95, 0.9)]
+    x = -1.6
+    for k, c in enumerate(cols):
+        w = [0.5, 0.42, 0.7, 0.36, 0.5, 0.55][k]; h = [0.8, 0.6, 0.55, 0.7, 0.45, 0.9][k]
+        zt = 1.84 - (x + w / 2 + 1.9) / 3.8 * 0.07
+        G.box((x + w / 2, 0, zt - h / 2), (w, 0.03, h), CLOTH, c)
+        if high:
+            for e in (x + 0.05, x + w - 0.05):
+                G.box((e, 0, zt + 0.02), (0.03, 0.05, 0.1), WOOD, WOOD_L)
+        x += w + 0.08
+    lathe(G, (1.2, -0.6, 0), [(0.0, 0.0), (0.26, 0.0), (0.34, 0.28), (0.0, 0.28)], 10, ROUGH, STRAW)
+    ellipsoid(G, (1.2, -0.6, 0.3), 0.24, 0.22, 0.08, CLOTH, (0.94, 0.93, 0.88), 8, 3)
+    return G
+
+
+def poco(high, rng):
+    """Poço caiado com picota: o pau de balanço com a pedra de contrapeso e o balde na ponta."""
+    G = Geo()
+    lathe(G, (0, 0, 0), [(0.95, -0.2), (0.95, 0.85), (0.72, 0.9), (0.68, 0.3)], 14, CAL, (1.0, 1.0, 0.98))
+    lathe(G, (0, 0, 0), [(0.98, 0.75), (0.98, 0.92), (0.7, 0.95)], 14, GRANITE, (1.1, 1.08, 1.02))
+    lathe(G, (0, 0, 0), [(0.97, -0.2), (0.97, 0.22)], 14, CAL, (0.3, 0.45, 0.8))      # barra azul
+    lathe(G, (0, 0, 0), [(0.68, 0.3), (0.0, 0.28)], 12, DARK, (0.08, 0.12, 0.14))
+    px, pz = 1.6, 2.7
+    tube(G, (px, 0, -0.2), (px, 0, pz), 0.11, 7, WOOD, WOOD_D)
+    tip, back = (-0.1, 0, 4.4), (px + 1.5, 0, pz - 1.5)
+    tube(G, back, tip, 0.065, 6, WOOD, WOOD_L, r1=0.045)
+    boulder(G, (back[0] + 0.05, 0, back[2] - 0.25), (0.38, 0.34, 0.32), 5, 2 if high else 1)
+    beam(G, tip, (-0.1, 0, 1.6), 0.02, 0.02, CLOTH, (0.6, 0.52, 0.4))
+    barrel(G, (-0.1, 0, 1.25), 0.17, 0.35, col=(0.5, 0.36, 0.22))
+    geranium_pot(G, (0.0, -0.92, 0), 0.9, (0.9, 0.16, 0.2), 5)
+    return G
+
+
+def carroca(high, rng):
+    """Carroça parada com sacas de farinha, varais no chão."""
+    G = Geo()
+    cart(G, (-0.4, 0, 0), 0.0, high, load='sacks', seed=6)
+    return G
+
+
+def laranjeira(high, rng):
+    """Laranjeira de quintal: copa redonda, escura e cheia de laranjas."""
+    G = Geo()
+    tube(G, (0, 0, -0.2), (0.05, 0, 1.2), 0.11, 7, WOOD, (0.4, 0.32, 0.24), r1=0.08)
+    for a in (0.3, 2.4, 4.4):
+        tube(G, (0.05, 0, 1.0), (0.05 + math.cos(a) * 0.5, math.sin(a) * 0.5, 1.6), 0.06, 5, WOOD, (0.4, 0.32, 0.24))
+    rr = random.Random(9)
+    blobs = [((0, 0, 2.05), (1.15, 1.1, 0.95)), ((0.5, 0.3, 1.8), (0.7, 0.7, 0.62)), ((-0.5, -0.3, 1.85), (0.7, 0.7, 0.6)), ((0.1, -0.4, 2.55), (0.6, 0.6, 0.5))]
+    for (c, r) in blobs:
+        ellipsoid(G, c, r[0], r[1], r[2], ROUGH, (0.16, 0.36, 0.14), 12 if high else 8, 6 if high else 4)
+    for k in range(26 if high else 0):
+        u = rr.uniform(0, 2 * math.pi); v = rr.uniform(-0.6, 0.9)
+        cx, cy, cz = math.cos(u) * math.cos(v) * 1.1, math.sin(u) * math.cos(v) * 1.05, 2.05 + math.sin(v) * 0.9
+        ellipsoid(G, (cx, cy, cz), 0.09, 0.09, 0.09, ROUGH, (1.0, 0.52, 0.06), 6, 3)
+    return G
+
+
 MODELS = []   # (nome, função, tamanho da textura, opções)
 
 
@@ -1494,6 +1612,13 @@ MODELS += [
     ('horta', horta, 1024, dict(ext=0.1, ray=0.3, wobble=0.0, lean=0.0, bevel=0.03)),
     ('curral', curral, 1024, dict(ext=0.12, ray=0.35, wobble=0.04, lean=0.0, bevel=0.03)),
     ('cegonha_voo', cegonha_voo, 256, dict(ext=0.04, ray=0.12, float=True, ao_samples=8)),
+    ('lenha', lenha, 512, dict(ext=0.08, ray=0.25, wobble=0.02, lean=0.0, bevel=0.02, ao_samples=16)),
+    ('barris', barris, 512, dict(ext=0.06, ray=0.2, wobble=0.0, lean=0.0, bevel=0.02, ao_samples=16)),
+    ('banco', banco, 512, dict(ext=0.06, ray=0.2, wobble=0.01, lean=0.0, bevel=0.02, ao_samples=16)),
+    ('estendal', estendal, 512, dict(ext=0.05, ray=0.15, wobble=0.0, lean=0.0, bevel=0.01, ao_samples=16)),
+    ('poco', poco, 512, dict(ext=0.08, ray=0.25, wobble=0.02, lean=0.0, bevel=0.02, ao_samples=16)),
+    ('carroca', carroca, 512, dict(ext=0.06, ray=0.2, wobble=0.0, lean=0.0, bevel=0.02, ao_samples=16)),
+    ('laranjeira', laranjeira, 512, dict(ext=0.12, ray=0.35, wobble=0.0, lean=0.0, bevel=0.0, ao_samples=24, cavity=0.3)),
 ]
 
 if __name__ == '__main__':

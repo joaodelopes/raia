@@ -213,5 +213,40 @@
   "i": 35,
   "name": "cegonha_voo",
   "tris": 186
+ },
+ {
+  "i": 36,
+  "name": "lenha",
+  "tris": 189
+ },
+ {
+  "i": 37,
+  "name": "barris",
+  "tris": 456
+ },
+ {
+  "i": 38,
+  "name": "banco",
+  "tris": 846
+ },
+ {
+  "i": 39,
+  "name": "estendal",
+  "tris": 196
+ },
+ {
+  "i": 40,
+  "name": "poco",
+  "tris": 576
+ },
+ {
+  "i": 41,
+  "name": "carroca",
+  "tris": 460
+ },
+ {
+  "i": 42,
+  "name": "laranjeira",
+  "tris": 264
  }
 ]

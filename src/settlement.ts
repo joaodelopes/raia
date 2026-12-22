@@ -4,6 +4,7 @@ import { Builder, C, v, RGB, tag } from './builder';
 import { Terrain } from './terrain';
 import { HouseKit, HouseInstance, FORT } from './models';
 import { Rng } from './noise';
+import { townProps, PropHouse } from './townprops';
 
 export interface SettlementDef {
   id: string;
@@ -192,7 +193,7 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
 
   // 6) Casario caiado em quarteirões ao longo do eixo, com ruas estreitas.
   const keepOut = (x: number, z: number) => Math.hypot(x - cxC, z - czC) < castleR + 10 || Math.hypot(x - ix, z - iz) < 18;
-  const houses: { x: number; z: number; rot: number }[] = [];
+  const houses: { x: number; z: number; rot: number; outer?: boolean }[] = [];
   const ca = Math.cos(axisAngle), sa = Math.sin(axisAngle);
   for (let i = -60; i <= 60; i++) for (let j = -30; j <= 30; j++) {
     // Ruas a cada 2 filas; casas geminadas ao longo da rua, com pequenos desvios.
@@ -226,7 +227,7 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
     const a = rng.next() * Math.PI * 2, r = rng.range(1, 2.2) * al + rng.range(60, 260);
     const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
     if (inside(x, z, -6) || t.slopeAt(x, z) > 0.4) continue;
-    houses.push({ x, z, rot: a + Math.PI / 2 });
+    houses.push({ x, z, rot: a + Math.PI / 2, outer: true });
     outer.push({ x, z });
   }
   // O casario é feito duas vezes: com pormenor (perto) e simples (longe). Com pormenor, as casas
@@ -234,6 +235,7 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
   const near = new Builder(), far = new Builder();
   const inst: HouseInstance[] = [];
   const weights = [3, 3, 1, 2, 1.5, 2];
+  const propHouses: PropHouse[] = [];
   for (const hs of houses) {
     const y = Math.min(ground(hs.x - 3, hs.z - 3), ground(hs.x + 3, hs.z + 3), ground(hs.x, hs.z));
     if (kit) {
@@ -246,6 +248,7 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
       spec.chimney = V.chimney === null ? null : V.chimney * sx;
       houseSimple(far, spec);
       inst.push({ variant: k, x: hs.x, y, z: hs.z, rot: hs.rot, sx, sy, sz, tint: spec.trim });
+      propHouses.push({ x: hs.x, z: hs.z, rot: hs.rot, hw: V.w * sx / 2 + 0.45, hd: V.d * sz / 2 + 0.45, outer: !!hs.outer });
     } else {
       const spec = houseSpec(rng, hs.x, hs.z, y, hs.rot);
       houseDetailed(near, spec);
@@ -260,6 +263,18 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
   const housesFar = far.build(`casario_l_${def.id}`, scene);
   for (const m of [housesNear, housesFar]) { m.freezeWorldMatrix(); m.isPickable = false; }
   // (com o kit, housesNear é um nó vazio com uma malha por variante)
+  // Adereços (lenha, barris, laranjeiras, roupa a secar, poços...) ligam-se e desligam-se com o casario.
+  if (kit && edif) {
+    const P = townProps({
+      kit: edif, houses: propHouses, streets, streetW, inside: (x, z, m) => inside(x, z, m), keepOut, ground,
+      box: { x0: Math.min(...poly.map(p => p.x)), z0: Math.min(...poly.map(p => p.z)), x1: Math.max(...poly.map(p => p.x)), z1: Math.max(...poly.map(p => p.z)) },
+      seed: def.id.length * 7919 + Math.round(cx)
+    });
+    if (P.length) {
+      const pm = edif.build(`aderecos_${def.id}`, scene, P);
+      pm.parent = housesNear;
+    }
+  }
   housesNear.setEnabled(false);
   const radius = Math.max(...sm) + 40;
   const fortMesh = fort ? fort.build(`forte_${def.id}`, scene, F) : undefined;

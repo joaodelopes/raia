@@ -12,7 +12,7 @@ const CLOTHES: [number, number, number][] = [
   [0.85, 0.2, 0.14], [0.18, 0.4, 0.85], [0.26, 0.62, 0.24], [0.97, 0.72, 0.18], [0.16, 0.15, 0.2],
   [0.58, 0.3, 0.62], [0.14, 0.58, 0.62], [1, 1, 1], [0.75, 0.16, 0.36], [0.9, 0.48, 0.16]
 ];
-const MAX = 256;
+const MAX = 420;
 
 interface Walker { line: { x: number; z: number }[]; seg: number; t: number; dir: number; speed: number; wait: number; woman: boolean; tint: number; phase: number; yaw: number }
 
@@ -43,7 +43,7 @@ export class TownLife {
       for (const line of tw.streets) {
         let len = 0;
         for (let i = 1; i < line.length; i++) len += Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z);
-        const n = Math.min(10, Math.round(len / 28));
+        const n = Math.min(16, Math.round(len / 18));
         for (let k = 0; k < n && this.walkers.length < MAX; k++) {
           this.walkers.push({
             line, seg: Math.floor(this.rnd() * (line.length - 1)), t: this.rnd(), dir: this.rnd() < 0.5 ? 1 : -1,

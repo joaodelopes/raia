@@ -14,7 +14,7 @@ import sys, os, math, json, random, time
 sys.path.insert(0, os.path.dirname(__file__))
 from common import *
 from PIL import Image
-from geo2 import tube, lathe, ellipsoid, beam
+from geo2 import tube, lathe, ellipsoid, beam, merge
 
 SIZE = int(os.environ.get('RAIA_TEX', '1024'))
 
@@ -26,12 +26,12 @@ GREEN, BLUE, RED, OCHRE, BROWN = (0.06, 0.46, 0.2), (0.08, 0.3, 0.72), (0.7, 0.1
 VARIANTS = [
     # w (cumeeira), d, h (parede), rh (altura do telhado), andares, chaminé (x) ou None, portadas, porta,
     # vasos (janelas da frente com vasos), cegonha (ninho na chaminé), vasos grandes à porta
-    dict(w=6.6, d=6.6, h=3.7, rh=1.8, storeys=1, chimney=1.4, shutter=GREEN, door=BLUE, pots=2, stork=False, doorpots=True),
-    dict(w=8.2, d=7.0, h=4.1, rh=2.0, storeys=1, chimney=-2.2, shutter=BROWN, door=GREEN, pots=2, stork=False, doorpots=False),
-    dict(w=11.0, d=6.4, h=3.8, rh=1.8, storeys=1, chimney=3.6, shutter=GREEN, door=RED, pots=3, stork=True, doorpots=True),
-    dict(w=7.2, d=7.4, h=6.1, rh=2.2, storeys=2, chimney=-1.6, shutter=BLUE, door=OCHRE, pots=4, stork=False, doorpots=False),
+    dict(w=6.6, d=6.6, h=3.7, rh=1.8, storeys=1, chimney=1.4, shutter=GREEN, door=BLUE, pots=2, stork=False, doorpots=True, oven=1),
+    dict(w=8.2, d=7.0, h=4.1, rh=2.0, storeys=1, chimney=-2.2, shutter=BROWN, door=GREEN, pots=2, stork=False, doorpots=False, vine=True),
+    dict(w=11.0, d=6.4, h=3.8, rh=1.8, storeys=1, chimney=3.6, shutter=GREEN, door=RED, pots=3, stork=True, doorpots=True, oven=-1),
+    dict(w=7.2, d=7.4, h=6.1, rh=2.2, storeys=2, chimney=-1.6, shutter=BLUE, door=OCHRE, pots=4, stork=False, doorpots=False, vine=True),
     dict(w=9.0, d=7.2, h=6.3, rh=2.3, storeys=2, chimney=2.4, shutter=BROWN, door=BLUE, pots=2, stork=True, doorpots=True),
-    dict(w=7.6, d=8.0, h=4.8, rh=2.2, storeys=1, chimney=None, shutter=RED, door=GREEN, pots=2, stork=False, doorpots=True),
+    dict(w=7.6, d=8.0, h=4.8, rh=2.2, storeys=1, chimney=None, shutter=RED, door=GREEN, pots=2, stork=False, doorpots=True, oven=1),
 ]
 
 POT = (0.8, 0.38, 0.2)
@@ -188,6 +188,43 @@ def house(V, rng, high):
             if o[5] != 'door': continue
             for k in (-1, 1):
                 flowerpot(G, (o[1] + o[3]) / 2 + k * ((o[3] - o[1]) / 2 + 0.45), -D2 - 0.32, 0.0, high, prng, s=2.2)
+
+    # Latada com parreira sobre a porta: dá sombra à soleira e um verde forte contra a cal.
+    if V.get('vine'):
+        door = next(o for o in ops if o[5] == 'door')
+        cx = (door[1] + door[3]) / 2; W = 2.8; yf = -D2 - 1.8; zt = 2.6
+        POST = (0.38, 0.28, 0.19)
+        for sx in (-1, 1):
+            tube(G, (cx + sx * W / 2, yf, -0.2), (cx + sx * W / 2, yf, zt), 0.075, 6, WOOD, POST)
+        beam(G, (cx - W / 2 - 0.25, yf, zt), (cx + W / 2 + 0.25, yf, zt), 0.1, 0.1, WOOD, POST)
+        for k in range(4):
+            x = cx - W / 2 + k * W / 3
+            beam(G, (x, yf - 0.25, zt + 0.08), (x, -D2, zt + 0.3), 0.07, 0.07, WOOD, POST)
+        tube(G, (cx + W / 2 - 0.2, yf + 0.12, -0.2), (cx + W / 2 - 0.35, yf + 0.25, zt), 0.07, 5, WOOD, (0.32, 0.23, 0.15))
+        yc = (yf - 0.1 - D2) / 2
+        if high:
+            vr = random.Random(int(V['w'] * 7))
+            for k in range(46):
+                x = cx + vr.uniform(-W / 2 - 0.3, W / 2 + 0.3); y = vr.uniform(yf - 0.3, -D2 - 0.1)
+                g = vr.uniform(0.8, 1.15)
+                ellipsoid(G, (x, y, zt + 0.22 + vr.uniform(-0.05, 0.2)), 0.36, 0.32, 0.2, DARK, (0.25 * g, 0.52 * g, 0.13 * g), n=7, m=3)
+            for k in range(9):   # cachos de uvas pendurados
+                x = cx + vr.uniform(-W / 2 + 0.2, W / 2 - 0.2); y = vr.uniform(yf + 0.1, -D2 - 0.4)
+                for j in range(5):
+                    ellipsoid(G, (x + vr.uniform(-0.05, 0.05), y + vr.uniform(-0.05, 0.05), zt - 0.05 - j * 0.06), 0.075 - j * 0.01, 0.075 - j * 0.01, 0.06, DARK, (0.34, 0.14, 0.4), n=6, m=3)
+            for k in range(7):   # ramos a descer pelos postes
+                ellipsoid(G, (cx + W / 2 - 0.25 + vr.uniform(-0.15, 0.15), yf + 0.15, vr.uniform(0.6, zt - 0.2)), 0.22, 0.2, 0.26, DARK, (0.24, 0.5, 0.14), n=6, m=3)
+        else:
+            ellipsoid(G, (cx, yc, zt + 0.3), W / 2 + 0.6, (D2 + yf) / -2 + 0.5, 0.42, DARK, (0.25, 0.52, 0.13), n=10, m=4)
+            ellipsoid(G, (cx + W / 2 - 0.25, yf + 0.15, zt * 0.55), 0.35, 0.3, zt * 0.5, DARK, (0.24, 0.5, 0.14), n=6, m=3)
+
+    # Forno de pão a sair da empena, caiado, com um capelo de telha (como nos montes alentejanos).
+    if V.get('oven'):
+        sx = V['oven']; sub = Geo()
+        lathe(sub, (0, 0, 0), [(0.0, -0.2), (1.05, -0.2), (1.05, 0.9), (0.95, 1.35), (0.62, 1.72), (0.0, 1.86)], 12, CAL, (0.97, 0.97, 0.95))
+        lathe(sub, (0, 0, 0), [(1.08, -0.2), (1.08, 0.5), (0.0, 0.5)], 12, TRIM, (0.93, 0.92, 0.9))
+        lathe(sub, (0, 0, 0), [(0.0, 1.78), (0.8, 1.78), (0.0, 2.2)], 10, TILE, (0.78, 0.4, 0.22))
+        merge(G, sub, sx * w / 2, 0.8, 0.0, s=(0.8, 1.0, 1.0))
 
     if high:
         # Barra, cunhais e molduras ligeiramente salientes (pintados: máscara de tinta).

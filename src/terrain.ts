@@ -197,6 +197,14 @@ export class Terrain {
         splat[i * 4] = dryW * (1 - rock); splat[i * 4 + 1] = dirtW * (1 - rock * (1 - bank)); splat[i * 4 + 2] = rock * (1 - bank); splat[i * 4 + 3] = 0;
         // Tinta de grande escala: pastos mais viçosos e outros mais pálidos; serra mais verde.
         let col = mix([0.9, 1.0, 0.88], [1.1, 1.02, 0.9], nz);
+        // Relevo pintado: nos vales e covas a erva é funda e fresca (verde-azulado), nas lombas
+        // e cabeços queima-se ao sol (verde-amarelo). Curvatura em duas escalas (~60 m e ~180 m).
+        const cv = (dd: number) => (this.raw(Math.min(n - 1, c + dd), r) + this.raw(Math.max(0, c - dd), r)
+          + this.raw(c, Math.min(n - 1, r + dd)) + this.raw(c, Math.max(0, r - dd)) - 4 * h) / (dd * dd);
+        const curv = cv(2) * 0.6 + cv(6) * 3.0;                      // > 0 côncavo (vale), < 0 convexo (lomba)
+        const hollow = smoothstep(0.15, 1.6, curv), crest = smoothstep(0.15, 1.6, -curv);
+        col = mix(col, [0.74, 0.98, 0.8], hollow * 0.75);
+        col = mix(col, [1.16, 1.06, 0.78], crest * 0.6);
         col = mix(col, [0.86, 1.04, 0.86], smoothstep(0.55, 0.85, hn) * 0.6);
         col = mix(col, [0.84, 1.06, 0.84], wet * 0.7);
         colors[i * 4] = col[0]; colors[i * 4 + 1] = col[1]; colors[i * 4 + 2] = col[2]; colors[i * 4 + 3] = 1;
