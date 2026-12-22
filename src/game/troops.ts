@@ -14,10 +14,13 @@ interface Slot extends P { yaw: number; y?: number; bow?: boolean }
 /** Um homem: onde está, para onde olha, a altura extra (em cima da muralha) e há quanto tempo caiu. */
 interface Man extends P { yaw: number; up: number; down: number; pace: number; seed: number }
 interface Arrow { ax: number; ay: number; az: number; bx: number; by: number; bz: number; t: number; dur: number }
-/** Castelhanos que ganharam ou fugiram: voltam para nascente. */
-interface Band { men: Man[]; dir: number; t: number }
+/** Homens que se vão embora: castelhanos para nascente, rivais (e os nossos que os atacam) pelo seu rumo. */
+interface Band { men: Man[]; dir: number; t: number; color?: RGB; ours?: boolean }
+type RGB = [number, number, number];
+/** Pendão dos homens de Castelo de Vide. */
+const GREEN: RGB = [0.2, 0.75, 0.3];
 
-const MAX = 256, ARROWS = 48;
+const MAX = 256, ARROWS = 48, FLAGS = 160;
 /** Segundos que um homem leva a cair e a desaparecer. */
 const FALL = 2.4;
 
@@ -32,8 +35,13 @@ export class Troops {
   private arrows: Arrow[] = [];
   private raids = new Map<number, Man[]>();
   private soldiers: Man[] = [];
+  /** Na sala: de que cor é, e para que lado fica, cada lugar. */
+  rival?: (seat: number) => { x: number; z: number; color: RGB };
+  /** Tropa minha que já se viu sair. */
+  private sent = new Set<number>();
+  private from = new Map<number, number | undefined>();
   /** Os homens de Castelo de Vide, com pendões verdes nas lanças. */
-  private allies: Man[] = []; private flag: Mesh; private flagBuf = new Float32Array(16 * 32);
+  private allies: Man[] = []; private flag: Mesh; private flagBuf = new Float32Array(16 * FLAGS); private flagCol = new Float32Array(4 * FLAGS).fill(1);
   private bands: Band[] = [];
   private time = 0; private last = -1; private shoot = 0; private dust = 0; private cheerT = 0;
   /** Quem cai, golpes e setas, para o som. */
@@ -59,9 +67,9 @@ export class Troops {
     this.arrowMesh = a;
     const f = new Mesh('pendoes', scene), v = new VertexData(), g = new StandardMaterial('pendoes', scene);
     v.positions = [0.38, 3.15, 0.12, 0.38, 2.45, 0.12, -0.75, 2.8, 0.12]; v.indices = [0, 1, 2]; v.normals = [0, 0, 1, 0, 0, 1, 0, 0, 1];
-    v.applyToMesh(f); g.diffuseColor = new Color3(0.12, 0.62, 0.22); g.emissiveColor = new Color3(0.05, 0.3, 0.1); g.specularColor = Color3.Black(); g.backFaceCulling = false;
+    v.applyToMesh(f); g.emissiveColor = new Color3(0.35, 0.35, 0.35); g.specularColor = Color3.Black(); g.backFaceCulling = false;
     f.material = g; f.isPickable = false; f.alwaysSelectAsActiveMesh = true;
-    f.thinInstanceSetBuffer('matrix', this.flagBuf, 16, false); f.thinInstanceCount = 0;
+    f.thinInstanceSetBuffer('matrix', this.flagBuf, 16, false); f.thinInstanceSetBuffer('color', this.flagCol, 4, false); f.thinInstanceCount = 0;
     this.flag = f;
   }
 
@@ -155,12 +163,14 @@ export class Troops {
     const s = this.game.s, dt = this.last < 0 ? 0 : Math.max(0, Math.min(1.5, s.time - this.last)), gap = 1.55 * Math.max(1, scale / 1.15);
     this.last = s.time; this.time += Math.min(dt, 0.12);
     this.cheerT = Math.max(0, this.cheerT - dt);
-    const groups: [Man[], boolean][] = [], seen = new Set<number>(), army = s.army, near = (r: Raid) => army && Math.hypot(r.x - army.x, r.z - army.z) < 60;
+    const groups: [Man[], boolean][] = [], leaving: [Man[], boolean][] = [], paint: [Man[], RGB][] = [], seen = new Set<number>(), army = s.army, near = (r: Raid) => army && Math.hypot(r.x - army.x, r.z - army.z) < 60;
     let front: Raid | undefined;
     for (const r of s.raids) {
       seen.add(r.id);
       const men = this.raids.get(r.id) ?? [];
-      if (!men.length) this.raids.set(r.id, men);
+      if (!men.length) { this.raids.set(r.id, men); this.from.set(r.id, r.from ? r.seat : undefined); }
+      const c = r.from ? this.toward(r.seat).color : undefined;
+      if (c) paint.push([men, c]);
       let slots: Slot[];
       if (r.fight) {
         const c = this.face(r);
@@ -177,8 +187,18 @@ export class Troops {
     }
     // Incursão acabada: os que sobraram voltam para Castela.
     for (const [id, men] of this.raids) if (!seen.has(id)) {
-      this.raids.delete(id);
-      this.bands.push({ men, dir: Math.atan2(s.raidSpawn.x - this.game.hall.x, s.raidSpawn.z - this.game.hall.z), t: 0 });
+      const seat = this.from.get(id);
+      this.raids.delete(id); this.from.delete(id);
+      this.bands.push({ men, t: 0, ...this.toward(seat) });
+    }
+    // A minha tropa que vai atacar um rival sai da formatura e desce a encosta para o lado dele.
+    for (const p of s.rivals?.parties ?? []) {
+      if (this.sent.has(p.id)) continue;
+      this.sent.add(p.id);
+      const seat = this.seatOf?.(p.to), up = this.soldiers.filter(m => !m.down), men = up.slice(Math.max(0, up.length - p.men));
+      if (seat === undefined || p.stage !== 'out' || p.way - p.left > 5) continue;
+      this.soldiers = this.soldiers.filter(m => !men.includes(m));
+      this.bands.push({ men, t: 0, ours: true, dir: this.toward(seat).dir });
     }
     this.bands = this.bands.filter(b => {
       b.t += dt;
@@ -186,16 +206,17 @@ export class Troops {
         if (m.down) { m.down += dt; continue; }
         m.yaw = b.dir + Math.sin(m.seed) * 0.2; m.pace = 1;
         m.x += Math.sin(m.yaw) * 8 * dt; m.z += Math.cos(m.yaw) * 8 * dt;
-        if (b.t > 16) m.down = FALL; // já vão longe
+        if (b.t > (b.ours ? 34 : 16)) m.down = FALL; // já vão longe
       }
       b.men = b.men.filter(m => m.down < FALL);
-      groups.push([b.men, false]);
+      (b.ours ? leaving : groups).push([b.men, false]);
+      if (b.color) paint.push([b.men, b.color]);
       return b.men.length > 0;
     });
     for (const [men] of groups) for (let k = men.length - 1; k >= 0; k--) if (men[k].down >= FALL) men.splice(k, 1);
 
     // A nossa tropa: em casa forma no terreiro; na rua marcha; à porta da muralha divide-se entre as torres e o chão.
-    const n = Math.min(128, s.soldiers), help = s.raids.length ? this.game.trade.allies : 0, all = n + help, foe = s.raids.find(r => r.fight) ?? s.raids.find(near);
+    const n = Math.min(128, s.soldiers), help = s.raids.some(r => !r.from) ? this.game.trade.allies : 0, all = n + help, foe = s.raids.find(r => r.fight) ?? s.raids.find(near);
     let ours: Slot[], archers: Slot[] = [];
     const post = foe && army && !army.path.length;
     if (post) {
@@ -224,12 +245,30 @@ export class Troops {
     }
     this.drawArrows(dt);
     this.draw(this.foes, groups, scale);
-    this.draw(this.ours, [[this.soldiers, !!front && !!post], [this.allies, !!front && !!post]], scale);
-    // Os aliados são os últimos do buffer: o pendão segue a lança de cada um.
-    const total = this.ours.mesh.thinInstanceCount, k = Math.min(32, this.allies.length);
-    this.flagBuf.set(this.ours.buf.subarray((total - k) * 16, total * 16));
-    this.flag.thinInstanceCount = k; this.flag.thinInstanceBufferUpdated('matrix');
+    this.draw(this.ours, [[this.soldiers, !!front && !!post], ...leaving, [this.allies, !!front && !!post]], scale);
+    // Pendões nas lanças: verdes nos aliados, da cor do jogador nos homens de um rival.
+    let k = 0;
+    const flags = (buf: Float32Array, at: number, n: number, c: RGB) => {
+      n = Math.min(n, FLAGS - k);
+      if (n <= 0) return;
+      this.flagBuf.set(buf.subarray(at * 16, (at + n) * 16), k * 16);
+      for (let i = 0; i < n; i++) this.flagCol.set([...c, 1], (k + i) * 4);
+      k += n;
+    };
+    const total = this.ours.mesh.thinInstanceCount, friends = Math.min(32, this.allies.length);
+    flags(this.ours.buf, total - friends, friends, GREEN);
+    let at = 0;
+    for (const [men] of groups) { const c = paint.find(p => p[0] === men)?.[1]; if (c) flags(this.foes.buf, at, Math.min(men.length, MAX - at), c); at += men.length; }
+    this.flag.thinInstanceCount = k; this.flag.thinInstanceBufferUpdated('matrix'); this.flag.thinInstanceBufferUpdated('color');
   }
+
+  /** Rumo de casa de quem veio: a vila do rival, ou Castela. */
+  private toward(seat?: number): { dir: number; color?: RGB } {
+    const h = this.game.hall, r = seat === undefined ? undefined : this.rival?.(seat), p = r ?? this.game.s.raidSpawn;
+    return { dir: Math.atan2(p.x - h.x, p.z - h.z), color: r?.color };
+  }
+  /** Lugar de um rival, pelo nome por que a sala o conhece. */
+  seatOf?: (id: string) => number | undefined;
 
   /** Meio da luta e rumo dos castelhanos: contra a tropa, contra a porta ou contra o alvo. */
   private face(r: Raid): { mid: P; yaw: number } {

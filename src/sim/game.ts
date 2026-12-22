@@ -4,6 +4,7 @@ import { Rng } from '../noise';
 import { Walls } from './walls';
 import { Trade, TRADE, freshTrade, type TradeState } from './trade';
 import { War, type Army, type Raid } from './war';
+import type { RivalEvent, Rivals, RivalsState } from './rivals';
 import { CELL, Grid, HUB, PLAZA, SIDES, cellOf, findPath, frontCells, keyOf, lotCells, type Cell, type Lot } from './grid';
 
 export interface Vec2 { x: number; z: number; }
@@ -43,7 +44,8 @@ export type GameEvent =
   | { kind: 'recruited'; soldiers: number }
   | { kind: 'goal'; index: number }
   | { kind: 'victory' }
-  | { kind: 'hunger' };
+  | { kind: 'hunger' }
+  | RivalEvent;
 
 /** Consulta ao relevo, injetada pela camada de desenho (e por testes). */
 export interface Ground {
@@ -53,6 +55,7 @@ export interface Ground {
   blocked?(x: number, z: number, r: number): boolean; // outra vila, rio…
   trail?(x: number, z: number, r: number): boolean; // estrada real fora da grelha (não se constrói em cima, mas uma rua pode lá chegar)
   reserved?(x: number, z: number, r: number): boolean; // guardado para o castelo
+  foreign?(x: number, z: number): boolean; // terra de outra vila (na sala)
   castle?(x: number, z: number): boolean; // dentro da cerca do castelo (a muralha pode encostar-se a ela)
   trace?: Vec2[]; // o traçado verdadeiro das muralhas (linha fechada)
   site?(type: BuildingType, stage: number): Vec2; // sítio de cada fase das obras com lugar marcado
@@ -75,6 +78,7 @@ export interface GameState {
   raids: Raid[];
   army?: Army;            // a tropa, quando está fora do quartel
   trade: TradeState;      // Castelo de Vide e Castela
+  rivals?: RivalsState;   // os outros jogadores (só na sala)
   threat: number;
   raidsSurvived: number;
   raidCount: number;
@@ -98,8 +102,8 @@ export const MAX_SLOPE = { building: 0.72, field: 0.5 };
 
 const maxSlope = (type: BuildingType) => MAX_SLOPE[type === 'quinta' ? 'field' : 'building'];
 
-export type PlaceError = 'territory' | 'slope' | 'overlap' | 'cost' | 'bounds' | 'blocked' | 'reserved' | 'complete' | 'busy' | 'road' | 'noway' | 'wall';
-interface Land { stop: 'bounds' | 'blocked' | 'reserved' | null; trail: boolean; slope: number }
+export type PlaceError = 'territory' | 'foreign' | 'slope' | 'overlap' | 'cost' | 'bounds' | 'blocked' | 'reserved' | 'complete' | 'busy' | 'road' | 'noway' | 'wall';
+interface Land { stop: 'bounds' | 'foreign' | 'blocked' | 'reserved' | null; trail: boolean; slope: number }
 
 /**
  * Simulação pura: não sabe nada de Babylon. Avança com step(dt) a passo fixo,
@@ -112,6 +116,8 @@ export class Game {
   readonly walls: Walls;
   readonly war: War;
   readonly trade: Trade;
+  /** Os outros jogadores, quando se joga na sala. */
+  rivals?: Rivals;
   /** Todas as ruas (as de sempre e as do jogador). */
   streets = new Set<number>();
   /** Muda sempre que muda uma rua ou um edifício. */
@@ -194,7 +200,7 @@ export class Game {
     let l = this.lands.get(k);
     if (l) return l;
     const { x, z } = this.grid.center(...cellOf(k)), g = this.ground;
-    const stop = !g.inBounds(x, z) ? 'bounds' : g.blocked?.(x, z, CELL * 0.6) ? 'blocked' : g.reserved?.(x, z, CELL * 0.45) ? 'reserved' : null;
+    const stop = !g.inBounds(x, z) ? 'bounds' : g.foreign?.(x, z) ? 'foreign' : g.blocked?.(x, z, CELL * 0.6) ? 'blocked' : g.reserved?.(x, z, CELL * 0.45) ? 'reserved' : null;
     l = { stop, trail: !!g.trail?.(x, z, CELL * 0.8), slope: g.slope(x, z) };
     this.lands.set(k, l);
     return l;
@@ -442,6 +448,7 @@ export class Game {
     this.walls.step(dt);
     this.war.step(dt);
     this.trade.step(dt);
+    this.rivals?.step(dt);
     this.stepGoals();
   }
 
@@ -451,14 +458,17 @@ export class Game {
     if (s.stock.madeira < BUILDINGS.lenhador.cost.madeira! && !this.count('lenhador', false)) s.stock.madeira += BALANCE.twigs * dt;
   }
 
+  /** Os objetivos desta partida. Na sala ganha-se por pontos, por isso o último não conta. */
+  get goals() { return this.rivals ? GOALS.slice(0, -1) : GOALS; }
+
   /** Objetivo cumprido: entrega a recompensa e passa ao seguinte; no fim, a vila está de pé. */
   private stepGoals() {
-    const s = this.s, g = GOALS[s.goal];
+    const s = this.s, g = this.goals[s.goal];
     if (!g || !goalDone(g, this)) return;
     for (const r of Object.keys(g.reward ?? {}) as Resource[]) s.stock[r] += g.reward![r]!;
     this.events.push({ kind: 'goal', index: s.goal });
     s.goal++;
-    if (s.goal >= GOALS.length) { s.won = true; s.path = g.paths?.find(p => pathDone(p, this))?.id; this.events.push({ kind: 'victory' }); }
+    if (!this.rivals && s.goal >= GOALS.length) { s.won = true; s.path = g.paths?.find(p => pathDone(p, this))?.id; this.events.push({ kind: 'victory' }); }
   }
 
   private stepConstruction(dt: number) {

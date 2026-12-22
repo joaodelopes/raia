@@ -29,6 +29,9 @@ const CUT = 1.2, FILL = 1.5;
 const MAX_REACH = 16;
 /** Lado (m) das células do índice de procura. */
 const CELL = 32;
+/** Os grupos dos edifícios da vila do lugar n (0 a 7) começam em (n + 1) × ZONE. */
+export const ZONE = 1e6;
+const zoneOf = (p: Pad) => Math.floor(p.group / ZONE);
 
 interface Piece { pos: number[]; nor: number[]; uv: number[]; col: number[]; spl: number[]; idx: number[] }
 const piece = (): Piece => ({ pos: [], nor: [], uv: [], col: [], spl: [], idx: [] });
@@ -37,12 +40,11 @@ export class Pads {
   private list = new Set<Pad>();
   private index = new Map<string, Pad[]>();
   private wallMat: StandardMaterial;
-  private ground?: Mesh;
-  private walls?: Mesh;
-  /** Geometria já calculada, por terreiro e por quadrícula, para só refazer o que mudou. */
+  /** Uma malha de chão e outra de muros por vila: a minha é a zona 0, as dos rivais ficam longe e só se refazem quando mudam. */
+  private zones = new Map<number, { ground?: Mesh; walls?: Mesh; cells: Map<number, Piece> }>();
+  /** Geometria já calculada, por terreiro (e por quadrícula, em cada zona), para só refazer o que mudou. */
   private padGeo = new Map<Pad, { floor: Piece; wall: Piece }>();
-  private cellGeo = new Map<number, Piece>();
-  private dirty: { x: number; z: number; r: number }[] = [];
+  private dirty: { x: number; z: number; r: number; zone: number }[] = [];
   /** Há uma estrada aqui? (o muro abre e o talude faz rampa) */
   onRoad?: (x: number, z: number) => boolean;
   /** Distância (m) à construção fixa mais próxima (muralhas, casas da vila), onde a terra não se mexe. */
@@ -100,7 +102,7 @@ export class Pads {
   reach(p: Pad) { return Math.hypot(p.hx, p.hz) + p.R; }
 
   private touch(p: Pad) {
-    this.dirty.push({ x: p.x, z: p.z, r: this.reach(p) });
+    this.dirty.push({ x: p.x, z: p.z, r: this.reach(p), zone: zoneOf(p) });
     this.index.clear();
     for (const q of this.list) {
       const r = this.reach(q) + 1;
@@ -175,20 +177,26 @@ export class Pads {
   flush() {
     if (!this.dirty.length) return;
     const hit = (x: number, z: number, r: number) => this.dirty.some(d => Math.hypot(d.x - x, d.z - z) < d.r + r);
-    for (const p of this.list) if (!this.padGeo.has(p) || hit(p.x, p.z, this.reach(p))) this.padGeo.set(p, { floor: this.floor(p), wall: this.wall(p) });
-    const cells = new Set<number>();
-    for (const p of this.list) for (const k of this.terrain.cellsIn(p.x, p.z, this.reach(p))) cells.add(k);
-    for (const k of this.cellGeo.keys()) if (!cells.has(k)) this.cellGeo.delete(k);
-    for (const k of cells) {
-      const b = this.terrain.cellBox(k);
-      if (!this.cellGeo.has(k) || hit((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 2)) this.cellGeo.set(k, this.fine(k));
+    for (const zone of new Set(this.dirty.map(d => d.zone))) {
+      let Z = this.zones.get(zone);
+      if (!Z) this.zones.set(zone, Z = { cells: new Map() });
+      const list = [...this.list].filter(p => zoneOf(p) === zone), cells = new Set<number>();
+      for (const p of list) {
+        if (!this.padGeo.has(p) || hit(p.x, p.z, this.reach(p))) this.padGeo.set(p, { floor: this.floor(p), wall: this.wall(p) });
+        for (const k of this.terrain.cellsIn(p.x, p.z, this.reach(p))) cells.add(k);
+      }
+      for (const k of Z.cells.keys()) if (!cells.has(k)) Z.cells.delete(k);
+      for (const k of cells) {
+        const b = this.terrain.cellBox(k);
+        if (!Z.cells.has(k) || hit((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 2)) Z.cells.set(k, this.fine(k));
+      }
+      const geo = list.map(p => this.padGeo.get(p)!);
+      Z.ground = this.merge(Z.ground, 'terreno_obras', [...Z.cells.values(), ...geo.map(g => g.floor)], true);
+      Z.walls = this.merge(Z.walls, 'muros_socalco', geo.map(g => g.wall), false);
+      // O talude também faz sombra; sem ele, a sombra do muro parecia a de uma corda no ar.
+      for (const m of [Z.walls, Z.ground]) if (m) this.look.addCaster(m);
     }
-    this.terrain.hideCells(cells);
-    const geo = [...this.padGeo.values()];
-    this.ground = this.merge(this.ground, 'terreno_obras', [...this.cellGeo.values(), ...geo.map(g => g.floor)], true);
-    this.walls = this.merge(this.walls, 'muros_socalco', geo.map(g => g.wall), false);
-    // O talude também faz sombra; sem ele, a sombra do muro parecia a de uma corda no ar.
-    for (const m of [this.walls, this.ground]) if (m) this.look.addCaster(m);
+    this.terrain.hideCells(new Set([...this.zones.values()].flatMap(z => [...z.cells.keys()])));
     const ds = this.dirty;
     this.dirty = [];
     for (const d of ds) this.onChange?.(d.x, d.z, d.r + 2);

@@ -56,6 +56,9 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `src/streets.ts` | Ruas e becos calcetados das vilas: fitas de calçada de granito estendidas sobre o relevo |
 | `src/townprops.ts` | Adereços das vilas (lenha, barris, bancos com sardinheiras, roupa a secar, poços de picota, carroças, hortas e laranjeiras) nos quintais, encostados às paredes e à volta das casas do arrabalde |
 | `src/fields.ts` | Mosaico de parcelas à volta das vilas (seara, lavrado, pousio com flores, pasto, vinha) em Voronoi deformado, e os muros de pedra seca nas suas fronteiras, com sebes encostadas |
+| `src/sim/rivals.ts`, `src/sim/score.ts`, `src/sim/seats.ts` | Sala de rivais: ataques, tréguas e trocas entre jogadores, pontos (100 para ganhar) e os oito sítios |
+| `src/net/` | A sala: canal de presença (`channel.ts`), partida partilhada e recados com confirmação (`session.ts`), a vila escrita em poucas letras (`snapshot.ts`) e a ligação ao jogo (`room.ts`) |
+| `src/game/lobby.ts`, `src/game/rivaltowns.ts` | Ecrã de entrada e sala de espera; as vilas dos outros desenhadas no mapa |
 | `tests/` | Testes da simulação (Vitest) |
 | `src/terrain.ts` | Relevo real (Copernicus DEM 30 m) e pesos das texturas do solo por vértice |
 | `src/terrainMaterial.ts` | Mistura de texturas do terreno (erva, erva seca, terra, rocha) em duas escalas, com relevo de cada textura (qualidade alta), rajadas de vento a varrer a erva, sombras de nuvens a passar e o desenho das parcelas (regos, restolho, flores, linhas de vinha) |
@@ -78,6 +81,12 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `public/models/arv_*`, `copa.jpg`, `casca.jpg` | Árvores de desenho animado de `tools/blender/copas.py` (copas em bolas de folhagem, com luz e sombra pintadas nos vértices; usa funções de `arvores.py`) e casca de `tools/blender/folhas.py` |
 | `public/models/edif_*`, `edificios.json` | Tudo o resto, de `tools/blender/edificios.py` (com peças comuns em `geo2.py`): igreja e cisterna de Marvão, os edifícios do jogador (Casa da Câmara com torre do relógio, lenhador, pedreira, quinta, moinho com velas que giram, padaria com forno, corticeiro, mercado com pelourinho, armeiro, quartel, torre), as pessoas (colono, soldado da Ordem de Cristo, castelhano, carregador), os bichos (porco preto, ovelha merina, galinha, mula de carga), o marco da fronteira com a bandeira, estevas em flor e penedos de granito, os trabalhadores (obreiro, recruta, mulher com cesto e braços com machado, marreta, martelo, enxada, pá e lança), a horta com cerca e espantalho, o curral com alpendre e manjedoura e a cegonha a voar |
 | `public/models/seara.*` | Textura de seara que se repete (espigas, papoilas e centáureas), cozida por `edificios.py` e estendida sobre o relevo à volta das quintas |
+
+## Sala de rivais
+
+Até 8 jogadores, cada um com a sua vila no mesmo mapa. Cada aparelho corre a sua própria vila e só publica um resumo (menos de 1 KB, uma vez por segundo) e os recados para os outros; não há servidor nem estado guardado fora dos aparelhos. O relógio é comum, por isso não há pausa nem velocidades. Quem chega a meio recebe materiais e proteção; quem recarrega a página volta à sua vila.
+
+A sala usa a capacidade `room` do link do Claude: só existe lá, com sessão iniciada e com internet. Para experimentar no computador, abrir duas janelas com `?sala=local&eu=jogadora1` e `?sala=local&eu=jogadorb2` (ligam-se por BroadcastChannel). `?lugar=escusa` (ou outro `id` de `src/sim/seats.ts`) abre um dos sítios a sós.
 
 ## Jogar num link
 

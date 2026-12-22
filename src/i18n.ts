@@ -67,6 +67,23 @@ const dict = {
     intro3: 'Ergue o castelo, desenha as muralhas e resiste às incursões de Castela. Se algo correr mal, o aviso diz como resolver.', start: 'Começar',
     cPan: 'Arrastar|mover o mapa', cZoom: 'Roda|aproximar e afastar', cRot: 'Botão direito|rodar e inclinar', cKeys: 'WASD, Q e E|mover e rodar', cTurn: 'R|rodar o edifício', cRoad: 'Estrada|arrastar no chão',
     tPan: 'Um dedo|mover o mapa', tZoom: 'Dois dedos|aproximar e rodar', tTap: 'Toque|escolher', tRoad: 'Estrada|arrastar no chão',
+    tagline: 'Ergue uma vila na raia alentejana, entre castelos, sobreiros e Castela.', solo: 'Jogar sozinho', soloGo: 'Continuar sozinho', soloNote: 'Marvão. Funciona sem internet', room: 'Sala de rivais', roomNote: 'Até 8 jogadores. Precisa de internet', roomBack: 'Voltar à partida', roomLeft: 'Faltam {t}',
+    roomWait: 'A entrar na sala…', roomNone: 'Não consegui abrir a sala. Ela só existe no link do jogo no Claude, com a sessão iniciada e com internet.', back: 'Voltar', yourName: 'O teu nome', someone: 'Alcaide', you: 'Tu', duration: 'Duração',
+    roomHere: 'Na sala: {n}', roomAlone: 'Por agora só estás tu', seatFree: 'Livre', seatKept: 'Guardado', roomStart: 'Começar a partida', roomEnter: 'Entrar na partida', roomDrop: 'Ligação perdida. A tentar outra vez…', seatLost: 'Alguém chegou primeiro a esse sítio. Escolhe outro.', roomRunning: 'A partida começou há {t}, de {m} minutos. Quem entra a meio recebe materiais e proteção.',
+    seatPick: 'Escolhe o sítio da tua vila.', roomReady: 'Prontos: {n}. Qualquer um pode começar, e começa para todos.', roomFirst: 'Podes esperar pelos outros ou começar já: também se entra a meio.', roomTwice: 'Abriste a sala noutra janela. Esta ficou parada.',
+    rr1: 'Cada um tem a sua vila. Ganha quem chegar primeiro aos 100 pontos, ou quem tiver mais no fim do tempo.', rr2: 'Nos primeiros 8 minutos ninguém ataca ninguém. Uma vila atacada fica protegida 4 minutos.', rr3: 'Quem ganha um ataque leva parte do armazém. Se a muralha estiver fechada, só arromba a porta.', rr4: 'Podem fazer trocas e tréguas entre vocês. Castela ataca toda a gente.',
+    roomLead: 'Faltam {m} minutos. Aqui não há pausa: o tempo corre para todos.', roomPlay: 'Junta pontos', roomExit: 'Sair da sala', roomAgain: 'Nova partida', look: 'Ver o mapa', youWon: 'Ganhaste!', theyWon: '{p} ganhou', wonPoints: 'Vitória com {n} pontos, em {m} minutos.', wonTime: 'Acabou o tempo. A melhor vila tem {n} pontos.',
+    tab_rivais: 'Rivais', rankMe: '{n}.º · {p}', points: '{n} pontos', pointsHow: 'Ganha quem chegar primeiro aos {n}. Cada maneira tem um máximo, por isso é preciso juntar pelo menos três.',
+    sk_vila: 'Vila', sh_vila: 'Gente, edifícios, castelo, igreja e muralha fechada', sk_comercio: 'Comércio', sh_comercio: 'Récuas de volta e trocas, 2 cada; moeda guardada', sk_palavra: 'Palavra', sh_palavra: 'Amizade com Castelo de Vide, pedidos atendidos, tréguas com rivais', sk_armas: 'Armas', sh_armas: 'Soldados; ataques ganhos, 6; aguentados, 4; incursões repelidas, 3',
+    accept: 'Aceitar', refuse: 'Recusar', asksPeace: 'Propõe {m} min de tréguas', noRivals: 'Ainda não há rivais', noRivalsHow: 'Quem entrar na sala aparece aqui e no mapa.', attack: 'Atacar', swap: 'Propor uma troca', truceAsk: 'Propor tréguas', see: 'Ver a vila', pts: 'Pontos', tipPeople2: 'Gente', tipDefence2: 'Defesa contra um ataque',
+    rsComes: 'Vêm aí {n} homens: {t}', rsGoes: 'Vão a caminho {n} homens: {t}', rsFight: 'A luta está a decorrer', rsBack: 'Voltam {n} homens: {t}', rsAway: 'Saiu. Não se pode atacar', rsPeace: 'Em tréguas mais {t}', rsShield: 'Protegida mais {t}', rsAsked: 'Tréguas propostas', rsSwap: 'Troca proposta', rsOpen: 'Sem proteção',
+    attackWho: 'Atacar {p}', attackForce: 'Força {n} contra uma defesa de {d}. Chegam em {t}.', attackLeft: 'Ficam {n} soldados a guardar a tua vila.', attackHow: 'Se ganharem, trazem parte do armazém. Os que sobrarem voltam sempre para casa.', attackShield: 'Atenção: ao atacar, a tua vila deixa de estar protegida.',
+    odds0: 'Assim perdem de certeza', odds1: 'Poucas hipóteses', odds2: 'Tanto pode dar como não', odds3: 'Boas hipóteses', odds4: 'Ganham de certeza',
+    swapWho: 'Troca com {p}', youGive: 'Dás', youWant: 'Queres', propose: 'Propor', less: 'Menos', more: 'Mais', swapHow: 'O que dás fica de parte e volta se a resposta for não.', swapLack: 'Só tens {n} de {r}.', nothing: 'nada',
+    re_men: 'Não tens soldados.', re_shield: 'Essa vila está protegida.', re_peace: 'Estão em tréguas.', re_gone: 'Esse jogador saiu da sala.', re_party: 'A tua tropa já está fora.', re_cost: 'Não tens que chegue.', re_wait: 'Já fizeste uma proposta. Espera pela resposta.', re_line: 'A sala não respondeu. Tenta outra vez.',
+    ev_sent: 'Partiram {n} homens contra {p}.', ev_asked: 'Proposta enviada a {p}.', ev_peaceYes: 'Tréguas aceites com {p}.', ev_march: '{p} mandou {n} homens contra ti! Chegam em {t}.', ev_held: 'O ataque de {p} falhou! Soldados perdidos: {n}.', ev_sacked: '{p} saqueou o teu armazém e levou {x}.', ev_sackGate: '{p} arrombou uma porta, mas a muralha salvou o armazém.',
+    ev_won: 'Ganhámos a {p}! Voltam {n} homens com {x}.', ev_beaten: '{p} aguentou o ataque. Perdemos {l} homens e voltam {n}.', ev_noFight: 'Não houve luta com {p}. A tropa volta para casa.', ev_back: 'A tropa voltou a casa: {n} homens.', ev_peaceAsk: '{p} propõe tréguas.', ev_peaceOn: 'Tréguas com {p} durante {m} minutos.', ev_swapAsk: '{p} propõe uma troca.', ev_swapOn: 'Troca feita com {p}.', ev_swapOff: '{p} não aceitou a troca. O que davas voltou ao armazém.', ev_shieldOver: 'A proteção acabou: os rivais já te podem atacar.',
+    a_rival: '{p} vem atacar com força {n}. A tua defesa é {d}.', a_swap: '{p} propõe uma troca.', a_peace: '{p} propõe tréguas.', w_swap: 'Vê se te interessa antes que a proposta acabe.', w_peace: 'São {n} minutos sem ataques entre os dois.', fix_rivals: 'Ver a proposta', e_foreign: 'Esta terra é de outra vila', wallTrace2: 'Traçado sugerido',
     win_guerra: 'Marvão está de pé!', win_comercio: 'Marvão, terra de mercadores!', win_diplomacia: 'Marvão, terra de amigos!', winText: 'Em {m} minutos ergueste o castelo e as muralhas, juntaste {c} colonos e repeliste {r} incursões.', keepPlaying: 'Continuar a jogar'
   },
   en: {
@@ -134,6 +151,23 @@ const dict = {
     intro3: 'Raise the castle, draw the walls, and stand up to the raids from Castile. When something goes wrong, the warning says how to fix it.', start: 'Start',
     cPan: 'Drag|move the map', cZoom: 'Wheel|zoom in and out', cRot: 'Right button|rotate and tilt', cKeys: 'WASD, Q and E|move and rotate', cTurn: 'R|rotate the building', cRoad: 'Road|drag on the ground',
     tPan: 'One finger|move the map', tZoom: 'Two fingers|zoom and rotate', tTap: 'Tap|select', tRoad: 'Road|drag on the ground',
+    tagline: 'Raise a town on the Alentejo border, among castles, cork oaks and Castile.', solo: 'Play alone', soloGo: 'Continue alone', soloNote: 'Marvão. Works offline', room: 'Rivals room', roomNote: 'Up to 8 players. Needs internet', roomBack: 'Back to the match', roomLeft: '{t} left',
+    roomWait: 'Entering the room…', roomNone: 'I could not open the room. It only exists in the game link on Claude, when you are signed in and online.', back: 'Back', yourName: 'Your name', someone: 'Mayor', you: 'You', duration: 'Length',
+    roomHere: 'In the room: {n}', roomAlone: 'Only you for now', seatFree: 'Free', seatKept: 'Kept', roomStart: 'Start the match', roomEnter: 'Join the match', roomDrop: 'Connection lost. Trying again…', seatLost: 'Someone got to that place first. Pick another.', roomRunning: 'The match started {t} ago and lasts {m} minutes. Late players get materials and protection.',
+    seatPick: 'Pick the place for your town.', roomReady: 'Ready: {n}. Anyone can start, and it starts for everyone.', roomFirst: 'You can wait for the others or start now: people can also join later.', roomTwice: 'You opened the room in another window. This one has stopped.',
+    rr1: 'Everyone has their own town. The first to 100 points wins, or whoever has most when time runs out.', rr2: 'For the first 8 minutes nobody can attack. A town that was attacked is protected for 4 minutes.', rr3: 'Winning an attack takes part of the storehouse. If the wall is closed, it only breaks the gate.', rr4: 'You can make swaps and truces with each other. Castile attacks everyone.',
+    roomLead: '{m} minutes left. There is no pause here: time runs for everyone.', roomPlay: 'Gather points', roomExit: 'Leave the room', roomAgain: 'New match', look: 'Look at the map', youWon: 'You won!', theyWon: '{p} won', wonPoints: 'Won with {n} points in {m} minutes.', wonTime: 'Time is up. The best town has {n} points.',
+    tab_rivais: 'Rivals', rankMe: '#{n} · {p}', points: '{n} points', pointsHow: 'The first to {n} wins. Each way has a maximum, so you need at least three of them.',
+    sk_vila: 'Town', sh_vila: 'People, buildings, castle, church and a closed wall', sk_comercio: 'Trade', sh_comercio: 'Mule trains back and swaps, 2 each; coin in store', sk_palavra: 'Word', sh_palavra: 'Friendship with Castelo de Vide, requests answered, truces with rivals', sk_armas: 'Arms', sh_armas: 'Soldiers; attacks won, 6; held off, 4; raids repelled, 3',
+    accept: 'Accept', refuse: 'Refuse', asksPeace: 'Offers a {m} min truce', noRivals: 'No rivals yet', noRivalsHow: 'Whoever joins the room shows up here and on the map.', attack: 'Attack', swap: 'Offer a swap', truceAsk: 'Offer a truce', see: 'See the town', pts: 'Points', tipPeople2: 'People', tipDefence2: 'Defence against an attack',
+    rsComes: '{n} men are coming: {t}', rsGoes: '{n} men on their way: {t}', rsFight: 'The fight is on', rsBack: '{n} men coming back: {t}', rsAway: 'Left. Cannot be attacked', rsPeace: 'Truce for {t}', rsShield: 'Protected for {t}', rsAsked: 'Truce offered', rsSwap: 'Swap offered', rsOpen: 'Unprotected',
+    attackWho: 'Attack {p}', attackForce: 'Strength {n} against a defence of {d}. They arrive in {t}.', attackLeft: '{n} soldiers stay to guard your town.', attackHow: 'If they win, they bring back part of the storehouse. Whoever is left always comes home.', attackShield: 'Careful: once you attack, your town is no longer protected.',
+    odds0: 'They are sure to lose', odds1: 'Poor chances', odds2: 'It could go either way', odds3: 'Good chances', odds4: 'They are sure to win',
+    swapWho: 'Swap with {p}', youGive: 'You give', youWant: 'You want', propose: 'Offer', less: 'Less', more: 'More', swapHow: 'What you give is set aside and comes back if the answer is no.', swapLack: 'You only have {n} {r}.', nothing: 'nothing',
+    re_men: 'You have no soldiers.', re_shield: 'That town is protected.', re_peace: 'You are at truce.', re_gone: 'That player left the room.', re_party: 'Your troops are already out.', re_cost: 'You do not have enough.', re_wait: 'You already made an offer. Wait for the answer.', re_line: 'The room did not answer. Try again.',
+    ev_sent: '{n} men set off against {p}.', ev_asked: 'Offer sent to {p}.', ev_peaceYes: 'Truce agreed with {p}.', ev_march: '{p} sent {n} men against you! They arrive in {t}.', ev_held: 'The attack by {p} failed! Soldiers lost: {n}.', ev_sacked: '{p} plundered your storehouse and took {x}.', ev_sackGate: '{p} broke a gate, but the wall saved the storehouse.',
+    ev_won: 'We beat {p}! {n} men return with {x}.', ev_beaten: '{p} held off the attack. We lost {l} men and {n} return.', ev_noFight: 'There was no fight with {p}. The troops are coming home.', ev_back: 'The troops are home: {n} men.', ev_peaceAsk: '{p} offers a truce.', ev_peaceOn: 'Truce with {p} for {m} minutes.', ev_swapAsk: '{p} offers a swap.', ev_swapOn: 'Swap done with {p}.', ev_swapOff: '{p} did not accept the swap. Your goods are back in the storehouse.', ev_shieldOver: 'Your protection is over: rivals can attack you now.',
+    a_rival: '{p} is coming to attack with strength {n}. Your defence is {d}.', a_swap: '{p} offers a swap.', a_peace: '{p} offers a truce.', w_swap: 'Have a look before the offer runs out.', w_peace: '{n} minutes with no attacks between you two.', fix_rivals: 'See the offer', e_foreign: 'This land belongs to another town', wallTrace2: 'Suggested line',
     win_guerra: 'Marvão stands!', win_comercio: 'Marvão, town of merchants!', win_diplomacia: 'Marvão, town of friends!', winText: 'In {m} minutes you raised the castle and the walls, gathered {c} settlers and repelled {r} raids.', keepPlaying: 'Keep playing'
   }
 } as const;
@@ -142,8 +176,14 @@ export type Key = keyof typeof dict['pt'];
 
 let lang: Lang = (store.get('raia.lang') as Lang) || (navigator.language.startsWith('pt') ? 'pt' : 'en');
 
+let town = 'Marvão';
+/** Na sala joga-se noutros sítios: os textos passam a falar da terra do jogador. */
+export function setTown(name: string) { town = name; }
+export const getTown = () => town;
+
 export function t(k: Key, vars?: Record<string, string | number>): string {
   let s: string = dict[lang][k];
+  if (town !== 'Marvão') s = s.replaceAll('Marvão', town);
   if (vars) for (const [a, b] of Object.entries(vars)) s = s.replace(`{${a}}`, String(b));
   return s;
 }
@@ -158,3 +198,6 @@ export function applyI18n() {
   document.querySelectorAll<HTMLElement>('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n as Key); });
   document.querySelectorAll<HTMLElement>('[data-i18n-title]').forEach(el => { el.title = t(el.dataset.i18nTitle as Key); el.setAttribute('aria-label', el.title); });
 }
+
+/** Segundos escritos como 1:05. */
+export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

@@ -6,6 +6,7 @@ import { Terrain } from './terrain';
 import { HouseKit, HouseInstance, FORT } from './models';
 import { Rng } from './noise';
 import { CELL, Grid } from './sim/grid';
+import type { Seat } from './sim/seats';
 import { townProps, PropHouse } from './townprops';
 
 export interface SettlementDef {
@@ -23,6 +24,12 @@ export interface SettlementDef {
   /** Começa só com a Casa da Câmara: o castelo é obra do jogador, por fases, e as muralhas é ele que as desenha. */
   empty?: boolean;
 }
+
+/** A terra de um jogador: um monte só com a Casa da Câmara (Marvão no jogo a sós; na sala, um dos oito lugares). */
+export const homeDef = (s: Seat): SettlementDef => ({
+  id: s.id, name: s.name, lon: s.lon, lat: s.lat, wallDrop: 40, castleAtHighEnd: true, outerHouses: 0, seed: 7,
+  townBearing: s.town, reachAhead: 330, reachBehind: 45, reachSide: 95, empty: true
+});
 
 /** Uma fase do castelo (torre de menagem, cerca, torres e cisterna): escondida até ser construída. */
 export interface Stage {

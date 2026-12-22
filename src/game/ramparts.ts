@@ -41,6 +41,9 @@ export class Ramparts {
 
   get meshes(): Mesh[] { return [...(this.done?.meshes ?? []), ...(this.work?.meshes ?? [])]; }
 
+  /** Mostra ou esconde tudo (vilas de rivais longe da vista). */
+  show(on: boolean) { for (const m of this.meshes) m.setEnabled(on && m.thinInstanceCount > 0); }
+
   /** O chão mexeu: assenta outra vez. */
   redrape() { this.stale = true; }
 

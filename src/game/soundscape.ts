@@ -31,6 +31,12 @@ export class Soundscape {
     const { sound, game } = this, h = game.hall, r = game.s.raids[0] ?? h;
     switch (e.kind) {
       case 'raidIncoming': sound.alarm(h.x, h.z); sound.cue('alarm'); break;
+      case 'march': sound.alarm(h.x, h.z); sound.cue('alarm'); break;
+      case 'held': sound.play('viva', this.cam.target.x, this.cam.target.z); sound.cue('goal'); break;
+      case 'sacked': sound.play('desabar', this.cam.target.x, this.cam.target.z); sound.cue('lost'); break;
+      case 'duel': sound.cue(e.result === 1 ? 'goal' : e.result ? 'built' : 'lost'); break;
+      case 'peaceOn': case 'swapOn': sound.cue('built'); break;
+      case 'peaceAsk': case 'swapAsk': for (const k of [0, 1]) sound.play('sineta', h.x, h.z, 0.5, k * 0.7); break;
       case 'raidFight': sound.play('grito', r.x, r.z); break;
       case 'raidRepelled': sound.play('viva', this.cam.target.x, this.cam.target.z); sound.cue('goal'); break;
       case 'raidWon': sound.play('desabar', this.cam.target.x, this.cam.target.z); sound.cue('lost'); break;

@@ -18,6 +18,8 @@ export interface Raid {
   /** Muda de cada vez que o caminho se refaz (a tropa acompanha). */
   leg?: number;
   fight?: Fight;
+  /** Tropa de outro jogador: quem a mandou, o lugar dele, o número do ataque e quantos homens são. */
+  from?: string; seat?: number; party?: number; men?: number;
 }
 
 /** Tropa na rua: sai do quartel quando vem uma incursão e volta no fim. */
@@ -54,7 +56,9 @@ export class War {
   /** Segundos até a incursão mais próxima chegar; null se não houver nenhuma a caminho. */
   get arrives(): number | null {
     const l = this.game.s.raids;
-    return l.length ? Math.min(...l.map(r => this.eta(r))) : null;
+    // Conta também a tropa de rivais que ainda vem na estrada.
+    const far = (this.game.s.rivals?.marches ?? []).map(m => m.left + 520 / BALANCE.raiderSpeed);
+    return l.length || far.length ? Math.min(...l.map(r => this.eta(r)), ...far) : null;
   }
   private eta(r: Raid) { if (!r.path) this.route(r); return lengthOf(r, r.path!) / BALANCE.raiderSpeed; }
 
@@ -69,6 +73,8 @@ export class War {
     }
     return out;
   }
+  /** Defesa contra outro jogador: Castelo de Vide só ajuda contra Castela. */
+  get guard() { return this.game.defence + (this.game.walls.shelters(this.game.hall.lot) ? WALL.defence : 0); }
   /** Defesa contra o próximo ataque: a de sempre, mais a muralha se o alvo estiver lá dentro. */
   get defence() { return this.game.defence + this.game.trade.allies + (this.game.walls.shelters(this.target.lot) ? WALL.defence : 0); }
 
@@ -88,6 +94,16 @@ export class War {
     const raid: Raid = { id: s.nextId++, x: s.raidSpawn.x, z: s.raidSpawn.z, targetId: this.target.id, strength };
     s.raids.push(raid);
     this.game.events.push({ kind: 'raidIncoming', raidId: raid.id, strength });
+  }
+
+  /** Ataque de outro jogador, vindo do lado da vila dele. */
+  assault(at: Vec2, strength: number, who: Pick<Raid, 'from' | 'seat' | 'party' | 'men'>) {
+    const s = this.game.s, h = this.game.hall;
+    // Nunca nasce fora do mapa: encurta-se a distância.
+    for (let n = 0; n < 8 && !this.game.ground.inBounds(at.x, at.z); n++) at = { x: h.x + (at.x - h.x) * 0.8, z: h.z + (at.z - h.z) * 0.8 };
+    const raid: Raid = { id: s.nextId++, ...at, targetId: h.id, strength, ...who };
+    s.raids.push(raid);
+    return raid;
   }
 
   private at(id: number) { return this.game.s.buildings.find(b => b.id === id); }
@@ -116,7 +132,8 @@ export class War {
 
   /** Escolhe alvo e caminho. Se o alvo estiver bem fechado, vão direitos à porta mais próxima. */
   private route(r: Raid) {
-    const { walls, grid } = this.game, t = this.target;
+    // Os rivais vêm pelo armazém; os castelhanos, pelo que estiver mais à mão.
+    const { walls, grid, hall } = this.game, t = r.from ? hall : this.target;
     r.targetId = t.id; r.gate = undefined; r.leg = (r.leg ?? 0) + 1;
     const way = walls.shelters(t.lot) ? walls.gateFrom(r) : null;
     if (way) { r.gate = way.gate; r.path = this.march(r, way.out, true); return; }
@@ -148,7 +165,7 @@ export class War {
   /** Começa a luta: a defesa (soldados, torres, castelo, muralha) contra a força da incursão. */
   engage(r: Raid) {
     const s = this.game.s, t = this.at(r.targetId) ?? this.game.hall;
-    const defence = this.game.defence + this.game.trade.allies + (r.gate ? WALL.defence : 0) + (t.type === 'camara' ? BUILDINGS.camara.defence! : 0);
+    const defence = this.game.defence + (r.from ? 0 : this.game.trade.allies) + (r.gate ? WALL.defence : 0) + (t.type === 'camara' ? BUILDINGS.camara.defence! : 0);
     const win = defence * (0.75 + this.rng.next() * 0.5) >= r.strength;
     r.fight = { t: 0, dur: Math.min(18, 7 + r.strength * 0.6), win, lost: Math.min(s.soldiers, win ? Math.floor(r.strength / 3) : Math.ceil(r.strength / 2)), fallen: 0, defence };
     this.game.events.push({ kind: 'raidFight', raidId: r.id });
@@ -156,6 +173,7 @@ export class War {
 
   private settle(r: Raid) {
     const s = this.game.s, f = r.fight!, t = this.at(r.targetId) ?? this.game.hall;
+    if (r.from && this.game.rivals) { this.game.rivals.settle(r); if (!f.win && r.gate) this.breach(r.gate); return; }
     if (f.win) { s.raidsSurvived++; this.game.events.push({ kind: 'raidRepelled', strength: r.strength, lost: f.fallen }); return; }
     if (r.gate) this.breach(r.gate);
     else if (t.type === 'camara') for (const k of RESOURCES) s.stock[k] = Math.floor(s.stock[k] * 0.66); // saque: perde um terço do que está guardado

@@ -57,7 +57,7 @@ export class GameView {
   private templates = new Map<BuildingType, Mesh>();
   private scaffold: Mesh;
   private meshes = new Map<number, { body: Mesh; scaffold?: Mesh; built: boolean; smoke?: ParticleSystem; herds?: number[]; extras?: Mesh[]; pads: Pad[]; pop: number; prog: number }>();
-  private puffs: Puffs;
+  readonly puffs: Puffs;
   private pops: ResourcePops;
   /** Terreiros em socalco debaixo de cada edifício, horta e curral. */
   readonly pads: Pads;
@@ -141,7 +141,7 @@ export class GameView {
    * Seara da quinta: uma malha que acompanha o relevo (a quinta é rígida e, em encosta, a seara
    * ficaria enterrada), com o ladrilho de trigo cozido no Blender. Filha do edifício, cresce com a obra.
    */
-  private makeField(body: Mesh) {
+  makeField(body: Mesh) {
     if (!this.fieldMat) {
       const base = import.meta.env.BASE_URL;
       const m = new StandardMaterial('seara', this.scene);
@@ -284,7 +284,7 @@ export class GameView {
   }
 
   /** Terreiros de um edifício: o seu e os dos anexos (horta, curral), todos à mesma cota. */
-  private padRects(type: BuildingType, x: number, z: number, rot: number): { main: Rect; extras: Rect[]; top: number } {
+  padRects(type: BuildingType, x: number, z: number, rot: number): { main: Rect; extras: Rect[]; top: number } {
     const c = Math.cos(rot), s = Math.sin(rot);
     const b = this.yard(type);
     const main = { x: x + b.cx * c + b.cz * s, z: z - b.cx * s + b.cz * c, hx: b.hx, hz: b.hz, rot };

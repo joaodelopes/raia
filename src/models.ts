@@ -156,7 +156,7 @@ export class HouseKit {
   /** Malhas cujas instâncias mudam durante o jogo (as muralhas a crescer): uma por variante, trocadas com `set`. */
   pool(name: string, scene: Scene): KitPool {
     const q = new Quaternion(), s = new Vector3(), tr = new Vector3(), mat = new Matrix();
-    const bufs = this.variants.map(() => ({ mats: new Float32Array(0), n: 0 }));
+    const bufs = this.variants.map(() => ({ mats: new Float32Array(0), tints: new Float32Array(0) }));
     const meshes = this.variants.map((_, k) => {
       const m = geoMesh(`${name}_${k}`, this.geos[k], scene);
       m.material = this.mats[k];
@@ -169,17 +169,18 @@ export class HouseKit {
       m.setEnabled(mine.length > 0);
       if (!mine.length) return;
       const grow = mine.length * 16 > b.mats.length;
-      if (grow) b.mats = new Float32Array(Math.ceil(mine.length * 1.5 + 4) * 16);
+      if (grow) { const cap = Math.ceil(mine.length * 1.5 + 4); b.mats = new Float32Array(cap * 16); b.tints = new Float32Array(cap * 3); }
       mine.forEach((h, j) => {
         Quaternion.RotationYawPitchRollToRef(h.rot, 0, 0, q);
         s.set(h.sx, h.sy, h.sz); tr.set(h.x, h.y, h.z);
         Matrix.ComposeToRef(s, q, tr, mat);
         mat.copyToArray(b.mats, j * 16);
+        b.tints.set(h.tint, j * 3);
       });
       if (grow) {
         m.thinInstanceSetBuffer('matrix', b.mats, 16, false);
-        m.thinInstanceSetBuffer('tint', new Float32Array((b.mats.length / 16) * 3).fill(1), 3, true);
-      } else m.thinInstanceBufferUpdated('matrix');
+        m.thinInstanceSetBuffer('tint', b.tints, 3, false);
+      } else { m.thinInstanceBufferUpdated('matrix'); m.thinInstanceBufferUpdated('tint'); }
       m.thinInstanceCount = mine.length;
     });
     return { meshes, set };

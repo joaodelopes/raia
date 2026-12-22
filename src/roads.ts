@@ -71,6 +71,7 @@ export class Roads {
   private seen = -1;
   private mat: StandardMaterial;
   private stoneMat: StandardMaterial;
+  private pavedMat: StandardMaterial;
   private home: Settlement;
   private hub: P;
   /** Muda sempre que a rede muda (a gente que passeia segue as ruas novas). */
@@ -105,6 +106,7 @@ export class Roads {
     c.specularColor = Color3.Black();
     c.zOffset = -3;
     c.backFaceCulling = false;
+    this.pavedMat = c;
 
     const [mar, ...rest] = towns, h = mar.hall, G = this.grid = new Grid(h);
     this.hub = { x: h.x - Math.sin(h.rot) * HALL_FRONT, z: h.z - Math.cos(h.rot) * HALL_FRONT };
@@ -155,6 +157,12 @@ export class Roads {
     this.streets = [...net];
     this.tiles.set(net);
     this.tiles.flush();
+  }
+
+  /** Ruas da vila de outro jogador, na grelha dela. */
+  rivalTiles(grid: Grid, hall: P): RoadTiles {
+    return new RoadTiles(this.scene, grid, { paved: this.pavedMat, dirt: this.mat }, (x, z) => this.heightAt(x, z) + LIFT,
+      (i, j) => { const p = grid.center(i, j); return Math.hypot(p.x - hall.x, p.z - hall.z) < PAVED; }, m => this.look.addReceiver(m));
   }
 
   private gateToward(t: Settlement, p: P): Gate {

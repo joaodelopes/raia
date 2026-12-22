@@ -16,24 +16,37 @@ import { Soundscape } from './soundscape';
 import { GOALS } from '../sim/goals';
 import type { RtsCamera } from '../camera';
 import { store } from '../store';
-import { tk, t } from '../i18n';
+import { clock, tk, t } from '../i18n';
 import { castleDistance, wallDistance, type Settlement } from '../settlement';
 import { CELL, keyOf, type Cell, type Lot } from '../sim/grid';
 import type { Look } from '../look';
 import type { HouseKit } from '../models';
 import type { Roads } from '../roads';
 import type { Vegetation } from '../vegetation';
+import { join } from '../net/room';
+import type { Session } from '../net/session';
+import { RIVAL, type Load } from '../sim/rivals';
+import { scoreOf } from '../sim/score';
+import { SEATS } from '../sim/seats';
+import { ROOM_KEY, SOLO_KEYS, again, type RoomSave } from './lobby';
+import { RivalTowns, rgb } from './rivaltowns';
 
-const SAVE_KEY = 'raia.save.v3', OLD_KEY = 'raia.save.v2'; // (a gravação antiga passa para a grelha ao abrir)
+const [SAVE_KEY, OLD_KEY] = SOLO_KEYS; // (a gravação antiga passa para a grelha ao abrir)
+/** Na sala, segundos que se recuperam de seguida depois de a página estar parada; o resto perde-se. */
+const CATCH_UP = 120;
+/** O que o jogo precisa de saber da sala. */
+export interface RoomPlay { session: Session; saved?: GameState; gap?: number; full: Terrain }
 const STEP = 0.1; // passo fixo da simulação (s)
 
 /** Junta simulação, desenho e interface; trata de toques, gravação e do relógio do jogo. */
-export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao: Settlement, others: Settlement[], look: Look, roads: Roads, veg: Vegetation, fort: HouseKit | undefined, settings: HudSettings) {
+export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: Settlement, others: Settlement[], look: Look, roads: Roads, veg: Vegetation, fort: HouseKit | undefined, settings: HudSettings, room?: RoomPlay) {
   const cam = rig.cam;
   // Castela fica a nascente: as incursões avistam-se a 1300 m da Câmara, a uns minutos de marcha.
-  const east = Math.atan2(marvao.summit.z - 400 - marvao.hall.z, terrain.xMax - marvao.hall.x);
-  const raidSpawn = { x: marvao.hall.x + Math.cos(east) * 1300, z: marvao.hall.z + Math.sin(east) * 1300 };
-  const towns = [marvao, ...others];
+  const east = Math.atan2(vila.summit.z - 400 - vila.hall.z, terrain.xMax - vila.hall.x);
+  const raidSpawn = { x: vila.hall.x + Math.cos(east) * 1300, z: vila.hall.z + Math.sin(east) * 1300 };
+  // Os lugares da sala mais perto da fronteira: aparecem na beira do mapa.
+  { const k = Math.min(1, (terrain.xMax - 60 - vila.hall.x) / Math.max(1, raidSpawn.x - vila.hall.x)); raidSpawn.x = vila.hall.x + (raidSpawn.x - vila.hall.x) * k; raidSpawn.z = vila.hall.z + (raidSpawn.z - vila.hall.z) * k; }
+  const towns = [vila, ...others];
   const near = (s: Settlement, x: number, z: number) => Math.hypot(x - s.center.x, z - s.center.z) < s.radius + 300;
   const ground = {
     slope: (x: number, z: number) => terrain.slopeAt(x, z),
@@ -44,21 +57,24 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
       || (terrain.water ? terrain.water.distToWater(x, z) < r : false),
     trail: (x: number, z: number, r: number) => roads.trail(x, z, r),
     // O cume é do castelo; a muralha pode encostar-se à cerca dele.
-    reserved: (x: number, z: number, r: number) => near(marvao, x, z) && castleDistance(marvao, x, z) < r + 5,
-    castle: (x: number, z: number) => near(marvao, x, z) && castleDistance(marvao, x, z) < 3,
-    trace: marvao.wall,
+    reserved: (x: number, z: number, r: number) => near(vila, x, z) && castleDistance(vila, x, z) < r + 5,
+    // Na sala, cada um constrói do seu lado: a terra é de quem está mais perto.
+    foreign: room && ((x: number, z: number) => { const d = Math.hypot(x - vila.hall.x, z - vila.hall.z); return SEATS.some((q, k) => k !== room.session.seat && Math.hypot(x - q.x, z - q.z) < d); }),
+    castle: (x: number, z: number) => near(vila, x, z) && castleDistance(vila, x, z) < 3,
+    trace: vila.wall,
     streets: roads.streets,
-    site: (_type: BuildingType, k: number) => marvao.stages[k] ?? marvao.hall
+    site: (_type: BuildingType, k: number) => vila.stages[k] ?? vila.hall
   };
-  let saved: GameState | undefined;
-  try { const raw = store.get(SAVE_KEY) ?? store.get(OLD_KEY); if (raw) saved = JSON.parse(raw); } catch { /* gravação estragada: começa de novo */ }
-  const game = new Game(marvao.hall, raidSpawn, ground, saved);
+  let saved = room?.saved;
+  if (!room) try { const raw = store.get(SAVE_KEY) ?? store.get(OLD_KEY); if (raw) saved = JSON.parse(raw); } catch { /* gravação estragada: começa de novo */ }
+  const game = new Game(vila.hall, raidSpawn, ground, saved), session = room?.session;
+  const rivals = session && join(game, session, SEATS, !saved);
   const flags = new Flags(scene, look, towns.flatMap(s => s.flags));
-  const view = new GameView(scene, terrain, game, marvao, look, roads, flags, fort, veg);
+  const view = new GameView(scene, terrain, game, vila, look, roads, flags, fort, veg);
   view.pads.clearance = (x, z) => {
     let d = Infinity;
     for (const s of others) if (near(s, x, z)) d = Math.min(d, wallDistance(s, x, z) - 2, ...s.outer.map(o => Math.hypot(o.x - x, o.z - z) - 7));
-    return near(marvao, x, z) ? Math.min(d, castleDistance(marvao, x, z) - 4) : d;
+    return near(vila, x, z) ? Math.min(d, castleDistance(vila, x, z) - 4) : d;
   };
   const zone = new BuildZone(scene, terrain, game);
   // Vida nas vilas e no céu: gente nas ruas e cegonhas a planar.
@@ -82,9 +98,17 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
   let anchor: Cell | null = null;
   let drawing: { fresh: boolean } | null = null;
 
+  /**
+   * Na sala o relógio é de todos: sem pausa nem velocidades, e com a página escondida o jogo continua (o browser só
+   * deixa trabalhar de segundo a segundo). Quem perdeu tempo recupera até dois minutos.
+   */
+  let gap = session ? room.gap ?? (session.elapsed > 60 ? session.elapsed : 0) : 0;
   /** A recomeçar: já não se grava por cima. */
   let over = false;
-  const save = () => { if (!over) store.set(SAVE_KEY, game.serialize()); };
+  const save = () => {
+    if (over) return;
+    if (session) store.set(ROOM_KEY, JSON.stringify({ ticket: session.ticket(), gap, game: game.s } satisfies RoomSave)); else store.set(SAVE_KEY, game.serialize());
+  };
 
   const stopPlacing = () => {
     if (ghost) view.disposeGhost(ghost);
@@ -126,7 +150,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
     save();
     if (again) { startPlacing(type); turned = keep; }
   };
-  const home = () => rig.flyTo(new Vector3(marvao.hall.x, terrain.heightAt(marvao.hall.x, marvao.hall.z), marvao.hall.z), 150);
+  const home = () => rig.flyTo(new Vector3(vila.hall.x, terrain.heightAt(vila.hall.x, vila.hall.z), vila.hall.z), 150);
   const sound = new Sound();
   const hud = new Hud(game, {
     onPick: startPlacing,
@@ -148,12 +172,37 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
     onDemolish(id) { game.demolish(id); save(); },
     onPause(id) { const b = game.s.buildings.find(q => q.id === id); if (b) b.paused = !b.paused; },
     onSpeed(v) { speed = v; },
-    onNewGame() { over = true; store.remove(SAVE_KEY); store.remove(OLD_KEY); location.reload(); },
+    onNewGame() {
+      if (!session) { over = true; store.remove(SAVE_KEY); store.remove(OLD_KEY); again('solo'); return; }
+      // Sair da sala: enquanto a partida durar, dá para voltar.
+      save(); over = true;
+      if (session.fin) store.remove(ROOM_KEY);
+      again(null);
+    },
+    onRival(what, id, a) {
+      const R = rivals!, q = session!.players.get(id);
+      const e = what === 'attack' ? R.attack(id, a as number) : what === 'peace' ? R.offerPeace(id) : what === 'noPeace' ? (R.refusePeace(id), null) : what === 'swap' ? R.offerSwap(id, ...(a as [Load, Load]))
+        : what === 'yes' || what === 'no' ? R.answerSwap(id, a as number, what === 'yes') : null;
+      if (what === 'see') { if (q) see(q.seat); return; }
+      if (e) hud.toast(tk('re_' + e), 'bad');
+      else if (what === 'attack') hud.toast(t('ev_sent', { n: a as number, p: q?.name ?? '' }), 'gold');
+      else if (what === 'peace' || what === 'swap') hud.toast(t(R.s.truces[id] ? 'ev_peaceYes' : 'ev_asked', { p: q?.name ?? '' }), 'good');
+      save();
+    },
     onRotate: d => rig.rotate((d * Math.PI) / 4),
     onZoom: f => rig.zoomBy(f),
     onHome: home,
     onRaid: () => seeRaid()
-  }, { ...settings, sound });
+  }, { ...settings, sound }, session);
+  const see = (seat: number) => {
+    const p = SEATS[seat];
+    rig.flyTo(new Vector3(p.x, terrain.heightAt(p.x, p.z), p.z), 230);
+  };
+  const rivalTowns = session && new RivalTowns(scene, terrain, room.full, fort, look, roads, flags, veg, view, session, rig, settings.quality === 'high', hud.tags, seat => (seat === session.seat ? home() : hud.openRivals(seat)));
+  if (session) {
+    view.troops.rival = seat => ({ x: SEATS[seat].x, z: SEATS[seat].z, color: rgb(SEATS[seat].color) });
+    view.troops.seatOf = id => session.players.get(id)?.seat;
+  }
   const seeRaid = () => { const r = game.s.raids[0]; if (r) rig.flyTo(new Vector3(r.x, terrain.heightAt(r.x, r.z), r.z), r.fight ? 90 : 220); };
   const truce = () => { if (!game.trade.makeTruce()) hud.toast(t('ev_truce', { m: TRADE.truce.seconds / 60 }), 'good'); };
   /** Botão de um aviso: faz (ou mostra) o que resolve o problema. */
@@ -162,6 +211,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
     else if (f.kind === 'wall') { startTool('muralha', 'make'); home(); }
     else if (f.kind === 'raid') seeRaid();
     else if (f.kind === 'trade') hud.openTrade();
+    else if (f.kind === 'rivals') hud.openRivals();
     else if (f.kind === 'truce') { truce(); hud.update(); }
     else {
       const b = game.s.buildings.find(q => q.id === f.id);
@@ -257,8 +307,8 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
     save();
     anchor = null; zone.mark([], true);
     hud.toolBar('muralha', 'make');
-    const c = marvao.center;
-    rig.flyTo(new Vector3(c.x, terrain.heightAt(c.x, c.z), c.z), marvao.radius * 1.7);
+    const c = vila.center;
+    rig.flyTo(new Vector3(c.x, terrain.heightAt(c.x, c.z), c.z), vila.radius * 1.7);
   };
 
   const pickGround = () => {
@@ -307,12 +357,12 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
     if (e.key === 'Escape' && !hud.closeModal()) { stopPlacing(); hud.select(null); }
     if (hud.modalOpen) return;
     if (e.key === 'Enter' && placingType) hud.cb.onConfirm();
-    if (e.key === ' ') { setSpeed(speed ? 0 : 1); e.preventDefault(); }
+    if (e.key === ' ' && !session) { setSpeed(speed ? 0 : 1); e.preventDefault(); }
     if (e.key === 'r' || e.key === 'R') turnGhost();
     if (e.key === 'b' || e.key === 'B') hud.toggleMenu();
   });
 
-  const name = (type: BuildingType) => tk('b_' + type);
+  const name = (type: BuildingType) => tk('b_' + type), goods = (l: Load[]) => l.map(([r, n]) => `${n} ${tk('r_' + r).toLowerCase()}`).join(', ');
   const scape = new Soundscape(sound, game, view, view.animals, cam);
   const handleEvents = () => {
     for (const e of game.drainEvents()) {
@@ -336,19 +386,43 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
         case 'recruited': hud.toast(t('ev_recruit', { n: e.soldiers })); break;
         case 'goal': hud.toast(t('ev_goal', { g: tk('g_' + GOALS[e.index].id) }), 'gold'); break;
         case 'victory': setSpeed(0); hud.victory(() => setSpeed(1)); break;
+        case 'march': hud.toast(t('ev_march', { p: rivals!.name(e.from), n: e.men, t: clock(e.seconds) }), 'bad', stronger(game)); break;
+        case 'held': hud.toast(t('ev_held', { p: rivals!.name(e.from), n: e.lost }), 'good'); view.troops.cheer(); break;
+        case 'sacked': hud.toast(e.gate ? t('ev_sackGate', { p: rivals!.name(e.from) }) : t('ev_sacked', { p: rivals!.name(e.from), x: goods(e.loot) || t('nothing') }), 'bad', stronger(game)); break;
+        case 'duel': hud.toast(t(e.result === 1 ? 'ev_won' : e.result ? 'ev_noFight' : 'ev_beaten', { p: rivals!.name(e.to), n: e.men, l: e.lost, x: goods(e.loot) || t('nothing') }), e.result === 1 ? 'gold' : e.result ? 'info' : 'bad'); break;
+        case 'partyBack': hud.toast(t('ev_back', { n: e.men })); break;
+        case 'peaceAsk': hud.toast(t('ev_peaceAsk', { p: rivals!.name(e.from) }), 'info', { why: '', fix: { kind: 'rivals' } }); break;
+        case 'peaceOn': hud.toast(t('ev_peaceOn', { p: rivals!.name(e.from), m: RIVAL.truce / 60 }), 'good'); break;
+        case 'swapAsk': hud.toast(t('ev_swapAsk', { p: rivals!.name(e.from) }), 'info', { why: '', fix: { kind: 'rivals' } }); break;
+        case 'swapOn': hud.toast(t('ev_swapOn', { p: rivals!.name(e.from) }), 'good'); break;
+        case 'swapOff': hud.toast(t('ev_swapOff', { p: rivals!.name(e.from) })); break;
+        case 'shieldOver': hud.toast(t('ev_shieldOver'), 'bad'); break;
         case 'hunger': hud.toast(t('ev_hunger'), 'bad', hud.remedy('hunger')); break;
       }
     }
   };
 
+  const advance = (max: number) => {
+    let lag = session!.elapsed - gap - game.s.time;
+    if (lag > CATCH_UP) { gap += lag - CATCH_UP; lag = CATCH_UP; }
+    for (let n = 0; n < max && lag >= STEP && !session!.fin; n++, lag -= STEP) game.step(STEP);
+    if (!session!.fin && scoreOf(game).total >= RIVAL.points) session!.win(scoreOf(game).total);
+  };
+  let ended = false;
+  if (session) setInterval(() => {
+    if (session.replaced && !ended) { ended = over = true; hud.message(t('roomTwice'), () => again('sala')); }
+    if (document.hidden) { advance(CATCH_UP / STEP); handleEvents(); }
+    if (session.fin && !ended) { ended = true; handleEvents(); store.remove(ROOM_KEY); over = true; hud.results(); sound.cue(session.fin.id === session.id ? 'victory' : 'lost'); }
+  }, 500);
+
   let hudTimer = 0, saveTimer = 0;
   scene.onBeforeRenderObservable.add(() => {
     const dt = Math.min(0.25, scene.getEngine().getDeltaTime() / 1000);
-    acc += dt * speed;
-    let n = 0;
-    while (acc >= STEP && n++ < 40) { game.step(STEP); acc -= STEP; }
+    if (session) advance(40);
+    else { acc += dt * speed; for (let n = 0; acc >= STEP && n < 40; n++) { game.step(STEP); acc -= STEP; } }
     view.sync(dt * (speed ? 1 : 0));
     scape.sync(dt, dt * (speed ? 1 : 0));
+    rivalTowns?.sync(dt, scoreOf(game).total);
     showGrid();
     const sc = Math.max(1.0, Math.min(2.2, cam.radius / 110));
     townLife.sync(dt * (speed ? 1 : 0), sc, game.s.settlers);
@@ -356,15 +430,16 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
     butterflies.sync(dt * (speed ? 1 : 0), cam.target, cam.radius);
     birds.sync(dt * (speed ? 1 : 0), Math.max(1, Math.min(2, cam.radius / 260)));
     if ((hudTimer += dt) > 0.25) { hudTimer = 0; hud.update(); handleEvents(); }
-    if ((saveTimer += dt) > 20) { saveTimer = 0; save(); }
+    if ((saveTimer += dt) > (session ? 6 : 20)) { saveTimer = 0; save(); }
   });
   addEventListener('visibilitychange', () => { if (document.hidden) save(); });
   addEventListener('pagehide', save);
 
   // Jogo novo: a abertura explica o que se quer, com o relógio parado.
-  if (!saved && !new URLSearchParams(location.search).has('novo')) { setSpeed(0); hud.intro(() => setSpeed(1)); }
+  if (session) { if (!saved) hud.roomIntro(); }
+  else if (!saved && !new URLSearchParams(location.search).has('novo')) { setSpeed(0); hud.intro(() => setSpeed(1)); }
 
   // Atalho para testes e depuração.
-  (window as unknown as { raiaGame: unknown }).raiaGame = { sound, game, view, hud, zone, setSpeed, startPlacing, startTool, drawTrace, fix, moveGhost, turnGhost, build, focus: (x: number, z: number) => cam.target.copyFrom(new Vector3(x, terrain.heightAt(x, z), z)) };
+  (window as unknown as { raiaGame: unknown }).raiaGame = { session, rivals, rivalTowns, see, sound, game, view, hud, zone, setSpeed, startPlacing, startTool, drawTrace, fix, moveGhost, turnGhost, build, focus: (x: number, z: number) => cam.target.copyFrom(new Vector3(x, terrain.heightAt(x, z), z)) };
   return game;
 }

@@ -1,11 +1,15 @@
 import { RESOURCES, BUILDINGS, BuildingType, Resource, Stock } from '../sim/data';
 import { Game, PlaceError } from '../sim/game';
-import { GOALS, pathDone, taskProgress, type Task } from '../sim/goals';
-import { getLang, setLang, t, tk } from '../i18n';
+import { pathDone, taskProgress, type Task } from '../sim/goals';
+import { clock, getLang, getTown, setLang, t, tk } from '../i18n';
 import { RES_ICON, UI } from './icons';
 import { advise, maker, stuck, supply, type Cause, type Fix, type Vars } from '../sim/advice';
 import { standing } from '../sim/war';
 import { DEALS, TRADE } from '../sim/trade';
+import { RIVAL, type Load } from '../sim/rivals';
+import { SCORE_CAP, SCORE_KINDS, scoreOf } from '../sim/score';
+import { SEATS } from '../sim/seats';
+import type { Player, Session } from '../net/session';
 
 export interface HudCallbacks {
   onPick(type: BuildingType): void;
@@ -19,21 +23,24 @@ export interface HudCallbacks {
   onTrace(): void;
   onFix(fix: Fix): void;
   onTrade(what: TradeAct, id?: string): void;
+  onRival(what: RivalAct, id: string, a?: number | [Load, Load]): void;
   onTurn(): void;
   onRotate(dir: number): void;
   onZoom(f: number): void;
   onHome(): void;
   onRaid(): void;
 }
-/** O que se desenha no chão, quadrado a quadrado. */
+/** O que se pode fazer com os outros jogadores. */
+export type RivalAct = 'see' | 'attack' | 'peace' | 'noPeace' | 'swap' | 'yes' | 'no';
 /** O que se pode fazer com os vizinhos. */
 export type TradeAct = 'send' | 'repeat' | 'gift' | 'help' | 'truce';
+/** O que se desenha no chão, quadrado a quadrado. */
 export type Tool = 'rua' | 'muralha';
 /** Definições que vivem fora do jogo (qualidade gráfica, medições). */
 export interface HudSettings { quality: 'high' | 'low'; setQuality(q: 'high' | 'low'): void; stats(): string; sound?: { volume: { fx: number; music: number }; setVolume(what: 'fx' | 'music', v: number): void } }
 
 /** Separadores do menu de construção, pela ordem em que fazem falta. */
-const TABS: [string, BuildingType[]][] = [
+let TABS: [string, BuildingType[]][] = [
   ['vila', ['casa', 'lenhador', 'pedreira', 'igreja']],
   ['comida', ['quinta', 'moinho', 'padaria']],
   ['comercio', ['corticeiro', 'mercado']],
@@ -63,7 +70,6 @@ const thumb = (type: BuildingType | 'estrada' | 'muralha' | 'mula', cls: string)
   e.src = `${import.meta.env.BASE_URL}ui/${type}.webp`; e.alt = ''; e.draggable = false;
   return e;
 };
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 /** Nomes próprios nos textos dos avisos. */
 const words = (v: Vars = {}) => {
   const out: Record<string, string | number> = {};
@@ -72,10 +78,11 @@ const words = (v: Vars = {}) => {
   if (v.r) out.r = tk('r_' + v.r).toLowerCase();
   if (v.n !== undefined) out.n = v.n;
   if (v.d !== undefined) out.d = v.d;
+  if (v.p !== undefined) out.p = v.p;
   return out;
 };
 export const reason = (c: Cause) => (c.why ? tk('w_' + c.why, words(c.vars)) : '');
-const FIX_ICON: Record<Fix['kind'], string> = { build: UI.hammer, look: UI.home, resume: UI.play, move: UI.people, wall: UI.wall, raid: UI.swords, trade: UI.hands, truce: UI.flag };
+const FIX_ICON: Record<Fix['kind'], string> = { build: UI.hammer, look: UI.home, resume: UI.play, move: UI.people, wall: UI.wall, raid: UI.swords, trade: UI.hands, truce: UI.flag, rivals: UI.people };
 const wide = () => innerWidth >= 1024 && innerHeight >= 620;
 
 /** Interface do jogo em HTML por cima do mapa: serve rato e dedos, e diz sempre qual é o próximo passo. */
@@ -106,8 +113,12 @@ export class Hud {
   private modal: HTMLElement | null = null;
   private root = el('div');
 
-  constructor(private game: Game, public cb: HudCallbacks, private settings: HudSettings) {
+  /** Nomes dos jogadores por cima das vilas (só na sala). */
+  readonly tags = el('div', 'tags');
+
+  constructor(private game: Game, public cb: HudCallbacks, private settings: HudSettings, private session?: Session) {
     this.root.id = 'gamehud';
+    if (session) { TABS = [...TABS, ['rivais', []]]; document.body.append(this.tags); this.root.classList.add('room'); }
     this.fab = button('fab primary', t('build'), () => this.toggleMenu(), UI.hammer);
     this.renderAll();
     document.body.append(this.root);
@@ -157,7 +168,8 @@ export class Hud {
     this.dock.classList.toggle('hidden', !wide());
     this.fab.classList.toggle('hidden', wide());
     this.left.replaceChildren(this.goals, this.advice);
-    this.root.append(top, this.left, this.info, sp, cam, this.fab, this.dock, this.tip, this.placeBar, this.toasts);
+    if (this.session) this.renderBoard();
+    this.root.append(top, this.left, this.info, this.session ? this.board : sp, cam, this.fab, this.dock, this.tip, this.placeBar, this.toasts);
     this.setSpeed(this.speed);
     this.update();
   }
@@ -204,8 +216,9 @@ export class Hud {
       this.cards.append(card);
     }
     this.trade = [];
-    this.cards.classList.toggle('deals', TABS[this.tab][0] === 'vizinhos');
+    this.cards.classList.toggle('deals', ['vizinhos', 'rivais'].includes(TABS[this.tab][0]));
     if (TABS[this.tab][0] === 'vizinhos') this.renderTrade();
+    if (TABS[this.tab][0] === 'rivais') this.renderRivals();
     this.dock.replaceChildren(tabs, this.cards);
     // A roda do rato anda para os lados quando os cartões não cabem todos.
     this.cards.onwheel = e => { if (this.cards.scrollWidth > this.cards.clientWidth && !e.deltaX) { this.cards.scrollLeft += e.deltaY; e.preventDefault(); } };
@@ -277,7 +290,165 @@ export class Hud {
     for (const f of this.trade) f();
   }
   /** Abre o menu nos vizinhos. */
-  openTrade() { this.tab = TABS.findIndex(([id]) => id === 'vizinhos'); this.renderDock(); this.toggleMenu(true); this.cards.scrollLeft = 0; this.dock.querySelectorAll('[data-tab]')[this.tab]?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }
+  openTrade() { this.openTab('vizinhos'); }
+  private openTab(tab: string) { this.tab = TABS.findIndex(([id]) => id === tab); this.renderDock(); this.toggleMenu(true); this.cards.scrollLeft = 0; this.dock.querySelectorAll('[data-tab]')[this.tab]?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }
+
+  // ---------- Rivais: a sala, até oito jogadores ----------
+
+  private board = el('button', 'board glass');
+  private boardKey = '';
+  private rivalKey = '';
+
+  private get others(): Player[] { return [...this.session!.players.values()].filter(p => p.playing && p.seat >= 0).sort((a, b) => a.seat - b.seat); }
+  private dot(seat: number) { const d = el('i', 'dot'); d.style.background = SEATS[seat]?.color ?? '#999'; return d; }
+  private rank() { return this.session!.ranking(); }
+
+  /** Classificação sempre à vista, com o tempo que falta; abre a explicação dos pontos. */
+  private renderBoard() {
+    const S = this.session!, list = this.rank(), key = JSON.stringify([list.map(r => [r.id, r.name, r.points, r.here]), getLang()]);
+    this.board.onclick = () => this.scores();
+    let time = this.board.querySelector('.time');
+    if (key !== this.boardKey || !time) {
+      this.boardKey = key;
+      const head = el('span', 'bh'), at = list.findIndex(r => r.me) + 1;
+      time = el('b', 'time');
+      head.append(icon(UI.flag), el('span', 'mine', t('rankMe', { n: at, p: list[at - 1].points })), time);
+      this.board.replaceChildren(head, ...list.map(r => {
+        const e = el('span', `br${r.me ? ' me' : ''}${r.here ? '' : ' away'}`);
+        e.append(this.dot(r.seat), el('span', 'who', r.name), el('b', '', String(r.points)));
+        return e;
+      }));
+    }
+    time.textContent = clock(S.left);
+  }
+
+  /** De onde vêm os pontos, e quantos já tenho de cada maneira. */
+  private scores() {
+    const s = scoreOf(this.game), box = el('div', 'kinds');
+    for (const k of SCORE_KINDS) {
+      const e = el('div', 'kind'), bar = el('span', 'track'), fill = el('span', 'fill'), text = el('div');
+      fill.style.width = `${(100 * s[k]) / SCORE_CAP[k]}%`; bar.append(fill);
+      text.append(el('b', '', tk('sk_' + k)), el('small', '', tk('sh_' + k)), bar);
+      e.append(icon({ vila: UI.home, comercio: UI.again, palavra: UI.hands, armas: UI.swords }[k]), text, el('b', 'n', `${s[k]}/${SCORE_CAP[k]}`));
+      box.append(e);
+    }
+    const head = el('div', 'head'); head.append(el('h2', '', t('points', { n: s.total })), button('icon', '', () => this.closeModal(), UI.close, t('close')));
+    this.open('settings', head, el('p', 'lead', t('pointsHow', { n: RIVAL.points })), box, this.table());
+  }
+  private table() {
+    const l = el('div', 'table');
+    this.rank().forEach((r, k) => { const e = el('div', `tr${r.me ? ' me' : ''}${r.here ? '' : ' away'}`); e.append(el('b', '', `${k + 1}.`), this.dot(r.seat), el('span', 'who', r.name), el('small', '', SEATS[r.seat]?.name ?? ''), el('b', '', String(r.points))); l.append(e); });
+    return l;
+  }
+
+  /** Abre o menu nos rivais, no cartão de um deles. */
+  openRivals(seat?: number) {
+    this.openTab('rivais');
+    const c = seat === undefined ? null : this.cards.querySelector<HTMLElement>(`[data-seat="${seat}"]`);
+    if (c) { c.scrollIntoView({ inline: 'center', block: 'nearest' }); c.classList.add('pulse'); }
+  }
+
+  /** O que obriga a fazer os cartões de novo: quem está, propostas e tropa na rua. */
+  private get rivalState() { const R = this.game.s.rivals!; return JSON.stringify([this.others.map(p => [p.id, p.name]), Object.keys(R.asks), R.offers.map(o => o.n), R.sent.map(o => o.id), R.parties.map(p => [p.id, p.stage])]); }
+
+  private renderRivals() {
+    const R = this.game.rivals!, S = R.s, list = this.others, who = (id: string) => this.session!.players.get(id);
+    this.rivalKey = this.rivalState;
+    const act = (label: string, svg: string | undefined, what: RivalAct, id: string, a?: number, cls = '') => button(cls, label, () => { this.cb.onRival(what, id, a); this.update(); }, svg);
+    const title = (id: string) => { const e = el('b', 'rname'); e.append(this.dot(who(id)?.seat ?? -1), el('span', '', R.name(id))); return e; };
+    const live = (e: HTMLElement, f: () => string) => { this.trade.push(() => { e.textContent = f(); }); return e; };
+    // Propostas à espera de resposta: primeiro e a dourado.
+    for (const id of Object.keys(S.asks)) {
+      const c = el('div', 'deal ask'), row = el('div', 'two');
+      row.append(act(t('accept'), UI.check, 'peace', id), act(t('refuse'), undefined, 'noPeace', id));
+      c.append(title(id), el('small', 'st', t('asksPeace', { m: RIVAL.truce / 60 })), live(el('small', 'st'), () => clock(S.asks[id] ?? 0)), row);
+      this.cards.append(c);
+    }
+    for (const o of S.offers) {
+      const c = el('div', 'deal ask'), row = el('div', 'two'), swap = el('div', 'swap'), yes = act(t('accept'), UI.check, 'yes', o.from, o.n);
+      swap.append(this.costRow({ [o.want[0]]: o.want[1] }, 'io'), icon(UI.arrow), this.costRow({ [o.give[0]]: o.give[1] }, 'io'));
+      row.append(yes, act(t('refuse'), undefined, 'no', o.from, o.n));
+      this.trade.push(() => { yes.disabled = this.game.s.stock[o.want[0]] < o.want[1]; });
+      c.append(title(o.from), swap, live(el('small', 'st'), () => clock(o.left)), row);
+      this.cards.append(c);
+    }
+    if (!list.length) { const c = el('div', 'deal wait'); c.append(el('b', '', t('noRivals')), el('small', 'st', t('noRivalsHow'))); this.cards.append(c); }
+    for (const p of list) {
+      const id = p.id, c = el('div', 'deal foe'), row = el('div', 'nums'), pts = el('b'), men = el('b'), def = el('b'), st = el('small', 'st'), acts = el('div', 'acts3');
+      const attack = button('hit', t('attack'), () => this.attackSheet(id), UI.swords), peace = act('', UI.flag, 'peace', id), swap = button('', '', () => this.swapSheet(id), UI.again, t('swap')), see = act('', UI.home, 'see', id);
+      c.dataset.seat = String(p.seat);
+      peace.title = t('truceAsk'); peace.setAttribute('aria-label', t('truceAsk')); see.title = t('see'); see.setAttribute('aria-label', t('see'));
+      for (const [e, svg, tip] of [[pts, UI.flag, 'pts'], [men, UI.people, 'tipPeople2'], [def, UI.shield, 'tipDefence2']] as const) { const q = el('span', 'num'); q.title = t(tip); q.append(icon(svg), e); row.append(q); }
+      acts.append(attack, peace, swap, see);
+      const name = title(id); name.append(el('small', '', SEATS[p.seat].name));
+      c.append(name, row, st, acts);
+      this.trade.push(() => {
+        const q = who(id) ?? p, party = S.parties.find(o => o.to === id), march = S.marches.find(o => o.from === id), e = R.attackError(id);
+        pts.textContent = String(q.points); men.textContent = String(q.people); def.textContent = String(q.defence);
+        c.classList.toggle('away', !q.here); c.classList.toggle('danger', !!march || this.game.s.raids.some(r => r.from === id));
+        st.textContent = march ? t('rsComes', { n: march.men, t: clock(march.left) }) : party ? t(party.stage === 'back' ? 'rsBack' : party.stage === 'fight' ? 'rsFight' : 'rsGoes', { n: party.men, t: clock(Math.max(0, party.left)) })
+          : !q.here ? t('rsAway') : S.truces[id] > 0 ? t('rsPeace', { t: clock(S.truces[id]) }) : q.shield > 0 ? t('rsShield', { t: clock(q.shield) }) : S.asked[id] > 0 ? t('rsAsked') : S.sent.some(o => o.to === id) ? t('rsSwap') : t('rsOpen');
+        attack.disabled = e !== null; attack.title = e ? tk('re_' + e) : ''; peace.disabled = R.peaceError(id) !== null; swap.disabled = !q.here || S.sent.some(o => o.to === id);
+      });
+      this.cards.append(c);
+    }
+    for (const f of this.trade) f();
+  }
+
+  /** Quantos homens mandar, e o que se arrisca. */
+  private attackSheet(id: string) {
+    const R = this.game.rivals!, p = this.session!.players.get(id), max = Math.floor(this.game.s.soldiers);
+    if (!p || !max) return;
+    const range = el('input'), men = el('b', 'big'), odds = el('b'), bar = el('span', 'track'), fill = el('span', 'fill'), text = el('p'), left = el('p', 'hint');
+    range.type = 'range'; range.min = '1'; range.max = String(max); range.value = String(Math.max(1, max - 2)); range.setAttribute('aria-label', t('soldiers'));
+    bar.append(fill);
+    const go = button('primary big', t('attack'), () => { const n = +range.value; this.closeModal(); this.cb.onRival('attack', id, n); this.update(); }, UI.swords);
+    const draw = () => {
+      const n = +range.value, k = R.odds(n, p.defence);
+      men.textContent = `${n}/${max}`; fill.style.width = `${k * 100}%`; fill.style.background = k > 0.65 ? 'var(--green)' : k > 0.3 ? 'var(--gold)' : 'var(--red)';
+      odds.textContent = t(k >= 0.95 ? 'odds4' : k > 0.65 ? 'odds3' : k > 0.3 ? 'odds2' : k > 0 ? 'odds1' : 'odds0');
+      text.textContent = t('attackForce', { n: R.force(n), d: p.defence, t: clock(R.travel(id)) });
+      left.textContent = t('attackLeft', { n: max - n });
+    };
+    range.oninput = draw; draw();
+    const row = el('label', 'row'); row.append(el('span', '', t('soldiers')), range, men);
+    const head = el('div', 'head'); head.append(el('h2', '', t('attackWho', { p: R.name(id) })), button('icon', '', () => this.closeModal(), UI.close, t('close')));
+    this.open('settings', head, row, text, bar, odds, left, el('p', 'hint', t(this.game.s.rivals!.shield > 0 ? 'attackShield' : 'attackHow')), go);
+  }
+
+  /** Propor uma troca: um bem meu por um bem do outro. */
+  private swapSheet(id: string) {
+    const stock = this.game.s.stock, give: Load = ['madeira', 10], want: Load = ['pedra', 10], error = el('p', 'hint');
+    const best = RESOURCES.reduce((a, b) => (stock[b] > stock[a] ? b : a)); give[0] = best; if (best === 'pedra') want[0] = 'madeira';
+    const go = button('primary big', t('propose'), () => { this.closeModal(); this.cb.onRival('swap', id, [[...give], [...want]]); this.update(); }, UI.hands);
+    const check = () => { const lack = stock[give[0]] < give[1]; go.disabled = lack || give[0] === want[0]; error.textContent = lack ? t('swapLack', { n: Math.floor(stock[give[0]]), r: tk('r_' + give[0]).toLowerCase() }) : t('swapHow'); };
+    const side = (label: string, l: Load) => {
+      const box = el('div', 'side2'), list = el('div', 'pickres'), n = el('b', 'big', String(l[1])), step = el('div', 'stepper');
+      const all = RESOURCES.map(r => { const b = button(r === l[0] ? 'on' : '', '', () => { l[0] = r; all.forEach(q => q.classList.toggle('on', q === b)); check(); }, RES_ICON[r], tk('r_' + r)); list.append(b); return b; });
+      const add = (d: number) => () => { l[1] = Math.max(1, Math.min(100, l[1] < 5 || (l[1] === 5 && d < 0) ? l[1] + d : Math.round((l[1] + d * 5) / 5) * 5)); n.textContent = String(l[1]); check(); };
+      step.append(button('icon', '', add(-1), UI.minus, t('less')), n, button('icon', '', add(1), UI.plus, t('more')));
+      box.append(el('h3', '', label), list, step);
+      return box;
+    };
+    const head = el('div', 'head'); head.append(el('h2', '', t('swapWho', { p: this.game.rivals!.name(id) })), button('icon', '', () => this.closeModal(), UI.close, t('close')));
+    this.open('settings', head, side(t('youGive'), give), side(t('youWant'), want), error, go);
+    check();
+  }
+
+  /** Começo na sala: as regras em quatro linhas (o jogo já está a andar). */
+  roomIntro() {
+    const S = this.session!, steps = el('ol', 'steps');
+    for (const k of ['rr1', 'rr2', 'rr3', 'rr4']) steps.append(el('li', '', tk(k)));
+    this.open('intro', el('h1', '', SEATS[S.seat].name), el('p', 'lead', t('roomLead', { m: Math.ceil(S.left / 60) })), steps, this.controls(), button('primary big', t('start'), () => this.closeModal(), UI.flag));
+  }
+  /** Fim da partida: quem ganhou e a classificação. */
+  results() {
+    const f = this.session!.fin!, mine = f.id === this.session!.id;
+    this.open('intro', el('h1', '', mine ? t('youWon') : t('theyWon', { p: f.name })), el('p', 'lead', t(f.time ? 'wonTime' : 'wonPoints', { n: f.points, m: Math.max(1, Math.round(f.at / 60)) })), this.table(),
+      button('primary big', t('roomAgain'), () => this.cb.onNewGame(), UI.again), button('ghost', t('look'), () => this.closeModal()));
+  }
+  /** Aviso que pede uma só ação. */
+  message(text: string, act: () => void) { this.open('intro', el('p', 'lead', text), button('primary big', t('resume'), act, UI.play)); }
 
   private flowRow(type: BuildingType) {
     const def = BUILDINGS[type], row = el('div', 'flow');
@@ -371,7 +542,7 @@ export class Hud {
       const seg = el('div', 'seg');
       for (const [m, svg, name] of [['make', wall ? UI.wall : UI.road, 'roadMake'], ['erase', UI.trash, 'roadErase']] as const) seg.append(button(m === mode ? 'on' : '', t(name), () => { if (m !== mode) this.cb.onTool(what, m); }, svg));
       this.placeBar.replaceChildren(thumb(wall ? 'muralha' : 'estrada', 'pic'), box, seg);
-      if (wall && mode === 'make') this.placeBar.append(button('ghost', t('wallTrace'), () => this.cb.onTrace(), UI.flag));
+      if (wall && mode === 'make') this.placeBar.append(button('ghost', t(getTown() === 'Marvão' ? 'wallTrace' : 'wallTrace2'), () => this.cb.onTrace(), UI.flag));
       this.placeBar.append(button('ghost', t('done'), () => this.cb.onCancel(), UI.check));
     }
     const p = this.placeBar.querySelector('p')!;
@@ -392,7 +563,7 @@ export class Hud {
   }
 
   private renderGoals() {
-    const i = this.game.s.goal, g = GOALS[i];
+    const goals = this.game.goals, i = this.game.s.goal, g = goals[i];
     const prog = g ? g.tasks.map(k => taskProgress(k, this.game)) : [];
     const key = `${i}:${prog.join()}:${(g?.paths ?? []).flatMap(p => p.tasks.map(k => taskProgress(k, this.game))).join()}`;
     if (key === this.goalKey) return;
@@ -401,7 +572,7 @@ export class Hud {
     this.goals.replaceChildren();
     const head = el('button', 'head');
     head.onclick = () => this.goals.classList.toggle('shut');
-    const ttl = el('div'); ttl.append(el('small', '', g ? t('goalN', { n: i + 1, of: GOALS.length }) : t('goalsDone')), el('h2', '', g ? tk('g_' + g.id) : t('freePlay')));
+    const ttl = el('div'); ttl.append(el('small', '', g ? t('goalN', { n: i + 1, of: goals.length }) : t('goalsDone')), el('h2', '', g ? tk('g_' + g.id) : t(this.session ? 'roomPlay' : 'freePlay')));
     head.append(icon(UI.flag), ttl, icon(UI.chevron, 'ic chev'));
     this.goals.append(head);
     this.goals.classList.toggle('shut', shut);
@@ -575,7 +746,7 @@ export class Hud {
       r.append(el('span', '', t(what === 'fx' ? 'volFx' : 'volMusic')), i);
       return r;
     };
-    const ng = button('ghost danger', t('newGame'), () => { if (armed(ng, t('newGameConfirm'))) this.cb.onNewGame(); });
+    const ng = button('ghost danger', t(this.session ? 'roomExit' : 'newGame'), () => { if (armed(ng, t(this.session ? 'sure' : 'newGameConfirm'))) this.cb.onNewGame(); });
     const head = el('div', 'head'); head.append(el('h2', '', t('settings')), button('icon', '', () => this.closeModal(), UI.close, t('close')));
     this.open('settings', head,
       seg(t('language'), [['pt', 'Português'], ['en', 'English']], getLang(), v => { setLang(v as 'pt' | 'en'); this.renderAll(); this.openSettings(); }),
@@ -601,13 +772,13 @@ export class Hud {
     const f = s.raids.find(r => r.fight);
     const truce = s.trade.truce;
     this.raid.textContent = truce > 0 && eta === null ? `${t('truceNow')} ${clock(truce)}` : f ? t('fightNow', { a: standing(f), b: Math.floor(defence) }) : eta !== null ? `${t('raidNow')} ${clock(eta)}` : clock(next.seconds);
-    this.raidChip.classList.toggle('now', s.raids.length > 0);
+    this.raidChip.classList.toggle('now', s.raids.length > 0 || !!s.rivals?.marches.length);
     this.raidChip.classList.toggle('low', !s.raids.length && next.seconds < 90 && next.strength > defence);
     this.renderGoals();
     this.renderAdvice();
 
     // Cartões: esbatidos sem materiais, com a fase das obras e o que o objetivo pede agora.
-    const goal = GOALS[s.goal], wanted = new Set(goal?.tasks.filter(k => k.kind === 'build' && taskProgress(k, g) < k.n).map(k => (k as { type: BuildingType }).type));
+    const goal = g.goals[s.goal], wanted = new Set(goal?.tasks.filter(k => k.kind === 'build' && taskProgress(k, g) < k.n).map(k => (k as { type: BuildingType }).type));
     this.cards.querySelectorAll<HTMLButtonElement>('.card[data-type]').forEach(c => {
       const type = c.dataset.type as BuildingType, def = BUILDINGS[type], n = g.count(type, false);
       c.classList.toggle('poor', !g.affordable(def.cost));
@@ -618,10 +789,11 @@ export class Hud {
     });
     const wall = !!goal?.tasks.some(k => k.kind === 'walled' && taskProgress(k, g) < k.n), wc = this.cards.querySelector('[data-tool=muralha]');
     if (wc) { wc.classList.toggle('want', wall); wc.querySelector('.badge')!.textContent = g.walls.at.size ? `${Math.round((100 * g.walls.built.size) / g.walls.at.size)}%` : ''; }
-    this.dock.querySelectorAll<HTMLElement>('[data-tab]').forEach((b, i) => b.classList.toggle('want', TABS[i][1].some(q => wanted.has(q)) || (wall && TABS[i][0] === 'defesa') || (TABS[i][0] === 'vizinhos' && (!!s.trade.ask || !!goal?.tasks.some(k => k.kind === 'trips' && taskProgress(k, g) < k.n)))));
+    this.dock.querySelectorAll<HTMLElement>('[data-tab]').forEach((b, i) => b.classList.toggle('want', TABS[i][1].some(q => wanted.has(q)) || (wall && TABS[i][0] === 'defesa') || (TABS[i][0] === 'rivais' && !!s.rivals && (s.rivals.offers.length > 0 || Object.keys(s.rivals.asks).length > 0)) || (TABS[i][0] === 'vizinhos' && (!!s.trade.ask || !!goal?.tasks.some(k => k.kind === 'trips' && taskProgress(k, g) < k.n)))));
     if (this.selected !== null) this.renderInfo();
     // Pedido novo (ou acabado): o separador dos vizinhos muda de cartões.
     if (TABS[this.tab][0] === 'vizinhos' && this.asked !== (s.trade.ask ? s.trade.ask.res + s.trade.ask.n : '')) this.renderDock();
+    if (this.session) { this.renderBoard(); if (TABS[this.tab][0] === 'rivais' && this.rivalKey !== this.rivalState) this.renderDock(); }
     if (!this.dock.classList.contains('hidden')) for (const f of this.trade) f();
   }
 }
