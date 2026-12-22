@@ -12,7 +12,7 @@ const WIND = -0.57;
 
 /**
  * Bandeiras nas torres: a bandeira real (escudetes azuis em branco, bordadura vermelha com castelos)
- * na menagem e nas portas, e galhardetes de cores nos cubelos. O pano ondula a sério, calculado em
+ * na menagem e nas portas, e galhardetes de cores nos cubelos. A real e a de Castela mudam com a época. O pano ondula a sério, calculado em
  * cada frame numa malha partilhada (poucos vértices), por isso a sombra e o contorno também ondulam.
  */
 export class Flags {
@@ -81,6 +81,16 @@ export class Flags {
     return () => { this.cloths = this.cloths.filter(c => !mine.includes(c.mesh)); for (const m of mine) { look.removeCaster(m); m.dispose(); } };
   }
 
+  /** Bandeiras de cada época: a antiga, a de D. Manuel (campo branco, coroa aberta) e a da Restauração (coroa fechada). */
+  era(n: number) {
+    if (n === this.age) return;
+    this.age = n;
+    const set = (m: StandardMaterial, make: () => DynamicTexture) => { m.diffuseTexture?.dispose(); m.diffuseTexture = make(); };
+    set(this.mats.royal, () => (n ? crownTexture(this.scene, n > 1) : royalTexture(this.scene)));
+    set(this.mats.castile, () => (n ? burgundyTexture(this.scene) : castileTexture(this.scene)));
+  }
+  private age = 0;
+
   sync(dt: number) {
     this.time += dt;
     for (const c of this.cloths) {
@@ -136,6 +146,51 @@ function castileTexture(scene: Scene): DynamicTexture {
       for (const [d, h] of [[-30, 22], [-9, 32], [12, 22]]) { c.fillRect(cx + d, cy - h, 18, h); for (const k of [0, 7, 14]) c.fillRect(cx + d + k - 1, cy - h - 6, 5, 7); }
       c.fillStyle = '#2f5fbf'; c.fillRect(cx - 6, cy + 10, 12, 20); for (const d of [-24, 16]) c.fillRect(cx + d, cy + 6, 8, 10);
     }
+  }
+  t.update();
+  return t;
+}
+
+/** Aspa de Borgonha: dois troncos encarnados podados, cruzados em branco. */
+function burgundyTexture(scene: Scene): DynamicTexture {
+  const W = 256, H = 176, t = new DynamicTexture('bandeira_castela', { width: W, height: H }, scene, true), c = t.getContext() as CanvasRenderingContext2D;
+  c.fillStyle = '#fbf6ea'; c.fillRect(0, 0, W, H);
+  c.strokeStyle = '#cf1f1a'; c.lineCap = 'butt';
+  for (const s of [-1, 1]) {
+    const dx = 104, dy = 70 * s, l = Math.hypot(dx, dy), ux = dx / l, uy = dy / l;
+    c.lineWidth = 21; c.beginPath(); c.moveTo(W / 2 - dx, H / 2 - dy); c.lineTo(W / 2 + dx, H / 2 + dy); c.stroke();
+    c.lineWidth = 11;
+    for (let k = -4; k <= 4; k++) for (const q of [-1, 1]) {
+      const d = k * 27 + q * 6, x = W / 2 + ux * d, y = H / 2 + uy * d;
+      c.beginPath(); c.moveTo(x, y); c.lineTo(x + (-uy * q + ux * 0.75) * 21, y + (ux * q + uy * 0.75) * 21); c.stroke();
+    }
+  }
+  t.update();
+  return t;
+}
+
+/** Armas do Reino em campo branco, debaixo da coroa: aberta no século XVI, fechada a partir do fim dele. */
+function crownTexture(scene: Scene, closed: boolean): DynamicTexture {
+  const W = 256, H = 176, t = new DynamicTexture('bandeira_real', { width: W, height: H }, scene, true), c = t.getContext() as CanvasRenderingContext2D, x = W / 2;
+  c.fillStyle = '#fdfaf2'; c.fillRect(0, 0, W, H);
+  const coat = (w: number, h: number, y: number) => { c.beginPath(); c.moveTo(x - w, y); c.lineTo(x + w, y); c.lineTo(x + w, y + h * 0.55); c.quadraticCurveTo(x + w, y + h * 0.88, x, y + h); c.quadraticCurveTo(x - w, y + h * 0.88, x - w, y + h * 0.55); c.closePath(); };
+  c.fillStyle = '#d8241c'; coat(48, 112, 56); c.fill(); c.lineWidth = 4; c.strokeStyle = '#ffcf33'; c.stroke();
+  c.fillStyle = '#ffcf33';
+  for (const [dx, dy] of [[-36, 68], [0, 66], [36, 68], [-37, 100], [37, 100], [-24, 142], [24, 142]]) { c.fillRect(x + dx - 6, dy - 2, 12, 8); for (const k of [-6, -1.5, 3]) c.fillRect(x + dx + k, dy - 6, 3.4, 5); }
+  c.fillStyle = '#fdfaf2'; coat(27, 72, 77); c.fill();
+  for (const [dx, dy] of [[0, 108], [-15, 108], [15, 108], [0, 90], [0, 126]]) {
+    c.fillStyle = '#1d4fb8'; c.fillRect(x + dx - 6, dy - 8, 12, 11); c.beginPath(); c.arc(x + dx, dy + 3, 6, 0, Math.PI); c.fill();
+    c.fillStyle = '#ffffff'; for (const [a, b] of [[-3, -5], [3, -5], [0, -1], [-3, 3], [3, 3]]) c.fillRect(x + dx + a - 1, dy + b - 1, 2, 2);
+  }
+  // Coroa
+  c.fillStyle = '#ffc21f'; c.strokeStyle = '#a86a08'; c.lineWidth = 2;
+  c.fillRect(x - 38, 40, 76, 11); c.strokeRect(x - 38, 40, 76, 11);
+  for (const k of [-34, -17, 0, 17, 34]) { c.beginPath(); c.moveTo(x + k - 8, 40); c.lineTo(x + k, closed ? 24 : 18); c.lineTo(x + k + 8, 40); c.fill(); c.beginPath(); c.arc(x + k, closed ? 23 : 17, 4, 0, Math.PI * 2); c.fill(); }
+  c.fillStyle = '#d8241c'; for (const k of [-24, 0, 24]) c.fillRect(x + k - 3, 43, 6, 5);
+  if (closed) {
+    c.strokeStyle = '#ffc21f'; c.lineWidth = 6;
+    for (const k of [34, 14]) { c.beginPath(); c.ellipse(x, 26, k, 17, 0, Math.PI, Math.PI * 2); c.stroke(); }
+    c.fillStyle = '#ffc21f'; c.fillRect(x - 2.5, 0, 5, 12); c.fillRect(x - 6, 3, 12, 4);
   }
   t.update();
   return t;

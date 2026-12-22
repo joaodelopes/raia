@@ -155,7 +155,7 @@ export class Walls {
   /** A obra anda quadrado a quadrado, com a pedra que houver acima da reserva. */
   step(dt: number) {
     const s = this.game.s;
-    if (!s.wallQueue.length) return;
+    if (!s.wallQueue.length || s.raids.some(r => r.breach)) return; // com o inimigo na brecha não se trabalha
     if (s.wallWork <= 0) {
       if (s.wallStone <= 0) { if (s.stock.pedra <= WALL.reserve) return; s.stock.pedra--; s.wallStone = WALL.perStone; }
       s.wallStone--;
@@ -167,6 +167,23 @@ export class Walls {
     const open = !this.inner.size;
     this.game.touch();
     if (open && this.inner.size) this.game.events.push({ kind: 'walled', n: this.sheltered });
+  }
+
+  /** Os quadrados de muralha mais perto de um ponto, sem contar as portas. */
+  private closest(p: Vec2, n: number): number[] {
+    const G = this.game.grid, d = new Map([...this.built].filter(k => !this.game.streets.has(k)).map(k => { const c = G.center(...cellOf(k)); return [k, Math.hypot(c.x - p.x, c.z - p.z)]; }));
+    return [...d.keys()].sort((a, b) => d.get(a)! - d.get(b)!).slice(0, n);
+  }
+  /** Meio do pano mais perto deste ponto (para onde os canhões do cerco atiram). */
+  near(p: Vec2): Vec2 | null { const [k] = this.closest(p, 1); return k === undefined ? null : this.game.grid.center(...cellOf(k)); }
+
+  /** Os canhões deitam abaixo a muralha no sítio mais perto deste ponto; fica marcada para se voltar a fazer. */
+  breach(p: Vec2, n = 3): boolean {
+    const s = this.game.s, out = this.closest(p, n);
+    if (!out.length) return false;
+    s.walls = s.walls.filter(k => !out.includes(k)); s.wallQueue = [...out, ...s.wallQueue]; s.wallWork = 0;
+    this.game.touch();
+    return true;
   }
 
   /** Porta por onde se entra vindo deste lado: o quadrado da porta, o de fora e o de dentro. */

@@ -23,6 +23,10 @@ const SHAPES: Record<string, Shape> = {
   quartel: { cx: 0, cz: 2.2, flare: 0.024, from: 6.3, grow: 1.35 },
   igreja: { flare: 0.006, from: 12, grow: 1.1 },
   moinho: { flare: 0.012, from: 10, grow: 1.45 },
+  lagar: { cx: -3.2, cz: 1.6, flare: 0.034, from: 3.6, grow: 1.35 },
+  misericordia: { flare: 0.012, from: 8, grow: 1.2 },
+  polvorista: { cx: -3, cz: 2.2, flare: 0.02, from: 3.1, grow: 1.3 },
+  fundicao: { cx: -4.2, cz: 2.6, flare: 0.014, from: 3.7, grow: 1.12 },
   torre: { from: 15.2, grow: 1.35, crown: [8, 14, 1.2] }
 };
 const FORTS: Record<string, Shape> = {

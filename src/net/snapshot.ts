@@ -7,7 +7,7 @@ import { cellOf, keyOf, type Grid } from '../sim/grid';
  * 6 letras e cada troço direito de rua ou de muralha são 5. Tudo em base 64.
  */
 const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-const TYPES = Object.keys(BUILDINGS).filter(t => !BUILDINGS[t as BuildingType].stages) as BuildingType[];
+const TYPES = Object.keys(BUILDINGS).filter(t => !BUILDINGS[t as BuildingType].stages && !BUILDINGS[t as BuildingType].era) as BuildingType[];
 const LIMIT = { buildings: 160, cells: 2400 };
 const put = (n: number, w: number) => { let s = ''; for (let k = w - 1; k >= 0; k--) s += ABC[Math.floor(n / 64 ** k) % 64]; return s; };
 
@@ -29,7 +29,7 @@ export interface Town { stages: number; rising: number; buildings: Pick<Building
 
 export function encodeTown(g: Game): string {
   const s = g.s, castle = s.buildings.filter(b => b.type === 'castelo'), up = castle.filter(b => b.built >= 1).length;
-  const list = s.buildings.filter(b => b.lot && b.type !== 'camara').slice(0, LIMIT.buildings);
+  const list = s.buildings.filter(b => b.lot && b.type !== 'camara' && TYPES.includes(b.type)).slice(0, LIMIT.buildings);
   const body = list.map(b => put(TYPES.indexOf(b.type) * 4 + b.lot![2], 1) + put(b.lot![0] + 2048, 2) + put(b.lot![1] + 2048, 2) + put(Math.round(Math.min(1, b.built) * 63), 1)).join('');
   const work = castle.length > up ? Math.round(castle[castle.length - 1].built * 62) + 1 : 0;
   return [put(up, 1) + put(work, 1) + body, runs(g.streets), runs(s.walls), runs(s.wallQueue)].join('.');

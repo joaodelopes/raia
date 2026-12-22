@@ -165,7 +165,10 @@ export function scaffoldModel(scene: Scene): Mesh {
 }
 
 /** Figura humana (escala exagerada para se ver de longe): modelo do Blender ou, sem ele, feita em código. */
-export function figureModel(scene: Scene, tunic: RGB, spear = false, kind?: 'colono' | 'soldado' | 'castelhano'): Mesh {
+/** Gente do Blender (edificios.py e epocas.py). */
+export type Figure = 'colono' | 'soldado' | 'castelhano' | 'arcabuzeiro' | 'arcabuzeiro_c' | 'mosqueteiro' | 'mosqueteiro_c' | 'piqueiro' | 'piqueiro_c';
+
+export function figureModel(scene: Scene, tunic: RGB, spear = false, kind?: Figure): Mesh {
   const edif = kitRef.edif, k = edif && kind ? edif.index(kind) : -1;
   if (edif && k >= 0) {
     const m = edif.single(k, [1, 1, 1], scene, 'fig');

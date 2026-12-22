@@ -3,14 +3,17 @@ import type { Game } from './game';
 import type { Rng } from '../noise';
 
 /** Uma troca com Castelo de Vide: o que a récua leva e o que traz. */
-export interface Deal { id: string; give: Partial<Stock>; get: Partial<Stock> }
+export interface Deal { id: string; give: Partial<Stock>; get: Partial<Stock>; era?: number }
 export const DEALS: Deal[] = [
   { id: 'cortica', give: { cortica: 8 }, get: { moeda: 16 } },
   { id: 'pao', give: { pao: 12 }, get: { moeda: 14 } },
   { id: 'pedra', give: { moeda: 10 }, get: { pedra: 14 } },
   { id: 'madeira', give: { moeda: 8 }, get: { madeira: 16 } },
   { id: 'fornada', give: { moeda: 10 }, get: { pao: 18 } },
-  { id: 'armas', give: { moeda: 14 }, get: { armas: 6 } }
+  { id: 'armas', give: { moeda: 14 }, get: { armas: 6 } },
+  { id: 'azeite', give: { azeite: 8 }, get: { moeda: 22 }, era: 1 },
+  { id: 'polvora', give: { moeda: 12 }, get: { polvora: 8 }, era: 1 },
+  { id: 'canhao', give: { moeda: 28 }, get: { canhao: 2 }, era: 2 }
 ];
 
 /** Tudo o que é afinação do comércio e da diplomacia. */
@@ -27,7 +30,7 @@ export const TRADE = {
   keepBread: 6                        // pão que uma récua nunca leva: primeiro come quem cá está
 };
 /** O que Castelo de Vide costuma pedir, e quem o faz cá. */
-const ASKS: [Resource, number, 'padaria' | 'pedreira' | 'lenhador' | 'corticeiro' | 'armeiro'][] = [['pao', 8, 'padaria'], ['pedra', 8, 'pedreira'], ['madeira', 10, 'lenhador'], ['cortica', 6, 'corticeiro'], ['armas', 2, 'armeiro']];
+const ASKS: [Resource, number, 'padaria' | 'pedreira' | 'lenhador' | 'corticeiro' | 'armeiro' | 'lagar' | 'polvorista'][] = [['pao', 8, 'padaria'], ['pedra', 8, 'pedreira'], ['madeira', 10, 'lenhador'], ['cortica', 6, 'corticeiro'], ['armas', 2, 'armeiro'], ['azeite', 6, 'lagar'], ['polvora', 4, 'polvorista']];
 
 /** Uma récua: enquanto `load` não estiver cheio está a carregar à porta do mercado; depois `t` vai de 0 a 1, metade a ir e metade a voltar. */
 export interface Trip { id: number; deal: string; load: Partial<Stock>; ready: boolean; t: number; get: Partial<Stock> }

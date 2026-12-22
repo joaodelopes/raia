@@ -1,12 +1,13 @@
 import { Matrix, Vector3, type Mesh } from '@babylonjs/core';
 import { Builder, C, v, type RGB as Paint } from '../builder';
-import { t, tk } from '../i18n';
+import { place, t } from '../i18n';
 import { kitRef, type HouseInstance } from '../models';
 import { hash2 } from '../noise';
 import { RAIA, upright, type Castile, type Side } from '../sim/castile';
 import type { BuildingType } from '../sim/data';
 import { Game, type Ground, type Vec2 } from '../sim/game';
 import { keyOf, type Cell } from '../sim/grid';
+import type { Gun } from './cannons';
 import { Towns, type Label, type Mirror, type RGB, type TownScene } from './towns';
 import type { Pad } from './pads';
 import type { Squad } from './troops';
@@ -32,6 +33,8 @@ export class Frontier extends Towns {
   private postKey = '';
   private flags = new Map<string, { key: string; lower: () => void }>();
   private tents?: Mesh; private campAt = '';
+  /** Os canhões do cerco, o pano de muralha para onde atiram e quanto falta para cada tiro. */
+  private battery: { guns: Gun[]; aim: Vec2; wait: number[]; left: number } = { guns: [], aim: { x: 0, z: 0 }, wait: [], left: 0 };
 
   constructor(c: TownScene, private game: Game, private onPick: (id: string) => void) {
     super(c, 'castela');
@@ -51,7 +54,7 @@ export class Frontier extends Towns {
     g.s.stock.madeira = g.s.stock.pedra = g.s.stock.moeda = 1e6;
     return this.mirror(VILLAGE + k, g);
   }
-  private grow(k: number, size: number) {
+  private grow(k: number, size: number, color: RGB) {
     const m = this.mirrors.get(VILLAGE + k) ?? this.open(k), g = m.game, h = g.hall;
     for (let n = g.s.buildings.length - 1; n < COUNT[size]; n++) {
       // Vão-se chegando à Câmara, para um lado e para o outro.
@@ -67,7 +70,7 @@ export class Frontier extends Towns {
       g.s.walls = [...g.walls.at]; g.s.wallQueue = [];
       g.touch();
     }
-    this.paint(m, RED);
+    this.paint(m, color);
   }
 
   // ---------- Atalaias ----------
@@ -100,7 +103,7 @@ export class Frontier extends Towns {
     if (key === this.campAt) return;
     this.campAt = key;
     this.raise('camp', null);
-    if (!r) { this.tents?.setEnabled(false); return; }
+    if (!r) { this.tents?.setEnabled(false); this.battery.guns = []; return; }
     const { scene, look, view, veg } = this.c;
     if (!this.tents) { this.tents = tent().build('tendas', scene); this.tents.isPickable = false; look.addCaster(this.tents); look.addReceiver(this.tents); }
     const h = this.game.hall, to = Math.atan2(h.z - r.z, h.x - r.x), mats: number[] = [], G = this.game.grid;
@@ -115,6 +118,33 @@ export class Frontier extends Towns {
     }
     this.tents.setEnabled(mats.length > 0);
     if (mats.length) { this.tents.thinInstanceSetBuffer('matrix', new Float32Array(mats), 16, true); this.tents.thinInstanceRefreshBoundingInfo(false); }
+  }
+
+  /** Os canhões do cerco, em linha à frente das tendas, virados para o pano que querem deitar abaixo. */
+  private guns() {
+    const r = this.game.war.camp, n = r?.siege?.on ? r.siege.guns ?? 0 : 0, B = this.battery, { view } = this.c;
+    if (n === B.left) return;
+    if (n < B.left && B.guns[n]) { const g = B.guns[n]; view.puffs.ring(g.x, g.y + 0.6, g.z, 2.6, 16); } // desmontado pelos nossos
+    B.left = n;
+    if (!r || !n) B.guns = [];
+    else if (!B.guns.length) {
+      const c = this.game.walls.near(r) ?? this.game.hall, a = Math.atan2(c.x - r.x, c.z - r.z), s = Math.sin(a), k = Math.cos(a);
+      B.aim = { x: c.x, z: c.z };
+      B.guns = Array.from({ length: n }, (_, i) => { const u = (i - (n - 1) / 2) * 7.5, x = r.x + s * 27 + k * u, z = r.z + k * 27 - s * u; return { x, y: view.ground(x, z), z, yaw: Math.atan2(c.x - x, c.z - z), size: 1.7 }; });
+      this.c.veg.clearAround(r.x + s * 27, r.z + k * 27, 8 + n * 3);
+      B.wait = B.guns.map((_, i) => 1.5 + i * 1.3);
+    }
+    B.guns.length = Math.min(B.guns.length, n);
+    view.cannons.set('cerco', B.guns);
+  }
+  private bombard(dt: number) {
+    const B = this.battery, { view } = this.c;
+    B.guns.forEach((_, i) => {
+      if ((B.wait[i] -= dt) > 0) return;
+      B.wait[i] = 4.5 + Math.random() * 3;
+      const x = B.aim.x + (Math.random() - 0.5) * 9, z = B.aim.z + (Math.random() - 0.5) * 9, to = { x, y: view.ground(x, z) + 1.5 + Math.random() * 4, z };
+      view.cannons.fire('cerco', i, to, () => view.cannons.dust(to, 2.4));
+    });
   }
 
   // ---------- Gente ----------
@@ -149,9 +179,10 @@ export class Frontier extends Towns {
       let redo = false;
       for (const [k, q] of C.sites.villages.entries()) {
         const size = C.s.villages.find(o => o.id === q.id)!.size, m = this.mirrors.get(VILLAGE + k);
-        if (m?.text === String(size)) continue;
-        this.grow(k, size);
-        this.mirrors.get(VILLAGE + k)!.text = String(size);
+        const ours = this.side(q.id) === 'nossa', key = size + (ours ? 'n' : '');
+        if (m?.text === key) continue;
+        this.grow(k, size, ours ? TINT.nossa : RED);
+        this.mirrors.get(VILLAGE + k)!.text = key;
         redo = true;
         break; // uma de cada vez, para o jogo não soluçar
       }
@@ -163,20 +194,25 @@ export class Frontier extends Towns {
         const q = C.post(p.id), y = this.loose.seats.get(k + 1)!.pad.top;
         this.raise(p.id, q.side !== 'livre' && q.up >= 1 && this.near(p, 2400) ? p : null, y + TOWER, q.side);
       }
-      for (const [k, q] of C.sites.villages.entries()) { const m = this.mirrors.get(VILLAGE + k); this.raise(q.id, m?.shown ? { x: q.x, z: q.z } : null, this.c.view.ground(q.x, q.z) + 9, 'deles'); }
+      for (const [k, q] of C.sites.villages.entries()) { const m = this.mirrors.get(VILLAGE + k); this.raise(q.id, m?.shown ? { x: q.x, z: q.z } : null, this.c.view.ground(q.x, q.z) + 9, this.side(q.id)); }
       this.camp();
+      this.guns();
     }
+    if (dt > 0) this.bombard(dt);
     this.label(this.names());
   }
+
+  /** De quem é uma vila: até ao século XVII, sempre de Castela. */
+  private side(id: string): Side { return this.C.s.posts.find(p => p.id === id)?.side ?? 'deles'; }
 
   private names(): Label[] {
     const C = this.C, r = this.c.rig.cam.radius, far = r > 330, out: Label[] = [];
     for (const p of C.sites.posts) {
       const q = C.post(p.id), hit = C.assault?.band.post === p.id;
       if (!far && !hit && !this.near(p, 420)) continue; // ao pé da vila, os nomes do horizonte só atrapalhavam
-      out.push({ id: p.id, color: SIDE_COLOR[q.side], land: tk('p_' + p.id), name: q.side === 'livre' ? t('postFree') : '', points: q.men ? String(q.men) : '', at: p, near: 120, lift: 26, cls: hit ? 'hot' : '' });
+      out.push({ id: p.id, color: SIDE_COLOR[q.side], land: place(p.id), name: q.side === 'livre' ? t('postFree') : '', points: q.men ? String(q.men) : '', at: p, near: 120, lift: 26, cls: hit ? 'hot' : '' });
     }
-    for (const q of C.sites.villages) if (far || this.near(q, 500)) out.push({ id: q.id, color: SIDE_COLOR.deles, land: q.name, name: t('villageSize', { n: C.s.villages.find(o => o.id === q.id)!.size }), points: '', at: q, near: 200, lift: 34 });
+    for (const q of C.sites.villages) if (far || this.near(q, 500)) out.push({ id: q.id, color: SIDE_COLOR[this.side(q.id)], land: q.name, name: t('villageSize', { n: C.s.villages.find(o => o.id === q.id)!.size }), points: '', at: q, near: 200, lift: 34 });
     return out;
   }
 }

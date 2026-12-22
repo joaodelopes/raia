@@ -26,7 +26,7 @@ export class Puffs {
   private queue: { x: number; y: number; z: number; r: number; n: number; of: number }[] = [];
   private ang = 0;
 
-  constructor(scene: Scene, tex: DynamicTexture) {
+  constructor(scene: Scene, readonly tex: DynamicTexture) {
     const ps = new ParticleSystem('poeira_obra', 240, scene);
     ps.particleTexture = tex;
     ps.emitter = new Vector3(0, 0, 0);

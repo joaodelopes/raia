@@ -25,6 +25,8 @@ export interface Lot {
   x: number; z: number; rot: number;
   /** Quadrado de rua em frente à porta. */
   door: Cell;
+  /** Os quadrados que ocupa, quando não é um retângulo (baluarte). */
+  cells?: number[];
 }
 
 /**
@@ -66,6 +68,7 @@ export class Grid {
 
 /** Quadrados de um lote. */
 export function lotCells(l: Lot): number[] {
+  if (l.cells) return l.cells;
   const out: number[] = [];
   for (let i = l.i - l.hi; i <= l.i + l.hi; i++) for (let j = l.j - l.hj; j <= l.j + l.hj; j++) out.push(keyOf(i, j));
   return out;

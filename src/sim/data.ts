@@ -1,12 +1,13 @@
 // Dados do jogo: recursos e edifícios da fatia de Marvão. Tudo o que é "afinação" vive aqui.
 
-export const RESOURCES = ['madeira', 'pedra', 'cereal', 'farinha', 'pao', 'cortica', 'moeda', 'armas'] as const;
+export const RESOURCES = ['madeira', 'pedra', 'cereal', 'farinha', 'pao', 'cortica', 'azeite', 'moeda', 'armas', 'polvora', 'canhao'] as const;
 export type Resource = typeof RESOURCES[number];
 export type Stock = Record<Resource, number>;
 
 export type BuildingType =
   | 'camara' | 'castelo' | 'igreja' | 'casa' | 'lenhador' | 'pedreira' | 'quinta' | 'moinho' | 'padaria'
-  | 'corticeiro' | 'mercado' | 'armeiro' | 'quartel' | 'torre';
+  | 'corticeiro' | 'mercado' | 'armeiro' | 'quartel' | 'torre'
+  | 'lagar' | 'misericordia' | 'polvorista' | 'fundicao' | 'baluarte';
 
 export interface BuildingDef {
   cost: Partial<Stock>;
@@ -27,6 +28,9 @@ export interface BuildingDef {
   stages?: number;              // obra com sítio marcado no mapa, feita por fases (castelo)
   perks?: Partial<Pick<BuildingDef, 'territory' | 'recruits' | 'housing'>>[]; // o que cada fase traz, além da defesa
   growth?: number;              // multiplica o tempo entre chegadas de colonos (igreja)
+  era?: number;                 // só se pode fazer a partir desta época (1 = século XVI, 2 = século XVII)
+  heals?: number;               // parte das baixas que sobra quando há onde tratar os feridos
+  guns?: number;                // canhões que leva (baluarte); não precisa de rua: encosta-se à muralha por fora
 }
 
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
@@ -44,7 +48,14 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   torre:      { cost: { madeira: 2, pedra: 6 }, buildTime: 35, workers: 1, territory: 320, defence: 2, footprint: 6, lot: [3, 3, 0.7, 4], buildable: true },
   igreja:     { cost: { madeira: 6, pedra: 10, moeda: 10 }, buildTime: 60, workers: 0, growth: 0.6, footprint: 15, lot: [5, 5, 0.1, 0.6], turn: 1, buildable: true },
   // Torre de menagem: vê-se longe, alarga o território; cerca: abriga mais tropa; torres e cisterna: água para mais gente.
-  castelo:    { cost: { madeira: 6, pedra: 14 }, buildTime: 50, workers: 0, defence: 4, footprint: 40, stages: 3, perks: [{ territory: 850 }, { recruits: 6 }, { housing: 10 }], buildable: true }
+  castelo:    { cost: { madeira: 6, pedra: 14 }, buildTime: 50, workers: 0, defence: 4, footprint: 40, stages: 3, perks: [{ territory: 850 }, { recruits: 6 }, { housing: 10 }], buildable: true },
+  // Século XVI
+  lagar:        { cost: { madeira: 4, pedra: 4 }, buildTime: 30, workers: 1, outputs: { azeite: 1 }, cycle: 15, footprint: 9, lot: [3, 3, 0.3, 2.4], era: 1, buildable: true },
+  misericordia: { cost: { madeira: 6, pedra: 10, moeda: 12 }, buildTime: 50, workers: 0, heals: 0.5, footprint: 12, lot: [5, 3, -1.1, 3.6], era: 1, buildable: true },
+  polvorista:   { cost: { madeira: 4, pedra: 6, moeda: 6 }, buildTime: 35, workers: 1, inputs: { madeira: 1, moeda: 1 }, outputs: { polvora: 2 }, cycle: 20, footprint: 8, lot: [3, 3, 0.1, 3.3], era: 1, buildable: true },
+  // Século XVII
+  fundicao:     { cost: { madeira: 6, pedra: 10, moeda: 12 }, buildTime: 45, workers: 1, inputs: { madeira: 3, pedra: 2, moeda: 4 }, outputs: { canhao: 1 }, cycle: 45, footprint: 10, lot: [3, 3, 0.4, 3.7], era: 2, buildable: true },
+  baluarte:     { cost: { madeira: 3, pedra: 16 }, buildTime: 50, workers: 0, defence: 2, guns: 2, footprint: 18, era: 2, buildable: true }
 };
 
 /** Muralha: desenha-se no chão como as estradas e vai-se erguendo quadrado a quadrado, com a pedra que houver. */
@@ -55,16 +66,18 @@ export const WALL = {
   defence: 8        // o que uma muralha fechada soma à defesa de quem está lá dentro
 };
 
-export const START_STOCK: Stock = { madeira: 24, pedra: 16, cereal: 0, farinha: 0, pao: 12, cortica: 0, moeda: 6, armas: 0 };
+export const START_STOCK: Stock = { ...emptyStock(), madeira: 24, pedra: 16, pao: 12, moeda: 6 };
 
 export const BALANCE = {
   startSettlers: 8,
   startSoldiers: 2,
   breadPerSettlerPerMinute: 0.1,   // 10 colonos comem 1 pão por minuto
+  recruitBread: 5,                 // com menos pão do que isto, o quartel espera
   growthEvery: 25,                 // segundos para nascer/chegar um colono se houver casa e pão
   carrierSpeed: 7.5,               // m/s pela rua (acelerado, ao estilo dos jogos do género)
   threatPerMinute: 8,               // ameaça base
   threatPerWealth: 0.02,           // por unidade de recursos guardados, por minuto
+  threatWealthMax: 300,            // daí para cima, mais riqueza não os traz mais depressa
   raidAt: 100,
   raidBase: 3, raidGrowth: 2,      // soldados castelhanos na incursão n: base + growth*n
   raiderSpeed: 5,
@@ -74,6 +87,18 @@ export const BALANCE = {
   firstRaidGrace: 300              // segundos sem incursões no início
 };
 
+/** Com isto guardado, quem o faz descansa: assim as armas não comem a madeira toda. */
+export const ENOUGH: Partial<Stock> = { armas: 16, polvora: 40, canhao: 6 };
+
+/** Pólvora e canhões. */
+export const POWDER = {
+  arms: [1, 1.25, 1.5],            // quanto vale um soldado em cada época, se houver pólvora (besta, arcabuz, mosquete)
+  foe: [1, 1.3, 1.7],              // e um castelhano, que traz sempre a dele
+  perMen: 4,                       // homens que uma medida de pólvora serve numa luta
+  gun: 3,                          // o que cada canhão montado num baluarte soma à defesa
+  mount: 10                        // segundos para pôr um canhão no sítio
+};
+
 export function emptyStock(): Stock {
-  return { madeira: 0, pedra: 0, cereal: 0, farinha: 0, pao: 0, cortica: 0, moeda: 0, armas: 0 };
+  return Object.fromEntries(RESOURCES.map(r => [r, 0])) as Stock;
 }

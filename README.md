@@ -13,6 +13,7 @@ Estado: **passo 3 — fatia jogável de Marvão** (em curso). Por cima do protó
 - vizinhos: récuas de mulas pela estrada de Castelo de Vide, amizade, pedidos de ajuda, aliados na luta e tréguas compradas a Castela
 - três maneiras de ganhar, à escolha: pelas armas, pela moeda ou pela palavra
 - Castela com vida própria: três vilas que crescem, seis atalaias no meio da raia para ocupar, guarnecer e tomar, e cercos à vila com acampamento, surtida e fome
+- três épocas a sós: Idade Média, século XVI (lagar, misericórdia, casa da pólvora, arcabuzes) e século XVII (fundição, baluartes em estrela, canhões, mosquetes e piques); os cercos passam a trazer canhões que abrem brecha na muralha, e as vilas de Castela podem ser tomadas
 - qualidade que se ajusta sozinha ao aparelho (ou à mão, nas definições)
 - território com fronteira, colocação com fantasma (verde/vermelho), menu tátil, pausa e velocidades, gravação automática no dispositivo
 
@@ -40,13 +41,17 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `src/sim/walls.ts` | Muralhas livres: troços na grelha, portas onde uma rua atravessa a direito, o que fica lá dentro, a obra pedra a pedra e o traçado histórico |
 | `src/sim/war.ts` | Incursões, cercos e tropa: caminho à volta das muralhas até ao alvo ou à porta, acampamento, surtida, luta com baixas ao longo do tempo, brecha na porta |
 | `src/sim/castile.ts` | Castela a sós com o jogador: vilas que crescem, atalaias (levantar a torre, guarnição, portagem, território), colunas dos dois lados, por onde vem cada incursão e quando é cerco. Todos os números em `RAIA`, os sítios em `MARVAO` |
+| `src/sim/eras.ts` | As três épocas: o que cada uma pede, custa e traz, e quanto valem a pólvora e as armas novas |
+| `src/sim/bastion.ts` | Baluartes: encaixe na muralha (rumo e forma saem do traçado), quadrados que ocupam e contorno para desenhar |
 | `src/sim/trade.ts` | Comércio e diplomacia com Castelo de Vide: negócios, carga e viagem das récuas, amizade, presentes, pedidos, aliados e tréguas com Castela |
 | `src/sim/advice.ts` | Avisos: o problema, porque acontece e o que o resolve (construir, retomar, mudar um colono, ver no mapa) |
 | `src/game/` | Modelos dos edifícios, desenho do estado, interface e controlo (toques, colocação, gravação) |
 | `src/game/hud.ts`, `src/game/icons.ts` | Interface: recursos, objetivos com o próximo passo, conselhos, menu de construção com miniaturas, edifício escolhido, definições, abertura e vitória; símbolos em SVG |
 | `src/sim/grid.ts` | A grelha de 7 m, alinhada com a Câmara e o castelo: lotes dos edifícios (frente, fundo, porta, quatro rotações) e caminhos em ângulo reto |
 | `src/game/ramparts.ts` | Desenho das muralhas livres com os módulos do Blender: panos, cubelos nos cantos, torres às portas, bandeiras e obra em curso |
-| `src/game/troops.ts` | Tropa e castelhanos à vista: coluna em marcha, linhas na luta, besteiros nas torres com setas, quem cai, a fuga e a festa; os aliados chegam pela estrada com pendões verdes |
+| `src/game/bastions.ts`, `src/game/cannons.ts` | Baluartes gerados do contorno (escarpa até ao chão, cordão, canhoneiras, guarita) e a artilharia: peças, coice, fumo, balas; serve também às armas de fogo da tropa |
+| `src/textos-epocas.ts` | Textos das épocas, em português e inglês |
+| `src/game/troops.ts` | Tropa e castelhanos à vista, com o equipamento de cada época: coluna em marcha, linhas na luta, besteiros nas torres com setas, quem cai, a fuga e a festa; os aliados chegam pela estrada com pendões verdes |
 | `src/game/caravans.ts` | Récuas de mulas à vista: esperam carga à porta da Câmara, saem pela porta da vila e seguem a estrada de Castelo de Vide |
 | `src/audio/` | Som sem ficheiros: `samples.ts` calcula os sons e os instrumentos (sino, ferramentas, bichos, batalha, viola, flauta, coro), `music.ts` tem as peças escritas em notas e `sound.ts` mistura tudo com Web Audio, pela distância à câmara |
 | `src/game/soundscape.ts` | Liga o jogo aos sons: golpes das ferramentas, obras, rebate da Câmara, horas na igreja, luta |

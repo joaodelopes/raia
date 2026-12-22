@@ -23,6 +23,7 @@ export class Soundscape {
       else if (what === 'fall') sound.play('queda', x, z);
       else for (let i = 0; i < 3; i++) sound.play(Math.random() < 0.5 ? 'espada' : 'espada2', x, z, 0.6 + Math.random() * 0.4, i * 0.13 + Math.random() * 0.1);
     };
+    view.cannons.onShot = (x, z, what) => { if (what === 'bala') { sound.play('queda', x, z, 0.8); sound.play('pedra', x, z, 0.8, 0.03); } else sound.play(what, x, z, 0.75 + Math.random() * 0.25); };
     // Cada botão responde ao dedo.
     document.addEventListener('click', e => { if ((e.target as HTMLElement).closest?.('#gamehud button, .modal button')) sound.play('toque'); }, true);
   }
@@ -43,6 +44,12 @@ export class Soundscape {
       case 'built': case 'trip': sound.cue('built'); break;
       case 'friend': sound.cue('goal'); break;
       case 'ask': for (const k of [0, 1]) sound.play('sineta', h.x, h.z, 0.5, k * 0.7); break;
+      case 'era': sound.cue('victory'); for (let i = 0; i < 4; i++) sound.play('sino', h.x, h.z, 0.7, 0.3 + i * 1.3); break;
+      case 'mounted': sound.play('pousar', this.cam.target.x, this.cam.target.z); sound.cue('built'); break;
+      case 'breach': sound.play('desabar', this.cam.target.x, this.cam.target.z); sound.cue('alarm'); break;
+      case 'gunLost': sound.play('desabar', r.x, r.z, 0.7); break;
+      case 'townWon': sound.play('viva', this.cam.target.x, this.cam.target.z); sound.cue('goal'); break;
+      case 'townLost': sound.cue('lost'); break;
       case 'goal': case 'walled': sound.cue('goal'); break;
       case 'victory': sound.cue('victory'); for (let i = 0; i < 6; i++) sound.play('sino', this.cam.target.x, this.cam.target.z, 0.7, 0.4 + i * 1.3); break;
     }

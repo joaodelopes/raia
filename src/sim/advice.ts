@@ -2,6 +2,7 @@ import { FOOD, type Building, type Game } from './game';
 import { BALANCE, BUILDINGS, type BuildingType, type Resource } from './data';
 import { RAIA } from './castile';
 import { RIVAL } from './rivals';
+import { ERAS } from './eras';
 
 /** O que se pode fazer com um toque para resolver um aviso. */
 export type Fix =
@@ -13,8 +14,9 @@ export type Fix =
   | { kind: 'rivals' }
   | { kind: 'raia'; id?: string }
   | { kind: 'sortie' }
+  | { kind: 'era' }
   | { kind: 'truce' };
-export type Vars = { b?: BuildingType; c?: BuildingType; r?: Resource; n?: number; d?: number; p?: string; o?: string };
+export type Vars = { b?: BuildingType; c?: BuildingType; r?: Resource; n?: number; d?: number; p?: string; o?: string; e?: string };
 /** Porque é que uma coisa não anda, e como se resolve. Os textos estão em i18n (w_<why>). */
 export interface Cause { why: string; vars?: Vars; fix?: Fix }
 /** Um aviso: o problema (a_<id>), a causa e a solução (`also`: outra saída). */
@@ -51,7 +53,7 @@ export function stuck(g: Game, b: Building, depth = 0): Cause | null {
     if (g.s.stock.pao < 1) return { why: 'noBread', vars: v, fix: g.spare(b) ? { kind: 'move', id: b.id } : undefined };
     return { why: 'coming', vars: v, fix: g.spare(b) ? { kind: 'move', id: b.id } : undefined };
   }
-  if (b.working || !def.inputs || depth > 4) return null;
+  if (b.working || !def.inputs || depth > 4 || g.plenty(b.type)) return null;
   if (def.recruits) {
     if (g.s.soldiers >= g.garrison) return { ...make(g, 'quartel'), why: 'garrison' };
     if (g.idle <= 0) return full(g) ? { ...make(g, 'casa'), why: 'noRecruit' } : { why: 'coming', vars: v };
@@ -76,12 +78,22 @@ function bread(g: Game): Cause {
     ? { why: 'soldiersEat', fix: { kind: 'look', id: g.s.buildings.find(b => b.type === 'quartel')!.id } } : { why: 'breadWay' });
 }
 
-/** Como ficar mais forte já: o castelo primeiro, depois soldados, depois torres. */
+/** Falta pólvora para a tropa disparar? Ou alguém a faz, ou compra-se. */
+function powder(g: Game): Cause | null {
+  if (!g.era || g.powder || g.s.soldiers < 2) return null;
+  if (!g.count('polvorista', false)) return { ...make(g, 'polvorista'), why: 'noPowder', vars: { b: 'polvorista' } };
+  return supply(g, 'polvora') ?? { why: 'powderWay' };
+}
+
+/** Como ficar mais forte já: a pólvora e o castelo primeiro, depois soldados, baluartes e torres. */
 export function stronger(g: Game): Cause {
+  const dry = powder(g);
+  if (dry?.fix) return dry;
   if (g.canPlace('castelo', 0, 0) === null) return { why: 'castle', fix: { kind: 'build', type: 'castelo' } };
   const camp = g.s.buildings.find(b => b.type === 'quartel');
   if (!camp) return { ...make(g, 'quartel'), why: 'barracks' };
   if (g.s.soldiers < g.garrison) return stuck(g, camp) ?? { why: 'training', fix: { kind: 'look', id: camp.id } };
+  if (g.allows('baluarte') && g.walls.inner.size && g.guns >= g.count('baluarte', false) * BUILDINGS.baluarte.guns!) { const b = make(g, 'baluarte'); if (b.why === 'none') return { ...b, why: 'bastion' }; }
   const t = make(g, 'torre');
   return t.why === 'none' ? { ...t, why: 'tower' } : t;
 }
@@ -91,7 +103,10 @@ function siege(g: Game): Advice {
   const w = g.war, camp = w.camp!, q = camp.siege!, bread = g.s.stock.pao, left = q.left / (g.trade.allies ? RAIA.siege.helped : 1);
   const need = Math.ceil((left / 60) * BALANCE.breadPerSettlerPerMinute * (g.s.settlers + g.s.soldiers + g.castile!.away)), title = { n: camp.strength, d: w.sortieForce };
   if (camp.fight || q.sortie) return { id: 'siege', title, bad: true, why: 'sortieNow', fix: { kind: 'raid' } };
+  // Com canhões a bater na muralha, esperar só serve se ela durar mais do que eles.
+  const falls = w.wallLeft < left;
   if (w.sortieOdds >= 0.8) return { id: 'siege', title, bad: true, why: 'sortie', fix: { kind: 'sortie' } };
+  if (falls) return { id: 'siege', title, bad: true, why: g.count('baluarte') && !g.powder ? 'siegeDry' : 'siegeGuns', vars: { n: Math.max(1, Math.ceil(w.wallLeft / 60)) }, fix: { kind: w.sortieError() ? 'raid' : 'sortie' } };
   // Só se conta o pão: o tempo certo está no contador em cima.
   return bread > need ? { id: 'siege', title, bad: false, why: 'siegeHold', fix: { kind: 'raid' }, also: w.sortieError() ? undefined : { kind: 'sortie' } } : { id: 'siege', title, bad: true, why: 'siegeBread', vars: { n: need }, fix: { kind: w.sortieError() ? 'raid' : 'sortie' } };
 }
@@ -120,6 +135,8 @@ export function advise(g: Game): Advice[] {
   const R = s.rivals, offer = R?.offers[0], peace = R && Object.keys(R.asks)[0];
   if (offer) out.push({ id: 'swap', title: { p: g.rivals!.name(offer.from) }, bad: false, why: 'swap', fix: { kind: 'rivals' } });
   if (peace) out.push({ id: 'peace', title: { p: g.rivals!.name(peace) }, bad: false, why: 'peace', vars: { n: RIVAL.truce / 60 }, fix: { kind: 'rivals' } });
+  if (g.advanceError() === null) out.push({ id: 'era', title: { e: ERAS[g.era + 1].id }, bad: false, why: 'era', fix: { kind: 'era' } });
+  else if (!raid && !out.some(a => a.id === 'weak' || a.id === 'weakPost')) { const dry = powder(g); if (dry) out.push({ id: 'dry', bad: true, ...dry }); }
   const ask = s.trade.ask;
   if (ask) out.push({ id: 'ask', title: { n: ask.n, r: ask.res }, bad: false, why: g.trade.helpError() ? 'askLack' : 'askHave', fix: { kind: 'trade' } });
   if (s.goal > 0 && full(g)) out.push({ id: 'houses', bad: false, ...make(g, 'casa', 'house') });

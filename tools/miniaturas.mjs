@@ -112,6 +112,18 @@ const pics = await page.evaluate(async () => {
   mule.layerMask = 0;
   await group('castelo', castle, () => true, Math.atan2(towns[0].castle.az, towns[0].castle.ax) + 0.45, 1.5);
   await group('muralha', view.ramparts.meshes, (x, z) => Math.hypot(x - g.x, z - g.z) < 19, out0 + 0.5, 1.25);
+  // Baluarte: um só, encostado à muralha, com as peças e a guarita.
+  const st = game.s, cell = game.walls.gates()[0];
+  st.era = 2; for (const k in st.stock) st.stock[k] = 900;
+  const at = game.grid.center(Math.floor(cell / 4096) - 2048, (cell % 4096) - 2048), spot = game.findSpot('baluarte', at.x, at.z, 200), fort = game.build(spot);
+  fort.built = 1; fort.guns = 2;
+  view.bastions.sync(0); view.cannons.sync(0);
+  const wall = scene.getMeshByName(`baluarte_${fort.id}`), guns = scene.getMeshByName('canhoes'), body = [wall, ...wall.getChildMeshes()];
+  for (const m of [...body, guns]) m.layerMask = MASK;
+  scene.clipPlane = new Plane(0, -1, 0, -2.3);
+  const dirt = cake(fort.x, fort.z, 21.5, 21.5);
+  frame([...body, ...dirt], Math.PI / 2 - fort.rot + Math.PI + 0.55, 1.0, 1.3, -2.3);
+  out.baluarte = await cutout();
   return out;
 });
 const only = process.argv.slice(2); // sem nomes, grava todas

@@ -1064,7 +1064,7 @@ def person(G, high, tunic, trousers, sleeves=None, hat='palha', hair=(0.28, 0.18
     lathe(G, (0, 0, 0), [(0.365, 0.95), (0.365, 1.05)], 10, ROUGH, (0.32, 0.2, 0.12), sy=0.8)
     if high:
         G.box((0, 0.29, 1.0), (0.1, 0.03, 0.08), METAL, (0.7, 0.62, 0.35))
-    for s in ((-1, 1) if right_arm else (-1,)):
+    for s in (() if arms == 'none' else (-1, 1) if right_arm else (-1,)):
         sw = (0.16 if arms == 'swing' else 0.0) * s
         sh = Vector((s * 0.34, 0, 1.45)); hand = Vector((s * 0.43, sw, 0.92))
         if arms == 'spear' and s == 1: hand = Vector((0.42, 0.18, 1.1))
@@ -1667,7 +1667,8 @@ def laranjeira(high, rng):
 
 MODELS = []   # (nome, função, tamanho da textura, opções)
 # edifícios com cal e telha que levam o pormenor pintado (reboco estalado, musgo nas telhas)
-DETAILED = {'igreja', 'cisterna', 'lenhador', 'pedreira', 'quinta', 'moinho', 'padaria', 'corticeiro', 'mercado', 'armeiro', 'quartel', 'torre', 'poco', 'camara'}
+DETAILED = {'igreja', 'cisterna', 'lenhador', 'pedreira', 'quinta', 'moinho', 'padaria', 'corticeiro', 'mercado', 'armeiro', 'quartel', 'torre', 'poco', 'camara',
+            'lagar', 'misericordia', 'polvorista', 'fundicao', 'guarita'}
 
 
 def make(name, fn, size, o):
@@ -1776,6 +1777,10 @@ MODELS += [
     ('camara', camara, 2048, dict(wobble=0.04, lean=0.003)),
     ('mula', mula, 512, dict(ext=0.08, ray=0.25, float=True, ao_samples=16)),
 ]
+
+# épocas seguintes (sempre no fim da lista: o jogo guarda os modelos pelo número)
+import epocas
+MODELS += epocas.install(globals())
 
 if __name__ == '__main__':
     main()

@@ -258,5 +258,80 @@
   "i": 44,
   "name": "mula",
   "tris": 636
+ },
+ {
+  "i": 45,
+  "name": "lagar",
+  "tris": 2400,
+  "smoke": [
+   -5.0,
+   7.46,
+   2.5
+  ]
+ },
+ {
+  "i": 46,
+  "name": "misericordia",
+  "tris": 4097,
+  "smoke": [
+   6.5,
+   10.8,
+   4.6
+  ]
+ },
+ {
+  "i": 47,
+  "name": "polvorista",
+  "tris": 1441
+ },
+ {
+  "i": 48,
+  "name": "fundicao",
+  "tris": 3918,
+  "smoke": [
+   -4.2,
+   10.2,
+   2.6
+  ]
+ },
+ {
+  "i": 49,
+  "name": "canhao",
+  "tris": 850
+ },
+ {
+  "i": 50,
+  "name": "guarita",
+  "tris": 377
+ },
+ {
+  "i": 51,
+  "name": "arcabuzeiro",
+  "tris": 938
+ },
+ {
+  "i": 52,
+  "name": "arcabuzeiro_c",
+  "tris": 926
+ },
+ {
+  "i": 53,
+  "name": "mosqueteiro",
+  "tris": 1060
+ },
+ {
+  "i": 54,
+  "name": "mosqueteiro_c",
+  "tris": 1060
+ },
+ {
+  "i": 55,
+  "name": "piqueiro",
+  "tris": 894
+ },
+ {
+  "i": 56,
+  "name": "piqueiro_c",
+  "tris": 894
  }
 ]

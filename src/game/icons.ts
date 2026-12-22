@@ -14,6 +14,9 @@ export const RES_ICON: Record<Resource | 'soldado', string> = {
   cortica: svg('<path d="M5 6.5C5 4 19 4 19 6.5L17.5 19c0 2.3-11 2.3-11 0Z" fill="#c1814a"/><ellipse cx="12" cy="6.4" rx="7" ry="2.3" fill="#e5b07c"/><g fill="#8f5627"><circle cx="9.5" cy="12" r=".9"/><circle cx="13.5" cy="10.8" r=".7"/><circle cx="14.5" cy="15" r="1"/><circle cx="10.5" cy="16.5" r=".7"/><circle cx="8" cy="14.8" r=".5"/></g>'),
   moeda: svg('<circle cx="12" cy="12.6" r="9" fill="#c98a1b"/><circle cx="12" cy="11.6" r="9" fill="#ffc93c"/><circle cx="12" cy="11.6" r="6.6" fill="none" stroke="#d99a1f" stroke-width="1.3"/><path d="M12 7.6v8M8.3 10.3h7.4" stroke="#b97a12" stroke-width="2.2" stroke-linecap="round"/>'),
   armas: svg('<path d="M20.5 3.5 19.5 8l-9 9-3.5-3.5 9-9Z" fill="#dfe6ec"/><path d="m20.5 3.5-1 4.5-9 9-1.7-1.7Z" fill="#a9b6c2"/><path d="m4.8 12.3 6.9 6.9" stroke="#e0a02c" stroke-width="2.6" stroke-linecap="round"/><path d="m7 17-3 3" stroke="#7a4320" stroke-width="3" stroke-linecap="round"/><circle cx="3.5" cy="20.5" r="1.6" fill="#e0a02c"/>'),
+  azeite: svg('<path d="M9.5 3h5v4c0 1.6 3.8 3.4 3.8 7.6V19a3 3 0 0 1-3 3H8.7a3 3 0 0 1-3-3v-4.4C5.7 10.4 9.5 8.6 9.5 7Z" fill="#c6d64a"/><path d="M14.5 7c0 1.6 3.8 3.4 3.8 7.600V19a3 3 0 0 1-3 3h-2.200c3.4-2.6 3.5-11 .4-15Z" fill="#9aae28"/><rect x="8.6" y="2" width="6.8" height="2.6" rx="1.2" fill="#a8652f"/><path d="M9 13.500c0-1.8 1-2.8 1.6-3.6" stroke="#f1f7b0" stroke-width="1.5" stroke-linecap="round" fill="none"/><circle cx="19" cy="6" r="2.3" fill="#5c7a22"/>'),
+  polvora: svg('<path d="M5 6.500c-1.6 3.5-1.6 8.5 0 12.500h14c1.6-4 1.6-9 0-12.500Z" fill="#a4502a"/><path d="M15.5 6.500c1.4 4 1.4 9 0 12.500H19c1.6-4 1.6-9 0-12.500Z" fill="#7d3819"/><path d="M4.3 9.200h15.400M4.3 16.200h15.4" stroke="#3a3f47" stroke-width="1.9"/><ellipse cx="12" cy="6.5" rx="7" ry="2.5" fill="#d98a55"/><ellipse cx="12" cy="6.4" rx="5" ry="1.6" fill="#23262b"/><path d="M12 6c0-2.5 2-3 3.5-4" stroke="#e8d9b0" stroke-width="1.3" fill="none" stroke-linecap="round"/><circle cx="16" cy="1.9" r="1.5" fill="#ffb02e"/>'),
+  canhao: svg('<path d="M3 9.5 17.5 5l3 .3 1 3.2-2.3 1.800L6 15.500c-2.5.6-4.5-4.5-3-6Z" fill="#d79a3c"/><path d="m4.3 14.6 14.9-4.3 2.3-1.8-.5-1.600L4 12.500Z" fill="#a86f1f"/><path d="M8 13.5 3 20" stroke="#7a4320" stroke-width="2.6" stroke-linecap="round"/><circle cx="11" cy="16.5" r="4.7" fill="#5b3216"/><circle cx="11" cy="16.5" r="3" fill="#c98a55"/><path d="M11 12.500v8M7 16.500h8" stroke="#5b3216" stroke-width="1.3"/><circle cx="11" cy="16.5" r="1.2" fill="#3a3f47"/>'),
   soldado: svg('<path d="M12 2.5 20 5v6.5c0 5-3.5 8.3-8 10-4.5-1.7-8-5-8-10V5Z" fill="#2f63c4"/><path d="M12 2.5 20 5v6.5c0 5-3.5 8.3-8 10Z" fill="#234fa3"/><path d="M12 6v11M7.5 10h9" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>')
 };
 
@@ -32,6 +35,8 @@ export const UI = {
   close: line('M6 6l12 12M18 6 6 18'),
   check: line('m5 12.5 4.5 4.5L19 7'),
   trash: line('M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5'),
+  crown: line('M4 18h16M4.5 18 3 8l5 4 4-7 4 7 5-4-1.5 10'),
+  lock: line('M6 11h12v9H6ZM8.5 11V8a3.5 3.5 0 0 1 7 0v3'),
   flag: line('M6 21V4M6 4.5c4-2 7 2 12 0v9c-5 2-8-2-12 0'),
   chevron: line('m6 9 6 6 6-6'),
   arrow: line('M4 12h15M13 6l6 6-6 6'),

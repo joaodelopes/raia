@@ -18,6 +18,8 @@ import { idleMatrix, popScale, walkMatrix } from './motion';
 import { Puffs, ResourcePops, puffTexture } from './pops';
 import { Troops } from './troops';
 import { Caravans } from './caravans';
+import { Bastions } from './bastions';
+import { Cannons } from './cannons';
 import { Ramparts } from './ramparts';
 import type { Flags } from '../flags';
 import type { HouseKit } from '../models';
@@ -33,6 +35,7 @@ const HERDS: Partial<Record<BuildingType, [AnimalKind, number, number, number | 
   quinta: [['ovelha', 7, 2.6, [-8.5, 16]], ['galinha', 5, 4, 9]],
   corticeiro: [['porco', 5, 8, 18]],
   padaria: [['galinha', 4, 3.5, 8]],
+  lagar: [['galinha', 3, 3, 9]],
   casa: [['galinha', 3, 3, 8]],
   lenhador: [['porco', 3, 6, 14]]
 };
@@ -71,6 +74,8 @@ export class GameView {
   private time = 0;
   private carriers: Mesh; private cargo: Mesh;
   readonly ramparts: Ramparts;
+  readonly cannons: Cannons;
+  readonly bastions: Bastions;
   readonly troops: Troops;
   readonly caravans: Caravans;
   private border?: Mesh; private borderMat?: StandardMaterial;
@@ -90,7 +95,7 @@ export class GameView {
     // Edifícios do Blender: a saída do fumo vem com o modelo.
     for (const v of kitRef.edif?.variants ?? []) if (v.name && v.smoke && v.name in BUILDINGS) SMOKE[v.name as BuildingType] = v.smoke;
     for (const type of Object.keys(BUILDINGS) as BuildingType[]) {
-      if (BUILDINGS[type].stages) continue;
+      if (BUILDINGS[type].stages || BUILDINGS[type].guns) continue; // castelo e baluartes fazem-se à parte
       const { body } = buildingModel(type, scene);
       body.setEnabled(false);
       this.templates.set(type, body);
@@ -111,7 +116,9 @@ export class GameView {
     this.pads.onRoad = (x, z) => roads.near(x, z);
     this.pads.onChange = (x, z, r) => { roads.redrape(x, z, r); this.ramparts?.redrape(); };
     this.ramparts = new Ramparts(scene, fort, look, game, (x, z) => this.ground(x, z), flags, this.puffs, veg);
-    this.troops = new Troops(scene, look, game, (x, z) => roads.heightAt(x, z), this.puffs, this.ramparts, roads.vide);
+    this.cannons = new Cannons(scene, look, this.puffs);
+    this.bastions = new Bastions(scene, look, game, (x, z) => this.ground(x, z), flags, this.cannons, this.puffs, veg);
+    this.troops = new Troops(scene, look, game, (x, z) => roads.heightAt(x, z), this.puffs, this.cannons, this.ramparts, roads.vide);
     this.caravans = new Caravans(scene, look, game, roads.vide, (x, z) => roads.heightAt(x, z));
     roads.onPath = (x, z, r) => this.veg?.clearAround(x, z, r); // o caminho abre clareira
     const ground = { heightAt: (x: number, z: number) => this.ground(x, z) };
@@ -324,6 +331,7 @@ export class GameView {
     const alive = new Set<number>();
     for (const b of s.buildings) {
       if (BUILDINGS[b.type].stages) { this.syncStage(b); continue; }
+      if (BUILDINGS[b.type].guns) continue;
       alive.add(b.id);
       let e = this.meshes.get(b.id);
       if (!e) {
@@ -417,6 +425,8 @@ export class GameView {
     this.roads.sync(this.game);
     this.pads.flush();
     this.ramparts.sync(realDt);
+    this.bastions.sync(realDt);
+    this.cannons.sync(realDt);
     this.pops.sync(realDt, cam?.radius ?? 300);
     this.syncFigures();
     this.syncBorder();

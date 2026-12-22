@@ -181,6 +181,8 @@ export const SAMPLES = {
   grito: () => done(crowd(1.5, u => 0.85 + 0.35 * u, 151, 12), 0.8),
   desabar: () => { const o = new Float32Array(RATE * 1.8 | 0), r = rng(141); mix(o, shape(filter(noise(1.8, 142), 'low', t => 900 * Math.exp(-t / 0.6) + 120, 0.8), hit(0.02, 0.42)), 1.2); for (let i = 0; i < 26; i++) mix(o, modes(0.12, [[260 + r() * 900, 1, 0.018], [900 + r() * 1800, 0.6, 0.01]]), 0.15 + r() * 0.35, r() ** 1.6 * 1.3); return done(o, 0.9, 0.2); },
   // ---------- Percussão ----------
+  canhao: () => { const o = make(2.4, t => Math.sin(TAU * (38 * t + 3.4 * (1 - Math.exp(-t / 0.05)))) * hit(0.002, 0.3)(t)); mix(o, shape(filter(noise(2.4, 143), 'low', t => 2600 * Math.exp(-t / 0.09) + 150, 0.7), t => hit(0.001, 0.12)(t) + 0.35 * Math.exp(-t / 0.7) * Math.min(1, t / 0.05)), 1.5); return done(o, 0.95, 0.3); },
+  mosquete: () => done(mix(shape(filter(noise(0.6, 144), 'low', t => 5200 * Math.exp(-t / 0.05) + 420, 0.8), t => hit(0.0008, 0.035)(t) + 0.2 * Math.exp(-t / 0.16)), make(0.3, t => Math.sin(TAU * (95 * t + 1.2 * (1 - Math.exp(-t / 0.02)))) * hit(0.001, 0.05)(t)), 0.8), 0.85, 0.08),
   bombo: () => done(mix(make(0.9, t => Math.sin(TAU * (52 * t + 1.5 * (1 - Math.exp(-t / 0.045)))) * hit(0.002, 0.24)(t)), shape(filter(noise(0.1, 161), 'band', 700, 0.8), hit(0.001, 0.018)), 0.5), 0.95, 0.1),
   adufe: () => done(mix(make(0.5, t => (Math.sin(TAU * (88 * t + 0.9 * (1 - Math.exp(-t / 0.03)))) + 0.4 * Math.sin(TAU * 171 * t) * Math.exp(-t / 0.05)) * hit(0.002, 0.12)(t)), shape(filter(noise(0.2, 162), 'high', 5200), hit(0.001, 0.035)), 0.13), 0.9, 0.05),
   estalo: () => done(mix(modes(0.16, [[345, 1, 0.03], [610, 0.5, 0.02]]), shape(filter(noise(0.16, 163), 'band', 2600, 0.9), hit(0.0008, 0.022)), 0.8), 0.85, 0.04),

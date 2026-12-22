@@ -28,7 +28,7 @@
     #gamehud button.icon:hover, :is(.modal,.title) button.icon:hover { background: rgba(255,255,255,.12); }
     #gamehud button.primary, :is(.modal,.title) button.primary { background: var(--red); color: #fff; min-height: 44px; padding: 0 20px; box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 3px 10px rgba(0,0,0,.25); }
     #gamehud button.primary:hover, :is(.modal,.title) button.primary:hover { background: #ee6242; }
-    #gamehud button.primary:disabled { background: rgba(255,255,255,.14); color: var(--dim); box-shadow: none; cursor: default; }
+    #gamehud button.primary:disabled, .modal button.primary:disabled { background: rgba(255,255,255,.14); color: var(--dim); box-shadow: none; cursor: default; }
     #gamehud button.ghost, :is(.modal,.title) button.ghost { min-height: 40px; padding: 0 14px; background: rgba(255,255,255,.1); }
     #gamehud button.ghost:hover, :is(.modal,.title) button.ghost:hover { background: rgba(255,255,255,.18); }
     #gamehud button.danger, :is(.modal,.title) button.danger { color: #ffb3a1; } #gamehud button.armed, :is(.modal,.title) button.armed { background: var(--red) !important; color: #fff !important; }
@@ -151,7 +151,7 @@
     .dealgrid.posts { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); } .deal.post { width: 262px; box-sizing: border-box; border-color: transparent; } .deal.post.danger { border-color: var(--red); background: rgba(226,80,47,.2); }
     #gamehud .deal.post .who2 { flex: 1; width: auto; height: auto; min-width: 0; display: grid; gap: 2px; justify-content: start; justify-items: start; background: none; text-align: left; color: inherit; } #gamehud .deal.post .who2:hover { background: none; } .post .who2 b { display: flex; align-items: center; gap: 7px; white-space: nowrap; } .post .who2 .st { overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-weight: 400; }
     #gamehud .deal.post > button:last-child { width: auto; padding: 0 9px; font-size: 12px; } #gamehud .deal.post .hit:not(:disabled) { background: var(--red); }
-    .deal.castile { width: 262px; box-sizing: border-box; } .castile .top2 { justify-content: space-between; } .castile .top2 .n { color: var(--gold); } .castile .st { min-height: 30px; } .towns { display: grid; gap: 4px; margin-top: auto; } .vrow { display: grid; grid-template-columns: 96px 1fr 14px; gap: 8px; align-items: center; font-size: 12.5px; } .vrow .fill { background: var(--red); } .vrow.watched .fill { background: rgba(255,255,255,.45); } .vrow b { text-align: right; }
+    .deal.castile { width: 262px; box-sizing: border-box; } .castile .top2 { justify-content: space-between; } .castile .top2 .n { color: var(--gold); } .castile .st { min-height: 30px; } .towns { display: grid; gap: 4px; margin-top: auto; } #gamehud .vrow { display: grid; grid-template-columns: 92px 1fr 14px 16px; gap: 8px; align-items: center; min-height: 26px; padding: 0 5px; font-size: 12.5px; text-align: left; border-radius: 7px; } #gamehud .vrow:hover { background: rgba(255,255,255,.12); } .vrow .fill { background: var(--red); } .vrow.watched .fill { background: rgba(255,255,255,.45); } .vrow b { text-align: right; } .vrow .ic svg { width: 15px; height: 15px; opacity: .7; } .vrow.ours .fill { background: #2f7de1; } .vrow.ours .who { color: #a9cdff; }
     .tag:empty, .tag b:empty, .tag small:empty { display: none; } .tag.hot { border-color: var(--red); background: rgba(150,35,20,.9); } .costline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .sheet .cost .c { display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; } .sheet .cost .lack { color: var(--red); } .sheet .cost svg { width: 22px; height: 22px; } .sheet .acts { display: flex; gap: 8px; margin-top: 8px; }
     .deal.foe { width: 212px; } .deal.foe.away { opacity: .55; } .deal.foe.danger { border-color: var(--red); background: rgba(226,80,47,.2); } .deal.wait { width: 240px; justify-content: center; } .rname { display: flex; align-items: center; gap: 7px; white-space: nowrap; overflow: hidden; } .rname small { color: var(--dim); font-weight: 500; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
     .nums { display: flex; gap: 12px; font-size: 13.5px; } .num { display: inline-flex; align-items: center; gap: 4px; } .num .ic { opacity: .7; } .num .ic svg { width: 16px; height: 16px; } .acts3, .two { display: flex; gap: 5px; margin-top: auto; } #gamehud .acts3 button { flex: none; width: 34px; padding: 0; } #gamehud .acts3 .hit { flex: 1; width: auto; } #gamehud .acts3 .hit:not(:disabled) { background: var(--red); } #gamehud .deal .two button { flex: 1; padding: 0 6px; } #gamehud .deal.ask .two button:last-child { background: rgba(255,255,255,.16); color: inherit; } #gamehud .deal.ask .two button:first-child:hover:not(:disabled) { background: #ffd37a; } #gamehud .deal.pulse { animation: pulse .9s 3; }
@@ -162,7 +162,19 @@
     @media (max-width: 480px) { .tabs { gap: 0; } #gamehud .tabs button { padding: 0 6.5px; font-size: 12px; } #gamehud.room .tabs button { padding: 0 4.5px; font-size: 11.5px; } #gamehud .tabs .shut { width: 28px; padding: 0; } }
     @media (max-width: 1023px) and (orientation: portrait) { #gamehud .board { bottom: calc(var(--b) + 62px); } }
 
+    /* Épocas: o que ainda não se pode construir, e a janela da época nova */
+    .card .later { position: absolute; left: 6px; top: 6px; display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px 2px 4px; border-radius: 7px; background: rgba(18,24,24,.82); font-size: 11px; line-height: 1.3; } .card .later svg { width: 12px; height: 12px; }
+    #gamehud .card.locked { opacity: 1; } .card.locked .pic { filter: grayscale(1) brightness(.75) opacity(.5); } .card.locked :is(.name, .cost) { opacity: .5; }
+    .novel { display: grid; gap: 8px; } .novel > span { display: grid; grid-template-columns: 76px 1fr; column-gap: 12px; align-items: center; background: rgba(255,255,255,.06); border-radius: 12px; padding: 6px 12px 6px 8px; }
+    .novel .pic { grid-row: 1 / 3; width: 76px; height: 52px; object-fit: contain; } .novel b { font-size: 14.5px; align-self: end; line-height: 1.2; } .novel small { color: var(--dim); font-size: 12.5px; align-self: start; line-height: 1.3; }
+    .needs { display: grid; gap: 5px; } .need { display: grid; grid-template-columns: 18px 1fr auto; gap: 10px; align-items: center; font-size: 14px; } .need b { font-variant-numeric: tabular-nums; color: var(--gold); }
+    .need .mark { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); box-sizing: border-box; display: grid; place-items: center; } .need.done .mark { background: var(--green); border-color: var(--green); color: #fff; } .need.done .mark svg { width: 12px; height: 12px; } .need.done .what { color: var(--dim); } .need.done b { color: var(--green); }
+    .sheet.age { justify-items: center; text-align: center; } .sheet.age .year { font-size: 15px; font-weight: 700; letter-spacing: 3px; color: var(--dim); } .sheet.age .novel { width: 100%; text-align: left; } .sheet.age h3 { justify-self: start; } .sheet.age button { justify-self: stretch; }
+
     @media (max-width: 1360px) { .top .bar:first-child { position: static; transform: none; margin-right: auto; } }
+    /* Com o menu aberto, os comandos sobem para não ficarem por baixo dele. */
+    @media (min-width: 1024px) and (max-width: 1479px) and (min-height: 620px) { #gamehud:has(.dock:not(.hidden)) :is(.speed, .camctl) { bottom: calc(var(--b) + 194px); } }
+    @media (min-width: 1024px) and (max-width: 1239px) { .late .chip { padding: 0 5px; gap: 4px; font-size: 13.5px; } .late .chip .ic svg { width: 20px; height: 20px; } }
     /* Telemóvel */
     @media (max-width: 1023px), (max-height: 619px) {
       .top { gap: 6px; flex-wrap: wrap; } .top .bar { height: 36px; padding: 0 4px; border-radius: 12px; } .chip { padding: 0 4px; gap: 3px; font-size: 12.5px; height: 28px; } .chip .ic svg { width: 17px; height: 17px; }
@@ -172,6 +184,9 @@
       #gamehud .speed button, #gamehud button.icon { width: 40px; height: 40px; } .card .pic { width: 84px; height: 54px; } #gamehud .card { width: 100px; } .place { padding: 6px 9px; gap: 9px; } .place .text { min-width: 110px; } .place p { font-size: 12px; } .place .pic { display: none; } #gamehud .place button { min-height: 38px; padding: 0 11px; }
       #gamehud .camctl button:nth-child(-n+2) { display: none; } .adv { padding: 7px 9px; gap: 7px; } .adv b { font-size: 12.5px; } .adv p { font-size: 12px; } #gamehud button.fix { min-height: 34px; } .sheet { padding: 16px 18px; gap: 10px; } .sheet .lead { font-size: 14px; }
     }
+    .goals .head small { white-space: nowrap; }
+    @media (max-width: 1023px), (max-height: 619px) { .goals .head small { font-size: 11px; } }
+    @media (max-width: 559px) { .late .top .bar:first-child { height: auto; flex-wrap: wrap; justify-content: center; margin: 0; padding: 3px 4px; } #gamehud.late .left { top: calc(var(--t) + 118px); } #gamehud.late .toasts { top: calc(var(--t) + 122px); } }
     @media (max-height: 619px) { .goals .body { max-height: calc(100vh - 176px); overflow-y: auto; scrollbar-width: none; } }
     @media (max-height: 479px) { .advice { max-height: calc(100vh - 172px); } }
     @media (max-width: 1023px) and (orientation: portrait) { .left { top: calc(var(--t) + 84px); } .toasts { top: calc(var(--t) + 88px); width: calc(100vw - 20px); } .dock { width: calc(100vw - 20px); } .speed, .camctl { bottom: calc(var(--b) + 62px); } .place { flex-wrap: wrap; justify-content: center; } }

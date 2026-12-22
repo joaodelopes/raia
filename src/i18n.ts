@@ -1,9 +1,11 @@
 import { store } from './store';
 import { seatLetter } from './sim/seats';
+import * as epocas from './textos-epocas';
 export type Lang = 'pt' | 'en';
 
 const dict = {
   pt: {
+    ...epocas.pt,
     loading: 'A carregar o relevo…',
     quality: 'Qualidade', volFx: 'Sons', volMusic: 'Música', auto: 'Automática', slowGame: 'O jogo está a custar a este aparelho. Na qualidade leve fica mais rápido, sem sombras. A partida continua onde está.', slowGo: 'Passar a leve', slowStay: 'Ficar assim', high: 'Alta', low: 'Baixa',
     trees: 'árvores', offlineReady: 'Pronto para jogar offline',
@@ -31,7 +33,7 @@ const dict = {
     ev_raid: 'Incursão castelhana a caminho! Força: {n}', ev_repelled: 'Incursão repelida! Soldados perdidos: {n}.',
     ev_lost: 'Os castelhanos destruíram: {b}. Eram {n}, a tua defesa era {d}', ev_lostHall: 'Os castelhanos saquearam a Casa da Câmara! Eram {n}, a tua defesa era {d}', ev_breach: 'Arrombaram uma porta da muralha! Eram {n}, a tua defesa era {d}. A reparação já está marcada', ev_fight: 'Começou a luta!', ev_moved: 'Um colono mudou-se: {a} → {b}', ev_goal: 'Objetivo cumprido: {g}', ev_built: 'Concluído: {b}',
     ev_hunger: 'O povo passa fome: falta pão!', ev_recruit: 'Novo soldado ({n} no total)',
-    tapToPlace: 'Toca no mapa para escolher o sítio', clickToPlace: 'Clica para construir. A tecla R roda', noSpot: 'Não há espaço livre por aqui', tapAgain: 'Toca outra vez, ou em Construir', missing: 'Falta', newGameConfirm: 'O jogo atual perde-se. Tens a certeza?', sure: 'Tens a certeza?',
+    tapToPlace: 'Toca no mapa para escolher o sítio', clickToPlace: 'Clica para construir. A tecla R roda', clickToPlaceFixed: 'Clica para construir', noSpot: 'Não há espaço livre por aqui', tapAgain: 'Toca outra vez, ou em Construir', missing: 'Falta', newGameConfirm: 'O jogo atual perde-se. Tens a certeza?', sure: 'Tens a certeza?',
     
     stop: 'Parar', resume: 'Retomar', every: 'a cada {n} s', settings: 'Definições', language: 'Língua', controls: 'Controlos',
     zoomIn: 'Aproximar', zoomOut: 'Afastar', home: 'Ir para a Casa da Câmara', showMe: 'Mostrar no menu', seeMap: 'Ver no mapa',
@@ -101,6 +103,7 @@ const dict = {
     win_guerra: 'Marvão está de pé!', win_comercio: 'Marvão, terra de mercadores!', win_diplomacia: 'Marvão, terra de amigos!', winText: 'Em {m} minutos ergueste o castelo e as muralhas, juntaste {c} colonos e repeliste {r} incursões.', keepPlaying: 'Continuar a jogar'
   },
   en: {
+    ...epocas.en,
     loading: 'Loading terrain…',
     quality: 'Quality', volFx: 'Sounds', volMusic: 'Music', auto: 'Automatic', slowGame: 'This device is struggling with the game. Light quality runs faster, without shadows. Your match carries on where it is.', slowGo: 'Switch to light', slowStay: 'Stay like this', high: 'High', low: 'Low',
     trees: 'trees', offlineReady: 'Ready to play offline',
@@ -128,7 +131,7 @@ const dict = {
     ev_raid: 'Castilian raid incoming! Strength: {n}', ev_repelled: 'Raid repelled! Soldiers lost: {n}.',
     ev_lost: 'The Castilians destroyed: {b}. They were {n}, your defence was {d}', ev_lostHall: 'The Castilians plundered the town hall! They were {n}, your defence was {d}', ev_breach: 'They broke through a gate! They were {n}, your defence was {d}. The repair is already planned', ev_fight: 'The fight has begun!', ev_moved: 'A settler moved: {a} → {b}', ev_goal: 'Goal reached: {g}', ev_built: 'Completed: {b}',
     ev_hunger: 'The people are hungry: no bread!', ev_recruit: 'New soldier ({n} in total)',
-    tapToPlace: 'Tap the map to choose a spot', clickToPlace: 'Click to build. R rotates', noSpot: 'No free space around here', tapAgain: 'Tap again, or press Build', missing: 'Missing', newGameConfirm: 'The current game will be lost. Are you sure?', sure: 'Are you sure?',
+    tapToPlace: 'Tap the map to choose a spot', clickToPlace: 'Click to build. R rotates', clickToPlaceFixed: 'Click to build', noSpot: 'No free space around here', tapAgain: 'Tap again, or press Build', missing: 'Missing', newGameConfirm: 'The current game will be lost. Are you sure?', sure: 'Are you sure?',
     
     stop: 'Stop', resume: 'Resume', every: 'every {n} s', settings: 'Settings', language: 'Language', controls: 'Controls',
     zoomIn: 'Zoom in', zoomOut: 'Zoom out', home: 'Go to the town hall', showMe: 'Show in the menu', seeMap: 'See on the map',
@@ -216,6 +219,11 @@ export function t(k: Key, vars?: Record<string, string | number>): string {
 }
 /** Nome da terra de um jogador da sala: o que ele escreveu ou, sem isso, a letra do sítio. */
 export const landName = (seat: number, land: string) => land || t('landNone', { l: seatLetter(seat) });
+/** Nomes próprios que não se traduzem: as vilas do outro lado da raia. As atalaias têm nome nos textos (p_<id>). */
+const places = new Map<string, string>();
+export function namePlaces(list: { id: string; name: string }[]) { places.clear(); for (const p of list) places.set(p.id, p.name); }
+export const place = (id: string) => places.get(id) ?? tk('p_' + id);
+export const isTown = (id: string) => places.has(id);
 /** Para chaves construídas em tempo de execução (ex.: 'b_' + tipo). */
 export function tk(k: string, vars?: Record<string, string | number>): string { return t(k as Key, vars); }
 export function getLang() { return lang; }
