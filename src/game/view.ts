@@ -17,6 +17,7 @@ import { CELL } from '../sim/grid';
 import { idleMatrix, popScale, walkMatrix } from './motion';
 import { Puffs, ResourcePops, puffTexture } from './pops';
 import { Troops } from './troops';
+import { Caravans } from './caravans';
 import { Ramparts } from './ramparts';
 import type { Flags } from '../flags';
 import type { HouseKit } from '../models';
@@ -71,6 +72,7 @@ export class GameView {
   private carriers: Mesh; private cargo: Mesh;
   readonly ramparts: Ramparts;
   readonly troops: Troops;
+  readonly caravans: Caravans;
   private border?: LinesMesh;
   private posts?: Mesh;
   private borderKey = '';
@@ -109,7 +111,8 @@ export class GameView {
     this.pads.onRoad = (x, z) => roads.near(x, z);
     this.pads.onChange = (x, z, r) => { roads.redrape(x, z, r); this.ramparts?.redrape(); };
     this.ramparts = new Ramparts(scene, fort, look, game, (x, z) => this.ground(x, z), flags, this.puffs, veg);
-    this.troops = new Troops(scene, look, game, (x, z) => roads.heightAt(x, z), this.puffs, this.ramparts);
+    this.troops = new Troops(scene, look, game, (x, z) => roads.heightAt(x, z), this.puffs, this.ramparts, roads.vide);
+    this.caravans = new Caravans(scene, look, game, roads.vide, (x, z) => roads.heightAt(x, z));
     roads.onPath = (x, z, r) => this.veg?.clearAround(x, z, r); // o caminho abre clareira
     const ground = { heightAt: (x: number, z: number) => this.ground(x, z) };
     this.animals = new Animals(scene, ground, look);
@@ -459,6 +462,8 @@ export class GameView {
     }
     this.carriers.thinInstanceCount = n; this.carriers.thinInstanceBufferUpdated('matrix'); this.carriers.thinInstanceBufferUpdated('tint');
     this.cargo.thinInstanceCount = k; this.cargo.thinInstanceBufferUpdated('matrix');
+
+    this.caravans.sync(this.dtFig, this.figScale);
 
     // Em casa, a tropa forma ao lado do quartel; enquanto não há, ao lado da Câmara.
     const c = s.buildings.find(b => b.type === 'quartel' && b.built >= 1) ?? this.game.hall;

@@ -1,6 +1,7 @@
 import { cellOf } from '../sim/grid';
 import type { Building, Game, GameEvent } from '../sim/game';
 import type { Sound } from '../audio/sound';
+import type { Caravans } from './caravans';
 import type { Animals } from './animals';
 import type { Fx } from './sparks';
 import type { GameView } from './view';
@@ -12,10 +13,10 @@ const HOUR = 170;
 /** Liga o que se passa no jogo aos sons: ferramentas, obras, bichos, sinos e batalha. */
 export class Soundscape {
   private beast = 3; private mill = 1; private hammer = 0; private hour = 60; private rooster = 14; private stork = 8;
-  private coins = 0;
+  private coins = 0; private bells = 1; private caravans: Caravans;
 
   constructor(private sound: Sound, private game: Game, view: GameView, private animals: Animals, private cam: { target: { x: number; z: number }; radius: number; alpha: number }) {
-    this.coins = game.s.stock.moeda;
+    this.coins = game.s.stock.moeda; this.caravans = view.caravans;
     view.onStrike = (fx, x, z) => sound.play(TOOL[fx], x, z);
     view.troops.onHit = (x, z, what) => {
       if (what === 'arrow') sound.play('seta', x, z);
@@ -33,7 +34,9 @@ export class Soundscape {
       case 'raidFight': sound.play('grito', r.x, r.z); break;
       case 'raidRepelled': sound.play('viva', this.cam.target.x, this.cam.target.z); sound.cue('goal'); break;
       case 'raidWon': sound.play('desabar', this.cam.target.x, this.cam.target.z); sound.cue('lost'); break;
-      case 'built': sound.cue('built'); break;
+      case 'built': case 'trip': sound.cue('built'); break;
+      case 'friend': sound.cue('goal'); break;
+      case 'ask': for (const k of [0, 1]) sound.play('sineta', h.x, h.z, 0.5, k * 0.7); break;
       case 'goal': case 'walled': sound.cue('goal'); break;
       case 'victory': sound.cue('victory'); for (let i = 0; i < 6; i++) sound.play('sino', this.cam.target.x, this.cam.target.z, 0.7, 0.4 + i * 1.3); break;
     }
@@ -61,6 +64,10 @@ export class Soundscape {
         else if (s.wallQueue.length && !game.walls.waiting) { const c = game.grid.center(...cellOf(s.wallQueue[0])); sound.play('pedra', c.x, c.z, 0.8); }
       }
       if ((this.mill -= dt) < 0) { this.mill = 2.4 + Math.random() * 1.6; const b = any(done('moinho').filter(q => q.working)); if (b) sound.play('ranger', b.x, b.z, 0.6 + Math.random() * 0.4); }
+      if ((this.bells -= dt) < 0) {
+        this.bells = 1.3 + Math.random();
+        const q = any(s.trade.trips); if (q) { const p = this.caravans.lead(q.t); sound.play('chocalho', p.x, p.z, q.ready ? 0.9 : 0.3); }
+      }
       if ((this.rooster -= dt) < 0) { this.rooster = 35 + Math.random() * 50; const b = any(done('quinta')); if (b) sound.play('galo', b.x, b.z); }
       if ((this.stork -= dt) < 0) { this.stork = 25 + Math.random() * 40; const b = any([...done('igreja'), ...done('camara')]); if (b) sound.play('cegonha', b.x, b.z); }
     }

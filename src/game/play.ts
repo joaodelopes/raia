@@ -10,6 +10,7 @@ import { Birds, Butterflies } from './birds';
 import { Flags } from '../flags';
 import { Hud, type HudSettings, type Tool } from './hud';
 import { stronger, type Fix } from '../sim/advice';
+import { TRADE } from '../sim/trade';
 import { Sound } from '../audio/sound';
 import { Soundscape } from './soundscape';
 import { GOALS } from '../sim/goals';
@@ -132,6 +133,15 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
     onTool: (what, mode) => startTool(what, mode),
     onTrace: () => drawTrace(),
     onFix: f => fix(f),
+    onTrade(what, id) {
+      const T = game.trade, q = T.s.trips.find(o => o.deal === id && !o.ready);
+      if (what === 'send') { if (q) T.unload(q.id); else T.send(id!); }
+      else if (what === 'repeat') T.s.repeat = T.s.repeat === id ? null : id!;
+      else if (what === 'gift') { if (!T.gift()) hud.toast(t('ev_gift', { n: TRADE.gift.friend }), 'good'); }
+      else if (what === 'help') { if (!T.help()) hud.toast(t('ev_help', { n: TRADE.ask.friend }), 'good'); }
+      else truce();
+      save();
+    },
     onTurn: () => turnGhost(),
     onConfirm: () => build(),
     onCancel: stopPlacing,
@@ -145,11 +155,14 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
     onRaid: () => seeRaid()
   }, { ...settings, sound });
   const seeRaid = () => { const r = game.s.raids[0]; if (r) rig.flyTo(new Vector3(r.x, terrain.heightAt(r.x, r.z), r.z), r.fight ? 90 : 220); };
+  const truce = () => { if (!game.trade.makeTruce()) hud.toast(t('ev_truce', { m: TRADE.truce.seconds / 60 }), 'good'); };
   /** Botão de um aviso: faz (ou mostra) o que resolve o problema. */
   const fix = (f: Fix) => {
     if (f.kind === 'build') startPlacing(f.type);
     else if (f.kind === 'wall') { startTool('muralha', 'make'); home(); }
     else if (f.kind === 'raid') seeRaid();
+    else if (f.kind === 'trade') hud.openTrade();
+    else if (f.kind === 'truce') { truce(); hud.update(); }
     else {
       const b = game.s.buildings.find(q => q.id === f.id);
       if (!b) return;
@@ -313,6 +326,11 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, marvao
           hud.toast(e.targetType === 'camara' ? t('ev_lostHall', v) : e.targetType === 'muralha' ? t('ev_breach', v) : t('ev_lost', { ...v, b: name(e.targetType) }), 'bad', stronger(game));
           break;
         }
+        case 'trip': hud.toast(t('ev_trip', { x: Object.entries(e.get).map(([r, n]) => `${n} ${tk('r_' + r).toLowerCase()}`).join(', ') }), 'good'); break;
+        case 'friend': hud.toast(`${tk('ev_friend_' + e.level)} ${tk('perk_' + e.level)}.`, 'gold'); break;
+        case 'ask': hud.toast(t('ev_ask', { n: e.n, r: tk('r_' + e.res).toLowerCase() }), 'info', { why: '', fix: { kind: 'trade' } }); break;
+        case 'askGone': hud.toast(t('ev_askGone')); break;
+        case 'truceOver': hud.toast(t('ev_truceOver'), 'bad'); break;
         case 'walled': hud.toast(t('ev_walled', { n: e.n }), 'gold'); break;
         case 'built': hud.toast(t('ev_built', { b: name(e.type) }), 'good'); break;
         case 'recruited': hud.toast(t('ev_recruit', { n: e.soldiers })); break;

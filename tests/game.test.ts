@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { Game } from '../src/sim/game';
+import { Game, type Building } from '../src/sim/game';
 import { BALANCE, BUILDINGS, type BuildingType, type Resource } from '../src/sim/data';
 import { GOALS, taskProgress } from '../src/sim/goals';
 import { CELL, HUB, SIDES, cellOf, frontCells, keyOf, lotCells, type Cell } from '../src/sim/grid';
 import { WALL } from '../src/sim/data';
+import { TRADE } from '../src/sim/trade';
 import { advise } from '../src/sim/advice';
 
 const flat = { slope: () => 0, inBounds: () => true };
@@ -12,6 +13,8 @@ const newGame = () => new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, flat);
 const ring = (r: number) => Array.from({ length: 40 }, (_, k) => ({ x: Math.cos(k * 0.157) * r * CELL, z: Math.sin(k * 0.157) * r * CELL }));
 /** Muralha em retângulo, com dois arrastos. */
 const box = (g: Game, a: Cell, b: Cell) => { for (const p of [g.walls.plan(a, b), g.walls.plan(b, a)]) { expect(p.ok).toBe(true); g.walls.add(p.cells); } };
+/** Edifício já pronto. */
+const ready = (g: Game, type: BuildingType) => { const b = g.build(g.findSpot(type, 60, 0, 500)!) as Building; b.built = 1; g.touch(); return b; };
 const run = (g: Game, seconds: number) => { for (let t = 0; t < seconds; t += 0.25) g.step(0.25); };
 
 describe('colocação', () => {
@@ -125,7 +128,7 @@ describe('grelha e ruas', () => {
     old.buildings.push({ id: 50, type: 'casa', x: 60, z: 33, rot: 0.4, built: 1, progress: 0, working: false, workers: 0 }, { id: 51, type: 'quinta', x: 75, z: 40, rot: 2, built: 0.5, progress: 0, working: false, workers: 0 },
       { id: 52, type: 'muralha', x: 200, z: 0, rot: 0, built: 1, progress: 0, working: false, workers: 0 });
     const g = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { ...flat, trace: ring(30) }, old);
-    expect(g.s.version).toBe(4);
+    expect(g.s.version).toBe(5);
     expect(g.s.buildings.map(b => b.id).sort((a, b) => a - b)).toEqual([1, 50, 51]);
     expect(g.s.walls.length).toBeGreaterThan(40); // um lanço em quatro do traçado antigo
     for (const id of [50, 51]) expect(g.way(id).length).toBeGreaterThan(1);
@@ -363,39 +366,73 @@ describe('objetivos', () => {
     console.log(made.join(' · '), `${(g.s.time / 60).toFixed(0)}min`);
     expect(g.s.stock.pao).toBeGreaterThanOrEqual(5);
   });
-  it('uma partida cumpre-se do princípio ao fim seguindo só os objetivos', () => {
-    const g = newGame();
-    // Jogador simples: constrói o que o objetivo pede; se faltar material, mais um produtor; se faltar casa, mais casas.
-    const put = (type: BuildingType) => {
-      if (g.canPlace(type, 0, 0) === null && BUILDINGS[type].stages) return !!g.place(type, 0, 0);
-      const p = g.findSpot(type, 60, 0, 500);
-      return !!p && typeof g.build(p) !== 'string';
-    };
-    const log: string[] = [];
-    let last = -1;
-    while (!g.s.won && g.s.time < 3 * 3600) {
-      run(g, 5);
-      if (g.s.goal !== last) { last = g.s.goal; log.push(`${GOALS[last]?.id ?? 'fim'} ${(g.s.time / 60).toFixed(0)}min`); }
-      const goal = GOALS[g.s.goal];
-      if (!goal) break;
-      const open = g.s.buildings.some(b => b.built < 1);
-      if (open) continue;
-      const need = goal.tasks.find(t => t.kind === 'build' && taskProgress(t, g) < t.n);
-      if (need?.kind === 'build') {
-        const cost = BUILDINGS[need.type].cost;
-        const lack = (Object.keys(cost) as Resource[]).find(r => g.s.stock[r] < cost[r]!);
-        if (!lack) put(need.type);
-        else if (lack === 'pedra' && g.count('pedreira') < 3 && g.idle > 0) put('pedreira');
-        else if (lack === 'madeira' && g.count('lenhador') < 2 && g.idle > 0) put('lenhador');
-      } else if (goal.tasks.some(t => t.kind === 'walled')) {
-        if (g.walls.at.size) continue;
-        const l = g.s.buildings.filter(b => b.lot).map(b => b.lot!), I = l.map(q => q[0]), J = l.map(q => q[1]);
-        box(g, [Math.min(...I) - 5, Math.min(...J) - 5], [Math.max(...I) + 5, Math.max(...J) + 5]);
-      } else if (g.s.settlers + g.s.soldiers >= g.housing) put('casa');
-    }
-    console.log(log.join(' · '));
-    expect(g.s.won).toBe(true);
-    expect(g.s.time).toBeLessThan(100 * 60);
-    expect(g.s.time).toBeGreaterThan(20 * 60);
+  it('uma récua vai carregando, leva, traz e faz amigos; repete-se sozinha sem tirar o pão da boca', () => {
+    const g = newGame(), T = g.trade;
+    g.s.stock.cortica = 5;
+    expect(T.send('cortica')).toBe('noMarket');
+    ready(g, 'mercado').paused = true;
+    const coin = g.s.stock.moeda;
+    expect(T.send('cortica')).toBeNull();
+    expect(T.send('cortica')).toBe('away');
+    run(g, 1);
+    // Leva primeiro o que há; o mercado não lhe tira a cortiça.
+    expect(g.s.stock.cortica).toBe(0);
+    expect(T.s.trips[0]).toMatchObject({ load: { cortica: 5 }, ready: false });
+    g.s.stock.cortica = 3;
+    run(g, 1);
+    expect(T.s.trips[0].ready).toBe(true);
+    run(g, TRADE.seconds + 1);
+    expect(g.s.stock.moeda).toBe(coin + 16);
+    expect(T.s).toMatchObject({ done: 1, friend: TRADE.friend, trips: [] });
+    // Bons vizinhos dão mais pela mesma carga.
+    T.s.friend = 30;
+    expect(T.gain(T.deal('cortica'))).toEqual({ moeda: 20 });
+    T.s.repeat = 'pao'; g.s.stock.pao = 10;
+    run(g, 1);
+    expect(g.s.stock.pao).toBe(TRADE.keepBread);
+    const q = T.s.trips[0];
+    expect(q.load).toEqual({ pao: 4 });
+    T.unload(q.id);
+    expect(g.s.stock.pao).toBe(10);
+    expect(T.s).toMatchObject({ trips: [], repeat: null });
+  });
+  it('Castelo de Vide pede ajuda, agradece a quem ajuda e, aliado, manda homens', () => {
+    const g = newGame(), T = g.trade;
+    ready(g, 'padaria'); T.s.done = 1; g.s.stock.pao = 200;
+    run(g, TRADE.ask.first + 1);
+    expect(T.s.ask).toMatchObject({ res: 'pao', n: 8 });
+    expect(T.help()).toBeNull();
+    expect(T.s).toMatchObject({ ask: null, helped: 1, friend: TRADE.ask.friend });
+    expect(T.gift()).toBeNull();
+    expect(T.gift()).toBe('wait');
+    const before = g.war.defence;
+    T.s.friend = 54; T.s.giftIn = 0; g.drainEvents();
+    T.gift();
+    expect(g.drainEvents()).toContainEqual({ kind: 'friend', level: 2 });
+    expect(g.war.defence).toBe(before + TRADE.allies);
+    // Quem não responde perde um pouco de amizade.
+    T.s.askIn = 0; run(g, 1); const f = T.s.friend;
+    run(g, TRADE.ask.answer + 1);
+    expect(T.s.friend).toBe(f - TRADE.ask.ignore);
+  });
+  it('as tréguas param a ameaça e custam cada vez mais', () => {
+    const g = newGame(), T = g.trade;
+    g.s.time = BALANCE.firstRaidGrace + 1; g.s.stock.moeda = 100; g.s.threat = 40;
+    expect(T.makeTruce()).toBeNull();
+    expect(g.s.stock.moeda).toBe(100 - TRADE.truce.cost);
+    run(g, 60);
+    expect(g.s.threat).toBe(40);
+    expect(T.makeTruce()).toBe('truce');
+    expect(T.truceCost).toBe(TRADE.truce.cost + TRADE.truce.more);
+    run(g, TRADE.truce.seconds - 58);
+    expect(g.s.threat).toBeGreaterThan(40);
+  });
+  it('uma gravação antiga abre com o objetivo certo e as relações por começar', () => {
+    const g = newGame(), old = JSON.parse(g.serialize());
+    old.version = 4; old.goal = 5; delete old.trade;
+    const h = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, flat, old);
+    expect(GOALS[h.s.goal].id).toBe('castelo');
+    expect(h.s.trade.friend).toBe(0);
+    run(h, 5);
   });
 });

@@ -38,6 +38,9 @@ export const UI = {
   warn: line('M12 4 2.5 20h19ZM12 10v4.5M12 17.3v.2'),
   road: line('M7 21 9.5 3M17 21 14.5 3M12 4.5v2.5M12 10.5v3M12 17v3'),
   wall: line('M3 21V8h3v2.5h3V8h6v2.5h3V8h3v13ZM3 14.5h18M9 14.5V21M15 14.5V21'),
+  hands: line('M2.5 8.5 7 6l4 1.5M21.5 8.5 17 6l-4.5 1L8.8 10.4c.8 1.6 2.6 1.6 4 .4l1.2-.8 5 4.6c.9.9-.4 2.4-1.5 1.6M2.5 15.5l3 .5 4.6 3.6c1 .7 2.2-.2 1.8-1.2 1.2.6 2.6-.4 2-1.6 1.3.4 2.4-.9 1.8-2'),
+  again: line('M4 12a8 8 0 0 1 13.7-5.6L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.7 5.6L4 15.5M4 20v-4.5h4.5'),
+  gift: line('M4 11h16v9.5H4ZM3 7.5h18V11H3ZM12 7.5v13M12 7.5C8 7.5 7 3 9.5 3S12 7.5 12 7.5 12 3 14.5 3s1.5 4.5-2.5 4.5'),
   mouse: line('M12 3a6 6 0 0 0-6 6v6a6 6 0 0 0 12 0V9a6 6 0 0 0-6-6ZM12 3v7M6 10h12'),
   pause: svg('<rect x="6" y="5" width="4" height="14" rx="1.3" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1.3" fill="currentColor"/>'),
   play: svg('<path d="M7.5 5.2v13.6c0 .8.9 1.3 1.6.8l10-6.8c.6-.4.6-1.2 0-1.6l-10-6.8c-.7-.5-1.6 0-1.6.8Z" fill="currentColor"/>')

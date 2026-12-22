@@ -103,6 +103,13 @@ const pics = await page.evaluate(async () => {
     out[name] = await cutout();
     for (const m of on) m.layerMask = 0;
   };
+  // Mula de almocreve, para o separador dos vizinhos.
+  const mule = view.caravans.mule;
+  mule.thinInstanceSetBuffer('matrix', new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), 16, true); mule.thinInstanceSetBuffer('tint', new Float32Array([0.2, 0.5, 0.75]), 3, true);
+  mule.thinInstanceRefreshBoundingInfo(true); mule.layerMask = MASK;
+  frame([mule], -0.55, 1.2, 1.2);
+  out.mula = await cutout();
+  mule.layerMask = 0;
   await group('castelo', castle, () => true, Math.atan2(towns[0].castle.az, towns[0].castle.ax) + 0.45, 1.5);
   await group('muralha', view.ramparts.meshes, (x, z) => Math.hypot(x - g.x, z - g.z) < 19, out0 + 0.5, 1.25);
   return out;

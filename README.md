@@ -10,6 +10,8 @@ Estado: **passo 3 — fatia jogável de Marvão** (em curso). Por cima do protó
 - pressão de Castela: medidor de ameaça e incursões vindas de nascente; a tropa sai do quartel, forma à porta da muralha ou à frente do alvo e a luta vê-se homem a homem
 - muralhas desenhadas à mão na grelha, como as estradas (ou o traçado verdadeiro de Marvão com um botão); só protegem quando dão a volta
 - avisos com a causa e um botão que resolve
+- vizinhos: récuas de mulas pela estrada de Castelo de Vide, amizade, pedidos de ajuda, aliados na luta e tréguas compradas a Castela
+- três maneiras de ganhar, à escolha: pelas armas, pela moeda ou pela palavra
 - território com fronteira, colocação com fantasma (verde/vermelho), menu tátil, pausa e velocidades, gravação automática no dispositivo
 
 Atalhos de teclado: `B` construir, `Espaço` pausa, `Enter` confirmar, `Esc` cancelar.
@@ -31,15 +33,17 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | Ficheiro | O quê |
 | --- | --- |
 | `src/sim/` | Simulação pura (sem Babylon): dados do jogo, economia, população, incursões; gravável em JSON |
-| `src/sim/goals.ts` | Os objetivos da partida, por ordem: das primeiras oficinas ao castelo, às muralhas e às incursões repelidas (o teste joga uma partida inteira só com eles) |
+| `src/sim/goals.ts` | Os objetivos da partida, por ordem: das primeiras oficinas ao castelo e às muralhas, com três caminhos para o fim: armas, moeda ou palavra (os testes jogam uma partida inteira por cada um) |
 | `src/sim/walls.ts` | Muralhas livres: troços na grelha, portas onde uma rua atravessa a direito, o que fica lá dentro, a obra pedra a pedra e o traçado histórico |
 | `src/sim/war.ts` | Incursões e tropa: caminho à volta das muralhas até ao alvo ou à porta, luta com baixas ao longo do tempo, brecha na porta |
+| `src/sim/trade.ts` | Comércio e diplomacia com Castelo de Vide: negócios, carga e viagem das récuas, amizade, presentes, pedidos, aliados e tréguas com Castela |
 | `src/sim/advice.ts` | Avisos: o problema, porque acontece e o que o resolve (construir, retomar, mudar um colono, ver no mapa) |
 | `src/game/` | Modelos dos edifícios, desenho do estado, interface e controlo (toques, colocação, gravação) |
 | `src/game/hud.ts`, `src/game/icons.ts` | Interface: recursos, objetivos com o próximo passo, conselhos, menu de construção com miniaturas, edifício escolhido, definições, abertura e vitória; símbolos em SVG |
 | `src/sim/grid.ts` | A grelha de 7 m, alinhada com a Câmara e o castelo: lotes dos edifícios (frente, fundo, porta, quatro rotações) e caminhos em ângulo reto |
 | `src/game/ramparts.ts` | Desenho das muralhas livres com os módulos do Blender: panos, cubelos nos cantos, torres às portas, bandeiras e obra em curso |
-| `src/game/troops.ts` | Tropa e castelhanos à vista: coluna em marcha, linhas na luta, besteiros nas torres com setas, quem cai, a fuga e a festa |
+| `src/game/troops.ts` | Tropa e castelhanos à vista: coluna em marcha, linhas na luta, besteiros nas torres com setas, quem cai, a fuga e a festa; os aliados chegam pela estrada com pendões verdes |
+| `src/game/caravans.ts` | Récuas de mulas à vista: esperam carga à porta da Câmara, saem pela porta da vila e seguem a estrada de Castelo de Vide |
 | `src/audio/` | Som sem ficheiros: `samples.ts` calcula os sons e os instrumentos (sino, ferramentas, bichos, batalha, viola, flauta, coro), `music.ts` tem as peças escritas em notas e `sound.ts` mistura tudo com Web Audio, pela distância à câmara |
 | `src/game/soundscape.ts` | Liga o jogo aos sons: golpes das ferramentas, obras, rebate da Câmara, horas na igreja, luta |
 | `src/roads.ts` | Ruas e estradas: as da vila seguem a grelha; as estradas reais saem pelas portas e, fora do território, seguem o relevo |
@@ -72,7 +76,7 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `public/models/casa_*` | Casas alentejanas modeladas no Blender por `tools/blender/casas.py`: telha de canudo uma a uma, molduras, portadas e chaminé, cozidas (cor, sombra e relevo) para uma malha leve |
 | `public/models/forte_*` | Muralhas e castelo em módulos de `tools/blender/muralhas.py` (pano com adarve e ameias, cubelo, torre com balcão de matacães, torre de menagem, porta em arco quebrado), com cantaria de granito cozida; o jogo junta-os ao longo das muralhas, em degraus a seguir o relevo |
 | `public/models/arv_*`, `copa.jpg`, `casca.jpg` | Árvores de desenho animado de `tools/blender/copas.py` (copas em bolas de folhagem, com luz e sombra pintadas nos vértices; usa funções de `arvores.py`) e casca de `tools/blender/folhas.py` |
-| `public/models/edif_*`, `edificios.json` | Tudo o resto, de `tools/blender/edificios.py` (com peças comuns em `geo2.py`): igreja e cisterna de Marvão, os edifícios do jogador (Casa da Câmara com torre do relógio, lenhador, pedreira, quinta, moinho com velas que giram, padaria com forno, corticeiro, mercado com pelourinho, armeiro, quartel, torre), as pessoas (colono, soldado da Ordem de Cristo, castelhano, carregador), os bichos (porco preto, ovelha merina, galinha), o marco da fronteira com a bandeira, estevas em flor e penedos de granito, os trabalhadores (obreiro, recruta, mulher com cesto e braços com machado, marreta, martelo, enxada, pá e lança), a horta com cerca e espantalho, o curral com alpendre e manjedoura e a cegonha a voar |
+| `public/models/edif_*`, `edificios.json` | Tudo o resto, de `tools/blender/edificios.py` (com peças comuns em `geo2.py`): igreja e cisterna de Marvão, os edifícios do jogador (Casa da Câmara com torre do relógio, lenhador, pedreira, quinta, moinho com velas que giram, padaria com forno, corticeiro, mercado com pelourinho, armeiro, quartel, torre), as pessoas (colono, soldado da Ordem de Cristo, castelhano, carregador), os bichos (porco preto, ovelha merina, galinha, mula de carga), o marco da fronteira com a bandeira, estevas em flor e penedos de granito, os trabalhadores (obreiro, recruta, mulher com cesto e braços com machado, marreta, martelo, enxada, pá e lança), a horta com cerca e espantalho, o curral com alpendre e manjedoura e a cegonha a voar |
 | `public/models/seara.*` | Textura de seara que se repete (espigas, papoilas e centáureas), cozida por `edificios.py` e estendida sobre o relevo à volta das quintas |
 
 ## Jogar num link

@@ -80,6 +80,9 @@ export class Roads {
   /** Por onde passa uma estrada nova (cortar árvores e muros). */
   onPath?: (x: number, z: number, r: number) => void;
 
+  /** Da Câmara à estrada de Castelo de Vide, até onde ela sai do território. */
+  vide!: Route;
+
   constructor(private scene: Scene, private terrain: Terrain, private look: Look, private towns: Settlement[]) {
     this.home = towns[0];
     this.ground = (x, z) => terrain.heightAt(x, z);
@@ -117,12 +120,13 @@ export class Roads {
       if (hall.has(k) || castleDistance(mar, x, z) < 9 || wallDistance(mar, x, z) < 7) return Infinity;
       return terrain.water && terrain.water.distToWater(x, z) < 6 ? 12 : 1;
     };
-    const ends = new Map<Gate, Cell>();
+    const ends = new Map<Gate, Cell>(), inner = new Map<Gate, Cell[]>();
     for (const g of mar.gates) {
       const [gi, gj] = G.cellAt(g.x, g.z), [ox, oz] = G.local(G.x0 + g.ox, G.z0 + g.oz);
       const [di, dj]: Cell = Math.abs(ox) > Math.abs(oz) ? [Math.sign(ox), 0] : [0, Math.sign(oz)];
       const inside: Cell = [gi - di * 2, gj - dj * 2], path = findPath([0, -3], inside, { cost, height, turn: 9, margin: 14, min: 0.35 });
       for (const q of path ?? []) net.add(keyOf(...q));
+      inner.set(g, [...(path ?? []), ...[-1, 0, 1, 2].map((k): Cell => [gi + di * k, gj + dj * k])]);
       for (let k = -2; k <= 3; k++) net.add(keyOf(gi + di * k, gj + dj * k));
       ends.set(g, [gi + di * 3, gj + dj * 3]);
     }
@@ -131,6 +135,8 @@ export class Roads {
       const start = ends.get(g)!, from = G.center(...start), far = this.wide(from, 'ox' in to ? { x: to.x + to.ox * 7, z: to.z + to.oz * 7 } : to) ?? [];
       const out = far.findIndex(p => Math.hypot(p.x - h.x, p.z - h.z) > GRID_REACH);
       const path = out > 0 ? findPath(start, G.cellAt(far[out].x, far[out].z), { cost, height, turn: 5, margin: 40, stride: 3, min: 0.35 }) : null;
+      const seen = [...inner.get(g)!, ...(path ?? [start])].map(q => G.center(...q));
+      this.vide ??= new Route([this.hub, ...seen.filter((p, i) => !i || Math.hypot(p.x - seen[i - 1].x, p.z - seen[i - 1].z) > 0.1)]);
       if (!path) { this.trunk(from, to, []); return; }
       for (const q of path) net.add(keyOf(...q));
       const line = path.filter((_, i) => i % 2 === 0 || i === path.length - 1).map(q => G.center(...q));

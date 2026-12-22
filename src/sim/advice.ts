@@ -6,7 +6,9 @@ export type Fix =
   | { kind: 'build'; type: BuildingType }
   | { kind: 'look' | 'resume' | 'move'; id: number }
   | { kind: 'wall' }
-  | { kind: 'raid' };
+  | { kind: 'raid' }
+  | { kind: 'trade' }
+  | { kind: 'truce' };
 export type Vars = { b?: BuildingType; c?: BuildingType; r?: Resource; n?: number; d?: number };
 /** Porque é que uma coisa não anda, e como se resolve. Os textos estão em i18n (w_<why>). */
 export interface Cause { why: string; vars?: Vars; fix?: Fix }
@@ -89,7 +91,13 @@ export function advise(g: Game): Advice[] {
   if (s.stock.pao < 1) out.push({ id: 'hunger', bad: true, ...bread(g) });
   else if (s.stock.pao < 5) { const c = bread(g); if (c.why !== 'breadWay' && c.why !== 'soldiersEat') out.push({ id: 'bread', bad: true, ...c }); }
   const next = war.next;
-  if (!raid && next.seconds < 150 && war.defence * 0.75 < next.strength) out.push({ id: 'weak', title: { n: next.strength, d: Math.floor(war.defence) }, bad: true, ...stronger(g) });
+  if (!raid && next.seconds < 150 && war.defence * 0.75 < next.strength) {
+    // Já não há tempo para obras: se houver moeda, compram-se tréguas.
+    const peace = next.seconds < 100 && g.trade.truceError() === null;
+    out.push({ id: 'weak', title: { n: next.strength, d: Math.floor(war.defence) }, bad: true, ...(peace ? { why: 'truce', vars: { n: g.trade.truceCost }, fix: { kind: 'truce' } as Fix } : stronger(g)) });
+  }
+  const ask = s.trade.ask;
+  if (ask) out.push({ id: 'ask', title: { n: ask.n, r: ask.res }, bad: false, why: g.trade.helpError() ? 'askLack' : 'askHave', fix: { kind: 'trade' } });
   if (s.goal > 0 && full(g)) out.push({ id: 'houses', bad: false, ...make(g, 'casa', 'house') });
   for (const r of ['madeira', 'pedra'] as const) if (s.stock[r] < 3 && !g.count(maker(r), false)) out.push({ id: 'none', title: { r }, bad: true, ...make(g, maker(r)) });
   for (const b of s.buildings) {

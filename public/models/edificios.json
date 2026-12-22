@@ -253,5 +253,10 @@
   "i": 43,
   "name": "camara",
   "tris": 3397
+ },
+ {
+  "i": 44,
+  "name": "mula",
+  "tris": 636
  }
 ]

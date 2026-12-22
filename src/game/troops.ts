@@ -1,8 +1,9 @@
-import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial } from '@babylonjs/core';
+import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial, VertexData } from '@babylonjs/core';
 import { BALANCE } from '../sim/data';
 import type { Game } from '../sim/game';
 import { standing, type Raid } from '../sim/war';
 import type { Look } from '../look';
+import type { Route } from '../roads';
 import { figureModel } from './models';
 import { idleMatrix, walkMatrix } from './motion';
 import type { Puffs } from './pops';
@@ -31,12 +32,14 @@ export class Troops {
   private arrows: Arrow[] = [];
   private raids = new Map<number, Man[]>();
   private soldiers: Man[] = [];
+  /** Os homens de Castelo de Vide, com pendões verdes nas lanças. */
+  private allies: Man[] = []; private flag: Mesh; private flagBuf = new Float32Array(16 * 32);
   private bands: Band[] = [];
   private time = 0; private last = -1; private shoot = 0; private dust = 0; private cheerT = 0;
   /** Quem cai, golpes e setas, para o som. */
   onHit?: (x: number, z: number, what: 'sword' | 'arrow' | 'fall') => void;
 
-  constructor(scene: Scene, look: Look, private game: Game, private ground: (x: number, z: number) => number, private puffs: Puffs, private ramparts?: Ramparts) {
+  constructor(scene: Scene, look: Look, private game: Game, private ground: (x: number, z: number) => number, private puffs: Puffs, private ramparts?: Ramparts, private west?: Route) {
     const troop = (tunic: [number, number, number], kind: 'castelhano' | 'soldado') => {
       const mesh = figureModel(scene, tunic, true, kind), buf = new Float32Array(16 * MAX);
       mesh.makeGeometryUnique();
@@ -54,6 +57,12 @@ export class Troops {
     a.thinInstanceSetBuffer('matrix', this.arrowBuf, 16, false);
     a.thinInstanceCount = 0;
     this.arrowMesh = a;
+    const f = new Mesh('pendoes', scene), v = new VertexData(), g = new StandardMaterial('pendoes', scene);
+    v.positions = [0.38, 3.15, 0.12, 0.38, 2.45, 0.12, -0.75, 2.8, 0.12]; v.indices = [0, 1, 2]; v.normals = [0, 0, 1, 0, 0, 1, 0, 0, 1];
+    v.applyToMesh(f); g.diffuseColor = new Color3(0.12, 0.62, 0.22); g.emissiveColor = new Color3(0.05, 0.3, 0.1); g.specularColor = Color3.Black(); g.backFaceCulling = false;
+    f.material = g; f.isPickable = false; f.alwaysSelectAsActiveMesh = true;
+    f.thinInstanceSetBuffer('matrix', this.flagBuf, 16, false); f.thinInstanceCount = 0;
+    this.flag = f;
   }
 
   /** Vitória: saltam de contentes. */
@@ -89,7 +98,7 @@ export class Troops {
   }
 
   /** Cada um corre para o seu lugar. */
-  private steer(men: Man[], slots: Slot[], dt: number, speed: number) {
+  private steer(men: Man[], slots: Slot[], dt: number, speed: number, jump = true) {
     let n = 0;
     for (const m of men) {
       if (m.down) { m.down += dt; continue; }
@@ -97,7 +106,7 @@ export class Troops {
       if (!q) continue;
       const dx = q.x - m.x, dz = q.z - m.z, d = Math.hypot(dx, dz), up = q.y ?? 0;
       m.up += Math.max(-14 * dt, Math.min(14 * dt, up - m.up)); // sobe e desce a escada da torre
-      if (d > 60) { m.x = q.x; m.z = q.z; m.up = up; } // acabado de carregar o jogo
+      if (jump && d > 60) { m.x = q.x; m.z = q.z; m.up = up; } // acabado de carregar o jogo
       const step = Math.min(d, speed * (d > 6 ? 1.9 : 1.15) * dt);
       if (d > 0.02) { m.x += (dx / d) * step; m.z += (dz / d) * step; }
       m.pace = dt > 0 ? m.pace * 0.8 + (d > 0.35 ? 0.2 : 0) : m.pace;
@@ -186,20 +195,27 @@ export class Troops {
     for (const [men] of groups) for (let k = men.length - 1; k >= 0; k--) if (men[k].down >= FALL) men.splice(k, 1);
 
     // A nossa tropa: em casa forma no terreiro; na rua marcha; à porta da muralha divide-se entre as torres e o chão.
-    const n = Math.min(128, s.soldiers), foe = s.raids.find(r => r.fight) ?? s.raids.find(near);
+    const n = Math.min(128, s.soldiers), help = s.raids.length ? this.game.trade.allies : 0, all = n + help, foe = s.raids.find(r => r.fight) ?? s.raids.find(near);
     let ours: Slot[], archers: Slot[] = [];
     const post = foe && army && !army.path.length;
     if (post) {
       const c = this.face(foe!), top = foe!.gate ? this.ramparts?.posts(...foe!.gate) ?? [] : [];
-      archers = top.slice(0, Math.ceil(n / 2)).map(p => ({ x: p.x, z: p.z, y: p.y - this.ground(p.x, p.z), yaw: c.yaw + Math.PI, bow: true }));
-      ours = [...archers, ...this.lines(c.mid, c.yaw + Math.PI, n - archers.length, gap, foe!.gate ? 5 : 7, foe!.gate ? 4.5 : gap * 0.8)];
+      archers = top.slice(0, Math.ceil(all / 2)).map(p => ({ x: p.x, z: p.z, y: p.y - this.ground(p.x, p.z), yaw: c.yaw + Math.PI, bow: true }));
+      ours = [...archers, ...this.lines(c.mid, c.yaw + Math.PI, all - archers.length, gap, foe!.gate ? 5 : 7, foe!.gate ? 4.5 : gap * 0.8)];
     } else if (army) {
       const q = army.path[0], yaw = q ? Math.atan2(q.x - army.x, q.z - army.z) : this.soldiers[0]?.yaw ?? 0;
-      ours = this.column(army, yaw, n, gap);
-    } else ours = Array.from({ length: n }, (_, i) => yard(i));
+      ours = this.column(army, yaw, all, gap);
+    } else ours = Array.from({ length: all }, (_, i) => yard(i));
     this.muster(this.soldiers, ours.length ? ours : [yard(0)], n);
     this.steer(this.soldiers, ours, dt, BALANCE.soldierSpeed);
     this.soldiers = this.soldiers.filter(m => m.down < FALL);
+    // Aliados: chegam pela estrada de Castelo de Vide quando há perigo e voltam por onde vieram.
+    if (this.west) {
+      const far = (i: number): Slot => { const p = this.west!.at(Math.min(1, (170 + i * 3) / this.west!.length)); return { ...p, yaw: p.yaw }; };
+      while (this.allies.length < help) this.allies.push(this.spawn(far(this.allies.length)));
+      this.steer(this.allies, help ? ours.slice(n) : this.allies.map((_, i) => far(i)), dt, BALANCE.soldierSpeed * 1.3, false);
+      if (!help) this.allies = this.allies.filter((m, i) => { const q = far(i); return Math.hypot(m.x - q.x, m.z - q.z) > 3; });
+    }
 
     // Setas: dos besteiros na muralha e das torres de vigia ali perto.
     if (front) {
@@ -208,7 +224,11 @@ export class Troops {
     }
     this.drawArrows(dt);
     this.draw(this.foes, groups, scale);
-    this.draw(this.ours, [[this.soldiers, !!front && !!post]], scale);
+    this.draw(this.ours, [[this.soldiers, !!front && !!post], [this.allies, !!front && !!post]], scale);
+    // Os aliados são os últimos do buffer: o pendão segue a lança de cada um.
+    const total = this.ours.mesh.thinInstanceCount, k = Math.min(32, this.allies.length);
+    this.flagBuf.set(this.ours.buf.subarray((total - k) * 16, total * 16));
+    this.flag.thinInstanceCount = k; this.flag.thinInstanceBufferUpdated('matrix');
   }
 
   /** Meio da luta e rumo dos castelhanos: contra a tropa, contra a porta ou contra o alvo. */

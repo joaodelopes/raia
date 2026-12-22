@@ -1257,6 +1257,53 @@ def ovelha(high, rng):
     return G
 
 
+def mula(high, rng):
+    """Mula de almocreve com albarda, manta às riscas e dois ceirões carregados, virada para +y."""
+    G = Geo()
+    HIDE, DARKH, NOSE, HOOF = (0.62, 0.44, 0.30), (0.26, 0.17, 0.12), (0.93, 0.84, 0.72), (0.17, 0.14, 0.13)
+    STRAW, ROPE, RED, CREAM = (0.90, 0.72, 0.40), (0.62, 0.46, 0.26), (0.80, 0.20, 0.13), (0.98, 0.90, 0.72)
+    n, m = (10, 5) if high else (7, 3)
+    ellipsoid(G, (0, 0, 1.06), 0.34, 0.74, 0.36, ROUGH, HIDE, n, m)
+    ellipsoid(G, (0, 0.5, 1.12), 0.28, 0.34, 0.34, ROUGH, HIDE, n, m)
+    tube(G, (0, 0.62, 1.18), (0, 0.98, 1.66), 0.22, 8 if high else 5, ROUGH, HIDE, r1=0.16)
+    # cabeça grande e orelhas compridas
+    ellipsoid(G, (0, 1.06, 1.74), 0.18, 0.24, 0.2, ROUGH, HIDE, n, m)
+    tube(G, (0, 1.12, 1.70), (0, 1.44, 1.52), 0.15, 8 if high else 5, ROUGH, HIDE, r1=0.125)
+    ellipsoid(G, (0, 1.46, 1.52), 0.135, 0.12, 0.125, ROUGH, NOSE, n, m)
+    for sx in (-1, 1):
+        tube(G, (sx * 0.09, 0.98, 1.88), (sx * 0.17, 0.90, 2.28), 0.065, 6 if high else 4, ROUGH, HIDE, r1=0.02)
+        for sy in (-1, 1):
+            tube(G, (sx * 0.19, sy * 0.46, 0.12), (sx * 0.2, sy * 0.46, 0.95), 0.065, 6 if high else 4, ROUGH, HIDE, r1=0.12)
+            tube(G, (sx * 0.19, sy * 0.46, 0.0), (sx * 0.19, sy * 0.46, 0.13), 0.085, 6 if high else 4, ROUGH, HOOF, r1=0.07)
+    # crina e cauda
+    beam(G, (0, 0.60, 1.44), (0, 0.98, 1.92), 0.07, 0.14, ROUGH, DARKH)
+    tube(G, (0, -0.70, 1.20), (0, -0.92, 0.62), 0.05, 5 if high else 4, ROUGH, DARKH, r1=0.09)
+    # manta às riscas por cima da albarda (a riscada muda de cor de mula para mula)
+    for k, c in enumerate((RED, CREAM, None, CREAM, RED)):
+        y = -0.36 + k * 0.18
+        tube(G, (0, y - 0.092, 1.13), (0, y + 0.092, 1.13), 0.405, 12 if high else 8, TRIM if c is None else ROUGH, c or (0.9, 0.9, 0.9))
+    # ceirões de esparto com a carga: rolos de cortiça de um lado, sacos do outro
+    for sx in (-1, 1):
+        ellipsoid(G, (sx * 0.56, -0.02, 0.98), 0.23, 0.42, 0.34, ROUGH, STRAW, n, m)
+        beam(G, (sx * 0.2, 0.2, 1.52), (sx * 0.74, 0.2, 1.1), 0.05, 0.05, ROUGH, ROPE)
+        beam(G, (sx * 0.2, -0.24, 1.52), (sx * 0.74, -0.24, 1.1), 0.05, 0.05, ROUGH, ROPE)
+    for k in range(3):
+        tube(G, (0.50 + (k % 2) * 0.13, -0.34 + 0.02 * k, 1.30 + 0.13 * (k // 2)), (0.50 + (k % 2) * 0.13, 0.32 + 0.02 * k, 1.30 + 0.13 * (k // 2)), 0.095, 7 if high else 5, ROUGH, (0.76, 0.45, 0.27))
+    for k in range(2):
+        ellipsoid(G, (-0.56, -0.17 + k * 0.33, 1.34), 0.18, 0.18, 0.17, ROUGH, (0.96, 0.90, 0.76), n, m)
+    if high:
+        for sx in (-1, 1):
+            ellipsoid(G, (sx * 0.155, 1.15, 1.80), 0.035, 0.03, 0.045, DARK, (0.03, 0.02, 0.02), 6, 3)
+            ellipsoid(G, (sx * 0.05, 1.575, 1.55), 0.022, 0.012, 0.028, DARK, (0.2, 0.1, 0.09), 6, 3)
+            for k in range(7):
+                a = -0.5 + k * 0.16
+                beam(G, (sx * 0.775, -0.36 + k * 0.11, 0.84), (sx * 0.775, -0.3 + k * 0.11, 1.12), 0.018, 0.03, ROUGH, ROPE)
+        beam(G, (-0.17, 1.22, 1.62), (0.17, 1.22, 1.62), 0.03, 0.05, ROUGH, RED)
+        beam(G, (-0.16, 1.3, 1.72), (0.16, 1.3, 1.72), 0.03, 0.05, ROUGH, RED)
+        for k in range(5): ellipsoid(G, (-0.12 + k * 0.06, 0.93, 1.33 - 0.03 * (2 - abs(k - 2))), 0.03, 0.03, 0.035, ROUGH, (0.95, 0.72, 0.2), 6, 3)
+    return G
+
+
 def galinha(high, rng):
     """Galinha ruiva, virada para +y."""
     G = Geo()
@@ -1727,6 +1774,7 @@ MODELS += [
     ('carroca', carroca, 512, dict(ext=0.06, ray=0.2, wobble=0.0, lean=0.0, bevel=0.02, ao_samples=16)),
     ('laranjeira', laranjeira, 512, dict(ext=0.12, ray=0.35, wobble=0.0, lean=0.0, bevel=0.0, ao_samples=24, cavity=0.3)),
     ('camara', camara, 2048, dict(wobble=0.04, lean=0.003)),
+    ('mula', mula, 512, dict(ext=0.08, ray=0.25, float=True, ao_samples=16)),
 ]
 
 if __name__ == '__main__':

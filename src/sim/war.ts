@@ -47,7 +47,7 @@ export class War {
   get next(): { seconds: number; strength: number } {
     const s = this.game.s;
     return {
-      seconds: Math.max(0, BALANCE.firstRaidGrace - s.time) + (BALANCE.raidAt - s.threat) / this.threatRate,
+      seconds: Math.max(0, BALANCE.firstRaidGrace - s.time, s.trade.truce) + (BALANCE.raidAt - s.threat) / this.threatRate,
       strength: BALANCE.raidBase + BALANCE.raidGrowth * s.raidCount
     };
   }
@@ -70,11 +70,11 @@ export class War {
     return out;
   }
   /** Defesa contra o próximo ataque: a de sempre, mais a muralha se o alvo estiver lá dentro. */
-  get defence() { return this.game.defence + (this.game.walls.shelters(this.target.lot) ? WALL.defence : 0); }
+  get defence() { return this.game.defence + this.game.trade.allies + (this.game.walls.shelters(this.target.lot) ? WALL.defence : 0); }
 
   step(dt: number) {
     const s = this.game.s;
-    if (s.time >= BALANCE.firstRaidGrace && (s.threat += dt * this.threatRate) >= BALANCE.raidAt) { s.threat = 0; this.spawn(); }
+    if (s.time >= BALANCE.firstRaidGrace && !(s.trade.truce > 0) && (s.threat += dt * this.threatRate) >= BALANCE.raidAt) { s.threat = 0; this.spawn(); }
     if (this.seen !== this.game.walls.version) { // a muralha mudou: quem ainda vem a caminho procura outra entrada
       this.seen = this.game.walls.version;
       for (const r of s.raids) if (!r.fight) r.path = undefined;
@@ -148,7 +148,7 @@ export class War {
   /** Começa a luta: a defesa (soldados, torres, castelo, muralha) contra a força da incursão. */
   engage(r: Raid) {
     const s = this.game.s, t = this.at(r.targetId) ?? this.game.hall;
-    const defence = this.game.defence + (r.gate ? WALL.defence : 0) + (t.type === 'camara' ? BUILDINGS.camara.defence! : 0);
+    const defence = this.game.defence + this.game.trade.allies + (r.gate ? WALL.defence : 0) + (t.type === 'camara' ? BUILDINGS.camara.defence! : 0);
     const win = defence * (0.75 + this.rng.next() * 0.5) >= r.strength;
     r.fight = { t: 0, dur: Math.min(18, 7 + r.strength * 0.6), win, lost: Math.min(s.soldiers, win ? Math.floor(r.strength / 3) : Math.ceil(r.strength / 2)), fallen: 0, defence };
     this.game.events.push({ kind: 'raidFight', raidId: r.id });
