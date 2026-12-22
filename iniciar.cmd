@@ -11,7 +11,7 @@ if errorlevel 1 (
 )
 where cloudflared >nul 2>nul
 if errorlevel 1 (
-  echo Sem cloudflared so se joga neste computador e na mesma rede Wi-Fi.
+  echo Sem o cloudflared, joga-se apenas neste computador e na mesma rede Wi-Fi.
   echo Para jogar pela internet:  winget install Cloudflare.cloudflared
 ) else (
   start "Link para os amigos: procura https://...trycloudflare.com" cmd /k cloudflared tunnel --url http://localhost:8080
