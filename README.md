@@ -55,7 +55,7 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `public/tex/*.jpg` | Texturas próprias, desenhadas em código por `tools/textures.py` (que também gera `src/texmeta.ts`) |
 | `public/models/casa_*` | Casas alentejanas modeladas no Blender por `tools/blender/casas.py`: telha de canudo uma a uma, molduras, portadas e chaminé, cozidas (cor, sombra e relevo) para uma malha leve |
 | `public/models/forte_*` | Muralhas e castelo em módulos de `tools/blender/muralhas.py` (pano com adarve e ameias, cubelo, torre com balcão de matacães, torre de menagem, porta em arco quebrado), com cantaria de granito cozida; o jogo junta-os ao longo das muralhas, em degraus a seguir o relevo |
-| `public/models/arv_*`, `folhas.webp`, `casca.jpg` | Árvores de `tools/blender/arvores.py` (ramos que crescem por espécie, oclusão por raios) e folhas e casca de `tools/blender/folhas.py` |
+| `public/models/arv_*`, `copa.jpg`, `casca.jpg` | Árvores de desenho animado de `tools/blender/copas.py` (copas em bolas de folhagem, com luz e sombra pintadas nos vértices; usa funções de `arvores.py`) e casca de `tools/blender/folhas.py` |
 | `public/models/edif_*`, `edificios.json` | Tudo o resto, de `tools/blender/edificios.py` (com peças comuns em `geo2.py`): igreja e cisterna de Marvão, os edifícios do jogador (lenhador, pedreira, quinta, moinho com velas que giram, padaria com forno, corticeiro, mercado com pelourinho, armeiro, quartel, torre), as pessoas (colono, soldado da Ordem de Cristo, castelhano, carregador), os bichos (porco preto, ovelha merina, galinha), o marco da fronteira com a bandeira, estevas em flor e penedos de granito, os trabalhadores (obreiro, recruta, mulher com cesto e braços com machado, marreta, martelo, enxada, pá e lança), a horta com cerca e espantalho, o curral com alpendre e manjedoura e a cegonha a voar |
 | `public/models/seara.*` | Textura de seara que se repete (espigas, papoilas e centáureas), cozida por `edificios.py` e estendida sobre o relevo à volta das quintas |
 
@@ -63,13 +63,14 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 
 Os modelos são gerados por scripts, sem abrir o Blender (o Blender corre como módulo de Python).
 O estilo é o de um livro ilustrado: `STYLE` em `common.py` entorta um pouco as paredes e arredonda as arestas no relevo cozido, e `stylize()` dá o acabamento pintado à mão (cor mais viva, sombra quente, arestas claras e frinchas escuras).
+Ao carregar, `src/caricature.ts` exagera as proporções (paredes a abrir para cima, telhados altos, torres com coroa larga); as medidas no chão ficam iguais.
 
 
 ```sh
 python3 -m venv ~/bpyenv && ~/bpyenv/bin/pip install bpy pillow
 ~/bpyenv/bin/python tools/blender/casas.py     # casas (cerca de 1 min)
-~/bpyenv/bin/python tools/blender/folhas.py    # folhas e casca
-~/bpyenv/bin/python tools/blender/arvores.py   # árvores
+~/bpyenv/bin/python tools/blender/folhas.py    # casca
+~/bpyenv/bin/python tools/blender/copas.py     # árvores (menos de 1 min)
 ~/bpyenv/bin/python tools/blender/muralhas.py  # muralhas e castelo (cerca de 3 min)
 ~/bpyenv/bin/python tools/blender/edificios.py # igreja, cisterna, edifícios, pessoas, estevas, penedos e seara
 RAIA_ONLY=padaria,seara ~/bpyenv/bin/python tools/blender/edificios.py  # só alguns

@@ -1,24 +1,9 @@
 import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3, VertexBuffer } from '@babylonjs/core';
 import type { Terrain } from './terrain';
 import { tex, texQuality } from './textures';
+import { catmull } from './roads';
 
 type P = { x: number; z: number };
-
-/** Curva suave (Catmull-Rom) pelos pontos da rua, com um ponto a cada `step` metros. */
-function smooth(pts: P[], step: number): P[] {
-  const out: P[] = [];
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
-    const n = Math.max(1, Math.ceil(Math.hypot(p2.x - p1.x, p2.z - p1.z) / step));
-    for (let k = 0; k < n; k++) {
-      const t = k / n, t2 = t * t, t3 = t2 * t;
-      const f = (a: number, b: number, c: number, d: number) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (3 * b - a - 3 * c + d) * t3);
-      out.push({ x: f(p0.x, p1.x, p2.x, p3.x), z: f(p0.z, p1.z, p2.z, p3.z) });
-    }
-  }
-  out.push(pts[pts.length - 1]);
-  return out;
-}
 
 /**
  * Ruas calcetadas das vilas: fitas de calçada de granito (pedra arredondada, terra e musgo nas juntas)
@@ -33,7 +18,7 @@ export function buildStreets(scene: Scene, terrain: Terrain, streets: P[][], wid
   streets.forEach((pts, k) => {
     if (pts.length < 2) return;
     const w = widths[k] ?? 4;
-    const path = smooth(pts, 1.5);
+    const path = catmull(pts, 1.5);
     const left: Vector3[] = [], right: Vector3[] = [];
     for (let i = 0; i < path.length; i++) {
       const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)];

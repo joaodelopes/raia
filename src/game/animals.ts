@@ -1,3 +1,4 @@
+import { idleMatrix, walkMatrix } from './motion';
 import { Mesh, Scene } from '@babylonjs/core';
 import type { Look } from '../look';
 import { kitRef } from '../models';
@@ -86,13 +87,9 @@ export class Animals {
             moving = true;
           }
         }
-        const y = this.terrain.heightAt(a.x, a.z) + (moving ? Math.abs(Math.sin(this.time * 10 + a.phase)) * HOP[kind] * scale : 0);
-        const c = Math.cos(a.yaw) * scale, s = Math.sin(a.yaw) * scale, o = n * 16;
-        const b = e.buf;
-        b[o] = c; b[o + 1] = 0; b[o + 2] = -s; b[o + 3] = 0;
-        b[o + 4] = 0; b[o + 5] = scale; b[o + 6] = 0; b[o + 7] = 0;
-        b[o + 8] = s; b[o + 9] = 0; b[o + 10] = c; b[o + 11] = 0;
-        b[o + 12] = a.x; b[o + 13] = y; b[o + 14] = a.z; b[o + 15] = 1;
+        const y = this.terrain.heightAt(a.x, a.z);
+        if (moving) walkMatrix(e.buf, n, a.x, y, a.z, a.yaw, scale, this.time * 10 + a.phase, HOP[kind] * 1.4, 0.07);
+        else idleMatrix(e.buf, n, a.x, y, a.z, a.yaw, scale, this.time * 2.2 + a.phase);
         n++;
       }
       e.mesh.thinInstanceCount = n;

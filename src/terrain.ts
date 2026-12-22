@@ -68,7 +68,8 @@ export class Terrain {
     const tx = fc - c, tz = fr - r;
     const a = this.raw(c, r), b = this.raw(c + 1, r);
     const d = this.raw(c, r + 1), e = this.raw(c + 1, r + 1);
-    return (a * (1 - tx) + b * tx) * (1 - tz) + (d * (1 - tx) + e * tx) * tz;
+    // Pelos dois triângulos com que a malha é desenhada (diagonal b-d), para nada flutuar nem enterrar.
+    return tx + tz <= 1 ? a + (b - a) * tx + (d - a) * tz : e + (d - e) * (1 - tx) + (b - e) * (1 - tz);
   }
 
   /** Declive aproximado (0 = plano, 1 = 45°). */

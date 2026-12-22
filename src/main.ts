@@ -2,6 +2,7 @@ import { Color3, Engine, Scene } from '@babylonjs/core';
 import { setupLook } from './look';
 import { createTerrainMaterial } from './terrainMaterial';
 import { buildStreets, onStreet } from './streets';
+import { Roads } from './roads';
 import { Fields, FieldWalls } from './fields';
 import { insidePoly } from './vegetation';
 import { setBuilderQuality } from './builder';
@@ -67,13 +68,15 @@ async function main() {
   for (const tw of towns) terrain.paintPolygon(tw.wall, [0.2, 0.22, 0.08]); // erva entre as casas, com terra batida e pouca rocha
   const streetCells = new Set<string>();
   for (const tw of towns) { const st = buildStreets(scene, terrain, tw.streets, tw.streetW, streetCells); if (st) look.addReceiver(st); }
+  // Estradas reais entre as portas das vilas e a fronteira; os caminhos dos edifícios ligam-se a elas.
+  const roads = new Roads(scene, terrain, look, towns);
   // Campos em mosaico com muros de pedra seca; o terreno pinta cada parcela (seara, lavrado, pousio, vinha).
   const fields = new Fields(terrain, { towns: towns.map(s => s.wall), water: rivers });
   tmesh.material?.dispose();
   tmesh.material = createTerrainMaterial(scene, high, { tex: fields.texture(scene), grid: fields.grid, size: fields.size });
   const outer = towns.flatMap(tw => tw.outer);
   const fwalls = new FieldWalls(scene, terrain, fields, (x, z) =>
-    towns.some(tw => insidePoly(tw.wall, x, z, 25)) || rivers.distToWater(x, z) < 10 || outer.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < 110));
+    towns.some(tw => insidePoly(tw.wall, x, z, 25)) || rivers.distToWater(x, z) < 10 || roads.near(x, z) || outer.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < 110));
   for (const c of fwalls.casters) { look.addCaster(c); look.addReceiver(c); }
   for (const tw of towns) for (const m of [tw.mesh, tw.housesNear, ...tw.housesNear.getChildMeshes(), tw.housesFar, ...(tw.fort?.getChildMeshes() ?? []), ...(tw.landmarks?.getChildMeshes() ?? [])]) { look.addCaster(m); look.addReceiver(m); }
 
@@ -88,7 +91,7 @@ async function main() {
     villages: towns.map(s => ({ x: s.center.x, z: s.center.z })),
     trees,
     props: edif,
-    cultivated: (x, z) => fields.cultivated(x, z),
+    cultivated: (x, z) => fields.cultivated(x, z) || roads.near(x, z),
     hedges: fwalls.hedges
   });
   veg.onClear.push((x, z, r) => fwalls.clearAround(x, z, r));
@@ -104,7 +107,8 @@ async function main() {
   look.attachCamera(cam);
   const cullDist = high ? 4200 : 2600;
   // Tufos de erva e flores ao perto (só em qualidade alta).
-  const clutter = high ? new GroundClutter(scene, terrain, (x, z) => rivers.distToWater(x, z) < 9 || onStreet(streetCells, x, z) || fields.cultivated(x, z)) : null;
+  const clutter = high ? new GroundClutter(scene, terrain, (x, z) => rivers.distToWater(x, z) < 9 || onStreet(streetCells, x, z) || roads.near(x, z) || fields.cultivated(x, z)) : null;
+  veg.onClear.push(() => clutter?.refresh());
   scene.onBeforeRenderObservable.add(() => {
     veg.cull(cam.target, cullDist + cam.radius * 0.5);
     fwalls.cull(cam.target, Math.min(1500, 650 + cam.radius * 0.8));
@@ -122,7 +126,7 @@ async function main() {
   $('rot-l').onclick = () => rotate(cam, -Math.PI / 4);
   $('rot-r').onclick = () => rotate(cam, Math.PI / 4);
 
-  startGame(scene, cam, terrain, towns[0], towns.slice(1), look, veg);
+  startGame(scene, cam, terrain, towns[0], towns.slice(1), look, roads, veg);
   $('lang').onclick = () => setLang(getLang() === 'pt' ? 'en' : 'pt');
   const qBtn = $('quality');
   const showQ = () => (qBtn.textContent = `${t('quality')}: ${t(quality)}`);
@@ -139,7 +143,7 @@ async function main() {
     }
   });
   addEventListener('resize', () => engine.resize());
-  (window as unknown as { raia: unknown }).raia = { engine, scene, cam, terrain, veg, towns };
+  (window as unknown as { raia: unknown }).raia = { engine, scene, cam, terrain, veg, towns, roads };
 
   registerSW({ immediate: true, onOfflineReady() { const el = $('offline'); el.hidden = false; setTimeout(() => (el.hidden = true), 4000); } });
 }

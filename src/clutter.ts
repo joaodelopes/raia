@@ -35,6 +35,9 @@ export class GroundClutter {
     this.tuft.thinInstanceCount = 0; this.flower.thinInstanceCount = 0;
   }
 
+  /** Volta a semear a erva (abriu-se um caminho ou um terreiro). */
+  refresh() { this.cx = Infinity; }
+
   update(target: Vector3, radius: number) {
     const show = radius < 260;
     this.tuft.setEnabled(show); this.flower.setEnabled(show);

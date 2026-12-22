@@ -5,7 +5,7 @@ import {
 } from '@babylonjs/core';
 
 /** Raio máximo (px a 720p) do desfoque ao longe no efeito miniatura (?dof= para afinar). */
-const MINIATURE = Number(new URLSearchParams(location.search).get('dof')) || 9;
+const MINIATURE = Number(new URLSearchParams(location.search).get('dof')) || 6;
 
 /** Desfoque por profundidade só para lá do alvo: disco de 24 amostras, sem puxar cor dos objetos nítidos. */
 const MINIATURE_FS = `
@@ -84,24 +84,24 @@ export function setupLook(scene: Scene, high: boolean): Look {
   hemi.diffuse = new Color3(0.78, 0.84, 1.08);      // céu: as sombras ficam claras, num lilás suave
   hemi.groundColor = new Color3(0.74, 0.62, 0.44); // luz quente refletida pelo chão ensolarado
   hemi.specular = Color3.Black();
-  hemi.intensity = 0.72; // sombras claras e alegres, como num livro ilustrado
+  hemi.intensity = 0.66; // sombras claras e alegres, como num livro ilustrado
 
-  // Sol baixo a poente (sudoeste), para sombras compridas que dão volume.
-  const sun = new DirectionalLight('sol', new Vector3(0.62, -0.55, 0.56).normalize(), scene);
+  // Sol da tarde a sudoeste: sombras nítidas que dão volume sem escurecer as encostas.
+  const sun = new DirectionalLight('sol', new Vector3(0.6, -0.8, 0.52).normalize(), scene);
   sun.diffuse = new Color3(1.0, 0.9, 0.7);  // sol dourado
   sun.specular = new Color3(0.3, 0.25, 0.2);
-  sun.intensity = 2.15;
+  sun.intensity = 1.25; // abaixo de 1 no total nas faces de lado: o material corta a luz em 1 e perdia-se a forma
   sun.position = new Vector3(-2000, 2000, -2000);
 
   // Correção de cor feita nos próprios materiais: barata, serve também para telemóvel.
   const ip = scene.imageProcessingConfiguration;
   ip.toneMappingEnabled = true;
   ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
-  ip.exposure = 1.3;
+  ip.exposure = 1.65;
   ip.contrast = 1.16;
   ip.colorCurvesEnabled = true;
   const curves = new ColorCurves();
-  curves.globalSaturation = high ? 46 : 22; // sem sombras, o modo leve fica demasiado saturado
+  curves.globalSaturation = high ? 44 : 16; // sem sombras, o modo leve fica demasiado saturado
   curves.highlightsHue = 40; curves.highlightsDensity = 12; curves.highlightsSaturation = 20; // realces ligeiramente dourados
   curves.shadowsHue = 265; curves.shadowsDensity = 8; curves.shadowsSaturation = 20;           // sombras lilases, não cinzentas
   ip.colorCurves = curves;

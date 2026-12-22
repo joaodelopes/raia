@@ -1,0 +1,130 @@
+import { Color3, DynamicTexture, Matrix, Mesh, MeshBuilder, Scene, StandardMaterial, VertexBuffer, VertexData } from '@babylonjs/core';
+import type { Look } from './look';
+import { hash2 } from './noise';
+
+export interface FlagSpot { x: number; y: number; z: number; size: number; royal: boolean }
+
+/** Panos: colunas ao longo do vento, linhas na altura. */
+const NX = 12, NY = 5;
+const COLORS: [number, number, number][] = [[0.9, 0.14, 0.1], [1, 0.76, 0.12], [0.16, 0.36, 0.86], [0.95, 0.93, 0.88], [0.2, 0.6, 0.2]];
+/** Rumo do vento (o mesmo que varre a erva). */
+const WIND = -0.57;
+
+/**
+ * Bandeiras nas torres: a bandeira real (escudetes azuis em branco, bordadura vermelha com castelos)
+ * na menagem e nas portas, e galhardetes de cores nos cubelos. O pano ondula a sério, calculado em
+ * cada frame numa malha partilhada (poucos vértices), por isso a sombra e o contorno também ondulam.
+ */
+export class Flags {
+  private cloths: { mesh: Mesh; base: Float32Array; pos: Float32Array; nor: Float32Array; idx: number[]; phase: number }[] = [];
+  private time = 0;
+
+  constructor(scene: Scene, look: Look, spots: FlagSpot[]) {
+    const pole = MeshBuilder.CreateCylinder('mastros', { height: 1, diameterTop: 0.7, diameterBottom: 1, tessellation: 6 }, scene);
+    pole.bakeTransformIntoVertices(Matrix.Translation(0, 0.5, 0));
+    const pm = new StandardMaterial('mastro', scene);
+    pm.diffuseColor = new Color3(0.62, 0.4, 0.2); pm.specularColor = Color3.Black();
+    pole.material = pm; pole.isPickable = false;
+    const poles: number[] = [];
+    for (const s of spots) {
+      const m = Matrix.Scaling(0.13 * s.size, 5.2 * s.size, 0.13 * s.size).multiply(Matrix.Translation(s.x, s.y, s.z));
+      poles.push(...m.asArray());
+    }
+    if (!spots.length) { pole.dispose(); return; }
+    pole.thinInstanceSetBuffer('matrix', new Float32Array(poles), 16, true);
+    pole.thinInstanceRefreshBoundingInfo(false);
+    look.addCaster(pole);
+
+    const royalMat = new StandardMaterial('bandeira_real', scene);
+    royalMat.diffuseTexture = royalTexture(scene);
+    const plainMat = new StandardMaterial('galhardete', scene);
+    for (const m of [royalMat, plainMat]) {
+      m.specularColor = Color3.Black(); m.backFaceCulling = false; m.twoSidedLighting = true;
+      m.emissiveColor = new Color3(0.16, 0.16, 0.16); // pano fino: a luz passa
+    }
+    // Duas fases de cada feitio, para as bandeiras não baterem todas ao mesmo tempo.
+    for (const royal of [true, false]) for (const ph of [0, 1]) {
+      const list = spots.filter((s, i) => s.royal === royal && i % 2 === ph);
+      if (!list.length) continue;
+      const mesh = cloth(scene, royal);
+      mesh.material = royal ? royalMat : plainMat;
+      mesh.isPickable = false;
+      const mats: number[] = [], cols: number[] = [];
+      for (const s of list) {
+        const k = s.size, yaw = WIND + (hash2(Math.round(s.x), Math.round(s.z), 71) - 0.5) * 0.5;
+        mats.push(...Matrix.Scaling(k, k, k).multiply(Matrix.RotationY(yaw)).multiply(Matrix.Translation(s.x, s.y + 5.1 * k, s.z)).asArray());
+        const c = royal ? [1, 1, 1] : COLORS[Math.floor(hash2(Math.round(s.x), Math.round(s.z), 72) * COLORS.length)];
+        cols.push(c[0], c[1], c[2], 1);
+      }
+      mesh.thinInstanceSetBuffer('matrix', new Float32Array(mats), 16, true);
+      mesh.thinInstanceSetBuffer('color', new Float32Array(cols), 4, true);
+      mesh.alwaysSelectAsActiveMesh = true;
+      look.addCaster(mesh);
+      const base = new Float32Array(mesh.getVerticesData(VertexBuffer.PositionKind)!);
+      this.cloths.push({ mesh, base, pos: new Float32Array(base), nor: new Float32Array(base.length), idx: [...mesh.getIndices()!], phase: ph * 2.4 + (royal ? 0 : 1.1) });
+    }
+  }
+
+  sync(dt: number) {
+    this.time += dt;
+    for (const c of this.cloths) {
+      const t = this.time * 5.2 + c.phase, gust = 0.75 + 0.25 * Math.sin(this.time * 0.7 + c.phase);
+      for (let i = 0; i < c.base.length; i += 3) {
+        const x = c.base[i], y = c.base[i + 1], u = x / 3.4;
+        const w = Math.sin(x * 2.1 - t + y * 0.35) * 0.42 * u * gust + Math.sin(x * 3.7 - t * 1.7) * 0.12 * u;
+        c.pos[i] = x * (0.95 - 0.05 * u);
+        c.pos[i + 1] = y + Math.sin(x * 1.6 - t * 0.8) * 0.16 * u - (1.15 - gust) * u * u * 0.9;
+        c.pos[i + 2] = w;
+      }
+      VertexData.ComputeNormals(c.pos, c.idx, c.nor);
+      c.mesh.updateVerticesData(VertexBuffer.PositionKind, c.pos);
+      c.mesh.updateVerticesData(VertexBuffer.NormalKind, c.nor);
+    }
+  }
+}
+
+/** Pano local: x ao longo do vento (0 no mastro), y para baixo desde o topo; o galhardete acaba em bico duplo. */
+function cloth(scene: Scene, royal: boolean): Mesh {
+  const L = royal ? 3.4 : 3.6, H = royal ? 2.3 : 1.35;
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) {
+    const u = i / NX, v = j / NY, notch = royal ? 0 : Math.max(0, u - 0.55) / 0.45;
+    const x = u * L - (royal ? 0 : notch * (1 - Math.abs(v - 0.5) * 2) * 1.1);
+    pos.push(x, -(royal ? v * H : (0.5 + (v - 0.5) * (1 - 0.35 * u)) * H), 0);
+    uv.push(u, 1 - v);
+  }
+  for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + NX + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  const vd = new VertexData(), nor: number[] = [];
+  VertexData.ComputeNormals(pos, idx, nor);
+  vd.positions = pos; vd.uvs = uv; vd.indices = idx; vd.normals = nor;
+  const m = new Mesh(royal ? 'bandeiras_reais' : 'galhardetes', scene);
+  vd.applyToMesh(m, true);
+  return m;
+}
+
+function royalTexture(scene: Scene): DynamicTexture {
+  const W = 256, H = 176, t = new DynamicTexture('bandeira_real', { width: W, height: H }, scene, true);
+  const c = t.getContext() as CanvasRenderingContext2D;
+  c.fillStyle = '#d8241c'; c.fillRect(0, 0, W, H);
+  c.fillStyle = '#fbf6ea'; c.fillRect(34, 32, W - 68, H - 64);
+  // castelos de ouro na bordadura
+  const castle = (x: number, y: number) => {
+    c.fillStyle = '#ffcf33';
+    c.fillRect(x - 9, y - 4, 18, 12);
+    for (const d of [-9, -2.5, 4]) c.fillRect(x + d, y - 10, 5, 7);
+    c.fillStyle = '#d8241c'; c.fillRect(x - 2.5, y + 1, 5, 7);
+  };
+  for (const x of [22, 92, 164, 234]) { castle(x, 16); castle(x, H - 16); }
+  for (const y of [62, 114]) { castle(17, y); castle(W - 17, y); }
+  // cinco escudetes em cruz, com besantes de prata
+  const shield = (x: number, y: number) => {
+    c.fillStyle = '#1d4fb8';
+    c.beginPath(); c.moveTo(x - 13, y - 14); c.lineTo(x + 13, y - 14); c.lineTo(x + 13, y + 2); c.quadraticCurveTo(x + 11, y + 13, x, y + 17); c.quadraticCurveTo(x - 11, y + 13, x - 13, y + 2); c.fill();
+    c.fillStyle = '#ffffff';
+    for (const [dx, dy] of [[-6, -8], [6, -8], [0, -1], [-6, 5], [6, 5]]) { c.beginPath(); c.arc(x + dx, y + dy, 2.6, 0, Math.PI * 2); c.fill(); }
+  };
+  const cx = W / 2, cy = H / 2;
+  for (const [dx, dy] of [[0, 0], [-46, 0], [46, 0], [0, -36], [0, 34]]) shield(cx + dx, cy + dy);
+  t.update();
+  return t;
+}

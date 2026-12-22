@@ -1,4 +1,4 @@
-import { Matrix, Mesh, Scene, Vector3 } from '@babylonjs/core';
+import { Color3, Matrix, Mesh, Scene, StandardMaterial, Vector3, VertexData } from '@babylonjs/core';
 import type { Terrain } from '../terrain';
 import { kitRef } from '../models';
 
@@ -54,6 +54,61 @@ export class Birds {
       this.m.copyToArray(this.buf, n++ * 16);
     }
     this.mesh.thinInstanceCount = n;
+    this.mesh.thinInstanceBufferUpdated('matrix');
+  }
+}
+
+const WINGS: [number, number, number][] = [[1, 0.82, 0.2], [1, 0.55, 0.16], [0.98, 0.97, 0.9], [0.42, 0.66, 1], [0.95, 0.4, 0.55]];
+
+/** Borboletas a esvoaçar perto de onde se olha, quando a câmara está baixa. */
+export class Butterflies {
+  private mesh: Mesh;
+  private buf = new Float32Array(16 * 2 * 14);
+  private list = Array.from({ length: 14 }, (_, i) => ({ x: 1e9, z: 0, a: i * 1.7, ph: i * 2.3 }));
+  private time = 0;
+
+  constructor(scene: Scene, private terrain: Terrain) {
+    // Uma asa (dois lóbulos) presa ao eixo z; a outra é a mesma, espelhada.
+    const m = new Mesh('borboletas', scene), vd = new VertexData();
+    vd.positions = [0, 0, 0.12, 0.62, 0, 0.62, 0.8, 0, 0.2, 0.42, 0, 0, 0.6, 0, -0.42, 0.28, 0, -0.5, 0, 0, -0.14];
+    vd.indices = [0, 1, 2, 0, 2, 3, 0, 3, 6, 3, 4, 5, 3, 5, 6];
+    vd.normals = Array.from({ length: 21 }, (_, i) => (i % 3 === 1 ? 1 : 0));
+    vd.applyToMesh(m);
+    const mat = new StandardMaterial('borboleta', scene);
+    mat.specularColor = Color3.Black(); mat.backFaceCulling = false; mat.emissiveColor = new Color3(0.35, 0.35, 0.35);
+    m.material = mat; m.isPickable = false; m.alwaysSelectAsActiveMesh = true;
+    m.thinInstanceSetBuffer('matrix', this.buf, 16, false);
+    const cols = new Float32Array(this.list.length * 8);
+    for (let i = 0; i < this.list.length * 2; i++) cols.set([...WINGS[(i >> 1) % WINGS.length], 1], i * 4);
+    m.thinInstanceSetBuffer('color', cols, 4, true);
+    m.setEnabled(false); // (com zero instâncias o material seria compilado sem a cor de cada uma)
+    this.mesh = m;
+  }
+
+  sync(dt: number, target: Vector3, radius: number) {
+    const on = radius < 170;
+    if (this.mesh.isEnabled() !== on) this.mesh.setEnabled(on);
+    if (!on) return;
+    this.time += dt;
+    const S = Math.max(0.55, radius / 120), t = this.time;
+    this.list.forEach((b, i) => {
+      if (Math.hypot(b.x - target.x, b.z - target.z) > radius * 0.9 + 25) {
+        const a = Math.random() * 6.28, d = radius * (0.15 + Math.random() * 0.6);
+        b.x = target.x + Math.cos(a) * d; b.z = target.z + Math.sin(a) * d;
+      }
+      // voo aos ziguezagues: o rumo muda sempre, com pequenos saltos em altura
+      b.a += (Math.sin(t * 1.3 + b.ph) + Math.sin(t * 2.9 + b.ph * 1.7) * 0.8) * dt * 1.6;
+      b.x += Math.sin(b.a) * 2.4 * dt; b.z += Math.cos(b.a) * 2.4 * dt;
+      const y = this.terrain.heightAt(b.x, b.z) + 1.6 + Math.sin(t * 1.1 + b.ph) * 0.7 + Math.abs(Math.sin(t * 4 + b.ph)) * 0.4;
+      const flap = 0.25 + Math.sin(t * 17 + b.ph * 3) * 0.95, c = Math.cos(b.a) * S, s = Math.sin(b.a) * S;
+      for (const side of [1, -1]) {
+        const o = (i * 2 + (side < 0 ? 1 : 0)) * 16, B = this.buf, fx = Math.cos(flap) * side, fy = Math.sin(flap) * S;
+        B[o] = c * fx; B[o + 1] = fy; B[o + 2] = -s * fx; B[o + 3] = 0;
+        B[o + 4] = 0; B[o + 5] = S; B[o + 6] = 0; B[o + 7] = 0;
+        B[o + 8] = s; B[o + 9] = 0; B[o + 10] = c; B[o + 11] = 0;
+        B[o + 12] = b.x; B[o + 13] = y; B[o + 14] = b.z; B[o + 15] = 1;
+      }
+    });
     this.mesh.thinInstanceBufferUpdated('matrix');
   }
 }

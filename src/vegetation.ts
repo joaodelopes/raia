@@ -181,7 +181,7 @@ export class Vegetation {
       let arr = buckets.get(key);
       if (!arr) { arr = []; buckets.set(key, arr); }
       const y = t.heightAt(x, z) - 0.3;
-      const S = scale * 1.6; // árvores um pouco exageradas para se lerem bem, como nos jogos do género
+      const S = scale * 1.45; // árvores um pouco exageradas para se lerem bem, como nos jogos do género
       const m = Matrix.Compose(new Vector3(S, S, S), Quaternion.RotationAxis(Vector3.Up(), rot), new Vector3(x, y, z));
       arr.push(...m.asArray());
       // Variação de cor por árvore (umas mais amarelas, outras mais escuras).
@@ -227,8 +227,16 @@ export class Vegetation {
         const pick = rng.next();
         const sp: Species = pick < pCast ? 'castanheiro' : pick < pCast + pSob ? 'sobreiro' : 'azinheira';
         const dens = sp === 'castanheiro' ? 0.75 : 0.45 * smoothstep(0.42, 0.6, cover) + 0.15;
-        if (r < dens) add(sp, px, pz, rng.range(0.75, 1.25), r * 50);
-        else if (r < dens + 0.1) bush(px, pz, rng.range(0.7, 1.2), r * 50);
+        // Arvoredo em grupos: uma árvore grande com uma a três mais novas encostadas, e clareiras entre eles.
+        if (r < dens * 0.5) {
+          add(sp, px, pz, rng.range(0.95, 1.3), r * 50);
+          const n = Math.floor(1 + rng.next() * 4.2 * smoothstep(0.42, 0.66, cover)), a0 = rng.next() * 6.28;
+          for (let k = 0; k < n; k++) {
+            const a = a0 + k * 2.1 + rng.next() * 0.8, d = rng.range(7, 12), qx = px + Math.cos(a) * d, qz = pz + Math.sin(a) * d;
+            if (!excluded(qx, qz)) add(rng.next() < 0.85 ? sp : 'freixo', qx, qz, rng.range(0.55, 0.95), rng.next() * 6.28);
+          }
+        }
+        else if (r < dens * 0.5 + 0.07) bush(px, pz, rng.range(0.9, 1.5), r * 50);
       }
     }
 

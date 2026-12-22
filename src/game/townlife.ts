@@ -1,8 +1,9 @@
-import { Matrix, Mesh, Scene } from '@babylonjs/core';
+import { Mesh, Scene } from '@babylonjs/core';
 import type { Look } from '../look';
-import type { Terrain } from '../terrain';
+import type { Roads } from '../roads';
 import type { Settlement } from '../settlement';
 import { kitRef } from '../models';
+import { idleMatrix, walkMatrix } from './motion';
 
 /**
  * Gente nas ruas das vilas: homens e mulheres a ir e vir pelas ruas e becos, com paragens
@@ -12,7 +13,7 @@ const CLOTHES: [number, number, number][] = [
   [0.85, 0.2, 0.14], [0.18, 0.4, 0.85], [0.26, 0.62, 0.24], [0.97, 0.72, 0.18], [0.16, 0.15, 0.2],
   [0.58, 0.3, 0.62], [0.14, 0.58, 0.62], [1, 1, 1], [0.75, 0.16, 0.36], [0.9, 0.48, 0.16]
 ];
-const MAX = 420;
+const MAX = 520;
 
 interface Walker { line: { x: number; z: number }[]; seg: number; t: number; dir: number; speed: number; wait: number; woman: boolean; tint: number; phase: number; yaw: number }
 
@@ -21,9 +22,8 @@ export class TownLife {
   private walkers: Walker[] = [];
   private time = 0;
   private st = 99;
-  private m = new Matrix(); private r = new Matrix();
 
-  constructor(scene: Scene, private terrain: Terrain, look: Look, towns: Settlement[]) {
+  constructor(scene: Scene, private roads: Roads, look: Look, towns: Settlement[]) {
     const edif = kitRef.edif;
     if (!edif) return;
     for (const name of ['colono', 'mulher']) {
@@ -39,19 +39,22 @@ export class TownLife {
       look.addCaster(mesh);
       this.kinds.push({ mesh, buf, tint, n: 0 });
     }
-    for (const tw of towns) {
-      for (const line of tw.streets) {
-        let len = 0;
-        for (let i = 1; i < line.length; i++) len += Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z);
-        const n = Math.min(16, Math.round(len / 18));
-        for (let k = 0; k < n && this.walkers.length < MAX; k++) {
-          this.walkers.push({
-            line, seg: Math.floor(this.rnd() * (line.length - 1)), t: this.rnd(), dir: this.rnd() < 0.5 ? 1 : -1,
-            speed: 1.1 + this.rnd() * 0.6, wait: this.rnd() * 6, woman: this.rnd() < 0.5,
-            tint: Math.floor(this.rnd() * CLOTHES.length), phase: this.rnd() * 10, yaw: 0
-          });
-        }
-      }
+    for (const tw of towns) for (const line of tw.streets) this.people(line, 18, 16);
+    // Viandantes nas estradas, mais perto das vilas (para o caminho todo seria gente a mais).
+    for (const line of roads.trunks) for (const part of [line.slice(0, 260), line.slice(-260)]) this.people(part, 45, 24);
+  }
+
+  /** Põe gente a andar numa linha: uma pessoa a cada `every` metros, até `max`. */
+  private people(line: { x: number; z: number }[], every: number, max: number) {
+    let len = 0;
+    for (let i = 1; i < line.length; i++) len += Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z);
+    const n = Math.min(max, Math.round(len / every));
+    for (let k = 0; k < n && this.walkers.length < MAX; k++) {
+      this.walkers.push({
+        line, seg: Math.floor(this.rnd() * (line.length - 1)), t: this.rnd(), dir: this.rnd() < 0.5 ? 1 : -1,
+        speed: 1.1 + this.rnd() * 0.6, wait: this.rnd() * 6, woman: this.rnd() < 0.5,
+        tint: Math.floor(this.rnd() * CLOTHES.length), phase: this.rnd() * 10, yaw: 0
+      });
     }
   }
 
@@ -83,14 +86,11 @@ export class TownLife {
       while (dy > Math.PI) dy -= Math.PI * 2;
       while (dy < -Math.PI) dy += Math.PI * 2;
       w.yaw += dy * Math.min(1, dt * 6);
-      const y = this.terrain.heightAt(x, z) + 0.2 + (moving ? Math.abs(Math.sin(this.time * 8 + w.phase)) * 0.12 * scale : 0);
+      const y = this.roads.heightAt(x, z) + 0.24;
       const k = this.kinds[w.woman ? 1 : 0];
       if (k.n >= MAX) continue;
-      Matrix.ScalingToRef(scale, scale, scale, this.m);
-      Matrix.RotationYToRef(w.yaw + (moving ? 0 : Math.sin(this.time * 0.6 + w.phase) * 0.3), this.r);
-      this.m.multiplyToRef(this.r, this.m);
-      this.m.setTranslationFromFloats(x, y, z);
-      this.m.copyToArray(k.buf, k.n * 16);
+      if (moving) walkMatrix(k.buf, k.n, x, y, z, w.yaw, scale, this.time * 8 + w.phase, 0.13);
+      else idleMatrix(k.buf, k.n, x, y, z, w.yaw + Math.sin(this.time * 0.6 + w.phase) * 0.3, scale, this.time * 2.4 + w.phase);
       k.tint.set(CLOTHES[w.tint], k.n * 3);
       k.n++;
     }

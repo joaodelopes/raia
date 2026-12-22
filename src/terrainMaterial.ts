@@ -128,11 +128,16 @@ float spNoise(vec2 p) {
   // Variação em grande: o prado tem zonas mais verdes e frescas, outras mais amarelas, e manchas de erva seca.
   float m1 = spNoise(p / 70.0) * 0.65 + spNoise(p / 23.0) * 0.35;
   float m2 = spNoise(p / 31.0 + 7.3) * 0.7 + spNoise(p / 9.0 + 3.1) * 0.3;
-  g *= mix(vec3(0.84, 0.98, 0.9), vec3(1.14, 1.06, 0.8), m1);
-  r *= vec3(1.14, 1.07, 0.98);   // granito quente e claro, não cinzento-esverdeado
+  // Prado claro e alegre: menos contraste na textura, verdes de lima a esmeralda em grandes pinceladas.
+  g = mix(vec3(0.33, 0.52, 0.12), g, 0.72) * 1.2;
+  g *= mix(vec3(0.86, 1.0, 0.86), vec3(1.2, 1.08, 0.78), m1);
+  // Granito quente e claro; ao longe a textura esbate-se para não se ver o ladrilho repetido.
+  float rFar = smoothstep(180.0, 700.0, length(vSpPos - vEyePosition.xyz));
+  r = mix(r, vec3(0.5, 0.47, 0.41) * (0.8 + 0.4 * spNoise(p / 19.0)), 0.25 + 0.55 * rFar) * vec3(1.42, 1.3, 1.12);
   e *= vec3(1.12, 0.98, 0.84);   // terra avermelhada do Alentejo
   d *= mix(vec3(0.95, 0.95, 0.98), vec3(1.06, 1.02, 0.9), m1);
-  float dry = smoothstep(0.56, 0.78, m2) * 0.75;
+  d = mix(d, g * vec3(1.28, 1.06, 0.72), 0.62) * 1.2;   // erva seca dourada, ainda com verde
+  float dry = smoothstep(0.66, 0.86, m2) * 0.5;
   w.y += w.x * dry; w.x *= 1.0 - dry;
   // Mistura por "altura": as zonas claras de cada textura ganham, para transições recortadas.
   vec4 h = vec4(spLum(g), spLum(d) * 0.9, spLum(e) * 1.1, spLum(r) * 1.2);
@@ -221,7 +226,7 @@ float spNoise(vec2 p) {
   // Sombras de nuvens a passar devagar com o vento (de sudoeste).
   vec2 cp = p + vec2(-5.0, -3.2) * spTime;
   float cl = spNoise(cp / 230.0) * 0.7 + spNoise(cp / 75.0 + 4.7) * 0.3;
-  baseColor.rgb *= mix(1.0, 0.74, smoothstep(0.58, 0.74, cl));
+  baseColor.rgb *= mix(1.0, 0.82, smoothstep(0.58, 0.74, cl));
 }
 #endif
 `

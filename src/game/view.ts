@@ -1,9 +1,10 @@
 import { tex } from '../builder';
 import { Mesh, Scene, Vector3, Color3, MeshBuilder, LinesMesh, Color4, StandardMaterial, ParticleSystem, DynamicTexture, Texture, VertexData } from '@babylonjs/core';
 import type { Look } from '../look';
+import type { Roads } from '../roads';
 import type { Vegetation } from '../vegetation';
-import { Game } from '../sim/game';
-import { BUILDINGS, BuildingType } from '../sim/data';
+import { Game, type Carrier } from '../sim/game';
+import { BUILDINGS, BuildingType, type Resource } from '../sim/data';
 import { Terrain } from '../terrain';
 import { buildingModel, scaffoldModel, figureModel, cargoModel } from './models';
 import { kitRef, GustPlugin, SwayPlugin } from '../models';
@@ -11,6 +12,8 @@ import { hash2 } from '../noise';
 import { Animals, AnimalKind } from './animals';
 import { Workers } from './workers';
 import { Pads, type Pad } from './pads';
+import { idleMatrix, popScale, walkMatrix } from './motion';
+import { Puffs, ResourcePops, puffTexture } from './pops';
 
 const FIG_SCALE = 2.6;
 /** Cores das túnicas dos colonos (cada um a sua, como numa feira). */
@@ -41,7 +44,9 @@ const SMOKE: Partial<Record<BuildingType, [number, number, number]>> = {
 export class GameView {
   private templates = new Map<BuildingType, Mesh>();
   private scaffold: Mesh;
-  private meshes = new Map<number, { body: Mesh; scaffold?: Mesh; built: boolean; smoke?: ParticleSystem; herds?: number[]; extras?: Mesh[]; pads: Pad[] }>();
+  private meshes = new Map<number, { body: Mesh; scaffold?: Mesh; built: boolean; smoke?: ParticleSystem; herds?: number[]; extras?: Mesh[]; pads: Pad[]; pop: number; prog: number }>();
+  private puffs: Puffs;
+  private pops: ResourcePops;
   /** Terreiros em socalco debaixo de cada edifício, horta e curral. */
   readonly pads: Pads;
   /** Retângulo ocupado por cada modelo (coordenadas locais): centro e meias-medidas, com folga. */
@@ -56,14 +61,15 @@ export class GameView {
   private border?: LinesMesh;
   private posts?: Mesh;
   private borderKey = '';
-  private roads = new Map<number, Mesh>();
-  private roadMat: StandardMaterial;
   private fieldMat?: StandardMaterial;
   private wheatMat?: StandardMaterial;
   private buf = { car: new Float32Array(16 * 1024), crg: new Float32Array(16 * 1024), rai: new Float32Array(16 * 512), sol: new Float32Array(16 * 128) };
 
-  constructor(private scene: Scene, private terrain: Terrain, private game: Game, private castleDisplay: Vector3, private look: Look, private veg?: Vegetation) {
-    this.smokeTex = smokeTexture(scene);
+  constructor(private scene: Scene, private terrain: Terrain, private game: Game, private castleDisplay: Vector3, private look: Look, private roads: Roads, private veg?: Vegetation) {
+    const puff = puffTexture(scene);
+    this.smokeTex = puff;
+    this.puffs = new Puffs(scene, puff);
+    this.pops = new ResourcePops(scene);
     const top = kitRef.kit?.chimneyTop(1);
     if (top) SMOKE.casa = top;
     // Edifícios do Blender: a saída do fumo vem com o modelo.
@@ -88,6 +94,8 @@ export class GameView {
     this.carriers.thinInstanceSetBuffer('matrix', this.buf.car, 16, false);
     this.carriers.thinInstanceSetBuffer('tint', this.tunics, 3, false);
     this.pads = new Pads(scene, terrain, look);
+    roads.ground = (x, z) => this.pads.groundAt(x, z);
+    roads.onPath = (x, z, r) => this.veg?.clearAround(x, z, r); // o caminho abre clareira
     const ground = { heightAt: (x: number, z: number) => this.ground(x, z) };
     this.animals = new Animals(scene, ground, look);
     this.workers = new Workers(scene, ground, look);
@@ -111,12 +119,6 @@ export class GameView {
     this.cargo.thinInstanceSetBuffer('matrix', this.buf.crg, 16, false);
     this.raiders.thinInstanceSetBuffer('matrix', this.buf.rai, 16, false);
     this.soldiers.thinInstanceSetBuffer('matrix', this.buf.sol, 16, false);
-    this.roadMat = new StandardMaterial('estrada', scene);
-    this.roadMat.diffuseColor = new Color3(1.45, 1.32, 1.18); // terra pisada, mais clara que a do campo
-    this.roadMat.diffuseTexture = tex('terra', scene);
-    this.roadMat.specularColor = Color3.Black();
-    this.roadMat.zOffset = -2;
-    this.roadMat.backFaceCulling = false;
   }
 
   /**
@@ -285,21 +287,25 @@ export class GameView {
         const sc = this.scaffold.clone(`obra_${b.id}`)!;
         sc.setEnabled(true); sc.position.copyFrom(body.position); sc.rotation.y = b.rot;
         this.look.addCaster(sc);
-        e = { body, scaffold: sc, built: false, pads: [pad] };
+        // O que já estava pronto (jogo gravado) aparece assente; o resto salta quando a obra acaba.
+        e = { body, scaffold: sc, built: false, pads: [pad], pop: b.built >= 1 ? 9 : 0, prog: b.progress };
         this.meshes.set(b.id, e);
         // Terreiro de terra batida à volta do edifício (a seara fica com erva seca).
         this.veg?.clearAround(b.x, b.z, BUILDINGS[b.type].footprint + 6);
         if (b.type === 'quinta' && kitRef.edif) this.makeField(body);
+        this.roads.connect(b.id, b.x, b.z, BUILDINGS[b.type].footprint);
         this.terrain.paint(b.x, b.z, BUILDINGS[b.type].footprint * 0.5 + 4, b.type === 'quinta' ? [0.5, 0.2, 0] : [0.15, 0.4, 0.03]);
       }
       // A obra sobe do chão.
       if (b.built < 1) {
-        e.body.scaling.set(1, Math.max(0.02, b.built), 1);
+        // A cada martelada a obra achata e estica um pouco.
+        const w = 0.05 * Math.sin(this.time * 9 + b.id);
+        e.body.scaling.set(1 - w * 0.4, Math.max(0.02, b.built) * (1 + w), 1 - w * 0.4);
       } else if (!e.built) {
         e.built = true;
         e.body.scaling.set(1, 1, 1);
+        if (e.pop < 9) this.puffs.ring(b.x, e.body.position.y, b.z, BUILDINGS[b.type].footprint * 0.75, 26);
         e.scaffold?.dispose(); e.scaffold = undefined;
-        this.makeRoad(b.id, b.x, b.z);
         const sm = SMOKE[b.type];
         if (sm) e.smoke = this.makeSmoke(e.body, sm);
         const cr = Math.cos(b.rot), sr = Math.sin(b.rot);
@@ -329,33 +335,42 @@ export class GameView {
         this.workers.add(b.id, b.type, b.x, e.body.position.y, b.z, b.rot, () => b.working);
       }
       // Fumo só quando há lume: casas sempre, oficinas enquanto trabalham.
-      if (e.smoke) e.smoke.emitRate = b.type === 'casa' || b.working ? 6 : 0;
+      if (e.smoke) e.smoke.emitRate = b.type === 'casa' ? 2.4 : b.working ? 3.6 : 0;
       // Velas do moinho a rodar quando trabalha.
-      if (b.type === 'moinho' && b.working) {
+      if (b.type === 'moinho' && b.built >= 1) {
         const sails = e.body.getChildMeshes()[0];
-        if (sails) sails.rotation.z += realDt * 1.6;
+        if (sails) sails.rotation.z += realDt * (b.working ? 1.7 : 0.35); // sem trigo, só o vento
       }
+      if (e.built && e.pop < 2) {
+        e.pop += realDt;
+        const [w, h] = e.pop < 2 ? popScale(e.pop) : [1, 1];
+        e.body.scaling.set(w, h, w);
+      }
+      // Ciclo acabado: salta um balão com o que se produziu.
+      if (e.built && b.progress < e.prog - 0.01) {
+        const def = BUILDINGS[b.type], out = def.recruits ? 'soldado' : def.outputs && (Object.keys(def.outputs)[0] as Resource);
+        if (out) this.pops.pop(out, b.x, e.body.position.y + (b.type === 'moinho' ? 15 : 8.5), b.z);
+      }
+      e.prog = b.progress;
     }
     for (const [id, e] of this.meshes) if (!alive.has(id)) {
-      e.smoke?.dispose(); e.body.dispose(); e.scaffold?.dispose(); this.meshes.delete(id);
+      e.smoke?.dispose(false); // (a textura da nuvem é de todos)
+       e.body.dispose(); e.scaffold?.dispose(); this.meshes.delete(id);
       for (const h of e.herds ?? []) this.animals.removeHerd(h);
       for (const m of e.extras ?? []) m.dispose();
       for (const p of e.pads) this.pads.remove(p);
       this.workers.remove(id);
-      this.roads.get(id)?.dispose(); this.roads.delete(id);
+      this.roads.disconnect(id);
     }
+    this.pops.sync(realDt, cam?.radius ?? 300);
     this.syncFigures();
     this.syncBorder();
   }
 
   private compose(out: Float32Array, i: number, x: number, z: number, yaw: number, scale = this.figScale, walk = 0) {
-    // Passo: pequeno salto ritmado enquanto anda.
-    const y = this.ground(x, z) + (walk ? Math.abs(Math.sin(this.time * 9 + walk)) * 0.35 : 0);
-    const c = Math.cos(yaw) * scale, sn = Math.sin(yaw) * scale, o = i * 16;
-    out[o] = c; out[o + 1] = 0; out[o + 2] = -sn; out[o + 3] = 0;
-    out[o + 4] = 0; out[o + 5] = scale; out[o + 6] = 0; out[o + 7] = 0;
-    out[o + 8] = sn; out[o + 9] = 0; out[o + 10] = c; out[o + 11] = 0;
-    out[o + 12] = x; out[o + 13] = y; out[o + 14] = z; out[o + 15] = 1;
+    const y = this.roads.heightAt(x, z);
+    if (walk) walkMatrix(out, i, x, y, z, yaw, scale, this.time * 9 + walk);
+    else idleMatrix(out, i, x, y, z, yaw, scale, this.time * 2 + i * 1.3);
   }
 
   /** Rebanhos no campo à volta da vila, desde o início: ovelhas nas pastagens e porcos no montado. */
@@ -385,8 +400,7 @@ export class GameView {
     let n = 0, k = 0;
     for (const c of s.carriers) {
       if (n >= 1024) break;
-      const x = c.from.x + (c.to.x - c.from.x) * c.t, z = c.from.z + (c.to.z - c.from.z) * c.t;
-      const yaw = Math.atan2(c.to.x - c.from.x, c.to.z - c.from.z);
+      const { x, z, yaw } = this.carrierAt(c);
       this.tunics.set(TUNICS[c.id % TUNICS.length], n * 3);
       this.compose(this.buf.car, n++, x, z, yaw, this.figScale, c.id);
       if (c.cargo) this.compose(this.buf.crg, k++, x, z, yaw, this.figScale, c.id);
@@ -412,56 +426,39 @@ export class GameView {
     this.soldiers.thinInstanceCount = sol; this.soldiers.thinInstanceBufferUpdated('matrix');
   }
 
+  /** Onde vai um carregador: pela estrada do seu edifício, do castelo para lá ou de volta. */
+  private carrierAt(c: Carrier) {
+    const out = this.game.s.buildings.find(b => b.type !== 'castelo' && b.x === c.to.x && b.z === c.to.z);
+    const b = out ?? this.game.s.buildings.find(b => b.type !== 'castelo' && b.x === c.from.x && b.z === c.from.z);
+    const r = b && this.roads.route(b.id);
+    if (r) {
+      const p = r.at(out ? c.t : 1 - c.t);
+      return out ? p : { ...p, yaw: p.yaw + Math.PI };
+    }
+    return { x: c.from.x + (c.to.x - c.from.x) * c.t, z: c.from.z + (c.to.z - c.from.z) * c.t, yaw: Math.atan2(c.to.x - c.from.x, c.to.z - c.from.z) };
+  }
+
   private makeSmoke(body: Mesh, local: [number, number, number]): ParticleSystem {
-    const ps = new ParticleSystem('fumo', 60, this.scene);
+    const ps = new ParticleSystem('fumo', 40, this.scene);
     ps.particleTexture = this.smokeTex;
     const em = new Mesh('fumoEm', this.scene);
     em.parent = body; em.position.set(...local);
     ps.emitter = em;
-    ps.minEmitBox = new Vector3(-0.2, 0, -0.2); ps.maxEmitBox = new Vector3(0.2, 0, 0.2);
-    ps.color1 = new Color4(0.85, 0.85, 0.85, 0.55); ps.color2 = new Color4(0.75, 0.74, 0.72, 0.45);
-    ps.colorDead = new Color4(0.8, 0.8, 0.8, 0);
-    ps.minSize = 1.2; ps.maxSize = 2.4; ps.minLifeTime = 3; ps.maxLifeTime = 5;
-    ps.minEmitPower = 0.6; ps.maxEmitPower = 1.2;
-    ps.direction1 = new Vector3(-0.2, 1, -0.1); ps.direction2 = new Vector3(0.3, 1, 0.3);
-    ps.gravity = new Vector3(0.4, 0.15, 0.2); // vento leve
-    ps.addSizeGradient(0, 0.6); ps.addSizeGradient(1, 2.8);
+    // Baforadas redondas, uma a uma, que incham e se desfazem levadas pelo vento.
+    ps.minEmitBox = new Vector3(-0.1, 0, -0.1); ps.maxEmitBox = new Vector3(0.1, 0, 0.1);
+    ps.addColorGradient(0, new Color4(1, 1, 1, 0)); ps.addColorGradient(0.08, new Color4(1, 1, 1, 0.95));
+    ps.addColorGradient(0.6, new Color4(0.98, 0.97, 1, 0.8)); ps.addColorGradient(1, new Color4(0.95, 0.95, 1, 0));
+    ps.minSize = 1; ps.maxSize = 1; ps.minLifeTime = 3.2; ps.maxLifeTime = 4.4;
+    ps.minEmitPower = 1.3; ps.maxEmitPower = 1.8;
+    ps.direction1 = new Vector3(-0.1, 1, -0.05); ps.direction2 = new Vector3(0.2, 1, 0.2);
+    ps.gravity = new Vector3(0.55, 0, 0.35); // vento leve
+    ps.addSizeGradient(0, 0.7, 1.0); ps.addSizeGradient(0.3, 1.8, 2.3); ps.addSizeGradient(1, 3.0, 4.0);
+    ps.minInitialRotation = -0.7; ps.maxInitialRotation = 0.7;
+    ps.minAngularSpeed = -0.35; ps.maxAngularSpeed = 0.35;
     ps.blendMode = ParticleSystem.BLENDMODE_STANDARD;
-    ps.emitRate = 6;
+    ps.emitRate = 2.6;
     ps.start();
     return ps;
-  }
-
-  /** Caminho de terra batida do castelo ao edifício: uma fita contínua que acompanha o relevo. */
-  private makeRoad(id: number, x: number, z: number) {
-    const c = this.castleDisplay;
-    const d = Math.hypot(x - c.x, z - c.z);
-    const ux = (x - c.x) / d, uz = (z - c.z) / d;
-    const px = -uz, pz = ux; // perpendicular
-    const left: Vector3[] = [], right: Vector3[] = [];
-    const start = Math.min(d - 10, 120); // dentro da vila há ruas
-    for (let s = start; s <= d - 6; s += 4) {
-      const cx = c.x + ux * s, cz = c.z + uz * s;
-      // Ligeira ondulação para não parecer traçada a régua.
-      const wob = Math.sin(s * 0.03 + id) * 3;
-      const mx = cx + px * wob, mz = cz + pz * wob;
-      if (Math.round(s) % 12 === 0) this.veg?.clearAround(mx, mz, 4.5); // o caminho abre clareira
-      for (const [arr, side] of [[left, -1.6], [right, 1.6]] as const) {
-        const ex = mx + px * side, ez = mz + pz * side;
-        arr.push(new Vector3(ex, this.ground(ex, ez) + 0.25, ez));
-      }
-    }
-    if (left.length < 2) return;
-    const m = MeshBuilder.CreateRibbon(`estrada_${id}`, { pathArray: [right, left] }, this.scene); // normais para cima
-    m.material = this.roadMat;
-    // Textura projetada de cima, em metros, para ligar bem com o chão.
-    const pos = m.getVerticesData('position')!;
-    const uv = new Float32Array((pos.length / 3) * 2);
-    for (let i = 0; i < pos.length / 3; i++) { uv[i * 2] = pos[i * 3] / 6; uv[i * 2 + 1] = pos[i * 3 + 2] / 6; }
-    m.setVerticesData('uv', uv);
-    m.isPickable = false;
-    this.look.addReceiver(m);
-    this.roads.set(id, m);
   }
 
   /** Linha de fronteira do território (castelo + torres), refeita quando muda. */
@@ -514,17 +511,6 @@ export class GameView {
     }
     return best;
   }
-}
-
-function smokeTexture(scene: Scene): Texture {
-  const t = new DynamicTexture('fumoTex', { width: 64, height: 64 }, scene, false);
-  const ctx = t.getContext() as CanvasRenderingContext2D;
-  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.5, 'rgba(255,255,255,0.5)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
-  t.hasAlpha = true;
-  t.update();
-  return t;
 }
 
 /** Retângulo que um modelo ocupa no chão (coordenadas locais), com meio metro de folga. */

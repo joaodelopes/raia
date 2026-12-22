@@ -4,18 +4,20 @@ import { BUILDINGS, BuildingType } from '../sim/data';
 import { Terrain } from '../terrain';
 import { GameView } from './view';
 import { TownLife } from './townlife';
-import { Birds } from './birds';
+import { Birds, Butterflies } from './birds';
+import { Flags } from '../flags';
 import { Hud } from './hud';
 import { tk, t } from '../i18n';
 import type { Settlement } from '../settlement';
 import type { Look } from '../look';
+import type { Roads } from '../roads';
 import type { Vegetation } from '../vegetation';
 
 const SAVE_KEY = 'raia.save.v1';
 const STEP = 0.1; // passo fixo da simulação (s)
 
 /** Junta simulação, desenho e interface; trata de toques, gravação e do relógio do jogo. */
-export function startGame(scene: Scene, cam: ArcRotateCamera, terrain: Terrain, marvao: Settlement, others: Settlement[], look: Look, veg?: Vegetation) {
+export function startGame(scene: Scene, cam: ArcRotateCamera, terrain: Terrain, marvao: Settlement, others: Settlement[], look: Look, roads: Roads, veg?: Vegetation) {
   const castle = { x: marvao.summit.x, z: marvao.summit.z };
   // Castela fica a nascente: as incursões entram pelo bordo este do mapa, à latitude de Marvão.
   const raidSpawn = { x: terrain.xMax - 250, z: marvao.summit.z - 400 };
@@ -24,14 +26,17 @@ export function startGame(scene: Scene, cam: ArcRotateCamera, terrain: Terrain, 
     slope: (x: number, z: number) => terrain.slopeAt(x, z),
     inBounds: (x: number, z: number) => x > terrain.xMin + 50 && x < terrain.xMax - 50 && z > terrain.zMin + 50 && z < terrain.zMax - 50,
     blocked: (x: number, z: number, r: number) => towns.some(s => Math.hypot(x - s.center.x, z - s.center.z) < s.radius + r)
+      || roads.trunkNear(x, z, r * 0.7 + 3)
       || (terrain.water ? terrain.water.distToWater(x, z) < r * 0.6 : false)
   };
   let saved: GameState | undefined;
   try { const raw = localStorage.getItem(SAVE_KEY); if (raw) saved = JSON.parse(raw); } catch { /* gravação estragada: começa de novo */ }
   const game = new Game(castle, raidSpawn, ground, saved);
-  const view = new GameView(scene, terrain, game, marvao.summit, look, veg);
+  const view = new GameView(scene, terrain, game, marvao.summit, look, roads, veg);
   // Vida nas vilas e no céu: gente nas ruas e cegonhas a planar.
-  const townLife = new TownLife(scene, terrain, look, towns);
+  const townLife = new TownLife(scene, roads, look, towns);
+  const flags = new Flags(scene, look, towns.flatMap(s => s.flags));
+  const butterflies = new Butterflies(scene, terrain);
   const birds = new Birds(scene, terrain, towns.map(s => s.summit));
 
   let speed = 1, acc = 0;
@@ -124,6 +129,8 @@ export function startGame(scene: Scene, cam: ArcRotateCamera, terrain: Terrain, 
     view.sync(dt * (speed ? 1 : 0));
     const sc = Math.max(1.0, Math.min(2.2, cam.radius / 110));
     townLife.sync(dt * (speed ? 1 : 0), sc);
+    flags.sync(dt * (speed ? 1 : 0));
+    butterflies.sync(dt * (speed ? 1 : 0), cam.target, cam.radius);
     birds.sync(dt * (speed ? 1 : 0), Math.max(1, Math.min(2, cam.radius / 260)));
     if ((hudTimer += dt) > 0.25) { hudTimer = 0; hud.update(); handleEvents(); }
     if ((saveTimer += dt) > 20) { saveTimer = 0; save(); }
