@@ -2,6 +2,7 @@ import { Mesh, Scene } from '@babylonjs/core';
 import { Builder, C, v, RGB, tag } from '../builder';
 import { houseDetailed } from '../architecture';
 import { kitRef } from '../models';
+import type { TownStyle } from '../castles';
 
 const SHUTTER: RGB = tag([0.2, 0.42, 0.28], 'madeira');
 import type { BuildingType } from '../sim/data';
@@ -166,7 +167,7 @@ export function scaffoldModel(scene: Scene): Mesh {
 
 /** Figura humana (escala exagerada para se ver de longe): modelo do Blender ou, sem ele, feita em código. */
 /** Gente do Blender (edificios.py e epocas.py). */
-export type Figure = 'colono' | 'soldado' | 'castelhano' | 'arcabuzeiro' | 'arcabuzeiro_c' | 'mosqueteiro' | 'mosqueteiro_c' | 'piqueiro' | 'piqueiro_c';
+export type Figure = 'colono' | 'soldado' | 'castelhano' | 'arcabuzeiro' | 'arcabuzeiro_c' | 'mosqueteiro' | 'mosqueteiro_c' | 'piqueiro' | 'piqueiro_c' | 'cavaleiro' | 'cavaleiro_c';
 
 export function figureModel(scene: Scene, tunic: RGB, spear = false, kind?: Figure): Mesh {
   const edif = kitRef.edif, k = edif && kind ? edif.index(kind) : -1;
@@ -209,4 +210,15 @@ export function cargoModel(scene: Scene): Mesh {
   const m = b.build('carga', scene);
   m.isPickable = false;
   return m;
+}
+
+/** Casas do jogador numa terra: metade com o modelo de lá, metade com a casa comum, nas duas cores mais usadas. */
+export function playerHouses(scene: Scene, style: TownStyle): { body: Mesh; smoke?: [number, number, number] }[] {
+  const kit = kitRef.kit, own = kit && style.house ? kit.index(style.house.name) : -1;
+  if (!kit) return [];
+  return (own < 0 ? [[1, 0]] : [[own, 0], [own, 1], [1, 0], [own, 0]]).map(([k, c], i) => {
+    const body = kit.single(k, own < 0 ? C.barraAzul : style.trims[c][0], scene, `m_casa_${i}`);
+    body.isPickable = false; body.setEnabled(false);
+    return { body, smoke: kit.chimneyTop(k) ?? undefined };
+  });
 }

@@ -174,12 +174,14 @@ export class Walls {
     const G = this.game.grid, d = new Map([...this.built].filter(k => !this.game.streets.has(k)).map(k => { const c = G.center(...cellOf(k)); return [k, Math.hypot(c.x - p.x, c.z - p.z)]; }));
     return [...d.keys()].sort((a, b) => d.get(a)! - d.get(b)!).slice(0, n);
   }
+  /** O troço que os canhões de um cerco querem deitar abaixo. */
+  target(p: Vec2) { return this.closest(p, 3); }
   /** Meio do pano mais perto deste ponto (para onde os canhões do cerco atiram). */
   near(p: Vec2): Vec2 | null { const [k] = this.closest(p, 1); return k === undefined ? null : this.game.grid.center(...cellOf(k)); }
 
   /** Os canhões deitam abaixo a muralha no sítio mais perto deste ponto; fica marcada para se voltar a fazer. */
-  breach(p: Vec2, n = 3): boolean {
-    const s = this.game.s, out = this.closest(p, n);
+  breach(p: Vec2): boolean {
+    const s = this.game.s, out = this.target(p);
     if (!out.length) return false;
     s.walls = s.walls.filter(k => !out.includes(k)); s.wallQueue = [...out, ...s.wallQueue]; s.wallWork = 0;
     this.game.touch();

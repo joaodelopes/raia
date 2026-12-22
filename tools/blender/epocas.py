@@ -440,6 +440,7 @@ def install(edif):
             return G
         return f
 
+    edif.update(felt_hat=felt_hat, sash=sash)  # também servem à cavalaria (cerco.py)
     fig = dict(ext=0.05, ray=0.15, float=True, ao_samples=16)
     return [
         ('lagar', lagar, 1024, dict(smoke=chimney_top(V_LAG, -3.2, 1.6))),

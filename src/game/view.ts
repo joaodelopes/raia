@@ -7,7 +7,7 @@ import type { Vegetation } from '../vegetation';
 import { Game, type Building, type Carrier } from '../sim/game';
 import { BUILDINGS, BuildingType, type Resource } from '../sim/data';
 import { Terrain } from '../terrain';
-import { buildingModel, scaffoldModel, figureModel, cargoModel } from './models';
+import { buildingModel, scaffoldModel, figureModel, cargoModel, playerHouses } from './models';
 import { kitRef, GustPlugin, SwayPlugin } from '../models';
 import { hash2 } from '../noise';
 import { Animals, AnimalKind } from './animals';
@@ -20,7 +20,9 @@ import { Troops } from './troops';
 import { Caravans } from './caravans';
 import { Bastions } from './bastions';
 import { Cannons } from './cannons';
+import { Debris, Plumes } from './debris';
 import { Ramparts } from './ramparts';
+import { STYLES } from '../castles';
 import type { Flags } from '../flags';
 import type { HouseKit } from '../models';
 
@@ -58,6 +60,8 @@ const SMOKE: Partial<Record<BuildingType, [number, number, number]>> = {
 /** Liga o estado da simulação ao que se vê: edifícios, obras, colonos, estradas, incursões e fronteira. */
 export class GameView {
   private templates = new Map<BuildingType, Mesh>();
+  /** As casas que o jogador constrói: o modelo próprio da terra e a casa comum, com as cores dela. */
+  private homes: { body: Mesh; smoke?: [number, number, number] }[] = [];
   private scaffold: Mesh;
   private meshes = new Map<number, { body: Mesh; scaffold?: Mesh; built: boolean; smoke?: ParticleSystem; herds?: number[]; extras?: Mesh[]; pads: Pad[]; pop: number; prog: number }>();
   readonly puffs: Puffs;
@@ -75,6 +79,8 @@ export class GameView {
   private carriers: Mesh; private cargo: Mesh;
   readonly ramparts: Ramparts;
   readonly cannons: Cannons;
+  /** Pedras a saltar e colunas de fumo. */
+  readonly debris: Debris; readonly plumes: Plumes;
   readonly bastions: Bastions;
   readonly troops: Troops;
   readonly caravans: Caravans;
@@ -89,9 +95,9 @@ export class GameView {
     const puff = puffTexture(scene);
     this.smokeTex = puff;
     this.puffs = new Puffs(scene, puff);
+    this.debris = new Debris(scene, look, (x, z) => this.ground(x, z)); this.plumes = new Plumes(scene, puff);
     this.pops = new ResourcePops(scene);
-    const top = kitRef.kit?.chimneyTop(1);
-    if (top) SMOKE.casa = top;
+    const style = STYLES[home.def.style ?? 'marvao'];
     // Edifícios do Blender: a saída do fumo vem com o modelo.
     for (const v of kitRef.edif?.variants ?? []) if (v.name && v.smoke && v.name in BUILDINGS) SMOKE[v.name as BuildingType] = v.smoke;
     for (const type of Object.keys(BUILDINGS) as BuildingType[]) {
@@ -101,6 +107,7 @@ export class GameView {
       this.templates.set(type, body);
       this.bounds.set(type, boundsOf(body));
     }
+    this.homes = playerHouses(scene, style);
     this.scaffold = scaffoldModel(scene);
     this.carriers = figureModel(scene, [0.55, 0.42, 0.28], false, 'colono');
     this.cargo = cargoModel(scene);
@@ -115,7 +122,7 @@ export class GameView {
     roads.ground = (x, z) => this.pads.groundAt(x, z);
     this.pads.onRoad = (x, z) => roads.near(x, z);
     this.pads.onChange = (x, z, r) => { roads.redrape(x, z, r); this.ramparts?.redrape(); };
-    this.ramparts = new Ramparts(scene, fort, look, game, (x, z) => this.ground(x, z), flags, this.puffs, veg);
+    this.ramparts = new Ramparts(scene, fort, look, game, (x, z) => this.ground(x, z), flags, this.puffs, veg, style, this);
     this.cannons = new Cannons(scene, look, this.puffs);
     this.bastions = new Bastions(scene, look, game, (x, z) => this.ground(x, z), flags, this.cannons, this.puffs, veg);
     this.troops = new Troops(scene, look, game, (x, z) => roads.heightAt(x, z), this.puffs, this.cannons, this.ramparts, roads.vide);
@@ -335,7 +342,8 @@ export class GameView {
       alive.add(b.id);
       let e = this.meshes.get(b.id);
       if (!e) {
-        const body = this.templates.get(b.type)!.clone(`b_${b.id}`)!;
+        const own = b.type === 'casa' && this.homes.length ? this.homes[Math.floor(hash2(Math.round(b.x), Math.round(b.z), 11) * this.homes.length)] : undefined;
+        const body = (own?.body ?? this.templates.get(b.type)!).clone(`b_${b.id}`)!;
         body.setEnabled(true);
         // Primeiro aplana-se o terreiro (com muro de pedra do lado de baixo); o edifício assenta nele.
         const pr = this.padRects(b.type, b.x, b.z, b.rot);
@@ -370,7 +378,7 @@ export class GameView {
         e.body.scaling.set(1, 1, 1);
         if (e.pop < 9) this.puffs.ring(b.x, e.body.position.y, b.z, BUILDINGS[b.type].footprint * 0.75, 26);
         e.scaffold?.dispose(); e.scaffold = undefined;
-        const sm = SMOKE[b.type];
+        const sm = this.homes.find(q => q.body.geometry === e!.body.geometry)?.smoke ?? SMOKE[b.type];
         if (sm) e.smoke = this.makeSmoke(e.body, sm);
         const cr = Math.cos(b.rot), sr = Math.sin(b.rot);
         const toWorld = (lx: number, lz: number) => [b.x + lx * cr + lz * sr, b.z - lx * sr + lz * cr];
@@ -427,6 +435,7 @@ export class GameView {
     this.ramparts.sync(realDt);
     this.bastions.sync(realDt);
     this.cannons.sync(realDt);
+    this.debris.sync(realDt); this.plumes.sync(realDt);
     this.pops.sync(realDt, cam?.radius ?? 300);
     this.syncFigures();
     this.syncBorder();

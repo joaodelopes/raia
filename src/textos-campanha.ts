@@ -4,7 +4,7 @@
  */
 export const pt = {
   campaign: 'Campanha', campaignNote: 'Quatro terras da raia, de 1226 a 1659', campaignLead: 'Quatro terras, quatro séculos, a mesma raia. Podes começar por onde quiseres.',
-  chapterN: 'Capítulo {n}', chapterStart: 'Começar', chapterGo: 'Continuar', chapterAgain: 'Começar de novo', chapterDone: 'Ganho em {m} min', chapterOpen: 'A meio', chapterWin: 'Para ganhar', chapterTime: 'Cerca de {m} minutos',
+  chapterN: 'Capítulo {n}', chapterStart: 'Começar', chapterGo: 'Continuar', chapterAgain: 'Começar de novo', chapterDone: 'Ganho em {m} min ({l})', chapterOpen: 'A meio', chapterWin: 'Para ganhar', chapterTime: 'Cerca de {m} minutos',
   legacyGives: 'Ganhar este capítulo dá aos outros:', legacyHas: 'Já ganhaste para aqui:', chapterNext: 'Seguinte: {c}', campaignBack: 'Ver a campanha', campaignEnd: 'Ganhaste os quatro capítulos. A raia aguentou-se de pé.', leaveChapter: 'Sair para a campanha',
   sieges: 'Cercos aguentados', holdPost: 'Guarnecer: {o}', lines: 'Romper o cerco', aboutLegacy: 'Herança',
   g_oficios: 'Lenha, pedra e telhado', gh_oficios: 'Põe um lenhador e uma pedreira a trabalhar e faz duas casas.',
@@ -55,11 +55,11 @@ export const pt = {
   'elvas.winTitle': 'As linhas romperam-se!', 'elvas.winText': 'O exército que cercava Elvas fugiu para Badajoz. Em {m} minutos preparaste a praça, juntaste {c} colonos e aguentaste o maior cerco da raia.',
   'elvas.lane_0': 'pela Graça', 'elvas.lane_1': 'pelo Caia', 'elvas.lane_2': 'por Santa Luzia',
   'elvas.p_graca': 'Outeiro da Graça', 'elvas.p_bolsa': 'Atalaia da Torre de Bolsa', 'elvas.p_conceicao': 'Atalaia da Conceição', 'elvas.p_caia': 'Atalaia do Caia', 'elvas.p_luzia': 'Forte de Santa Luzia', 'elvas.p_ajuda': 'Atalaia da Ajuda',
-  ev_lines: 'D. Luís de Haro vem cercar a cidade com {n} homens e canhões! Fecha as portas.', ev_relief: 'O conde de Cantanhede chegou de Estremoz e rompeu as linhas!', ev_linesBack: 'Entraram na cidade, mas não a seguraram. Vão voltar: prepara-te melhor.'
+  ev_lines: 'D. Luís de Haro vem cercar a cidade com o maior exército que a raia já viu! Força: {n}. Fecha as portas.', ev_relief: 'O conde de Cantanhede chegou de Estremoz e rompeu as linhas!', ev_reliefComes: 'O exército de Estremoz está à vista, a poente! Aguenta mais um pouco.', ev_reliefFight: 'O conde de Cantanhede ataca as linhas, e a nossa tropa sai pela porta!', fix_relief: 'Ver o socorro', ev_linesBack: 'Entraram na cidade, mas não a seguraram. Vão voltar: prepara-te melhor.'
 };
 export const en: typeof pt = {
   campaign: 'Campaign', campaignNote: 'Four border towns, from 1226 to 1659', campaignLead: 'Four towns, four centuries, the same border. You can start wherever you like.',
-  chapterN: 'Chapter {n}', chapterStart: 'Start', chapterGo: 'Continue', chapterAgain: 'Start again', chapterDone: 'Won in {m} min', chapterOpen: 'In progress', chapterWin: 'To win', chapterTime: 'About {m} minutes',
+  chapterN: 'Chapter {n}', chapterStart: 'Start', chapterGo: 'Continue', chapterAgain: 'Start again', chapterDone: 'Won in {m} min ({l})', chapterOpen: 'In progress', chapterWin: 'To win', chapterTime: 'About {m} minutes',
   legacyGives: 'Winning this chapter gives the others:', legacyHas: 'Already earned for this one:', chapterNext: 'Next: {c}', campaignBack: 'See the campaign', campaignEnd: 'You won all four chapters. The border held.', leaveChapter: 'Leave to the campaign',
   sieges: 'Sieges held', holdPost: 'Garrison: {o}', lines: 'Break the siege', aboutLegacy: 'Legacy',
   g_oficios: 'Timber, stone and a roof', gh_oficios: 'Put a woodcutter and a quarry to work and build two houses.',
@@ -110,5 +110,5 @@ export const en: typeof pt = {
   'elvas.winTitle': 'The lines are broken!', 'elvas.winText': 'The army besieging Elvas fled to Badajoz. In {m} minutes you prepared the town, gathered {c} settlers and held out in the greatest siege on the border.',
   'elvas.lane_0': 'by Graça hill', 'elvas.lane_1': 'by the Caia', 'elvas.lane_2': 'by Santa Luzia',
   'elvas.p_graca': 'Graça hill', 'elvas.p_bolsa': 'Torre de Bolsa watchtower', 'elvas.p_conceicao': 'Conceição watchtower', 'elvas.p_caia': 'Caia watchtower', 'elvas.p_luzia': 'Fort of Santa Luzia', 'elvas.p_ajuda': 'Ajuda watchtower',
-  ev_lines: 'Don Luis de Haro is coming to besiege the city with {n} men and cannons! Shut the gates.', ev_relief: 'The Count of Cantanhede arrived from Estremoz and broke the lines!', ev_linesBack: 'They got into the city but could not hold it. They will be back: prepare better.'
+  ev_lines: 'Don Luis de Haro is coming to besiege the city with the largest army the border has seen! Strength: {n}. Shut the gates.', ev_relief: 'The Count of Cantanhede arrived from Estremoz and broke the lines!', ev_reliefComes: 'The army from Estremoz is in sight, to the west! Hold on a little longer.', ev_reliefFight: 'The Count of Cantanhede attacks the lines, and our troops sally out!', fix_relief: 'Show the relief army', ev_linesBack: 'They got into the city but could not hold it. They will be back: prepare better.'
 };

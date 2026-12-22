@@ -114,7 +114,7 @@ export const CHAPTERS: Chapter[] = [
     // As Linhas de Elvas: tudo se prepara para um só cerco, o maior de todos.
     id: 'elvas', year: 1658, minutes: 45, eras: { from: 2, to: 2 }, raia: ELVAS, legacy: {},
     start: { settlers: 14, soldiers: 5, stock: { madeira: 60, pedra: 60, pao: 40, moeda: 40, armas: 6, polvora: 8 } },
-    finale: { men: 46, guns: 6, seconds: 300, warn: 150 },
+    finale: { men: 46, guns: 6, seconds: 300, warn: 150, relief: { men: 52, dir: { x: -1, z: -0.1 }, from: 520 } },
     goals: [
       trades,
       { id: 'celeiros', tasks: [{ kind: 'build', type: 'quinta', n: 2 }, { kind: 'build', type: 'moinho', n: 1 }, { kind: 'build', type: 'padaria', n: 2 }], reward: { madeira: 15, pedra: 15 } },

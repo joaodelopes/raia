@@ -1680,14 +1680,14 @@ def make(name, fn, size, o):
     hi = fn(True, random.Random(seed)).build('alto', mats_high())
     lo = fn(False, random.Random(seed)).build('leve', [bake_target_mat(f'alvo{k}', None) for k in range(NMAT)])
     bpy.ops.mesh.primitive_plane_add(size=90, location=(0, 0, -0.03))  # chão para a oclusão
-    hidden = None if o.get('float') else (lambda c, n: c.z < -0.05 or (n.z < -0.9 and c.z < 0.12))
+    hidden = None if o.get('float') else o.get('hidden', lambda c, n: c.z < -0.05 or (n.z < -0.9 and c.z < 0.12))
     unwrap(lo, 0.003, hidden=hidden, boost=o.get('boost', default_boost))
     col = new_image('cor', size); ao = new_image('ao', size, True); nm = new_image('nor', size, True); mk = new_image('mascara', size, True)
     ext, ray = o.get('ext', 0.15), o.get('ray', 0.5)
     bake(lo, hi, 'DIFFUSE', col, ext, ray, samples=1, pass_filter={'COLOR'})
     bake(lo, hi, 'AO', ao, ext, ray, samples=o.get('ao_samples', 32))
     bake(lo, hi, 'NORMAL', nm, ext, ray, samples=1)
-    for k in range(NMAT): hi.data.materials[k] = flat_mat(k == TRIM)
+    for k in range(NMAT): hi.data.materials[k] = flat_mat(k in o.get('tint', (TRIM,)))
     bake(lo, hi, 'DIFFUSE', mk, ext, ray, samples=1, pass_filter={'COLOR'})
     P = bake_geometry(lo, 'pos', size); N = bake_geometry(lo, 'nor', size)
     c = pixels(col)[::-1, :, :3]; a = pixels(ao)[::-1, :, 0]; n = pixels(nm)[::-1, :, :3]; m = pixels(mk)[::-1, :, 0]
@@ -1779,8 +1779,9 @@ MODELS += [
 ]
 
 # épocas seguintes (sempre no fim da lista: o jogo guarda os modelos pelo número)
-import epocas
+import epocas, cerco
 MODELS += epocas.install(globals())
+MODELS += cerco.install(globals())
 
 if __name__ == '__main__':
     main()

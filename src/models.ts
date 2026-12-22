@@ -74,7 +74,7 @@ export interface HouseVariant {
   smoke?: [number, number, number]; pivot?: [number, number, number];
 }
 
-export interface HouseInstance { variant: number; x: number; y: number; z: number; rot: number; sx: number; sy: number; sz: number; tint: RGB }
+export interface HouseInstance { variant: number; x: number; y: number; z: number; rot: number; sx: number; sy: number; sz: number; tint: RGB; /** Inclinação para trás (rad), à volta do eixo da frente. */ tilt?: number }
 
 /** Kits carregados no arranque (os modelos do jogo vão buscá-los aqui): casas e edifícios. */
 export const kitRef: { kit?: HouseKit; edif?: HouseKit } = {};
@@ -92,9 +92,16 @@ export class HouseKit {
   private constructor(readonly variants: HouseVariant[], private geos: ModelGeo[], private mats: StandardMaterial[]) {}
 
   static async load(scene: Scene, base: string, high: boolean, set = 'casas', prefix = 'casa'): Promise<HouseKit> {
+    const kit = new HouseKit([], [], []);
+    await kit.add(scene, base, high, set, prefix);
+    return kit;
+  }
+
+  /** Junta ao conjunto os modelos de mais um ficheiro (`shapes`: de que conjunto são as proporções). */
+  async add(scene: Scene, base: string, high: boolean, set: string, prefix: string, shapes = set) {
     const res = await fetch(`${base}models/${set}.json`);
     if (!res.ok) throw new Error(`${set}.json: ${res.status}`);
-    const info = await res.json() as HouseVariant[];
+    const info = (await res.json() as HouseVariant[]).filter(v => !v.name || this.index(v.name) < 0);
     const geos = await Promise.all(info.map(v => loadBin(`${base}models/${prefix}_${v.i}.bin`)));
     const mats = info.map(v => {
       const m = new StandardMaterial(`${prefix}_${v.i}`, scene);
@@ -115,17 +122,20 @@ export class HouseKit {
     info.forEach((v, i) => {
       v.storeys = v.h > 5.2 ? 2 : 1;
       // Proporções de desenho animado; o fumo e as velas do moinho acompanham.
-      const s = shapeOf(set, v.name, v.h);
+      const s = shapeOf(shapes, v.name, v.h);
       if (!s) return;
       caricature(s, geos[i].positions);
       if (v.smoke) v.smoke = warpPoint(s, v.smoke);
       if (v.pivot) v.pivot = warpPoint(s, v.pivot);
     });
-    return new HouseKit(info, geos, mats);
+    if (this.mats.length) for (const m of mats) m.diffuseColor = this.tone;
+    this.variants.push(...info); this.geos.push(...geos); this.mats.push(...mats);
   }
+  /** Cor que multiplica os materiais do conjunto. */
+  private tone = Color3.White();
 
   /** Multiplica a cor de todos os materiais do conjunto (p. ex. granito mais quente e claro). */
-  tint(c: Color3) { for (const m of this.mats) m.diffuseColor = c; }
+  tint(c: Color3) { this.tone = c; for (const m of this.mats) m.diffuseColor = c; }
 
   /** Clareia (ou escurece) um só modelo. */
   brighten(name: string, k: number) { const m = this.mats[this.index(name)]; if (m) m.diffuseColor = new Color3(k, k, k); }
@@ -153,25 +163,25 @@ export class HouseKit {
     return [V.chimney, V.h + V.rh * (1 - 0.9 / (V.d / 2)) + 1.9 + 0.7, 0.9];
   }
 
-  /** Malhas cujas instâncias mudam durante o jogo (as muralhas a crescer): uma por variante, trocadas com `set`. */
-  pool(name: string, scene: Scene): KitPool {
+  /** Malhas cujas instâncias mudam durante o jogo (as muralhas a crescer): uma por variante (ou só as de `only`), trocadas com `set`. */
+  pool(name: string, scene: Scene, only: number[] = this.variants.map((_, k) => k)): KitPool {
     const q = new Quaternion(), s = new Vector3(), tr = new Vector3(), mat = new Matrix();
-    const bufs = this.variants.map(() => ({ mats: new Float32Array(0), tints: new Float32Array(0) }));
-    const meshes = this.variants.map((_, k) => {
+    const bufs = only.map(() => ({ mats: new Float32Array(0), tints: new Float32Array(0) }));
+    const meshes = only.map(k => {
       const m = geoMesh(`${name}_${k}`, this.geos[k], scene);
       m.material = this.mats[k];
       m.isPickable = false; m.alwaysSelectAsActiveMesh = true;
       m.setEnabled(false); // (sem instâncias não se liga: o material ficava sem a cor de cada uma)
       return m;
     });
-    const set = (list: HouseInstance[]) => meshes.forEach((m, k) => {
-      const mine = list.filter(h => h.variant === k), b = bufs[k];
+    const set = (list: HouseInstance[]) => meshes.forEach((m, n) => {
+      const mine = list.filter(h => h.variant === only[n]), b = bufs[n];
       m.setEnabled(mine.length > 0);
       if (!mine.length) return;
       const grow = mine.length * 16 > b.mats.length;
       if (grow) { const cap = Math.ceil(mine.length * 1.5 + 4); b.mats = new Float32Array(cap * 16); b.tints = new Float32Array(cap * 3); }
       mine.forEach((h, j) => {
-        Quaternion.RotationYawPitchRollToRef(h.rot, 0, 0, q);
+        Quaternion.RotationYawPitchRollToRef(h.rot, h.tilt ?? 0, 0, q);
         s.set(h.sx, h.sy, h.sz); tr.set(h.x, h.y, h.z);
         Matrix.ComposeToRef(s, q, tr, mat);
         mat.copyToArray(b.mats, j * 16);
@@ -198,7 +208,7 @@ export class HouseKit {
       m.parent = root;
       const mats = new Float32Array(mine.length * 16), tints = new Float32Array(mine.length * 3);
       mine.forEach((h, j) => {
-        Quaternion.RotationYawPitchRollToRef(h.rot, 0, 0, q);
+        Quaternion.RotationYawPitchRollToRef(h.rot, h.tilt ?? 0, 0, q);
         s.set(h.sx, h.sy, h.sz); tr.set(h.x, h.y, h.z);
         Matrix.ComposeToRef(s, q, tr, mat);
         mat.copyToArray(mats, j * 16);

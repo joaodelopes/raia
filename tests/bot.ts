@@ -46,6 +46,8 @@ export function playthrough(g: Game, path: PathId, limit: number): { log: string
     if (path !== 'guerra' && !open('soldiers')) for (const b of g.s.buildings) if (b.type === 'quartel') b.paused = g.s.soldiers >= 8;
     if (path !== 'guerra' && goal.paths && g.s.stock.moeda > 120) T.makeTruce();
     if (open('era')) g.advance();
+    // Sem moeda não há soldados: quem fica sem ela tira cortiça e põe um mercado a vendê-la.
+    if (open('soldiers') && g.s.stock.moeda < 2) for (const type of ['corticeiro', 'mercado'] as const) if (!g.count(type, false)) put(type);
     // Uma vila de Castela: primeiro a atalaia de fora desse caminho, depois a tropa com os canhões.
     if (open('villages')) {
       const far = posts.filter(p => p.far).sort((a, b) => Number(C.post(b.id).side === 'nossa') - Number(C.post(a.id).side === 'nossa') || C.post(a.id).men - C.post(b.id).men)[0], v = C.sites.villages.find(q => q.lane === far.lane)!.id;

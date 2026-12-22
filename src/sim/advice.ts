@@ -10,6 +10,7 @@ export type Fix =
   | { kind: 'look' | 'resume' | 'move'; id: number }
   | { kind: 'wall' }
   | { kind: 'raid' }
+  | { kind: 'relief' }
   | { kind: 'trade' }
   | { kind: 'rivals' }
   | { kind: 'raia'; id?: string }

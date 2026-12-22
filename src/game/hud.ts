@@ -2,7 +2,9 @@ import { RESOURCES, BUILDINGS, BuildingType, Resource, Stock } from '../sim/data
 import { Game, PlaceError } from '../sim/game';
 import { pathDone, taskProgress, type Task } from '../sim/goals';
 import { clock, hasOwn, isTown, landName, getLang, place, setLang, t, tk } from '../i18n';
+import { level, setLevel } from '../level';
 import { RES_ICON, UI } from './icons';
+import { levelRow } from './level-row';
 import { advise, maker, stuck, supply, type Cause, type Fix, type Vars } from '../sim/advice';
 import { standing } from '../sim/war';
 import { DEALS, TRADE } from '../sim/trade';
@@ -100,7 +102,7 @@ const words = (v: Vars = {}) => {
   return out;
 };
 export const reason = (c: Cause) => (c.why ? tk('w_' + c.why, words(c.vars)) : '');
-const FIX_ICON: Record<Fix['kind'], string> = { build: UI.hammer, look: UI.home, resume: UI.play, move: UI.people, wall: UI.wall, raid: UI.swords, trade: UI.hands, truce: UI.flag, rivals: UI.people, raia: UI.flag, sortie: UI.swords, era: UI.crown };
+const FIX_ICON: Record<Fix['kind'], string> = { build: UI.hammer, look: UI.home, resume: UI.play, move: UI.people, wall: UI.wall, raid: UI.swords, relief: UI.flag, trade: UI.hands, truce: UI.flag, rivals: UI.people, raia: UI.flag, sortie: UI.swords, era: UI.crown };
 const wide = () => innerWidth >= 1024 && innerHeight >= 620;
 
 /** Interface do jogo em HTML por cima do mapa: serve rato e dedos, e diz sempre qual é o próximo passo. */
@@ -926,6 +928,7 @@ export class Hud {
     this.open('settings', head,
       seg(t('language'), [['pt', 'Português'], ['en', 'English']], getLang(), v => { setLang(v as 'pt' | 'en'); this.renderAll(); this.openSettings(); }),
       seg(t('quality'), [['auto', t('auto')], ['high', t('high')], ['low', t('low')]], this.settings.quality, v => this.settings.setQuality(v as Quality)),
+      ...(this.session ? [] : [levelRow(level(), v => { setLevel(v); this.game.s.level = v; this.update(); })]),
       vol('fx'), vol('music'),
       el('h3', '', t('controls')), this.controls(), ...(leave ? [leave] : []), ng, el('small', 'credits', `${t('credits')} · ${this.settings.stats()} ${t('trees')}`));
   }

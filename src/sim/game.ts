@@ -5,6 +5,7 @@ import { bastionAt, type BastionLot } from './bastion';
 import { Rng } from '../noise';
 import { Walls } from './walls';
 import { Trade, TRADE, freshTrade, type TradeState } from './trade';
+import { RULES, type Level, type Rules } from './levels';
 import { War, type Army, type Raid } from './war';
 import { Castile, freshCastile, type CastileEvent, type CastileState, type RaiaSites } from './castile';
 import type { RivalEvent, Rivals, RivalsState } from './rivals';
@@ -54,6 +55,7 @@ export type GameEvent =
   | { kind: 'siegeIncoming'; raidId: number; strength: number }
   | { kind: 'siege' | 'storm'; strength: number }
   | { kind: 'siegeOver'; relief?: boolean }
+  | { kind: 'reliefComing' | 'reliefFight'; men: number }
   | { kind: 'sortieWon'; lost: number; get: Partial<Stock> }
   | { kind: 'sortieLost'; lost: number; strength: number }
   | { kind: 'breach' | 'gunLost'; n: number }
@@ -72,6 +74,7 @@ export interface Ground {
   reserved?(x: number, z: number, r: number): boolean; // guardado para o castelo
   foreign?(x: number, z: number): boolean; // terra de outra vila (na sala)
   castle?(x: number, z: number): boolean; // dentro da cerca do castelo (a muralha pode encostar-se a ela)
+  castleGate?: Vec2 & { ox: number; oz: number }; // a porta do castelo e o lado para onde se sai
   trace?: Vec2[]; // o traçado verdadeiro das muralhas (linha fechada)
   site?(type: BuildingType, stage: number): Vec2; // sítio de cada fase das obras com lugar marcado
   raia?: RaiaSites; // as vilas de Castela e as atalaias (só a sós)
@@ -80,16 +83,19 @@ export interface Ground {
   start?: Start; // com que gente e materiais se começa
   growth?: number; // multiplica o tempo entre chegadas de colonos
   finale?: Finale; // o grande cerco com que acaba um capítulo
+  level?: Level; // dificuldade com que se começa (depois fica no estado do jogo)
   streets?: number[]; // ruas que já lá estão no começo e ficam para sempre (largo, ruas das portas, estradas reais)
 }
 
 export interface Start { settlers?: number; soldiers?: number; stock?: Partial<Stock> }
-/** O grande cerco: quantos homens e canhões trazem, quanto aguentam à nossa porta até chegar socorro e com que antecedência se sabe deles. */
-export interface Finale { men: number; guns: number; seconds: number; warn: number }
+/** O grande cerco: quantos homens e canhões trazem, quanto aguentam à nossa porta até chegar socorro e com que
+ * antecedência se sabe deles. `relief`: o exército que vem romper o cerco, de que lado (visto da Câmara) e de quantos metros. */
+export interface Finale { men: number; guns: number; seconds: number; warn: number; relief?: { men: number; dir: Vec2; from: number } }
 
 export interface GameState {
   version: 7;
   era: number;            // época em que se está (índice em ERAS)
+  level?: Level;          // dificuldade (sem isto, normal)
   advance?: number;       // 0..1: obras para passar à época seguinte
   time: number;
   stock: Stock;
@@ -164,8 +170,10 @@ export class Game {
   constructor(private seat: Vec2 & { rot?: number }, raidSpawn: Vec2, public ground: Ground, state?: GameState) {
     this.grid = new Grid(seat);
     this.fixed = new Set([...PLAZA, ...(ground.streets ?? [])]);
+    const from = ground.start?.stock ? { ...emptyStock(), ...ground.start.stock } : { ...START_STOCK }, { start } = RULES[ground.level ?? 'normal'];
+    if (start !== 1) for (const r of RESOURCES) from[r] = Math.round(from[r] * start);
     const fresh: GameState = {
-      version: 7, era: ground.eras?.from ?? 0, time: 0, stock: ground.start?.stock ? { ...emptyStock(), ...ground.start.stock } : { ...START_STOCK }, settlers: ground.start?.settlers ?? BALANCE.startSettlers, soldiers: ground.start?.soldiers ?? BALANCE.startSoldiers,
+      version: 7, era: ground.eras?.from ?? 0, level: ground.level, time: 0, stock: from, settlers: ground.start?.settlers ?? BALANCE.startSettlers, soldiers: ground.start?.soldiers ?? BALANCE.startSoldiers,
       buildings: [], streets: [], walls: [], wallQueue: [], wallWork: 0, wallStone: 0, carriers: [], raids: [], trade: freshTrade(), threat: 0, raidsSurvived: 0, raidCount: 0, nextId: 1,
       growthTimer: 0, hungerTimer: 0, seed: 20261221, raidSpawn, goal: 0, won: false
     };
@@ -187,6 +195,9 @@ export class Game {
     if (was < 3) this.regrid(this.s.buildings); else this.touch();
     if (sections) this.walls.inherit(sections);
   }
+
+  /** As regras da dificuldade escolhida. */
+  get rules(): Rules { return RULES[this.s.level ?? 'normal'] ?? RULES.normal; }
 
   /** Casa da Câmara: armazém e sede da vila. */
   get hall(): Building { return this.s.buildings.find(b => b.type === 'camara')!; }
@@ -381,6 +392,20 @@ export class Game {
     return out;
   }
 
+  /** Rua da porta do castelo até às outras; é a única que entra na terra guardada à volta dele. */
+  private castleStreet(): number[] {
+    const g = this.ground.castleGate, stop = (k: number) => { const l = this.land(k), { x, z } = this.grid.center(...cellOf(k)); return !!l.stop && !(l.stop === 'reserved' && !this.ground.castle?.(x, z)); };
+    if (!g) return [];
+    // O primeiro quadrado livre a sair da porta.
+    let a: Cell | null = null;
+    for (let d = CELL * 0.6; d < CELL * 4 && !a; d += CELL / 4) { const c = this.grid.cellAt(g.x + g.ox * d, g.z + g.oz * d), k = keyOf(...c); if (this.dist.has(k)) return []; if (!stop(k) && !this.occupied.has(k) && !this.walls.at.has(k)) a = c; }
+    if (!a) return [];
+    const pave = this.paving(), cost = (i: number, j: number) => { const k = keyOf(i, j); return this.land(k).stop === 'reserved' && !stop(k) && !this.occupied.has(k) && !this.walls.at.has(k) ? 1.5 : pave(i, j); };
+    const path = findPath(a, cellOf(HUB), { cost, axis: (i, j) => this.axis(keyOf(i, j)), height: this.height, turn: 4, min: 0.35, margin: 40 }), out: number[] = [];
+    for (const c of path ?? []) { const k = keyOf(...c); if (this.dist.has(k)) break; if (!this.streets.has(k)) out.push(k); }
+    return out;
+  }
+
   /** Os dois desenhos em L entre dois quadrados (o lado mais comprido primeiro). */
   elbows(a: Cell, b: Cell): number[][] {
     const leg = (p: Cell, q: Cell): number[] => {
@@ -471,7 +496,7 @@ export class Game {
     const at = lot ?? this.ground.site?.(type, this.count(type, false)) ?? this.hall;
     const b: Building = { id: this.s.nextId++, type, x: at.x, z: at.z, rot: lot?.rot ?? 0, built: 0, progress: 0, working: false, workers: 0 };
     this.s.buildings.push(b);
-    if (!lot) return b;
+    if (!lot) { this.s.streets.push(...this.castleStreet()); this.touch(); return b; }
     b.lot = [lot.i, lot.j, lot.r];
     if (def.guns) { b.cells = lot.cells; b.back = (lot as BastionLot).back; b.guns = 0; }
     this.s.streets.push(...road!);

@@ -33,7 +33,17 @@ const FORTS: Record<string, Shape> = {
   pano: { from: 6.8, grow: 1.35 }, porta: { from: 6.8, grow: 1.35 },
   cubelo: { from: 9.2, grow: 1.4, crown: [5, 8.8, 1.2] },
   torre: { from: 11.2, grow: 1.4, crown: [6.5, 10.6, 1.2] },
-  menagem: { from: 21.2, grow: 1.4, crown: [13, 20, 1.18] }
+  menagem: { from: 21.2, grow: 1.4, crown: [13, 20, 1.18] },
+  menagem_vide: { from: 20.9, grow: 1.4, crown: [15.5, 20, 1.12] },
+  menagem_elvas: { from: 18.4, grow: 1.3, crown: [11.5, 17.5, 1.15] },
+  menagem_cm: { from: 23.1, grow: 1.4, crown: [13, 17, 1.12] },
+  poligonal: { from: 10.4, grow: 1.12, crown: [6, 9.5, 1.1] },
+  torre_lisa: { from: 11.2, grow: 1.2, crown: [6.5, 10.8, 1.14] },
+  esbelta: { from: 14.4, grow: 1.35, crown: [8, 13.4, 1.2] },
+  esbelta_janela: { from: 14.4, grow: 1.35, crown: [8, 13.4, 1.2] },
+  facetada: { from: 12.4, grow: 1.4, crown: [7.5, 11.4, 1.18] },
+  brasao: { from: 6.8, grow: 1.35 },
+  paco: { flare: 0.02, from: 6.6, grow: 1.25 }
 };
 /** Distância ao eixo (m) a partir da qual já não abre mais: o que está longe desloca-se sem esticar. */
 const REACH = 7;

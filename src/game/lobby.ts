@@ -7,9 +7,11 @@ import { CHAPTERS, chapterOf, inherited, type ChapterId } from '../sim/chapters'
 import { chapterSave, won } from '../campaign';
 import { CHAPTER_MAPS } from '../maps';
 import type { Resource, Stock } from '../sim/data';
+import { level, setLevel, wonLevels } from '../level';
 import { store } from '../store';
 import type { Terrain } from '../terrain';
 import { RES_ICON, UI } from './icons';
+import { levelRow } from './level-row';
 
 const params = new URLSearchParams(location.search);
 /** Quem sou eu na sala: fica guardado, para o lugar continuar meu se a página fechar (`?eu=` serve para experimentar). */
@@ -78,7 +80,7 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
       acts.append(button('ghost big', t('room'), UI.people, () => connect(), t('roomNote')));
       const lang = el('div', 'seg');
       for (const [l, name] of [['pt', 'Português'], ['en', 'English']] as const) lang.append(button(l === getLang() ? 'on' : '', name, null, () => { setLang(l); applyI18n(); front(); }));
-      box.append(el('h1', '', 'Raia'), el('p', 'lead', t('tagline')), acts, lang);
+      box.append(el('h1', '', 'Raia'), el('p', 'lead', t('tagline')), acts, levelRow(level(), setLevel), lang);
       root.replaceChildren(box);
     };
 
@@ -204,11 +206,11 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
         if (Object.keys(gift).length) kids.push(goods(t('legacyHas'), gift));
         text.replaceChildren(...kids);
         const go1 = () => { clearInterval(beat); session?.close(); go({ seat: 0, chapter: at }); };
-        const main = button('primary big', going ? t('chapterGo') : t('chapterStart'), UI.flag, go1, best ? t('chapterDone', { m: best }) : going ? t('chapterOpen') : t('chapterTime', { m: c.minutes }));
+        const main = button('primary big', going ? t('chapterGo') : t('chapterStart'), UI.flag, go1, best ? t('chapterDone', { m: best, l: t(`lv_${wonLevels()[at] ?? 'normal'}`).toLowerCase() }) : going ? t('chapterOpen') : t('chapterTime', { m: c.minutes }));
         const redo = button('ghost', t('chapterAgain'), UI.again, () => { if (redo.dataset.sure) { store.remove(chapterSave(at)); go1(); } else { redo.dataset.sure = '1'; redo.lastElementChild!.textContent = t('sure'); } });
         const list = el('div', 'steps4');
         CHAPTERS.forEach((q, i) => { const b = button(q.id === at ? 'on' : '', String(i + 1), null, () => { at = q.id; show(); }); b.setAttribute('aria-label', t(`${q.id}.town` as Key)); if (done[q.id]) b.classList.add('won'); list.append(b); });
-        side.replaceChildren(head, text, list, main, ...(going ? [redo] : []));
+        side.replaceChildren(head, text, list, levelRow(level(), setLevel), main, ...(going ? [redo] : []));
       };
       show();
       box.append(map, side);

@@ -14,7 +14,7 @@ import sys, os, math, json, random, time
 sys.path.insert(0, os.path.dirname(__file__))
 from common import *
 from PIL import Image
-from geo2 import tube, lathe, ellipsoid, beam, merge
+from geo2 import tube, lathe, ellipsoid, beam, merge, archivolt, arch_pts, arch_apex
 
 SIZE = int(os.environ.get('RAIA_TEX', '1024'))
 
@@ -32,6 +32,16 @@ VARIANTS = [
     dict(w=7.2, d=7.4, h=6.1, rh=2.2, storeys=2, chimney=-1.6, shutter=BLUE, door=OCHRE, pots=4, stork=False, doorpots=False, vine=True),
     dict(w=9.0, d=7.2, h=6.3, rh=2.3, storeys=2, chimney=2.4, shutter=BROWN, door=BLUE, pots=2, stork=True, doorpots=True),
     dict(w=7.6, d=8.0, h=4.8, rh=2.2, storeys=1, chimney=None, shutter=RED, door=GREEN, pots=2, stork=False, doorpots=True, oven=1),
+]
+
+# Uma casa própria de cada terra (casas_<terra>.json), nas medidas da casa do jogador para caber no mesmo lote.
+OWN = [
+    # Castelo de Vide: portais góticos de granito (a vila tem dezenas) e vasos por toda a rua
+    dict(name='gotica', set='vide', w=8.2, d=7.0, h=5.9, rh=2.1, storeys=2, chimney=-2.2, shutter=BROWN, door=BROWN, pots=4, stork=False, doorpots=True, gothic=True),
+    # Elvas: dois pisos, varanda de ferro sobre cachorros de mármore e faixa pintada por baixo do beirado
+    dict(name='varanda', set='elvas', w=8.2, d=7.0, h=6.3, rh=2.0, storeys=2, chimney=2.3, shutter=GREEN, door=GREEN, pots=2, stork=False, doorpots=False, balcony=True, frieze=0.7),
+    # Campo Maior: casa térrea de chaminé enorme, com grinaldas de flores de papel à porta (as Festas do Povo)
+    dict(name='florida', set='campomaior', w=8.2, d=7.0, h=3.9, rh=2.0, storeys=1, chimney=2.2, shutter=BLUE, door=BLUE, pots=2, stork=False, doorpots=True, big=True, garland=True, barra=1.25),
 ]
 
 POT = (0.8, 0.38, 0.2)
@@ -95,11 +105,76 @@ def stork_nest(G, x, y, z, high, rng):
     for idx, m_, col_, sm in sub.f: G.f.append(([i + base for i in idx], m_, col_, sm))
 
 
+def back_openings(V):
+    h = V['h']
+    return [(1, x - 0.4, z, x + 0.4, z + 1.0, 'win') for x in (-2.1, 2.1) for z in ((1.35, h - 2.0) if V['storeys'] > 1 else (1.35,))]
+
+
+def gothic_openings(V):
+    """Porta larga da oficina e porta estreita da casa, as duas em arco quebrado, com janelas por cima."""
+    h = V['h']
+    return [(-1, -2.75, 0.0, -1.15, 2.45, 'door'), (-1, 1.45, 0.0, 2.55, 2.35, 'door'), (-1, -0.45, 1.2, 0.45, 2.25, 'win')] + \
+           [(-1, x - 0.42, h - 2.05, x + 0.42, h - 0.95, 'win') for x in (-2.0, 0.0, 2.0)] + back_openings(V)
+
+
+def balcony_openings(V):
+    h = V['h']
+    return [(-1, -0.6, 0.0, 0.6, 2.35, 'door'), (-1, -2.85, 1.15, -1.95, 2.3, 'win'), (-1, 1.95, 1.15, 2.85, 2.3, 'win'),
+            (-1, -0.55, h - 2.75, 0.55, h - 0.85, 'win'), (-1, -2.8, h - 2.1, -2.0, h - 0.95, 'win'), (-1, 2.0, h - 2.1, 2.8, h - 0.95, 'win')] + back_openings(V)
+
+
+def portal(G, x0, x1, high):
+    """Portal gótico de granito: ombreiras e arco quebrado salientes, com o canto por cima do arco também de pedra."""
+    cx, w = (x0 + x1) / 2, x1 - x0
+    top = arch_apex(w, 0.0, 'pointed'); spring = 2.3 - top
+    pts = arch_pts(w, spring, 'pointed', 8)
+    y = -D2 - 0.01
+    for (xa, za), (xb, zb) in zip(pts[:-1], pts[1:]):
+        G.quad_out([(cx + xa, y, za), (cx + xb, y, zb), (cx + xb, y, 2.5), (cx + xa, y, 2.5)], (0, -1, 0), STONE, (0.62, 0.58, 0.52))
+    sub = Geo()
+    archivolt(sub, 0.0, w, spring, 'pointed', 1, y0=-0.09, step=0.3, proud=0.0, mat=STONE, col=(0.98, 0.93, 0.83))
+    if high:
+        for s in (-1, 1):  # impostas
+            sub.box((s * (w / 2 + 0.15), -0.1, spring), (0.42, 0.12, 0.14), STONE, (1.0, 0.95, 0.86), skip=('+y',))
+    merge(G, sub, cx, -D2, 0)
+
+
+def balcony(G, z, high):
+    """Varanda de sacada: laje de mármore em cachorros e guarda de ferro."""
+    M, I = (0.93, 0.91, 0.86), (0.14, 0.14, 0.16)
+    G.box((0, -D2 - 0.5, z - 0.08), (2.5, 1.0, 0.16), STONE, M, skip=('+y',))
+    for x in (-0.95, 0.95): G.box((x, -D2 - 0.3, z - 0.32), (0.24, 0.6, 0.32), STONE, M, skip=('+y',))
+    for zz in (z + 0.95, z + 0.12):
+        G.box((0, -D2 - 0.94, zz), (2.4, 0.07, 0.07), DARK, I)
+        for x in (-1.17, 1.17): G.box((x, -D2 - 0.47, zz), (0.07, 0.94, 0.07), DARK, I)
+    n = 15 if high else 7
+    for k in range(n + 1): G.box((-1.17 + 2.34 * k / n, -D2 - 0.94, z + 0.53), (0.05 if high else 0.06, 0.05, 0.84), DARK, I, skip=('+z', '-z'))
+    for x in (-1.17, 1.17):
+        for k in range(1, 5 if high else 3): G.box((x, -D2 - 0.94 * k / (5 if high else 3), z + 0.53), (0.05, 0.05, 0.84), DARK, I, skip=('+z', '-z'))
+
+
+def garland(G, h, high):
+    """Grinaldas de flores de papel, de lado a lado da fachada e à volta da porta."""
+    rng = random.Random(4)
+    C5 = [(0.98, 0.3, 0.55), (1.0, 0.82, 0.12), (0.96, 0.95, 0.92), (0.95, 0.16, 0.14), (0.42, 0.3, 0.86), (1.0, 0.52, 0.1)]
+    X, y = 3.9, -D2 - 0.42
+    for k in range(3):
+        x0, x1 = -X + 2 * X * k / 3, -X + 2 * X * (k + 1) / 3
+        n = 13 if high else 5
+        for j in range(n):
+            t = (j + 0.5) / n; x = x0 + (x1 - x0) * t; z = h - 0.55 - 0.62 * 4 * t * (1 - t)
+            r = 0.17 if high else 0.3
+            ellipsoid(G, (x, y, z), r, r * 0.8, r, DARK, rng.choice(C5), n=7 if high else 5, m=4 if high else 2)
+            if high and j % 2: ellipsoid(G, (x + 0.05, y + 0.06, z - 0.16), 0.12, 0.08, 0.12, DARK, (0.2, 0.56, 0.18), n=5, m=2)
+
+
 def openings(V, rng):
     """Vãos por fachada: lista de (fachada, x0, z0, x1, z1, tipo). Fachada -1 = rua (y = -d/2), +1 = traseira."""
     w, h = V['w'], V['h']
     out = []
     n = max(1, min(3, int((w - 1) // 2.6)))
+    if V.get('gothic'): return gothic_openings(V)
+    if V.get('balcony'): return balcony_openings(V)
     slots = [-w / 2 + (w / (n + 1)) * (i + 0.5) for i in range(n + 1)]
     door = rng.randrange(len(slots))
     for i, x in enumerate(slots):
@@ -179,6 +254,12 @@ def house(V, rng, high):
     prng = random.Random(int(V['w'] * 31 + V['h'] * 7))
     front = [o for o in ops if o[0] == -1 and o[5] == 'win']
     front.sort(key=lambda o: (o[2], abs((o[1] + o[3]) / 2)))
+    if V.get('gothic'):
+        for o in ops:
+            if o[5] == 'door': portal(G, o[1], o[3], high)
+    if V.get('balcony'): balcony(G, h - 2.75, high)
+    if V.get('garland'): garland(G, h, high)
+    if V.get('balcony'): front = [o for o in front if not (abs(o[1] + 0.55) < 0.01)]
     for o in front[:V['pots']]:
         cx = (o[1] + o[3]) / 2; ww = o[3] - o[1]
         for k in (-1, 1):
@@ -228,13 +309,13 @@ def house(V, rng, high):
 
     if high:
         # Barra, cunhais e molduras ligeiramente salientes (pintados: máscara de tinta).
-        tcol = (0.93, 0.92, 0.9)
+        tcol = (0.93, 0.92, 0.9); BR = V.get('barra', 0.9)
         for side in (-1, 1):
             y = side * (D2 + 0.012)
-            G.quad_out([(-w / 2, y, -2), (w / 2, y, -2), (w / 2, y, 0.9), (-w / 2, y, 0.9)], (0, side, 0), TRIM, tcol)
+            G.quad_out([(-w / 2, y, -2), (w / 2, y, -2), (w / 2, y, BR), (-w / 2, y, BR)], (0, side, 0), TRIM, tcol)
         for sx in (-1, 1):
             x = sx * (w / 2 + 0.012)
-            G.quad_out([(x, -D2, -2), (x, D2, -2), (x, D2, 0.9), (x, -D2, 0.9)], (sx, 0, 0), TRIM, tcol)
+            G.quad_out([(x, -D2, -2), (x, D2, -2), (x, D2, BR), (x, -D2, BR)], (sx, 0, 0), TRIM, tcol)
             for side in (-1, 1):
                 G.box((sx * (w / 2 - 0.17), side * (D2 - 0.17), h / 2 - 0.5), (0.37, 0.37, h + 1), TRIM, tcol, skip=('-z', '+z'))
         for o in ops:
@@ -251,9 +332,9 @@ def house(V, rng, high):
 
     if V['chimney'] is not None:
         cx = V['chimney']; cy = 0.9
-        top = h + rh * (1 - cy / D2) + 1.9
-        G.box((cx, cy, (h + top) / 2), (1.35, 1.05, top - h), CAL, (0.97, 0.97, 0.95), skip=('-z',))
-        G.box((cx, cy, top + 0.12), (1.6, 1.3, 0.24), CAL, (0.97, 0.97, 0.95))
+        top = h + rh * (1 - cy / D2) + 1.9; big = 1.7 if V.get('big') else 1.0  # chaminé larga de Campo Maior
+        G.box((cx, cy, (h + top) / 2), (1.35 * big, 1.05, top - h), CAL, (0.97, 0.97, 0.95), skip=('-z',))
+        G.box((cx, cy, top + 0.12), (1.6 * big, 1.3, 0.24), CAL, (0.97, 0.97, 0.95))
         if V['stork']:
             stork_nest(G, cx, cy, top + 0.24, high, random.Random(int(V['w'] * 17)))
         else:
@@ -363,10 +444,11 @@ def paint_mask(P, N, V, ops):
     x, y, z = P[..., 0], P[..., 1], P[..., 2]
     nx, ny = N[..., 0], N[..., 1]
     m = np.zeros(x.shape, bool)
-    cun = 0.36
+    cun = 0.36; br, fr = V.get('barra', 0.9), V.get('frieze', 0.0)
+    if not fr: fr = -9.0
     for side in (-1, 1):  # fachadas
         face = (ny * side > 0.7) & (np.abs(y - side * D2) < 0.03)
-        t = (z < 0.9) | ((np.abs(x) > W2 - cun) & (z < h - 0.3))
+        t = (z < br) | (z > h - fr) | ((np.abs(x) > W2 - cun) & (z < h - 0.3))
         for o in ops:
             if o[0] != side: continue
             mm = 0.13
@@ -375,7 +457,7 @@ def paint_mask(P, N, V, ops):
         m |= face & t
     for sx in (-1, 1):  # empenas
         face = (nx * sx > 0.7) & (np.abs(x - sx * W2) < 0.03)
-        m |= face & ((z < 0.9) | ((np.abs(y) > D2 - cun) & (z < h - 0.3)))
+        m |= face & ((z < br) | ((z > h - fr) & (z < h)) | ((np.abs(y) > D2 - cun) & (z < h - 0.3)))
     return m
 
 
@@ -410,7 +492,7 @@ def make(i, V, size):
 def main():
     only = os.environ.get('RAIA_ONLY')
     info = []
-    for i, V in enumerate(VARIANTS):
+    for i, V in enumerate(VARIANTS + OWN):
         if only is not None and str(i) not in only.split(','): continue
         t0 = time.time()
         lo, rgba, n = make(i, V, SIZE)
@@ -425,7 +507,8 @@ def main():
         if V['chimney'] is not None and not V['stork']:
             top = V['h'] + V['rh'] * (1 - 0.9 / (V['d'] / 2)) + 1.9
             e['smoke'] = [V['chimney'], round(top + 0.7, 3), 0.9]
-        info.append(e)
+        if 'name' in V: json.dump([dict(e, name=V['name'])], open(os.path.join(OUT, f"casas_{V['set']}.json"), 'w'), indent=1)
+        else: info.append(e)
         print(f'casa {i}: {tris} triângulos, {time.time() - t0:.1f} s', flush=True)
     if only is None:
         json.dump(info, open(os.path.join(OUT, 'casas.json'), 'w'), indent=1)

@@ -5,7 +5,10 @@ import { CELL, HUB, cellOf, findPath, keyOf, type Cell } from './grid';
 import type { Rng } from '../noise';
 
 /** Uma luta a decorrer: já se sabe como acaba, e os homens vão caindo até ao fim. */
-export interface Fight { t: number; dur: number; win: boolean; lost: number; fallen: number; defence: number }
+export interface Fight { t: number; dur: number; win: boolean; lost: number; fallen: number; defence: number; /** Quem os combate é o exército que nos veio socorrer. */ relief?: boolean }
+
+/** O exército de socorro: espera ao longe, marcha contra as linhas (`path`) e rompe-as em `at`. */
+export interface Relief extends Vec2 { men: number; path: Vec2[]; at: Vec2; go?: boolean }
 
 export interface Raid {
   id: number;
@@ -24,7 +27,7 @@ export interface Raid {
   /** De onde veio, quando há vários caminhos. */
   home?: Vec2;
   /** Cerco: acampam à vista da porta (`on`) e esperam que falte o pão. */
-  siege?: { on: boolean; left: number; wear: number; sortie?: boolean; guns?: number; batter?: number; duel?: number };
+  siege?: { on: boolean; left: number; wear: number; sortie?: boolean; guns?: number; batter?: number; duel?: number; relief?: Relief };
   /** Entram por uma brecha que os canhões abriram: até ao fim da luta ninguém a tapa. */
   breach?: boolean;
 }
@@ -33,7 +36,7 @@ export interface Raid {
 export interface Army { x: number; z: number; path: Vec2[]; to: string }
 
 /** Quantos castelhanos ainda estão de pé. */
-export const standing = (r: Raid) => (r.fight ? Math.max(r.fight.win ? 0 : 1, Math.ceil(r.strength * (1 - (r.fight.t / r.fight.dur) * (r.fight.win ? 1 : 0.45)))) : r.strength);
+export const standing = (r: Raid) => (r.fight ? Math.max(r.fight.win ? 0 : 1, Math.ceil(r.strength * (1 - (r.fight.t / r.fight.dur) * (r.fight.win && !r.fight.relief ? 1 : 0.45)))) : r.strength);
 
 const lengthOf = (from: Vec2, path: Vec2[]) => path.reduce(([n, p], q) => [n + Math.hypot(q.x - p.x, q.z - p.z), q] as [number, Vec2], [0, from] as [number, Vec2])[0];
 /** Anda `d` metros por um caminho; devolve false quando já não há caminho. */
@@ -51,15 +54,19 @@ export class War {
   private seen = -1;
   constructor(private game: Game, private rng: Rng) {}
 
-  private get threatRate() { return (BALANCE.threatPerMinute + BALANCE.threatPerWealth * Math.min(BALANCE.threatWealthMax, this.game.wealth)) / 60; }
+  private get threatRate() { return (BALANCE.threatPerMinute + BALANCE.threatPerWealth * Math.min(BALANCE.threatWealthMax, this.game.wealth)) * this.game.rules.pace / 60; }
+  /** Segundos de paz no começo. */
+  private get grace() { return BALANCE.firstRaidGrace / this.game.rules.pace; }
+  /** Homens (ou canhões) que Castela traz, conforme a dificuldade. */
+  private levy(n: number) { return Math.max(1, Math.round(n * this.game.rules.foe)); }
   /** A próxima incursão: segundos até lá (ao ritmo atual), a força que trará, o que vem fazer e a defesa que vai encontrar. */
   get next(): { seconds: number; strength: number; kind: 'raid' | 'siege' | 'post'; post?: string; defence: number } {
     const s = this.game.s, C = this.game.castile, f = this.finale;
     if (f && s.last) return { seconds: Math.max(0, s.last.in), strength: f.men, kind: this.game.walls.shelters(this.game.hall.lot) ? 'siege' : 'raid', defence: this.defence };
     const post = C?.barrier(), siege = !post && this.willSiege;
     return {
-      seconds: Math.max(0, BALANCE.firstRaidGrace - s.time, s.trade.truce) + (BALANCE.raidAt - s.threat) / this.threatRate,
-      strength: this.strength + (siege ? RAIA.siege.extra : 0),
+      seconds: Math.max(0, this.grace - s.time, s.trade.truce) + (BALANCE.raidAt - s.threat) / this.threatRate,
+      strength: this.levy(this.strength + (siege ? RAIA.siege.extra : 0)),
       kind: post ? 'post' : siege ? 'siege' : 'raid', post: post?.id, defence: post ? C!.defence(post) : this.defence
     };
   }
@@ -101,7 +108,10 @@ export class War {
   get defence() { return this.game.defence + this.game.trade.allies + (this.game.walls.shelters(this.target.lot) ? WALL.defence : 0); }
 
   /** O grande cerco com que o capítulo acaba, se já for a vez dele: até lá, as outras incursões ficam à espera. */
-  get finale() { const g = this.game; return g.goals[g.s.goal]?.finale && !g.s.last?.won ? g.ground.finale : undefined; }
+  get finale(): Finale | undefined {
+    const g = this.game, f = g.ground.finale;
+    return f && g.goals[g.s.goal]?.finale && !g.s.last?.won ? { ...f, men: this.levy(f.men), guns: f.guns && this.levy(f.guns) } : undefined;
+  }
   private stepFinale(f: Finale, dt: number) {
     const s = this.game.s, last = (s.last ??= { in: f.warn });
     if (last.raid !== undefined) {
@@ -128,7 +138,7 @@ export class War {
   step(dt: number) {
     const s = this.game.s, f = this.finale;
     if (f) this.stepFinale(f, dt);
-    else if (s.time >= BALANCE.firstRaidGrace && !(s.trade.truce > 0) && !this.besieged && (s.threat += dt * this.threatRate) >= BALANCE.raidAt) { s.threat = 0; this.spawn(); }
+    else if (s.time >= this.grace && !(s.trade.truce > 0) && !this.besieged && (s.threat += dt * this.threatRate) >= BALANCE.raidAt) { s.threat = 0; this.spawn(); }
     if (this.seen !== this.game.walls.version) { // a muralha mudou: quem ainda vem a caminho procura outra entrada
       this.seen = this.game.walls.version;
       for (const r of s.raids) if (!r.fight && !r.siege?.on) r.path = undefined;
@@ -141,7 +151,7 @@ export class War {
     const s = this.game.s, C = this.game.castile, { kind, strength } = this.next;
     if (kind === 'post' && C!.raid(strength)) { s.raidCount++; return; }
     const raid: Raid = { id: s.nextId++, x: s.raidSpawn.x, z: s.raidSpawn.z, home: { ...s.raidSpawn }, targetId: this.target.id, strength };
-    if (kind === 'siege') { raid.siege = { on: false, left: RAIA.siege.seconds, wear: 0, guns: this.game.era >= 2 ? Math.min(RAIA.siege.gunsMax, RAIA.siege.guns + Math.floor(C!.s.sieges / 2)) : 0 }; C!.s.sieges++; }
+    if (kind === 'siege') { raid.siege = { on: false, left: RAIA.siege.seconds, wear: 0, guns: this.game.era >= 2 ? this.levy(Math.min(RAIA.siege.gunsMax, RAIA.siege.guns + Math.floor(C!.s.sieges / 2))) : 0 }; C!.s.sieges++; }
     s.raidCount++;
     s.raids.push(raid);
     this.game.events.push({ kind: kind === 'siege' ? 'siegeIncoming' : 'raidIncoming', raidId: raid.id, strength });
@@ -227,6 +237,7 @@ export class War {
     const down = Math.min(s.soldiers, Math.round(f.lost * (f.t / f.dur)) - f.fallen);
     if (down > 0) { s.soldiers -= down; f.fallen += down; }
     if (f.t < f.dur) return;
+    if (f.relief) { this.lifted(r); this.game.events.push({ kind: 'siegeOver', relief: true }); return; }
     if (r.siege) { this.settleSortie(r); return; }
     this.settle(r); s.raids = s.raids.filter(q => q !== r);
   }
@@ -240,10 +251,53 @@ export class War {
     q.left -= dt * (trade.allies ? RAIA.siege.helped : 1); // Castelo de Vide aperta-os por fora
     if (s.soldiers && (q.wear += dt) >= RAIA.siege.wear) { q.wear = 0; r.strength = Math.max(1, r.strength - 1); }
     this.bombard(r, dt);
-    if (!r.siege) return;
-    if (q.left > 0) return;
+    if (!r.siege || !this.relieved(r, dt) || q.left > 0) return;
+    if (q.relief) { this.breakLines(r); return; }
     this.lifted(r);
     events.push({ kind: 'siegeOver', relief: s.last?.raid === r.id });
+  }
+  /** Distância da Câmara a que nos cercam: à volta de toda a muralha, onde as bestas já não chegam. */
+  get ring() {
+    const { walls, grid, hall } = this.game;
+    let far = 0;
+    for (const k of walls.built) { const c = grid.center(...cellOf(k)); far = Math.max(far, Math.hypot(c.x - hall.x, c.z - hall.z)); }
+    return far + RAIA.siege.back * 0.8;
+  }
+  /** Sítio das linhas deste lado da vila, desviado do que estiver construído; `null` se não houver. */
+  spot(angle: number, r = this.ring): Vec2 | null {
+    const { hall, ground } = this.game;
+    for (let n = 0; n < 12; n++) {
+      const a = angle + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 0.1, p = { x: hall.x + Math.cos(a) * r, z: hall.z + Math.sin(a) * r };
+      if (ground.inBounds(p.x, p.z) && !ground.blocked?.(p.x, p.z, 12) && !this.tight(p)) return p;
+    }
+    return null;
+  }
+  /** O socorro põe-se a caminho a tempo de chegar quando o cerco acaba. Devolve true quando já não falta ninguém. */
+  private relieved(r: Raid, dt: number) {
+    const s = this.game.s, f = s.last?.raid === r.id ? this.game.ground.finale?.relief : undefined, q = r.siege!;
+    if (!f) return true;
+    if (!q.relief) {
+      const h = this.game.hall, a = Math.atan2(f.dir.z, f.dir.x), ux = Math.cos(a), uz = Math.sin(a), at = this.spot(a) ?? { x: h.x + ux * this.ring, z: h.z + uz * this.ring };
+      let d = f.from;
+      while (d > 200 && !this.game.ground.inBounds(at.x + ux * d, at.z + uz * d)) d -= 40;
+      const from = { x: at.x + ux * d, z: at.z + uz * d }, G = this.game.grid;
+      q.relief = { ...from, men: f.men, at, path: this.march(from, G.cellAt(at.x + ux * CELL * 3, at.z + uz * CELL * 3), false) };
+    }
+    const R = q.relief;
+    if (!R.go) {
+      if (q.left > (lengthOf(R, R.path) / BALANCE.soldierSpeed) * (this.game.trade.allies ? RAIA.siege.helped : 1)) return false;
+      R.go = true;
+      this.game.events.push({ kind: 'reliefComing', men: R.men });
+    }
+    return !walk(R, R.path, BALANCE.soldierSpeed * dt);
+  }
+  /** A batalha das linhas: o socorro ataca-as por fora e a nossa tropa sai pela porta. */
+  private breakLines(r: Raid) {
+    const q = r.siege!, s = this.game.s;
+    r.fight = { t: 0, dur: RAIA.siege.battle, win: true, lost: 0, fallen: 0, defence: q.relief!.men, relief: true };
+    if (s.soldiers) q.sortie = true;
+    this.game.fire(s.soldiers);
+    this.game.events.push({ kind: 'reliefFight', men: q.relief!.men });
   }
   /** Quanto os nossos canhões atrapalham os deles. */
   private get cover() { return this.game.powder ? this.game.guns : 0; }
@@ -333,11 +387,11 @@ export class War {
       if (!s.army) { const c = this.game.grid.center(...this.barracks); s.army = { ...c, path: [], to: '' }; }
       if (!foe.path) this.route(foe);
       const out = !!foe.siege?.sortie, to = `${foe.id}.${foe.leg}${out ? '.s' : ''}`;
-      if (s.army.to !== to && !foe.fight) {
+      if (s.army.to !== to && (!foe.fight || foe.fight.relief)) {
         s.army.to = to;
         s.army.path = this.march(s.army, out ? this.game.grid.cellAt(foe.x, foe.z) : this.post(foe), false);
       }
-      if (out && !foe.fight && Math.hypot(s.army.x - foe.x, s.army.z - foe.z) < 16) { s.army.path = []; this.clash(foe); }
+      if (out && s.army.path.length && Math.hypot(s.army.x - foe.x, s.army.z - foe.z) < 16) { s.army.path = []; if (!foe.fight) this.clash(foe); }
     } else if (s.army && s.army.to !== 'casa') { s.army.to = 'casa'; s.army.path = this.march(s.army, this.barracks, false); }
     if (s.army && !walk(s.army, s.army.path, BALANCE.soldierSpeed * dt) && s.army.to === 'casa') s.army = undefined;
   }

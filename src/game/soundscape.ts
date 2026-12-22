@@ -47,6 +47,9 @@ export class Soundscape {
       case 'era': sound.cue('victory'); for (let i = 0; i < 4; i++) sound.play('sino', h.x, h.z, 0.7, 0.3 + i * 1.3); break;
       case 'mounted': sound.play('pousar', this.cam.target.x, this.cam.target.z); sound.cue('built'); break;
       case 'breach': sound.play('desabar', this.cam.target.x, this.cam.target.z); sound.cue('alarm'); break;
+      case 'reliefComing': for (let i = 0; i < 5; i++) sound.play('sino', h.x, h.z, 0.7, i * 1.1); sound.cue('goal'); break;
+      case 'reliefFight': { const R = game.war.camp?.siege?.relief ?? r; for (let i = 0; i < 3; i++) sound.play('grito', R.x, R.z, 1, i * 0.5); break; }
+      case 'siegeOver': case 'sortieWon': sound.play('viva', this.cam.target.x, this.cam.target.z); sound.cue('goal'); break;
       case 'gunLost': sound.play('desabar', r.x, r.z, 0.7); break;
       case 'townWon': sound.play('viva', this.cam.target.x, this.cam.target.z); sound.cue('goal'); break;
       case 'townLost': sound.cue('lost'); break;

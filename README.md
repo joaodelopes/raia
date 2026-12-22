@@ -15,6 +15,9 @@ Estado: **passo 3 — Marvão e a campanha pela raia** (em curso). Por cima do p
 - Castela com vida própria: três vilas que crescem, seis atalaias no meio da raia para ocupar, guarnecer e tomar, e cercos à vila com acampamento, surtida e fome
 - três épocas a sós: Idade Média, século XVI (lagar, misericórdia, casa da pólvora, arcabuzes) e século XVII (fundição, baluartes em estrela, canhões, mosquetes e piques); os cercos passam a trazer canhões que abrem brecha na muralha, e as vilas de Castela podem ser tomadas
 - uma campanha de quatro capítulos, cada um no relevo verdadeiro da sua terra: Marvão (1226), Castelo de Vide (1492), Campo Maior (1640) e Elvas (1658), com objetivos, vizinhos e vilas de Castela próprios; Elvas tem o aqueduto da Amoreira e o forte de Santa Luzia, e acaba nas Linhas de Elvas. Podem jogar-se por qualquer ordem, e cada um ganho deixa materiais aos outros
+- castelo e casario próprios em cada terra: a planta, a torre de menagem, os cubelos, o tom da pedra e as casas de Castelo de Vide, Campo Maior e Elvas são diferentes dos de Marvão
+- cercos à vista: quartéis com tendas e fogueiras, trincheiras, peças a bater a muralha, panos que se gastam e caem com pó e escombros; em Elvas o exército de Estremoz chega de poente e rompe as linhas
+- três níveis de dificuldade (fácil, normal e difícil) no jogo livre e na campanha, que se podem mudar a meio
 - qualidade que se ajusta sozinha ao aparelho (ou à mão, nas definições)
 - território com fronteira, colocação com fantasma (verde/vermelho), menu tátil, pausa e velocidades, gravação automática no dispositivo
 
@@ -38,6 +41,9 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade; `?cap=vide` (ou `m
 | Ficheiro | O quê |
 | --- | --- |
 | `src/sim/` | Simulação pura (sem Babylon): dados do jogo, economia, população, incursões; gravável em JSON |
+| `src/sim/levels.ts`, `src/level.ts`, `src/game/level-row.ts` | Os três níveis: a força de Castela, o ritmo da ameaça e os materiais do começo; o nível escolhido (é do jogador, vale para todas as partidas a sós) e o seletor dos menus |
+| `src/castles.ts` | As plantas dos castelos de cada terra (peças do Blender, em metros a partir do centro), o tom da pedra, as torres das portas e o casario próprio |
+| `src/game/siege.ts`, `src/game/debris.ts` | O cerco desenhado: quartéis, trincheiras, bateria, o socorro a romper as linhas, o acampamento abandonado a arder; pedras a voar e colunas de fumo |
 | `src/sim/goals.ts` | Os objetivos da partida, por ordem: das primeiras oficinas ao castelo e às muralhas, com três caminhos para o fim: armas, moeda ou palavra (os testes jogam uma partida inteira por cada um) |
 | `src/sim/walls.ts` | Muralhas livres: troços na grelha, portas onde uma rua atravessa a direito, o que fica lá dentro, a obra pedra a pedra e o traçado histórico |
 | `src/sim/war.ts` | Incursões, cercos e tropa: caminho à volta das muralhas até ao alvo ou à porta, acampamento, surtida, luta com baixas ao longo do tempo, brecha na porta |
@@ -144,6 +150,7 @@ python3 -m venv ~/bpyenv && ~/bpyenv/bin/pip install bpy pillow
 ~/bpyenv/bin/python tools/blender/folhas.py    # casca
 ~/bpyenv/bin/python tools/blender/copas.py     # árvores (menos de 1 min)
 ~/bpyenv/bin/python tools/blender/muralhas.py  # muralhas e castelo (cerca de 3 min)
+~/bpyenv/bin/python tools/blender/castelos.py  # torres próprias de Castelo de Vide, Elvas e Campo Maior
 ~/bpyenv/bin/python tools/blender/edificios.py # igreja, cisterna, edifícios, pessoas, estevas, penedos e seara
 RAIA_ONLY=padaria,seara ~/bpyenv/bin/python tools/blender/edificios.py  # só alguns
 ```
@@ -153,3 +160,5 @@ RAIA_ONLY=padaria,seara ~/bpyenv/bin/python tools/blender/edificios.py  # só al
 Relevo: Copernicus DEM GLO-30 © DLR e.V. 2010-2014 e © Airbus Defence and Space GmbH 2014-2018, fornecido no âmbito do COPERNICUS pela União Europeia e ESA. Linha de fronteira do mapa da campanha: Natural Earth (domínio público).
 
 O que não é fiel na campanha: as vilas de Castela têm nomes verdadeiros, mas ficam na beira de cada mapa, que acaba antes da fronteira; as atalaias têm nomes de sítios da zona e estão em cabeços verdadeiros, mas não onde houve torres; o aqueduto da Amoreira segue o vale certo e chega aos 31 m, com um traçado aproximado.
+
+Castelos: feitos a partir das plantas e descrições escritas do inventário do património (SIPA), sem fotografias. Castelo de Vide tem a planta em trapézio, com a menagem no ângulo sul ao lado da porta, a barbacã e os dois cubelos a noroeste. Elvas tem o quadrilátero irregular, a menagem a poente, a torre poligonal de D. João II e a casa do alcaide. Campo Maior tem as seis torres esbeltas, uma delas com a janela manuelina. O que não é fiel: em Elvas a planta rodou cerca de 40° para assentar na grelha; em Campo Maior a vila fica do lado da porta do castelo, que no jogo olha para norte; a menagem de Campo Maior explodiu em 1732 e o aspeto dela é inventado; o sítio exato das portas é aproximado. Na batalha das Linhas de Elvas o socorro veio de facto de Estremoz, por poente, e rompeu o cerco a 14 de janeiro de 1659, mas os números de homens são à escala do jogo.

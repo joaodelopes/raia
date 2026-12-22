@@ -1,5 +1,4 @@
-import { Matrix, Vector3, type Mesh } from '@babylonjs/core';
-import { Builder, C, v, type RGB as Paint } from '../builder';
+import type { Mesh } from '@babylonjs/core';
 import { place, t } from '../i18n';
 import { kitRef, type HouseInstance } from '../models';
 import { hash2 } from '../noise';
@@ -7,8 +6,8 @@ import { RAIA, upright, type Castile, type Side } from '../sim/castile';
 import type { BuildingType } from '../sim/data';
 import { Game, type Ground, type Vec2 } from '../sim/game';
 import { keyOf, type Cell } from '../sim/grid';
-import type { Gun } from './cannons';
 import { starFort, type Fort } from './landmarks';
+import { SiegeView } from './siege';
 import { Towns, type Label, type Mirror, type RGB, type TownScene } from './towns';
 import type { Pad } from './pads';
 import type { Squad } from './troops';
@@ -34,13 +33,12 @@ export class Frontier extends Towns {
   private postKey = '';
   private forts = new Map<string, Fort>(); private top = new Map<string, number>(); // altura do mastro de cada atalaia
   private flags = new Map<string, { key: string; lower: () => void }>();
-  private tents?: Mesh; private campAt = '';
-  /** Os canhões do cerco, o pano de muralha para onde atiram e quanto falta para cada tiro. */
-  private battery: { guns: Gun[]; aim: Vec2; wait: number[]; left: number } = { guns: [], aim: { x: 0, z: 0 }, wait: [], left: 0 };
+  private siege: SiegeView;
 
   constructor(c: TownScene, private game: Game, private onPick: (id: string) => void) {
     super(c, 'castela');
     this.C = game.castile!;
+    this.siege = new SiegeView(c, game);
     c.view.troops.squads = () => this.squads();
   }
 
@@ -106,57 +104,6 @@ export class Frontier extends Towns {
     L.moved = [];
   }
 
-  // ---------- Acampamento do cerco ----------
-
-  private camp() {
-    const r = this.game.war.camp, key = r ? `${r.id}` : '';
-    if (key === this.campAt) return;
-    this.campAt = key;
-    this.raise('camp', null);
-    if (!r) { this.tents?.setEnabled(false); this.battery.guns = []; return; }
-    const { scene, look, view, veg } = this.c;
-    if (!this.tents) { this.tents = tent().build('tendas', scene); this.tents.isPickable = false; look.addCaster(this.tents); look.addReceiver(this.tents); }
-    const h = this.game.hall, to = Math.atan2(h.z - r.z, h.x - r.x), mats: number[] = [], G = this.game.grid;
-    veg.clearAround(r.x, r.z, 26);
-    for (let i = 0; i < 9; i++) {
-      // Em meia-lua, aberta para a porta da vila; a tenda grande ao meio, atrás.
-      const a = to + Math.PI + (i - 4) * 0.52, d = i === 4 ? 21 : 18 + (i % 2) * 4, x = r.x + Math.cos(a) * d, z = r.z + Math.sin(a) * d, s = i === 4 ? 1.7 : 1 + hash2(i, 3, 4) * 0.2;
-      if (this.game.ownerAt(x, z) !== null || this.game.streets.has(keyOf(...G.cellAt(x, z))) || this.game.ground.blocked?.(x, z, 4)) continue;
-      const c = Math.cos(a), n = Math.sin(a), y = view.ground(x, z) - 0.15;
-      mats.push(s * n, 0, -s * c, 0, 0, s, 0, 0, s * c, 0, s * n, 0, x, y, z, 1);
-      if (i === 4) this.raise('camp', { x, z }, y + 6.2 * s, 'deles');
-    }
-    this.tents.setEnabled(mats.length > 0);
-    if (mats.length) { this.tents.thinInstanceSetBuffer('matrix', new Float32Array(mats), 16, true); this.tents.thinInstanceRefreshBoundingInfo(false); }
-  }
-
-  /** Os canhões do cerco, em linha à frente das tendas, virados para o pano que querem deitar abaixo. */
-  private guns() {
-    const r = this.game.war.camp, n = r?.siege?.on ? r.siege.guns ?? 0 : 0, B = this.battery, { view } = this.c;
-    if (n === B.left) return;
-    if (n < B.left && B.guns[n]) { const g = B.guns[n]; view.puffs.ring(g.x, g.y + 0.6, g.z, 2.6, 16); } // desmontado pelos nossos
-    B.left = n;
-    if (!r || !n) B.guns = [];
-    else if (!B.guns.length) {
-      const c = this.game.walls.near(r) ?? this.game.hall, a = Math.atan2(c.x - r.x, c.z - r.z), s = Math.sin(a), k = Math.cos(a);
-      B.aim = { x: c.x, z: c.z };
-      B.guns = Array.from({ length: n }, (_, i) => { const u = (i - (n - 1) / 2) * 7.5, x = r.x + s * 27 + k * u, z = r.z + k * 27 - s * u; return { x, y: view.ground(x, z), z, yaw: Math.atan2(c.x - x, c.z - z), size: 1.7 }; });
-      this.c.veg.clearAround(r.x + s * 27, r.z + k * 27, 8 + n * 3);
-      B.wait = B.guns.map((_, i) => 1.5 + i * 1.3);
-    }
-    B.guns.length = Math.min(B.guns.length, n);
-    view.cannons.set('cerco', B.guns);
-  }
-  private bombard(dt: number) {
-    const B = this.battery, { view } = this.c;
-    B.guns.forEach((_, i) => {
-      if ((B.wait[i] -= dt) > 0) return;
-      B.wait[i] = 4.5 + Math.random() * 3;
-      const x = B.aim.x + (Math.random() - 0.5) * 9, z = B.aim.z + (Math.random() - 0.5) * 9, to = { x, y: view.ground(x, z) + 1.5 + Math.random() * 4, z };
-      view.cannons.fire('cerco', i, to, () => view.cannons.dust(to, 2.4));
-    });
-  }
-
   // ---------- Gente ----------
 
   private near(p: Vec2, d: number) { const q = this.c.rig.cam.target; return Math.hypot(p.x - q.x, p.z - q.z) < d; }
@@ -205,10 +152,9 @@ export class Frontier extends Towns {
         this.raise(p.id, q.side !== 'livre' && q.up >= 1 && this.near(p, 2400) ? p : null, this.top.get(p.id), q.side);
       }
       for (const [k, q] of C.sites.villages.entries()) { const m = this.mirrors.get(VILLAGE + k); this.raise(q.id, m?.shown ? { x: q.x, z: q.z } : null, this.c.view.ground(q.x, q.z) + 9, this.side(q.id)); }
-      this.camp();
-      this.guns();
+      this.siege.update();
     }
-    if (dt > 0) this.bombard(dt);
+    this.siege.sync(dt);
     this.label(this.names());
   }
 
@@ -230,19 +176,3 @@ export class Frontier extends Towns {
 const TOWER = 13.6;
 /** O mesmo no telhado da casa do governador de um forte. */
 const HOUSE = 9;
-
-/** Tenda redonda às riscas, com a porta para −z. */
-function tent(): Builder {
-  const b = new Builder(), red: Paint = [0.82, 0.14, 0.1], cream: Paint = [0.97, 0.92, 0.8], N = 12, R = 2.5, W = 1.9, E = 2.95, H = 5.2, I = Matrix.Identity();
-  const at = (k: number, r: number, y: number) => { const a = ((k - 0.5) / N) * Math.PI * 2 - Math.PI / 2; return v(Math.cos(a) * r, y, Math.sin(a) * r); };
-  for (let k = 0; k < N; k++) {
-    const c = k % 2 ? red : cream, out = at(k + 0.5, 1, 0);
-    if (k) b.poly([at(k, R, 0), at(k + 1, R, 0), at(k + 1, R, W), at(k, R, W)], out, c, I);
-    b.poly([at(k, E, W - 0.25), at(k + 1, E, W - 0.25), v(0, H, 0)], out.add(new Vector3(0, 0.6, 0)), c, I);
-    b.poly([at(k, E, W - 0.25), at(k + 1, E, W - 0.25), at(k + 0.5, E, W - 0.75)], out, k % 2 ? cream : red, I); // franja
-  }
-  b.cylinder(v(0, 0.95, 0), 4.4, 1.9, [0.2, 0.12, 0.1], 10); // escuro lá dentro
-  b.cylinder(v(0, H + 0.2, 0), 0.16, 0.9, C.barraOcre, 6);
-  b.blob(v(0, H + 0.75, 0), v(0.5, 0.5, 0.5), [1, 0.78, 0.2], 0, 1);
-  return b;
-}

@@ -37,6 +37,7 @@ import { MARVAO } from '../sim/castile';
 import { CHAPTERS, inherited, type Chapter } from '../sim/chapters';
 import type { Stock } from '../sim/data';
 import { chapterSave, markWon, nextChapter, wonList } from '../campaign';
+import { level as chosen, markLevel } from '../level';
 
 /** Na sala, segundos que se recuperam de seguida depois de a página estar parada; o resto perde-se. */
 const CATCH_UP = 120;
@@ -71,11 +72,12 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     // Na sala, cada um constrói do seu lado: a terra é de quem está mais perto.
     foreign: room && ((x: number, z: number) => { const d = Math.hypot(x - vila.hall.x, z - vila.hall.z); return SEATS.some((q, k) => k !== room.session.seat && Math.hypot(x - q.x, z - q.z) < d); }),
     castle: (x: number, z: number) => near(vila, x, z) && castleDistance(vila, x, z) < 3,
+    castleGate: vila.castleGate,
     trace: vila.wall,
     streets: roads.streets,
     raia: room ? undefined : sites, // a sós, há Castela do outro lado…
     eras: room ? undefined : chapter?.eras ?? { from: 0, to: 2 }, // … e o tempo passa da Idade Média ao século XVII
-    goals: chapter?.goals, growth: chapter?.growth, finale: chapter?.finale,
+    level: room ? undefined : chosen(), goals: chapter?.goals, growth: chapter?.growth, finale: chapter?.finale,
     // Os capítulos já ganhos ajudam os outros a começar.
     start: chapter && { ...chapter.start, stock: sum(chapter.start?.stock ?? START_STOCK, gift) },
     site: (_type: BuildingType, k: number) => vila.stages[k] ?? vila.hall
@@ -84,6 +86,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   if (!room) try { const raw = store.get(SAVE_KEY) ?? (OLD_KEY && store.get(OLD_KEY)); if (raw) saved = JSON.parse(raw); } catch { /* gravação estragada: começa de novo */ }
   if (ground.raia) namePlaces(ground.raia.villages);
   const game = new Game(vila.hall, raidSpawn, ground, saved), session = room?.session;
+  if (!session) game.s.level = chosen(); // quem mudou de dificuldade entre duas sessões joga já com a nova
   const rivals = session && join(game, session, SEATS, !saved);
   const flags = new Flags(scene, look, towns.flatMap(s => s.flags));
   const view = new GameView(scene, terrain, game, vila, look, roads, flags, fort, veg);
@@ -238,12 +241,15 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     view.troops.seatOf = id => session.players.get(id)?.seat;
   }
   const seeRaid = () => { const r = game.s.raids[0] ?? game.castile?.assault?.band; if (r) rig.flyTo(new Vector3(r.x, terrain.heightAt(r.x, r.z), r.z), r.fight ? 90 : 220); };
+  /** O socorro a caminho ou, depois de chegar, a batalha nas linhas. */
+  const seeRelief = () => { const R = game.war.camp?.siege?.relief; if (R) rig.flyTo(new Vector3(R.x, terrain.heightAt(R.x, R.z), R.z), 150); };
   const truce = () => { if (!game.trade.makeTruce()) hud.toast(t('ev_truce', { m: TRADE.truce.seconds / 60 }), 'good'); };
   /** Botão de um aviso: faz (ou mostra) o que resolve o problema. */
   const fix = (f: Fix) => {
     if (f.kind === 'build') startPlacing(f.type);
     else if (f.kind === 'wall') { startTool('muralha', 'make'); home(); }
     else if (f.kind === 'raid') seeRaid();
+    else if (f.kind === 'relief') seeRelief();
     else if (f.kind === 'trade') hud.openTrade();
     else if (f.kind === 'rivals') hud.openRivals();
     else if (f.kind === 'raia') hud.openRaia(f.id);
@@ -436,7 +442,9 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
         case 'siegeIncoming': hud.toast(t(e.raidId === game.s.last?.raid ? 'ev_lines' : 'ev_siegeComes', { n: e.strength }), 'bad', hud.remedy('raid')); break;
         case 'siege': hud.toast(t('ev_siege'), 'bad', hud.remedy('siege')); seeRaid(); break;
         case 'storm': hud.toast(t('ev_storm', { n: e.strength }), 'bad', { why: '', fix: { kind: 'raid' } }); break;
-        case 'siegeOver': hud.toast(t(e.relief ? 'ev_relief' : 'ev_siegeOver'), 'gold'); view.troops.cheer(); break;
+        case 'siegeOver': hud.toast(t(e.relief ? 'ev_relief' : 'ev_siegeOver'), 'gold'); view.troops.cheer(e.relief ? 12 : 4); break;
+        case 'reliefComing': hud.toast(t('ev_reliefComes'), 'gold', { why: '', fix: { kind: 'relief' } }); break;
+        case 'reliefFight': hud.toast(t('ev_reliefFight'), 'gold', { why: '', fix: { kind: 'relief' } }); seeRelief(); break;
         case 'sortieWon': hud.toast(t('ev_sortieWon', { n: e.lost, x: goods(Object.entries(e.get) as Load[]) }), 'gold'); view.troops.cheer(); break;
         case 'sortieLost': hud.toast(t('ev_sortieLost', { n: e.lost, m: e.strength }), 'bad', stronger(game)); break;
         case 'postOurs': hud.toast(t('ev_postOurs', { o: post(e.post), m: game.castile!.reach(e.post) }), 'gold'); break;
@@ -460,7 +468,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
         case 'built': hud.toast(t('ev_built', { b: name(e.type) }), 'good'); break;
         case 'recruited': hud.toast(t('ev_recruit', { n: e.soldiers })); break;
         case 'goal': hud.toast(t('ev_goal', { g: tk('g_' + game.goals[e.index].id) }), 'gold'); break;
-        case 'victory': if (chapter) markWon(chapter.id, game.s.time / 60); save(); setSpeed(0); hud.victory(() => setSpeed(1)); break;
+        case 'victory': if (chapter) { markWon(chapter.id, game.s.time / 60); markLevel(chapter.id, game.s.level ?? 'normal'); } save(); setSpeed(0); hud.victory(() => setSpeed(1)); break;
         case 'march': hud.toast(t('ev_march', { p: rivals!.name(e.from), n: e.men, t: clock(e.seconds) }), 'bad', stronger(game)); break;
         case 'held': hud.toast(t('ev_held', { p: rivals!.name(e.from), n: e.lost }), 'good'); view.troops.cheer(); break;
         case 'sacked': hud.toast(e.gate ? t('ev_sackGate', { p: rivals!.name(e.from) }) : t('ev_sacked', { p: rivals!.name(e.from), x: goods(e.loot) || t('nothing') }), 'bad', stronger(game)); break;

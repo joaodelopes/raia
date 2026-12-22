@@ -333,5 +333,35 @@
   "i": 56,
   "name": "piqueiro_c",
   "tris": 894
+ },
+ {
+  "i": 57,
+  "name": "cavaleiro",
+  "tris": 1616
+ },
+ {
+  "i": 58,
+  "name": "cavaleiro_c",
+  "tris": 1616
+ },
+ {
+  "i": 59,
+  "name": "tenda",
+  "tris": 446
+ },
+ {
+  "i": 60,
+  "name": "trincheira",
+  "tris": 440
+ },
+ {
+  "i": 61,
+  "name": "fogueira",
+  "tris": 608
+ },
+ {
+  "i": 62,
+  "name": "escombros",
+  "tris": 388
  }
 ]

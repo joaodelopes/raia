@@ -370,7 +370,8 @@ def make(i, name, fn, size):
     bake_self(ob, 'NORMAL', nm, samples=4)
     c = pixels(col)[::-1, :, :3]; a = pixels(ao)[::-1, :, 0]; n = pixels(nm)[::-1, :, :3]
     rgb = stylize(c, a, n, sat=1.2)
-    rgba = np.dstack([np.clip(rgb, 0, 1), np.full(a.shape, 0.5, np.float32)])
+    # Alfa 1: toda a cantaria leva o tom de cada terra (granito dourado, xisto, taipa), dado por instância.
+    rgba = np.dstack([np.clip(rgb, 0, 1), np.ones(a.shape, np.float32)])
     return ob, rgba, np.clip(n, 0, 1)
 
 
@@ -385,7 +386,7 @@ def main():
         im = Image.fromarray((rgba * 255 + 0.5).astype(np.uint8))
         im.save(os.path.join(OUT, f'forte_{i}.webp'), quality=88, method=5, exact=True)
         im.resize((SIZE // 2, SIZE // 2), Image.LANCZOS).save(os.path.join(OUT, f'forte_{i}_s.webp'), quality=85, method=5, exact=True)
-        Image.fromarray((n * 255 + 0.5).astype(np.uint8)).save(os.path.join(OUT, f'forte_{i}_n.jpg'), quality=90)
+        Image.fromarray((n * 255 + 0.5).astype(np.uint8)).save(os.path.join(OUT, f'forte_{i}_n.jpg'), quality=72)
         tris = export_mesh(ob, os.path.join(OUT, f'forte_{i}.bin'))
         info.append(dict(i=i, name=name, tris=tris, **dims))
         print(f'{name}: {tris} triângulos, {time.time() - t0:.1f} s', flush=True)

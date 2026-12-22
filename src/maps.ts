@@ -16,7 +16,7 @@ export interface MapDef {
   aqueduct?: [number, number][];
 }
 
-const CASTELO_DE_VIDE: SettlementDef = { id: 'cvide', name: 'Castelo de Vide', lon: -7.4565, lat: 39.417, wallDrop: 22, castleAtHighEnd: false, outerHouses: 260, seed: 11, townBearing: 90, reachAhead: 150, reachBehind: 60, reachSide: 80 };
+const CASTELO_DE_VIDE: SettlementDef = { id: 'cvide', name: 'Castelo de Vide', lon: -7.4565, lat: 39.417, wallDrop: 22, castleAtHighEnd: false, outerHouses: 260, seed: 11, townBearing: 90, reachAhead: 150, reachBehind: 60, reachSide: 80, style: 'vide' };
 const MARVAO: SettlementDef = { id: 'marvao', name: 'Marvão', lon: -7.377, lat: 39.394, wallDrop: 40, castleAtHighEnd: true, outerHouses: 40, seed: 7, townBearing: 160, reachAhead: 330, reachBehind: 45, reachSide: 95 };
 const OUGUELA: SettlementDef = { id: 'ouguela', name: 'Ouguela', lon: -7.0318, lat: 39.0785, wallDrop: 16, castleAtHighEnd: true, outerHouses: 26, seed: 5, townBearing: 100, reachAhead: 110, reachBehind: 45, reachSide: 60, search: 160 };
 const VILA_BOIM: SettlementDef = { id: 'vilaboim', name: 'Vila Boim', lon: -7.2797, lat: 38.873, wallDrop: 12, castleAtHighEnd: false, outerHouses: 120, seed: 9, townBearing: 60, reachAhead: 110, reachBehind: 60, reachSide: 70, search: 200 };
@@ -29,9 +29,9 @@ export const homeMap = (seat: number): MapDef => ({ home: homeDef(SEATS[seat]), 
 
 export const CHAPTER_MAPS: Record<ChapterId, MapDef> = {
   marvao: homeMap(0),
-  vide: { file: 'mapa_vide', home: start('vide', 'Castelo de Vide', -7.4575, 39.4175, 130, { search: 160 }), neighbour: MARVAO, castile: [-7.45, 39.459] },
-  campomaior: { file: 'mapa_campomaior', home: start('campomaior', 'Campo Maior', -7.0715, 39.0108, 350, { search: 90, wallDrop: 26 }), neighbour: OUGUELA },
-  elvas: { file: 'mapa_elvas', home: start('elvas', 'Elvas', -7.1636, 38.8823, 190, { search: 120 }), neighbour: VILA_BOIM,
+  vide: { file: 'mapa_vide', home: start('vide', 'Castelo de Vide', -7.4575, 39.4175, 130, { search: 160, style: 'vide' }), neighbour: MARVAO, castile: [-7.45, 39.459] },
+  campomaior: { file: 'mapa_campomaior', home: start('campomaior', 'Campo Maior', -7.0715, 39.0108, 350, { search: 90, wallDrop: 26, style: 'campomaior' }), neighbour: OUGUELA },
+  elvas: { file: 'mapa_elvas', home: start('elvas', 'Elvas', -7.1636, 38.8823, 190, { search: 120, style: 'elvas' }), neighbour: VILA_BOIM,
     // O vale a poente da vila, onde os arcos do da Amoreira chegam aos 31 m.
     aqueduct: [[-7.17769, 38.87887], [-7.17504, 38.87921], [-7.17273, 38.879], [-7.17134, 38.87963], [-7.16978, 38.87981]] }
 };

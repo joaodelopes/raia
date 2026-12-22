@@ -21,6 +21,7 @@ import { again, openTitle } from './game/lobby';
 import { chapterOf } from './sim/chapters';
 import { aqueduct } from './game/landmarks';
 import { CHAPTER_MAPS, homeMap, loadMap } from './maps';
+import { STYLES } from './castles';
 
 type Quality = 'high' | 'low';
 const params = new URLSearchParams(location.search);
@@ -60,6 +61,8 @@ async function main() {
   if (choice.room) setTown(landName(choice.seat, choice.room.session.land));
   if (chapter) setChapter(chapter.id, map.home.name, map.neighbour.name);
   const { terrain: full, rivers } = await (map.file ? loadMap(base, map) : marvao);
+  // As torres e as casas próprias destas terras (castles.ts).
+  await Promise.all([...new Set([map.home, map.neighbour].map(d => d.style))].flatMap(id => id && STYLES[id].sets ? [fort?.add(scene, base, high, `fortes_${id}`, 'forte', 'fortes'), kit?.add(scene, base, high, `casas_${id}`, 'casa', 'casas')] : [])).catch(e => console.warn('castelos', e));
   await new Promise(ok => setTimeout(ok, 30)); // deixa pintar a mensagem de espera
   rivers.carve(full); // leito do Sever e das ribeiras escavado no relevo real
   const terrain = full.decimate(high ? 1 : 2);

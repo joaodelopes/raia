@@ -1,24 +1,29 @@
 import type { Mesh, Scene } from '@babylonjs/core';
 import type { Flags, FlagSpot } from '../flags';
 import type { Look } from '../look';
-import { FORT, type HouseInstance, type HouseKit, type KitPool } from '../models';
+import { FORT, kitRef, type HouseInstance, type HouseKit, type KitPool } from '../models';
 import { hash2 } from '../noise';
 import type { Game } from '../sim/game';
 import { CELL, SIDES, cellOf, keyOf } from '../sim/grid';
 import { wallLinks } from '../sim/walls';
+import { STYLES, type TownStyle } from '../castles';
 import type { Vegetation } from '../vegetation';
+import type { Debris, Plumes } from './debris';
 import type { Puffs } from './pops';
 
 type P = { x: number; z: number };
-/** Altura (m) que cada quadrado sobe do chão, do adarve e do terraço das torres. */
-const RISE = 13, WALK = 6.8, TERRACE = 10.6;
+/** Altura (m) que cada quadrado sobe do chão e a do adarve. */
+const RISE = 15, WALK = 6.8;
 /** Um cubelo de tantos em tantos quadrados, nas retas compridas. */
 const EVERY = 6;
+/** Um pano a cair: segundos até bater no chão, e até o fumo da brecha se desfazer. */
+const FALL = 1.15, SMOULDER = 45;
 
 /**
  * As muralhas do jogador, feitas com os módulos do Blender: um pano entre cada dois quadrados, cubelos nos
  * cantos e de espaço a espaço, e uma porta entre duas torres onde passa uma rua. O quadrado em obra sobe
- * do chão; os que faltam mostram os alicerces.
+ * do chão; os que faltam mostram os alicerces. Debaixo de fogo os panos vão ficando sem ameias e, quando a
+ * brecha se abre, tombam para fora e deixam um monte de pedra até serem refeitos.
  */
 export class Ramparts {
   private done?: KitPool;
@@ -30,16 +35,30 @@ export class Ramparts {
   private cleared = new Set<number>();
   private dust = 0;
   private stale = false;
+  /** As peças de cada quadrado, para se saber o que cai. */
+  private cells = new Map<number, HouseInstance[]>();
+  private fall?: KitPool; private falling: { m: HouseInstance; wait: number; t: number; out: P }[] = [];
+  private rubble?: KitPool; private ruins = new Map<number, number>();
+  /** Quadrados a que os canhões do cerco estão a atirar e quanto já os estragaram (0..1). */
+  private hit = { cells: [] as number[], k: 0 }; private look = 0; private clock = 0;
+  /** Modelo das torres que ladeiam as portas (na terra de cada um é diferente). */
+  private gate: number;
 
   constructor(scene: Scene, fort: HouseKit | undefined, look: Look, private game: Game, private ground: (x: number, z: number) => number,
-    private flags: Flags, private puffs: Puffs, private veg?: Vegetation) {
+    private flags: Flags, private puffs: Puffs, private veg?: Vegetation, private style: TownStyle = STYLES.marvao, private fx?: { debris: Debris; plumes: Plumes }) {
+    this.gate = fort && style.gate.name !== 'torre' ? Math.max(fort.index(style.gate.name), 0) || FORT.torre : FORT.torre;
     if (!fort) return;
     this.done = fort.pool('muralha', scene);
     this.work = fort.pool('muralha_obra', scene);
-    for (const m of [...this.done.meshes, ...this.work.meshes]) { look.addCaster(m); look.addReceiver(m); }
+    if (fx) {
+      this.fall = fort.pool('muralha_queda', scene);
+      const k = kitRef.edif?.index('escombros') ?? -1;
+      if (k >= 0) this.rubble = kitRef.edif!.pool('escombros', scene, [k]);
+    }
+    for (const m of this.meshes) { look.addCaster(m); look.addReceiver(m); }
   }
 
-  get meshes(): Mesh[] { return [...(this.done?.meshes ?? []), ...(this.work?.meshes ?? [])]; }
+  get meshes(): Mesh[] { return [this.done, this.work, this.fall, this.rubble].flatMap(p => p?.meshes ?? []); }
 
   /** Mostra ou esconde tudo (vilas de rivais longe da vista). */
   show(on: boolean) { for (const m of this.meshes) m.setEnabled(on && m.thinInstanceCount > 0); }
@@ -61,7 +80,7 @@ export class Ramparts {
       const k = keyOf(i + a * n, j + b * n);
       if (!built.has(k)) continue;
       const c = this.mid(k);
-      if (n === 1) { out.push({ ...c, y: this.low(c, 3) + TERRACE }); continue; }
+      if (n === 1) { out.push({ ...c, y: this.low(c, 3) + this.style.gate.floor }); continue; }
       for (const s of [-1.6, 1.6]) { const p = this.game.grid.world((i + a * n) * CELL + a * s, (j + b * n) * CELL + b * s); out.push({ ...p, y: this.low(p, 2) + WALK }); }
     }
     return out;
@@ -89,7 +108,7 @@ export class Ramparts {
   }
 
   private piece(variant: number, p: P, rot: number, r: number, sx = 1, sy = 1): HouseInstance {
-    return { variant, x: p.x, y: this.low(p, r), z: p.z, rot, sx, sy, sz: 1, tint: [1, 1, 1] };
+    return { variant, x: p.x, y: this.low(p, r), z: p.z, rot, sx, sy, sz: 1, tint: this.style.stone };
   }
 
   /** Pano entre os meios de dois quadrados (encurtado do lado de uma porta). */
@@ -112,7 +131,7 @@ export class Ramparts {
       return [this.piece(FORT.porta, c, this.turn(c, q), 0.3)];
     }
     const door = links.find(([a, b]) => gate(i + a, j + b));
-    if (door) return [this.piece(FORT.torre, c, this.turn(c, this.game.grid.center(i + door[0], j + door[1])), 3)];
+    if (door) return [this.piece(this.gate, c, this.turn(c, this.game.grid.center(i + door[0], j + door[1])), 3, 1, this.gate === FORT.cubelo ? 1.15 : 1)];
     const bend = (a: number, b: number) => { const l = wallLinks(at, a, b); return l.length !== 2 || l[0][0] + l[1][0] !== 0 || l[0][1] + l[1][1] !== 0; };
     if (bend(i, j)) {
       // Numa escada de cantos seguidos basta um cubelo sim, outro não.
@@ -136,8 +155,14 @@ export class Ramparts {
 
   private rebuild() {
     const { built } = this.game.walls, { wallQueue } = this.game.s, list: HouseInstance[] = [];
+    const was = this.cells, down = [...was.keys()].filter(k => !built.has(k) && wallQueue.includes(k));
+    this.cells = new Map();
     for (const k of built) {
-      list.push(...this.modules(k, n => n < k && built.has(n)));
+      const mine = this.modules(k, n => n < k && built.has(n));
+      this.cells.set(k, mine);
+      if (this.ruins.delete(k)) this.fx?.plumes.set(`brecha${k}`, null);
+      if (this.hit.cells.includes(k)) mine.forEach((m, n) => { m.sy *= 1 - this.hit.k * (0.18 + 0.4 * hash2(k, n, 5)); });
+      list.push(...mine);
       if (!this.cleared.has(k)) { this.cleared.add(k); const c = this.mid(k); this.veg?.clearAround(c.x, c.z, 6.5); }
     }
     this.done!.set(list);
@@ -146,14 +171,62 @@ export class Ramparts {
     this.foot = wallQueue.slice(1).flatMap(k => this.modules(k, n => built.has(n) || (queue.has(n) && n < k), 0.13));
     this.rising = wallQueue.length ? this.modules(wallQueue[0], n => built.has(n)) : [];
     this.hoist(list);
+    if (down.length) this.collapse(down, down.flatMap(k => was.get(k)!));
+    this.litter();
   }
   private foot: HouseInstance[] = [];
+
+  /** Estes quadrados vieram abaixo de repente: as peças tombam para fora, umas a seguir às outras. */
+  private collapse(cells: number[], pieces: HouseInstance[]) {
+    if (!this.fx || !this.seen) return;
+    for (const k of cells) {
+      const c = this.mid(k);
+      this.ruins.set(k, this.clock);
+      this.fx.plumes.set(`brecha${k}`, { ...c, y: this.ground(c.x, c.z) + 0.8, kind: 'incendio', rate: 1.5, spread: 2.5 });
+    }
+    for (const m of pieces) this.falling.push({ m: { ...m, tilt: 0 }, wait: Math.random() * 0.55, t: 0, out: { x: -Math.sin(m.rot), z: -Math.cos(m.rot) } });
+  }
+  private stepFall(dt: number) {
+    if (!this.fall || (!this.falling.length && !this.fall.meshes.some(m => m.isEnabled()))) return;
+    this.falling = this.falling.filter(f => {
+      if ((f.wait -= dt) > 0) return true;
+      const k = (f.t = Math.min(1, f.t + dt / FALL)) ** 2;
+      f.m.tilt = -1.25 * k; f.m.y -= dt * 3.2 * k;
+      if (f.t < 1) return true;
+      const x = f.m.x + f.out.x * 4, z = f.m.z + f.out.z * 4, y = this.ground(x, z);
+      this.puffs.ring(x, y, z, 2.6, 14);
+      this.fx!.debris.burst({ x: f.m.x + f.out.x * 2, y: this.ground(f.m.x, f.m.z) + 2.5, z: f.m.z + f.out.z * 2 }, 12, f.out.x, f.out.z, 7, 0.75, 2.2);
+      return false;
+    });
+    this.fall.set(this.falling.map(f => f.m));
+  }
+  /** Pedra solta: ao pé de um pano debaixo de fogo e onde a muralha caiu. */
+  private litter() {
+    if (!this.rubble) return;
+    const v = kitRef.edif!.index('escombros'), list: HouseInstance[] = [];
+    const put = (k: number, s: number, out = 0) => {
+      const c = this.mid(k), h = this.game.hall, d = Math.hypot(c.x - h.x, c.z - h.z) || 1, x = c.x + ((c.x - h.x) / d) * out, z = c.z + ((c.z - h.z) / d) * out;
+      list.push({ variant: v, x, y: this.low({ x, z }, 1.5) + 0.1, z, rot: hash2(k, 3, 8) * 6.28, sx: s, sy: s, sz: s, tint: [1, 1, 1] });
+    };
+    for (const k of this.ruins.keys()) put(k, 1.15);
+    if (this.hit.k > 0) for (const k of this.hit.cells) if (this.game.walls.built.has(k)) put(k, 0.45 + 0.4 * this.hit.k, 5.2);
+    this.rubble.set(list);
+  }
+  /** Quanto os canhões do cerco já estragaram: muda aos quartos, para a muralha não se refazer a toda a hora. */
+  private battered(dt: number) {
+    if (!this.fx || (this.look -= dt) > 0) return false;
+    this.look = 0.5;
+    const camp = this.game.war.camp, k = camp?.siege?.guns ? Math.floor((camp.siege.batter ?? 0) * 5) / 5 : 0;
+    if (k === this.hit.k) return false;
+    this.hit = { cells: k ? this.game.walls.target(camp!) : [], k };
+    return true;
+  }
 
   /** Bandeira real nas torres das portas e galhardetes em metade dos cubelos. */
   private hoist(list: HouseInstance[]) {
     const spots: FlagSpot[] = [];
     for (const m of list) {
-      if (m.variant === FORT.torre) spots.push({ x: m.x, y: m.y + TERRACE, z: m.z, size: 1.5, royal: true });
+      if (m.variant === this.gate && (this.gate !== FORT.cubelo || m.sy > 1)) spots.push({ x: m.x, y: m.y + this.style.gate.floor * m.sy, z: m.z, size: 1.5, royal: true });
       else if (m.variant === FORT.cubelo && hash2(Math.round(m.x), Math.round(m.z), 77) < 0.5) spots.push({ x: m.x, y: m.y + 8.6, z: m.z, size: 1.35, royal: false });
     }
     const key = spots.map(s => `${s.x.toFixed(1)},${s.y.toFixed(1)},${s.z.toFixed(1)}`).join(' ');
@@ -165,8 +238,9 @@ export class Ramparts {
 
   sync(dt: number) {
     if (!this.done) return;
-    const g = this.game, key = `${g.version},${g.walls.version}`;
-    if (key !== this.seen || this.stale) {
+    const g = this.game, key = `${g.version},${g.walls.version}`, worn = this.battered(dt);
+    this.clock += dt;
+    if (key !== this.seen || this.stale || worn) {
       const fresh = this.seen && g.s.walls.length && !this.cleared.has(g.s.walls[g.s.walls.length - 1]);
       this.seen = key; this.stale = false;
       this.rebuild();
@@ -175,5 +249,7 @@ export class Ramparts {
     const f = g.s.wallWork, up = f > 0 ? this.rising.map(m => ({ ...m, y: m.y - RISE * (1 - f) * (1 - f) })) : [];
     this.work!.set([...this.foot, ...up]);
     if (f > 0 && (this.dust += dt) > 0.4) { this.dust = 0; const c = this.mid(g.s.wallQueue[0]); this.puffs.ring(c.x, this.ground(c.x, c.z), c.z, 2.4, 4); }
+    this.stepFall(dt);
+    for (const [k, at] of this.ruins) if (this.clock - at > SMOULDER) this.fx!.plumes.set(`brecha${k}`, null);
   }
 }

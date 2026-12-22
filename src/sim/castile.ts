@@ -15,7 +15,7 @@ export const RAIA = {
   toll: 25,                            // segundos por cada moeda de portagem
   reach: { near: 420, far: 520 },      // território (m) à volta das atalaias de dentro e das de fora
   appear: 700, stand: 15,              // a que distância (m) se avista uma coluna castelhana, e onde param à volta da torre
-  siege: { from: 2, extra: 3, seconds: 240, helped: 1.6, wear: 45, back: 105, clear: 55, sortie: 1.2, loot: { pao: 12, moeda: 15 } as Partial<Stock>,
+  siege: { from: 2, extra: 3, seconds: 240, helped: 1.6, wear: 45, back: 105, clear: 55, battle: 26, sortie: 1.2, loot: { pao: 12, moeda: 15 } as Partial<Stock>,
     guns: 2, gunsMax: 5, batter: 280, duel: 55 }, // canhões que trazem no século XVII, segundos que dois levam a abrir uma brecha, e a cada quantos lhes calamos um
   town: { wall: 4, high: 4, gun: 4, reach: 700, toll: 9, back: 8 } // tomar uma vila deles: muralha (e a das grandes), quanto vale um canhão nosso, terra, portagem e força de quem a vem buscar
 };
@@ -253,7 +253,7 @@ export class Castile {
     const s = this.s, g = this.game;
     for (const v of s.villages) {
       const lane = this.sites.villages.find(q => q.id === v.id)!.lane;
-      if (v.size >= RAIA.sizeMax || this.watched(lane) || this.conquered.some(p => p.id === v.id) || (v.grow += dt) < RAIA.growEvery) continue;
+      if (v.size >= RAIA.sizeMax || this.watched(lane) || this.conquered.some(p => p.id === v.id) || (v.grow += dt * g.rules.pace) < RAIA.growEvery) continue;
       v.grow = 0; v.size++;
       g.events.push({ kind: 'villageGrew', village: v.id, size: v.size });
     }
@@ -261,10 +261,10 @@ export class Castile {
       if (p.side === 'livre') continue;
       p.up = Math.min(1, p.up + dt / RAIA.raise);
       if (p.side === 'nossa' && (p.toll += dt) >= (p.town ? RAIA.town.toll : RAIA.toll)) { p.toll = 0; g.s.stock.moeda++; }
-      if (p.side === 'deles' && (p.watch += dt) >= RAIA.watchEvery) { p.watch = 0; const size = this.village(this.site(p.id).lane)?.size ?? 1; if (p.men < 2 + (p.town ? size : Math.floor(size / 2))) p.men++; }
+      if (p.side === 'deles' && (p.watch += dt * g.rules.pace) >= RAIA.watchEvery) { p.watch = 0; const size = this.village(this.site(p.id).lane)?.size ?? 1; if (p.men < 2 + (p.town ? size : Math.floor(size / 2))) p.men++; }
     }
     // Com tréguas, Castela não ocupa mais terra.
-    if (!(g.s.trade.truce > 0) && (s.moveIn -= dt) <= 0) {
+    if (!(g.s.trade.truce > 0) && (s.moveIn -= dt * g.rules.pace) <= 0) {
       s.moveIn = RAIA.moveEvery;
       const to = this.wish;
       if (to) this.march(to.id, 2);
