@@ -172,7 +172,15 @@ export class War {
       const q = r.path[r.path.length - 1], p = r.path[r.path.length - 2] ?? r, l = Math.hypot(q.x - p.x, q.z - p.z);
       if (l <= cut) { r.path.pop(); cut -= l; continue; }
       q.x += ((p.x - q.x) / l) * cut; q.z += ((p.z - q.z) / l) * cut; cut = 0;
+      // O caminho pode ir ao longo da muralha: recuam até terem campo livre para as tendas.
+      if (way && r.path.length && this.tight(q)) cut = CELL;
     }
+  }
+
+  /** Perto de mais de uma muralha ou de uma casa para montar um acampamento. */
+  private tight(p: Vec2) {
+    const { walls, grid, s } = this.game, d = RAIA.siege.clear, near = (q: Vec2) => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < d * d;
+    return s.buildings.some(near) || [...walls.built].some(k => near(grid.center(...cellOf(k))));
   }
 
   private stepRaid(r: Raid, dt: number) {

@@ -320,5 +320,7 @@ it('oito jogadores jogam uma partida inteira', () => {
   expect(hub.max).toBeLessThan(4096);
   for (const p of all) for (const v of Object.values(p.g.s.stock)) expect(v).toBeGreaterThanOrEqual(0);
   expect(SCORE_CAP.vila + SCORE_CAP.armas).toBeLessThan(RIVAL.points);
-  expect(GOALS.length - 1).toBe(all[0].g.goals.length);
+  // Na sala não há a vitória a solo nem as atalaias de Castela.
+  expect(all[0].g.goals.length).toBe(GOALS.length - 2);
+  expect(all[0].g.goals.some(q => q.id === 'atalaia')).toBe(false);
 }, 240000);

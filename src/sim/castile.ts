@@ -15,7 +15,7 @@ export const RAIA = {
   toll: 25,                            // segundos por cada moeda de portagem
   reach: { near: 420, far: 520 },      // território (m) à volta das atalaias de dentro e das de fora
   appear: 700, stand: 15,              // a que distância (m) se avista uma coluna castelhana, e onde param à volta da torre
-  siege: { from: 2, extra: 3, seconds: 240, helped: 1.6, wear: 45, back: 105, sortie: 1.2, loot: { pao: 12, moeda: 15 } as Partial<Stock> }
+  siege: { from: 2, extra: 3, seconds: 240, helped: 1.6, wear: 45, back: 105, clear: 55, sortie: 1.2, loot: { pao: 12, moeda: 15 } as Partial<Stock> }
 };
 
 /** Os três caminhos que vêm de Castela: em cada um há uma vila, uma atalaia ao longe e outra à vista da nossa vila. */

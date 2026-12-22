@@ -12,6 +12,8 @@ Estado: **passo 3 — fatia jogável de Marvão** (em curso). Por cima do protó
 - avisos com a causa e um botão que resolve
 - vizinhos: récuas de mulas pela estrada de Castelo de Vide, amizade, pedidos de ajuda, aliados na luta e tréguas compradas a Castela
 - três maneiras de ganhar, à escolha: pelas armas, pela moeda ou pela palavra
+- Castela com vida própria: três vilas que crescem, seis atalaias no meio da raia para ocupar, guarnecer e tomar, e cercos à vila com acampamento, surtida e fome
+- qualidade que se ajusta sozinha ao aparelho (ou à mão, nas definições)
 - território com fronteira, colocação com fantasma (verde/vermelho), menu tátil, pausa e velocidades, gravação automática no dispositivo
 
 Atalhos de teclado: `B` construir, `Espaço` pausa, `Enter` confirmar, `Esc` cancelar.
@@ -36,7 +38,8 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `src/sim/` | Simulação pura (sem Babylon): dados do jogo, economia, população, incursões; gravável em JSON |
 | `src/sim/goals.ts` | Os objetivos da partida, por ordem: das primeiras oficinas ao castelo e às muralhas, com três caminhos para o fim: armas, moeda ou palavra (os testes jogam uma partida inteira por cada um) |
 | `src/sim/walls.ts` | Muralhas livres: troços na grelha, portas onde uma rua atravessa a direito, o que fica lá dentro, a obra pedra a pedra e o traçado histórico |
-| `src/sim/war.ts` | Incursões e tropa: caminho à volta das muralhas até ao alvo ou à porta, luta com baixas ao longo do tempo, brecha na porta |
+| `src/sim/war.ts` | Incursões, cercos e tropa: caminho à volta das muralhas até ao alvo ou à porta, acampamento, surtida, luta com baixas ao longo do tempo, brecha na porta |
+| `src/sim/castile.ts` | Castela a sós com o jogador: vilas que crescem, atalaias (levantar a torre, guarnição, portagem, território), colunas dos dois lados, por onde vem cada incursão e quando é cerco. Todos os números em `RAIA`, os sítios em `MARVAO` |
 | `src/sim/trade.ts` | Comércio e diplomacia com Castelo de Vide: negócios, carga e viagem das récuas, amizade, presentes, pedidos, aliados e tréguas com Castela |
 | `src/sim/advice.ts` | Avisos: o problema, porque acontece e o que o resolve (construir, retomar, mudar um colono, ver no mapa) |
 | `src/game/` | Modelos dos edifícios, desenho do estado, interface e controlo (toques, colocação, gravação) |
@@ -60,7 +63,9 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `src/sim/rivals.ts`, `src/sim/score.ts`, `src/sim/seats.ts` | Sala de rivais: ataques, tréguas e trocas entre jogadores, pontos (100 para ganhar) e os oito sítios |
 | `src/net/` | A sala: canal de presença (`channel.ts`), a ligação a um servidor próprio (`socket.ts`), partida partilhada e recados com confirmação (`session.ts`), a vila escrita em poucas letras (`snapshot.ts`) e a ligação ao jogo (`room.ts`) |
 | `server/` | Servidor próprio: entrega `dist/` e junta os jogadores (`servidor.ts`); a sala em memória, sem regras do jogo (`sala.ts`) |
-| `src/game/lobby.ts`, `src/game/rivaltowns.ts` | Ecrã de entrada e sala de espera; as vilas dos outros desenhadas no mapa |
+| `src/game/lobby.ts` | Ecrã de entrada e sala de espera |
+| `src/game/towns.ts`, `src/game/rivaltowns.ts`, `src/game/frontier.ts` | Vilas que não são a nossa, desenhadas no mapa com nome: as dos rivais, e as de Castela com as atalaias e o acampamento do cerco |
+| `src/game/pace.ts` | Mede os quadros por segundo e baixa ou sobe a qualidade quando é preciso |
 | `tests/` | Testes da simulação (Vitest) |
 | `src/terrain.ts` | Relevo real (Copernicus DEM 30 m) e pesos das texturas do solo por vértice |
 | `src/terrainMaterial.ts` | Mistura de texturas do terreno (erva, erva seca, terra, rocha) em duas escalas, com relevo de cada textura (qualidade alta), rajadas de vento a varrer a erva, sombras de nuvens a passar e o desenho das parcelas (regos, restolho, flores, linhas de vinha) |
