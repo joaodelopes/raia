@@ -1,4 +1,4 @@
-import { Engine, Scene } from '@babylonjs/core';
+import { Color3, Engine, Scene } from '@babylonjs/core';
 import { setupLook } from './look';
 import { createTerrainMaterial } from './terrainMaterial';
 import { buildStreets, onStreet } from './streets';
@@ -61,6 +61,7 @@ async function main() {
 
   kitRef.kit = kit;
   kitRef.edif = edif;
+  fort?.tint(new Color3(1.16, 1.07, 0.92)); // muralhas de granito dourado ao sol, não cinzento
   const towns = SETTLEMENTS.map(d => buildSettlement(scene, terrain, d, kit, fort, edif));
   // Dentro das muralhas o chão é calçada de granito e terra batida.
   for (const tw of towns) terrain.paintPolygon(tw.wall, [0.2, 0.22, 0.08]); // erva entre as casas, com terra batida e pouca rocha

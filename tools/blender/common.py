@@ -327,3 +327,86 @@ def stylize(c, a, n, sat=1.25, edge=0.28, cavity=0.5, k=3.0, floor=0.0):
     rgb = rgb + pos * lit * edge * (np.minimum(rgb * 1.45 + 0.05, 1) - rgb)   # aresta: a mesma cor, mais clara
     rgb = rgb * (1 - neg * cavity)
     return np.clip(rgb, 0, 1)
+
+
+# ------------------------------------------------------------------ pormenor pintado (estilo cartoon)
+
+def _h3(i, j, k, seed):
+    """Hash inteiro -> [0, 1) para arrays numpy."""
+    h = (i.astype(np.int64) * 73856093) ^ (j.astype(np.int64) * 19349663) ^ (k.astype(np.int64) * 83492791) ^ (seed * 2654435761)
+    h = (h ^ (h >> 13)) * 1274126177
+    return ((h ^ (h >> 16)) & 0xFFFFFF).astype(np.float32) / 16777216.0
+
+
+def vnoise3(p, seed=0):
+    """Ruído de valor 3D suave (numpy), p em [..., 3]."""
+    f = np.floor(p); t = p - f; t = t * t * (3 - 2 * t)
+    i, j, k = f[..., 0].astype(np.int64), f[..., 1].astype(np.int64), f[..., 2].astype(np.int64)
+    out = 0
+    for dx in (0, 1):
+        for dy in (0, 1):
+            for dz in (0, 1):
+                w = (t[..., 0] if dx else 1 - t[..., 0]) * (t[..., 1] if dy else 1 - t[..., 1]) * (t[..., 2] if dz else 1 - t[..., 2])
+                out = out + w * _h3(i + dx, j + dy, k + dz, seed)
+    return out
+
+
+def fbm3(p, octaves=3, seed=0):
+    s, a, norm = 0, 0.5, 0
+    for o in range(octaves):
+        s = s + vnoise3(p * (2 ** o), seed + o * 7) * a; norm += a; a *= 0.5
+    return s / norm
+
+
+def cartoon_detail(rgb, P, N, mask=None, seed=1):
+    """
+    Pormenor pintado à mão por cima da cozedura, à maneira dos jogos de construção de reinos:
+    - na cal: reboco estalado com a pedra à vista (fiadas com juntas escuras e um rebordo escuro),
+      mais nos cunhais e junto ao chão, e manchas de humidade amareladas em baixo;
+    - nas telhas: cada telha com o seu tom, musgo verde e líquen amarelo nas zonas baixas.
+    P, N: posição e normal (Blender, z para cima) de cada texel; mask: partes pintadas (não mexer).
+    """
+    rgb = rgb.copy()
+    x, y, z = P[..., 0], P[..., 1], P[..., 2]
+    nx, ny, nz = N[..., 0], N[..., 1], N[..., 2]
+    lum = rgb.mean(-1); mn = rgb.min(-1); mx = rgb.max(-1)
+    painted = mask > 0.5 if mask is not None else np.zeros(x.shape, bool)
+    # --- paredes caiadas (texels claros e pouco saturados, verticais)
+    wall = (np.abs(nz) < 0.35) & (mn > 0.62) & (mx - mn < 0.16) & ~painted & (z > 0.05)
+    u = np.where(np.abs(ny) >= np.abs(nx), x, y)
+    n = fbm3(np.stack([x / 0.8, y / 0.8, z / 0.8], -1), 3, seed)
+    low = np.clip(1 - z / 1.6, 0, 1)
+    patch = n + 0.16 * low
+    hole = wall & (patch > 0.67)
+    rim = wall & (patch > 0.635) & ~hole
+    # fiadas de pedra
+    rh = 0.24; row = np.floor(z / rh)
+    off = _h3(row.astype(np.int64), np.zeros_like(row, np.int64), np.zeros_like(row, np.int64), seed + 3)
+    uu = u / 0.46 + off; col = np.floor(uu)
+    fx, fz = uu - col, z / rh - row
+    tone = 0.82 + 0.3 * _h3(col.astype(np.int64), row.astype(np.int64), np.zeros_like(row, np.int64), seed + 5)
+    stone = np.stack([0.74 * tone, 0.66 * tone, 0.54 * tone], -1)
+    joint = (fx < 0.09) | (fz < 0.14)
+    stone = np.where(joint[..., None], np.array([0.36, 0.3, 0.26], np.float32), stone)
+    rgb = np.where(hole[..., None], stone, rgb)
+    rgb = np.where(rim[..., None], rgb * np.array([0.62, 0.56, 0.5], np.float32), rgb)
+    # humidade e sujidade amarelada em baixo, às manchas
+    damp = wall & ~hole & ~rim
+    dn = fbm3(np.stack([x / 1.7, y / 1.7, z / 0.6], -1), 2, seed + 11)
+    k = (np.clip((dn - 0.45) * 2.5, 0, 1) * low * 0.35)[..., None]
+    rgb = np.where(damp[..., None], rgb * (1 - k) + rgb * np.array([0.88, 0.8, 0.6], np.float32) * k, rgb)
+    # --- telhados (texels alaranjados virados para cima)
+    roof = (nz > 0.3) & (rgb[..., 0] > rgb[..., 2] * 1.35) & (rgb[..., 0] > 0.3) & ~painted
+    ti = np.floor(x / 0.42).astype(np.int64); tj = np.floor(y / 0.32).astype(np.int64)
+    tt = _h3(ti, tj, np.floor(z / 2.0).astype(np.int64), seed + 17)
+    tile = np.stack([0.86 + 0.26 * tt, 0.82 + 0.22 * tt, 0.8 + 0.18 * tt], -1)
+    tile = np.where((tt > 0.86)[..., None], np.array([0.78, 0.62, 0.52], np.float32), tile)   # telha velha, desbotada
+    rgb = np.where(roof[..., None], np.clip(rgb * tile, 0, 1), rgb)
+    mn_ = fbm3(np.stack([x / 1.1, y / 1.1, z / 1.1], -1), 3, seed + 23)
+    moss = roof & (mn_ > 0.6)
+    km = np.clip((mn_ - 0.6) * 6, 0, 0.75)[..., None]
+    rgb = np.where(moss[..., None], rgb * (1 - km) + np.array([0.38, 0.46, 0.16], np.float32) * km, rgb)
+    sp = vnoise3(np.stack([x / 0.09, y / 0.09, z / 0.09], -1), seed + 29)
+    lich = roof & (sp > 0.84)
+    rgb = np.where(lich[..., None], rgb * 0.4 + np.array([0.86, 0.78, 0.36], np.float32) * 0.6, rgb)
+    return np.clip(rgb, 0, 1).astype(np.float32)

@@ -1515,6 +1515,8 @@ def laranjeira(high, rng):
 
 
 MODELS = []   # (nome, função, tamanho da textura, opções)
+# edifícios com cal e telha que levam o pormenor pintado (reboco estalado, musgo nas telhas)
+DETAILED = {'igreja', 'cisterna', 'lenhador', 'pedreira', 'quinta', 'moinho', 'padaria', 'corticeiro', 'mercado', 'armeiro', 'quartel', 'torre', 'poco'}
 
 
 def make(name, fn, size, o):
@@ -1541,6 +1543,7 @@ def make(name, fn, size, o):
     grime = 1 - 0.14 * np.clip(1 - P[..., 2] / 0.7, 0, 1) * wallish
     rgb = stylize(c, a, n, sat=o.get('sat', 1.25), cavity=o.get('cavity', 0.5), floor=o.get('floor', 0.0)) * grime[..., None]
     mask = np.clip((m - 0.5) * 4 + 0.5, 0, 1)
+    if name in DETAILED: rgb = cartoon_detail(rgb, P, N, mask, seed=seed)
     rgba = np.dstack([np.clip(rgb, 0, 1), 0.5 + 0.5 * mask])
     return lo, rgba, np.clip(n, 0, 1)
 

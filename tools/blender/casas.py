@@ -400,6 +400,7 @@ def make(i, V, size):
     wallish = np.abs(N[..., 2]) < 0.3
     grime = 1 - 0.16 * np.clip(1 - P[..., 2] / 0.7, 0, 1) * wallish
     rgb = stylize(c, a, n) * grime[..., None]
+    rgb = cartoon_detail(rgb, P, N, mask, seed=i * 31 + 7)
     # Alfa = 0,5 + 0,5 × máscara: nunca transparente, para os browsers que pré-multiplicam o alfa
     # ao descodificar não estragarem a cor (o jogo lê a máscara como 2a - 1).
     rgba = np.dstack([np.clip(rgb, 0, 1), 0.5 + 0.5 * mask])

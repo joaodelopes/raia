@@ -171,10 +171,14 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
   }
   // Cisterna abobadada (a de Marvão é das maiores do país).
   const E: HouseInstance[] = [];
+  const high_ = (x: number, z: number, r: number) => Math.max(ground(x, z), ground(x - r, z - r), ground(x + r, z + r), ground(x - r, z + r), ground(x + r, z - r));
   const landmark = (name: string, x: number, z: number, rot: number, r: number) => {
     const k = edif ? edif.index(name) : -1;
     if (k < 0) return false;
-    E.push({ variant: k, x, y: low(x, z, r), z, rot, sx: 1, sy: 1, sz: 1, tint: [1, 1, 1] });
+    // como as casas: no alto da pegada, com um soco de granito por baixo
+    const y = high_(x, z, r * 1.6) + 0.05, bot = low(x, z, r * 1.6);
+    if (y - bot > 0.2) b.box(v(x, (y + 0.1 + bot - 0.6) / 2, z), v(r * 3.6, y + 0.1 - bot + 0.6, r * 3.6), C.granito, rot, 0.02);
+    E.push({ variant: k, x, y, z, rot, sx: 1, sy: 1, sz: 1, tint: [1, 1, 1] });
     return true;
   };
   const qx = cxC + ax * cw * 0.2, qz = czC + az * cw * 0.2;
@@ -237,12 +241,22 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
   const weights = [3, 3, 1, 2, 1.5, 2];
   const propHouses: PropHouse[] = [];
   for (const hs of houses) {
-    const y = Math.min(ground(hs.x - 3, hs.z - 3), ground(hs.x + 3, hs.z + 3), ground(hs.x, hs.z));
+    let y = Math.min(ground(hs.x - 3, hs.z - 3), ground(hs.x + 3, hs.z + 3), ground(hs.x, hs.z));
     if (kit) {
       let r = rng.next() * weights.reduce((a, b) => a + b, 0), k = 0;
       while (k < kit.variants.length - 1 && (r -= weights[k]) > 0) k++;
       const V = kit.variants[k];
       const sc = rng.range(0.92, 1.06), sx = sc * rng.range(0.97, 1.03), sz = sc * rng.range(0.97, 1.03), sy = sc * rng.range(0.95, 1.05);
+      // Na encosta a casa assenta no ponto mais alto da pegada, sobre um soco de granito que desce
+      // até ao chão do lado de baixo (como as casas de Marvão): nada fica enterrado.
+      const hw = V.w * sx / 2 + 0.2, hd = V.d * sz / 2 + 0.2, c = Math.cos(hs.rot), s = Math.sin(hs.rot);
+      let top = -Infinity, bot = Infinity;
+      for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) {
+        const lx = -hw + hw * i / 2, lz = -hd + hd * j / 2, g = ground(hs.x + lx * c + lz * s, hs.z - lx * s + lz * c);
+        top = Math.max(top, g); bot = Math.min(bot, g);
+      }
+      y = top + 0.05;
+      if (top - bot > 0.15) b.box(v(hs.x, (y + 0.12 + bot - 0.6) / 2, hs.z), v(hw * 2 + 0.3, y + 0.12 - (bot - 0.6), hd * 2 + 0.3), C.granito, hs.rot, 0.02);
       const spec = houseSpec(rng, hs.x, hs.z, y, hs.rot, V.w * sx, V.d * sz, V.h * sy);
       spec.rh = V.rh * sy; spec.storeys = V.storeys;
       spec.chimney = V.chimney === null ? null : V.chimney * sx;

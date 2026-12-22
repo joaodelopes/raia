@@ -114,6 +114,9 @@ export class HouseKit {
     return new HouseKit(info, geos, mats);
   }
 
+  /** Multiplica a cor de todos os materiais do conjunto (p. ex. granito mais quente e claro). */
+  tint(c: Color3) { for (const m of this.mats) m.diffuseColor = c; }
+
   /** Índice do modelo com este nome (edificios.json), ou -1. */
   index(name: string): number {
     return this.variants.findIndex(v => v.name === name);

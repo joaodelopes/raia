@@ -40,7 +40,7 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `tests/` | Testes da simulação (Vitest) |
 | `src/terrain.ts` | Relevo real (Copernicus DEM 30 m) e pesos das texturas do solo por vértice |
 | `src/terrainMaterial.ts` | Mistura de texturas do terreno (erva, erva seca, terra, rocha) em duas escalas, com relevo de cada textura (qualidade alta), rajadas de vento a varrer a erva, sombras de nuvens a passar e o desenho das parcelas (regos, restolho, flores, linhas de vinha) |
-| `src/look.ts` | Luz, sombras, céu, cor e pós-processamento (sombras e oclusão só em qualidade alta) |
+| `src/look.ts` | Luz, sombras, céu, cor e pós-processamento: contorno a tinta nas silhuetas, oclusão, brilho e desfoque de miniatura (só em qualidade alta) |
 | `src/builder.ts`, `src/textures.ts` | Malhas juntas com UV em metros e um material por textura (cal, telha, granito, madeira, folhagem) |
 | `src/vegetation.ts` | Montado (sobreiro, azinheira), castinçal, olival em linhas, mato em flor (esteva, giesta, rosmaninho), sebes e rochas, por instâncias em quadrículas |
 | `src/settlement.ts` | Vila amuralhada gerada a partir do planalto real: muralha, cubelos, castelo, torre de menagem, cisterna, igreja, casario caiado |

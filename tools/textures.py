@@ -125,6 +125,39 @@ def done(name, rgb):
     print(name, META[name])
 
 
+# ---------------------------------------------------------------- tufos pintados (estilo cartoon)
+def tufts(img, seed, dark, light, tips, count=None):
+    """Tufos redondos pintados por cima, cada um com sombra em baixo, corpo e brilho em cima,
+    como a erva dos jogos de construção de reinos vista do alto: lê-se de longe como um padrão vivo."""
+    r = np.random.default_rng(seed)
+    count = count or int(N * N / 2300)
+    im = Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8)).convert('RGBA')
+    lay = Image.new('RGBA', im.size, (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+    def C(c, a=255): return tuple(int(min(1, max(0, v)) * 255) for v in c) + (a,)
+    for _ in range(count):
+        x, y = r.random() * N, r.random() * N
+        R = r.uniform(0.026, 0.05) * N
+        g = r.uniform(0.88, 1.1)
+        t_ = r.uniform(0.15, 0.5)
+        sh = C(np.array(dark) * 0.7, 130)
+        body = C((np.array(light) * (1 - t_) + np.array(dark) * t_) * g, 205)
+        hi = C(np.array(tips) * g * 1.06, 160)
+        subs = [(r.uniform(-0.55, 0.55) * R, r.uniform(-0.45, 0.45) * R, r.uniform(0.38, 0.62) * R) for _ in range(int(r.integers(3, 6)))]
+        def blob(dr, X, Y):
+            for sx, sy, rr in subs:
+                dr.ellipse([X + sx - rr + rr * 0.25, Y + sy - rr * 0.8 + rr * 0.35, X + sx + rr + rr * 0.25, Y + sy + rr * 0.8 + rr * 0.35], fill=sh)
+            for sx, sy, rr in subs:
+                dr.ellipse([X + sx - rr, Y + sy - rr * 0.85, X + sx + rr, Y + sy + rr * 0.85], fill=body)
+            for sx, sy, rr in subs:
+                dr.ellipse([X + sx - rr * 0.55, Y + sy - rr * 0.7, X + sx + rr * 0.15, Y + sy - rr * 0.1], fill=hi)
+        wrap_draw(d, blob, x, y, R * 1.8)
+    lay = lay.filter(ImageFilter.GaussianBlur(N / 600))
+    out = Image.alpha_composite(im, lay).convert('RGB')
+    a = np.asarray(out, np.float32) / 255
+    # pinceladas finas por cima, para não ficar liso
+    return a * 0.8 + np.clip(img, 0, 1) * 0.2
+
+
 # ---------------------------------------------------------------- erva verde
 def grass(name, seed, dark, mid, light, tips, flowers):
     big = fractal(seed, 2.6, 0, 0.08)
@@ -143,6 +176,7 @@ def grass(name, seed, dark, mid, light, tips, flowers):
     ao = 0.78 + 0.22 * ss(-1.4, 0.8, fractal(seed + 4, 1.8, 0.02, 0.3))
     img = img * ao[..., None]
     img = blur(img, 0.5) * 0.35 + img * 0.65
+    if flowers: img = tufts(img, seed + 9, dark, light, tips)   # só no verde; a erva seca fica rasa
     if flowers:
         r = np.random.default_rng(seed + 5)
         im = Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8)); d = ImageDraw.Draw(im)

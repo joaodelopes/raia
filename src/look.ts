@@ -32,6 +32,29 @@ void main(void) {
   }
   gl_FragColor = vec4(acc / ws, c.a);
 }`;
+/**
+ * Contorno a tinta, como num desenho animado: onde a profundidade salta (silhueta de casas, árvores,
+ * gente contra o chão) escurece a orla num castanho quente. Usa 1/z, que é linear nos planos, para o
+ * chão em rasante não ganhar riscos. Desvanece ao longe.
+ */
+const OUTLINE_FS = `
+precision highp float;
+varying vec2 vUV;
+uniform sampler2D textureSampler;
+uniform sampler2D depthSampler;
+uniform vec2 texelSize;
+uniform float width;
+float wAt(vec2 uv) { float d = texture2D(depthSampler, uv).r; return d < 1.0 ? 1e-5 : 1.0 / d; }
+void main(void) {
+  vec4 c = texture2D(textureSampler, vUV);
+  float w0 = wAt(vUV);
+  vec2 o = texelSize * width;
+  float lap = (wAt(vUV - vec2(o.x, 0.0)) + wAt(vUV + vec2(o.x, 0.0)) + wAt(vUV - vec2(0.0, o.y)) + wAt(vUV + vec2(0.0, o.y)) - 4.0 * w0) / w0;
+  float e = smoothstep(0.05, 0.25, -lap) + smoothstep(0.12, 0.6, lap) * 0.35;
+  e = min(e, 1.0) * (1.0 - smoothstep(320.0, 1100.0, 1.0 / w0));
+  vec3 ink = c.rgb * vec3(0.3, 0.22, 0.17);
+  gl_FragColor = vec4(mix(c.rgb, ink, e * 0.8), c.a);
+}`;
 import { hash2 } from './noise';
 
 /**
@@ -75,10 +98,10 @@ export function setupLook(scene: Scene, high: boolean): Look {
   ip.toneMappingEnabled = true;
   ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
   ip.exposure = 1.3;
-  ip.contrast = 1.12;
+  ip.contrast = 1.16;
   ip.colorCurvesEnabled = true;
   const curves = new ColorCurves();
-  curves.globalSaturation = high ? 36 : 12; // sem sombras, o modo leve fica demasiado saturado
+  curves.globalSaturation = high ? 46 : 22; // sem sombras, o modo leve fica demasiado saturado
   curves.highlightsHue = 40; curves.highlightsDensity = 12; curves.highlightsSaturation = 20; // realces ligeiramente dourados
   curves.shadowsHue = 265; curves.shadowsDensity = 8; curves.shadowsSaturation = 20;           // sombras lilases, não cinzentas
   ip.colorCurves = curves;
@@ -119,7 +142,7 @@ export function setupLook(scene: Scene, high: boolean): Look {
       pipe.fxaaEnabled = true;
       pipe.bloomEnabled = true;
       pipe.bloomThreshold = 0.75;
-      pipe.bloomWeight = 0.28;
+      pipe.bloomWeight = 0.34;
       pipe.bloomKernel = 48;
       pipe.bloomScale = 0.5;
       // Oclusão de ambiente: escurece cantos, beirais e o pé das paredes, o que dá o ar de maqueta.
@@ -134,6 +157,13 @@ export function setupLook(scene: Scene, high: boolean): Look {
       // Efeito miniatura (como nos jogos de construção de reinos): nítido do alvo da câmara para a
       // frente, desfocado ao longe, no alto do ecrã. A focagem acompanha a distância ao alvo.
       const depth = scene.enableDepthRenderer(camera, false, true, Texture.BILINEAR_SAMPLINGMODE, true).getDepthMap();
+      Effect.ShadersStore.contornoFragmentShader = OUTLINE_FS;
+      const ol = new PostProcess('contorno', 'contorno', ['texelSize', 'width'], ['depthSampler'], 1.0, camera);
+      ol.onApply = eff => {
+        eff.setTexture('depthSampler', depth);
+        eff.setFloat2('texelSize', 1 / ol.width, 1 / ol.height);
+        eff.setFloat('width', Math.max(1, ol.height / 900));
+      };
       Effect.ShadersStore.miniaturaFragmentShader = MINIATURE_FS;
       const pp = new PostProcess('miniatura', 'miniatura', ['texelSize', 'focus', 'strength'], ['depthSampler'], 1.0, camera);
       pp.onApply = eff => {
