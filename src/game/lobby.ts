@@ -1,5 +1,5 @@
 import { clock, landName, applyI18n, getLang, setLang, t, type Key } from '../i18n';
-import { openRoom } from '../net/channel';
+import { openRoom, type NoRoom } from '../net/channel';
 import { LAND_MAX, Session, cleanName, type Ticket } from '../net/session';
 import type { GameState } from '../sim/game';
 import { SEATS, seatLetter } from '../sim/seats';
@@ -33,6 +33,8 @@ const button = (cls: string, label: string, svg: string | null, onclick: () => v
   b.append(s); b.onclick = onclick;
   return b;
 };
+
+const NO_ROOM: Record<NoRoom, Key> = { none: 'roomNone', server: 'roomServer', code: 'roomCode', full: 'roomFull' };
 
 /** Partida a que ainda dá para voltar. */
 function unfinished(): RoomSave | null {
@@ -77,7 +79,7 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
       root.replaceChildren(box);
       if (!session) {
         const ch = await (opening ??= openRoom(60000));
-        if (!ch) { opening = null; if (!gone) { msg.textContent = t('roomNone'); msg.classList.add('bad'); } return; }
+        if (typeof ch === 'string') { opening = null; if (!gone) { msg.textContent = t(NO_ROOM[ch]); msg.classList.add('bad'); } return; }
         if (!session) { session = new Session(ch, me, store.get(NAME_KEY) ?? '', Date.now, store.get(LAND_KEY) ?? ''); beat = window.setInterval(() => session!.tick(), 250); }
       }
       if (gone) return;

@@ -19,9 +19,13 @@ function packBinaries(outDir: string): Plugin {
   };
 }
 
+/** Ao desenvolver, a sala é a do servidor (`npm run servidor`), se estiver ligado. */
+const proxy = { '/sala': { target: 'ws://localhost:8080', ws: true } };
+
 // `npm run build:link`: versão para jogar num link (página dentro de outra), sem instalação nem service worker.
 export default defineConfig(({ mode }) => ({
   base: './',
+  server: { proxy }, preview: { proxy },
   build: { target: 'es2022', chunkSizeWarningLimit: 4000, outDir: mode === 'link' ? 'dist-link' : 'dist',
     // no link, um só ficheiro de código com nome fixo: cada versão nova substitui a anterior
     ...(mode === 'link' ? { rolldownOptions: { output: { codeSplitting: false, entryFileNames: 'jogo.js' } } } : {}) },

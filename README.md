@@ -24,6 +24,7 @@ npm run dev            # http://localhost:5173
 npm run dev -- --host  # para abrir no telemóvel na mesma rede Wi-Fi
 npm run build && npm run preview   # versão PWA (offline) em http://localhost:4173
 npm test               # testes da simulação
+npm run build && npm run servidor  # o jogo e a sala de rivais em http://localhost:8080
 ```
 
 Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
@@ -57,7 +58,8 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `src/townprops.ts` | Adereços das vilas (lenha, barris, bancos com sardinheiras, roupa a secar, poços de picota, carroças, hortas e laranjeiras) nos quintais, encostados às paredes e à volta das casas do arrabalde |
 | `src/fields.ts` | Mosaico de parcelas à volta das vilas (seara, lavrado, pousio com flores, pasto, vinha) em Voronoi deformado, e os muros de pedra seca nas suas fronteiras, com sebes encostadas |
 | `src/sim/rivals.ts`, `src/sim/score.ts`, `src/sim/seats.ts` | Sala de rivais: ataques, tréguas e trocas entre jogadores, pontos (100 para ganhar) e os oito sítios |
-| `src/net/` | A sala: canal de presença (`channel.ts`), partida partilhada e recados com confirmação (`session.ts`), a vila escrita em poucas letras (`snapshot.ts`) e a ligação ao jogo (`room.ts`) |
+| `src/net/` | A sala: canal de presença (`channel.ts`), a ligação a um servidor próprio (`socket.ts`), partida partilhada e recados com confirmação (`session.ts`), a vila escrita em poucas letras (`snapshot.ts`) e a ligação ao jogo (`room.ts`) |
+| `server/` | Servidor próprio: entrega `dist/` e junta os jogadores (`servidor.ts`); a sala em memória, sem regras do jogo (`sala.ts`) |
 | `src/game/lobby.ts`, `src/game/rivaltowns.ts` | Ecrã de entrada e sala de espera; as vilas dos outros desenhadas no mapa |
 | `tests/` | Testes da simulação (Vitest) |
 | `src/terrain.ts` | Relevo real (Copernicus DEM 30 m) e pesos das texturas do solo por vértice |
@@ -84,9 +86,30 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 
 ## Sala de rivais
 
-Até 8 jogadores, cada um com a sua vila no mesmo mapa e com o nome que lhe quiser dar (sem nome, fica a letra do sítio: "Vila A" a "Vila H"; os nomes verdadeiros dos sítios não aparecem). Cada aparelho corre a sua própria vila e só publica um resumo (menos de 1 KB, uma vez por segundo) e os recados para os outros; não há servidor nem estado guardado fora dos aparelhos. O relógio é comum, por isso não há pausa nem velocidades. Quem chega a meio recebe materiais e proteção; quem recarrega a página volta à sua vila.
+Até 8 jogadores, cada um com a sua vila no mesmo mapa e com o nome que lhe quiser dar (sem nome, fica a letra do sítio: "Vila A" a "Vila H"; os nomes verdadeiros dos sítios não aparecem). Cada aparelho corre a sua própria vila e só publica um resumo (menos de 1 KB, uma vez por segundo) e os recados para os outros; nada do jogo fica guardado fora dos aparelhos. O relógio é comum, por isso não há pausa nem velocidades. Quem chega a meio recebe materiais e proteção; quem recarrega a página volta à sua vila.
 
-A sala usa a capacidade `room` do link do Claude: só existe lá, com sessão iniciada e com internet. Para experimentar no computador, abrir duas janelas com `?sala=local&eu=jogadora1` e `?sala=local&eu=jogadorb2` (ligam-se por BroadcastChannel). `?lugar=escusa` (ou outro `id` de `src/sim/seats.ts`) abre um dos sítios a sós.
+A sala existe em dois sítios: no link do Claude (capacidade `room`, só para quem foi convidado e tem a sessão iniciada) e no servidor próprio, em baixo. O jogo escolhe sozinho. Para experimentar no computador, abrir duas janelas com `?sala=local&eu=jogadora1` e `?sala=local&eu=jogadorb2` (ligam-se por BroadcastChannel). `?lugar=escusa` (ou outro `id` de `src/sim/seats.ts`) abre um dos sítios a sós.
+
+## Servidor próprio
+
+Um só programa em Node (22.18 ou mais recente) que entrega o jogo e junta os jogadores por WebSocket. Quem recebe o endereço joga no browser, sem conta nenhuma. O servidor só passa os resumos de uns aos outros: não corre o jogo, não grava nada e, se reiniciar a meio de uma partida, os jogadores voltam a ligar-se sozinhos.
+
+| Variável | Para quê |
+| --- | --- |
+| `PORT` | Porta (8080 se faltar) |
+| `RAIA_CODIGO` | Se existir, só entra na sala quem abrir o jogo com `?codigo=…` no endereço |
+
+**No teu computador, por uma noite.** Em Windows, `iniciar.cmd` liga o servidor e, se o `cloudflared` estiver instalado (`winget install Cloudflare.cloudflared`), abre outra janela com um endereço `https://….trycloudflare.com` para mandar aos amigos. O endereço muda de cada vez. Na primeira vez, abram o jogo um de cada vez: este túnel gratuito aceita 200 pedidos ao mesmo tempo e o jogo faz 150 a 300 ao abrir.
+
+**Sempre ligado.** O `Dockerfile` constrói e corre tudo; serve em qualquer alojamento que aceite Docker e WebSocket:
+
+```bash
+docker build -t raia . && docker run -d --restart unless-stopped -p 8080:8080 -e RAIA_CODIGO=escolhe-um raia
+```
+
+À frente tem de haver HTTPS (o alojamento costuma tratar disso; num servidor teu, o Caddy faz `reverse_proxy localhost:8080`). Por HTTP também se joga, mas sem instalação nem modo sem internet.
+
+Medido com 8 vilas completas a jogar: menos de 1% de um processador, cerca de 150 MB de memória e menos de 1 KB por segundo para cada jogador. O que pesa é a primeira descarga: 8 MB em qualidade baixa e 31 MB em alta; depois fica no browser. No aparelho de cada um, sete vilas rivais acrescentam cerca de 10% de triângulos à cena.
 
 ## Jogar num link
 

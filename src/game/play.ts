@@ -408,8 +408,11 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     for (let n = 0; n < max && lag >= STEP && !session!.fin; n++, lag -= STEP) game.step(STEP);
     if (!session!.fin && scoreOf(game).total >= RIVAL.points) session!.win(scoreOf(game).total);
   };
-  let ended = false;
+  let ended = false, cut = 0;
   if (session) setInterval(() => {
+    // Sem ligação a vila continua a correr; avisa-se se passar de uns segundos, e outra vez quando volta.
+    if (session.connected) { if (cut > 6) hud.toast(t('roomRejoin'), 'good'); cut = 0; }
+    else if (++cut === 7 && !ended) hud.toast(t('roomDrop'), 'bad');
     if (session.replaced && !ended) { ended = over = true; hud.message(t('roomTwice'), () => again('sala')); }
     if (document.hidden) { advance(CATCH_UP / STEP); handleEvents(); }
     if (session.fin && !ended) { ended = true; handleEvents(); store.remove(ROOM_KEY); over = true; hud.results(); sound.cue(session.fin.id === session.id ? 'victory' : 'lost'); }

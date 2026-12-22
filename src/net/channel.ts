@@ -1,3 +1,6 @@
+import { store } from '../store';
+import { socketRoom, type Refusal } from './socket';
+
 /** O que cada jogador mostra aos outros. Só estado inteiro, nunca diferenças: um recado perdido não estraga nada. */
 export type Data = Record<string, unknown>;
 export interface Peer { peer: string; me: boolean; data: Readonly<Data> }
@@ -58,6 +61,18 @@ function localRoom(): Channel {
   };
 }
 
-/** Abre a sala que houver. */
-export const openRoom = (wait = 20000): Promise<Channel | null> =>
-  new URLSearchParams(location.search).get('sala') === 'local' ? Promise.resolve(localRoom()) : claudeRoom(wait);
+/** Código do convite (`?codigo=`): fica guardado, para o jogo instalado também entrar. */
+function invite(): string | null {
+  const c = new URLSearchParams(location.search).get('codigo');
+  if (c) store.set('raia.codigo', c);
+  return c ?? store.get('raia.codigo');
+}
+
+/** Porque não há sala: `none` é a página do Claude sem acesso a ela; as outras vêm do servidor. */
+export type NoRoom = 'none' | Refusal;
+/** Abre a sala que houver: a do link do Claude ou, fora dele, a do servidor de onde veio a página. */
+export async function openRoom(wait = 20000): Promise<Channel | NoRoom> {
+  if (new URLSearchParams(location.search).get('sala') === 'local') return localRoom();
+  if (window.claude?.use) return (await claudeRoom(wait)) ?? 'none';
+  return socketRoom(new URL('sala', document.baseURI).href.replace(/^http/, 'ws'), invite(), wait);
+}
