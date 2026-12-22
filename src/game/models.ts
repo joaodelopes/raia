@@ -40,7 +40,12 @@ export function buildingModel(type: BuildingType, scene: Scene): { body: Mesh; s
   const house = (x: number, z: number, w: number, d: number, h: number, chimney: number | null = null) =>
     houseDetailed(b, { x, z, y: 0, rot: 0, w, d, h, rh: 1.8, trim: C.barraAzul, shutter: SHUTTER, chimney, storeys: 1, seed: Math.round(w * 100 + h * 10) });
   switch (type) {
-    case 'castelo': break;
+    case 'camara':
+      house(0, 0, 14, 9, 8);
+      break;
+    case 'igreja':
+      house(0, 0, 24, 11, 10);
+      break;
     case 'casa':
       house(0, 0, 8, 7, 4.5, 2);
       break;

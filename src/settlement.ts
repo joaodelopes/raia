@@ -19,7 +19,23 @@ export interface SettlementDef {
   reachBehind: number;          // alcance máximo para trás do castelo (m)
   reachSide: number;            // meia-largura máxima (m)
   seed: number;
+  /** Começa só com a Casa da Câmara: o castelo e as muralhas são obras do jogador, por fases. */
+  empty?: boolean;
 }
+
+/** Uma fase das obras com sítio marcado (torre de menagem, um lanço de muralha…): escondida até ser construída. */
+export interface Stage {
+  mesh: Mesh;
+  /** Meio da fase e os sítios dos módulos (para a câmara lá ir, cortar árvores e levantar pó). */
+  x: number; z: number; r: number;
+  spots: { x: number; y: number; z: number }[];
+  /** Altura (m) que a obra sobe do chão. */
+  rise: number;
+  flags: FlagSpot[];
+}
+
+/** Lanços em que a muralha se constrói. */
+const SECTIONS = 4;
 
 /** Uma porta: centro no chão e direção para fora. */
 export interface Gate { x: number; z: number; ox: number; oz: number }
@@ -46,6 +62,12 @@ export interface Settlement {
   /** Portas da muralha (com a direção para fora) e porta do castelo, virada à vila. */
   gates: Gate[];
   castleGate: Gate;
+  /** Retângulo da cerca do castelo (centro, meias-medidas e rumo do eixo). */
+  castle: { x: number; z: number; hx: number; hz: number; ax: number; az: number };
+  /** Sítio da Casa da Câmara, no terreiro mais plano dentro das muralhas, virada à vila. */
+  hall: { x: number; z: number; rot: number };
+  /** Fases do castelo e das muralhas, por ordem de construção (só nas vilas que começam vazias). */
+  stages: { castelo: Stage[]; muralha: Stage[] };
   /** Mastros nas torres. */
   flags: FlagSpot[];
   /** Casas do arrabalde, fora de portas (para os muros dos campos não lhes passarem por cima). */
@@ -57,14 +79,15 @@ export interface Settlement {
  * do planalto à volta do cume, o castelo fica no ponto mais alto, e o casario
  * caiado enche o resto do recinto.
  */
-export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, kit?: HouseKit, fort?: HouseKit, edif?: HouseKit): Settlement {
+export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, kit?: HouseKit, fort?: HouseKit, edif?: HouseKit, plan = t): Settlement {
   const rng = new Rng(def.seed);
   const p0 = t.lonLatToWorld(def.lon, def.lat);
+  // O traçado (cume, muralha, Câmara) sai sempre do relevo completo, para um jogo gravado servir nas duas qualidades.
 
   // 1) Cume real perto do ponto indicado.
   let sx = p0.x, sz = p0.z, sh = -1;
   for (let dz = -350; dz <= 350; dz += 10) for (let dx = -350; dx <= 350; dx += 10) {
-    const h = t.heightAt(p0.x + dx, p0.z + dz);
+    const h = plan.heightAt(p0.x + dx, p0.z + dz);
     if (h > sh) { sh = h; sx = p0.x + dx; sz = p0.z + dz; }
   }
   const summit = v(sx, sh, sz);
@@ -77,7 +100,7 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
     const db = Math.cos(a) * Math.sin(bear) + Math.sin(a) * Math.cos(bear); // cos do ângulo ao rumo da vila
     const maxR = db >= 0 ? def.reachSide + (def.reachAhead - def.reachSide) * db * db : def.reachSide + (def.reachBehind - def.reachSide) * db * db;
     let r = 10;
-    while (r < maxR && t.heightAt(sx + Math.cos(a) * r, sz + Math.sin(a) * r) > sh - def.wallDrop) r += 4;
+    while (r < maxR && plan.heightAt(sx + Math.cos(a) * r, sz + Math.sin(a) * r) > sh - def.wallDrop) r += 4;
     radii.push(r);
   }
   // Suavizar para uma muralha plausível.
@@ -106,13 +129,16 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
 
   // 3) Muralha com ameias e torreões; duas portas no lado oposto ao castelo.
   // Com os módulos do Blender: panos de 4 m em degraus a seguir o relevo, cubelos, torres e portas.
-  const F: HouseInstance[] = [];
-  const flags: FlagSpot[] = [];
+  const staged = !!def.empty && !!fort;
+  const F: (HouseInstance & { stage: string })[] = [];
+  const flags: (FlagSpot & { stage: string })[] = [];
+  /** Fase a que pertencem os módulos que se estão a pôr. */
+  let stage = '';
   /** Bandeira no terraço do último módulo posto (altura do chão do terraço no modelo). */
-  const flagOn = (floor: number, size: number, royal: boolean) => { const f = F[F.length - 1]; flags.push({ x: f.x, y: f.y + floor * (f.sy ?? 1), z: f.z, size, royal }); };
+  const flagOn = (floor: number, size: number, royal: boolean) => { const f = F[F.length - 1]; flags.push({ x: f.x, y: f.y + floor * (f.sy ?? 1), z: f.z, size, royal, stage }); };
   const low = (x: number, z: number, r: number) => Math.min(ground(x, z), ground(x - r, z - r), ground(x + r, z + r), ground(x - r, z + r), ground(x + r, z - r));
   const put = (k: number, x: number, z: number, rot: number, sx = 1, sy = 1, sz = 1, r = 2) =>
-    F.push({ variant: k, x, y: low(x, z, r), z, rot, sx, sy, sz, tint: [1, 1, 1] });
+    F.push({ variant: k, x, y: low(x, z, r), z, rot, sx, sy, sz, tint: [1, 1, 1], stage });
   /** Rotação que põe o x local ao longo de a→c e a face de fora (-z local) virada para longe de (ox, oz). */
   const faceOut = (a: { x: number; z: number }, c: { x: number; z: number }, ox: number, oz: number) => {
     let rot = Math.atan2(-(c.z - a.z), c.x - a.x);
@@ -138,7 +164,8 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
     panels(a, { x: mx - dx * 3, z: mz - dz * 3 }, rot, sy, sz);
     panels({ x: mx + dx * 3, z: mz + dz * 3 }, c, rot, sy, sz);
   };
-  const gateAngles = [axisAngle + 0.5, axisAngle - 0.9];
+  // Marvão tem mais uma porta na ponta da vila: a rua do meio atravessa-a toda.
+  const gateAngles = [axisAngle + 0.5, axisAngle - 0.9, ...(staged ? [axisAngle] : [])];
   const gates: Gate[] = [];
   const gateOf = (a: { x: number; z: number }, c: { x: number; z: number }, ox: number, oz: number): Gate => {
     const x = (a.x + c.x) / 2, z = (a.z + c.z) / 2, l = Math.hypot(c.x - a.x, c.z - a.z) || 1;
@@ -150,6 +177,7 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
     const segA = Math.atan2((a.z + c.z) / 2 - sz, (a.x + c.x) / 2 - sx);
     const isGate = gateAngles.some(g => Math.abs(Math.atan2(Math.sin(segA - g), Math.cos(segA - g))) < 0.08);
     if (isGate) gates.push(gateOf(a, c, sx, sz));
+    stage = `muralha${Math.floor((i * SECTIONS) / N)}`;
     if (fort) {
       fortWall(a, c, sx, sz, 7.5, 2.4, isGate);
       if (i % 3 === 0) { // cubelos, como em Marvão
@@ -174,7 +202,9 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
   });
   for (let i = 0; i < 4; i++) {
     if (fort) {
+      stage = 'castelo1';
       fortWall(corners[i], corners[(i + 1) % 4], cxC, czC, 10, 3, i === 1); // porta virada à vila
+      stage = 'castelo2';
       // torre de canto com o balcão virado para fora, na diagonal
       const p = corners[i], rot = Math.atan2(-(p.x - cxC), -(p.z - czC));
       put(FORT.torre, p.x, p.z, rot, 7.5 / 6.5, 14 / 12, 7.5 / 6.5, 3.5);
@@ -187,6 +217,7 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
   // Torre de menagem.
   const kx = cxC - ax * cw * 0.18, kz = czC - az * cw * 0.18;
   const kg = ground(kx, kz);
+  stage = 'castelo0';
   if (fort) { put(FORT.menagem, kx, kz, yaw + Math.PI / 2, 1, 1, 1, 5); flagOn(20.6, 2.6, true); }
   else {
     b.box(v(kx, kg + 9, kz), v(11, 26, 11), C.granitoEsc, yaw, 0.05);
@@ -198,6 +229,7 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
   const landmark = (name: string, x: number, z: number, rot: number, r: number) => {
     const k = edif ? edif.index(name) : -1;
     if (k < 0) return false;
+    if (staged && name === 'igreja') return true; // a igreja é o jogador que a faz, onde quiser
     // como as casas: no alto da pegada, com um soco de granito por baixo
     const y = high_(x, z, r * 1.6) + 0.05, bot = low(x, z, r * 1.6);
     if (y - bot > 0.2) b.box(v(x, (y + 0.1 + bot - 0.6) / 2, z), v(r * 3.6, y + 0.1 - bot + 0.6, r * 3.6), C.granito, rot, 0.02);
@@ -222,7 +254,7 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
   const keepOut = (x: number, z: number) => Math.hypot(x - cxC, z - czC) < castleR + 10 || Math.hypot(x - ix, z - iz) < 18;
   const houses: { x: number; z: number; rot: number; outer?: boolean }[] = [];
   const ca = Math.cos(axisAngle), sa = Math.sin(axisAngle);
-  for (let i = -60; i <= 60; i++) for (let j = -30; j <= 30; j++) {
+  if (!staged) for (let i = -60; i <= 60; i++) for (let j = -30; j <= 30; j++) {
     // Ruas a cada 2 filas; casas geminadas ao longo da rua, com pequenos desvios.
     if (j % 3 === 2) continue;
     const li = i * 8.5 + (j % 2) * 3 + rng.range(-0.8, 0.8), lj = j * 10 + rng.range(-1.2, 1.2) + (Math.sin(i * 0.35 + j) * 4);
@@ -234,7 +266,7 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
   // Ruas (as filas que ficaram sem casas) e becos entre filas, a meio caminho das casas vizinhas.
   const streets: { x: number; z: number }[][] = [];
   const streetW: number[] = [];
-  for (let j = -30; j <= 30; j++) {
+  if (!staged) for (let j = -30; j <= 30; j++) {
     const street = j % 3 === 2, alley = j <= 0 && j % 3 === 0;
     if (!street && !alley) continue;
     let run: { x: number; z: number }[] = [];
@@ -250,7 +282,7 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
   }
   // Arrabalde fora de portas, nas encostas suaves.
   const outer: { x: number; z: number }[] = [];
-  for (let k = 0; k < def.outerHouses; k++) {
+  for (let k = 0; k < (staged ? 0 : def.outerHouses); k++) {
     const a = rng.next() * Math.PI * 2, r = rng.range(1, 2.2) * al + rng.range(60, 260);
     const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
     if (inside(x, z, -6) || t.slopeAt(x, z) > 0.4) continue;
@@ -293,15 +325,47 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
     }
   }
 
-  const mesh = b.build(`vila_${def.id}`, scene);
+  // Casa da Câmara: o sítio mais plano dentro das muralhas, perto do meio e com largueza à volta.
+  const hall = { x: cx, z: cz, rot: Math.atan2(-ax, -az) };
+  let best = Infinity;
+  for (let dx = -120; dx <= 120; dx += 6) for (let dz = -120; dz <= 120; dz += 6) {
+    const x = cx + dx, z = cz + dz;
+    if (!inside(x, z, 34) || Math.hypot(x - cxC, z - czC) < castleR + 42) continue;
+    let s = 0;
+    for (let a = 0; a < 8; a++) for (const r of [8, 16]) s += Math.abs(plan.heightAt(x + Math.cos(a * 0.785) * r, z + Math.sin(a * 0.785) * r) - plan.heightAt(x, z));
+    s = s / 16 + Math.hypot(dx, dz) * 0.03;
+    if (s < best) { best = s; hall.x = x; hall.z = z; }
+  }
+
+  // Fases das obras: cada uma com a sua malha, que sobe do chão quando é construída.
+  const stages: Settlement['stages'] = { castelo: [], muralha: [] };
+  if (staged) for (const [type, n] of [['castelo', 3], ['muralha', SECTIONS]] as const) for (let k = 0; k < n; k++) {
+    const id = `${type}${k}`, mine = F.filter(f => f.stage === id);
+    const m = fort!.build(`${id}_${def.id}`, scene, mine, false);
+    if (id === 'castelo2' && edif && E.length) { // a cisterna (e o seu soco) vem com as torres
+      const e = edif.build('cisterna', scene, E, false), soco = b.build('soco_cisterna', scene);
+      e.parent = m; soco.parent = m;
+    }
+    m.setEnabled(false);
+    const x = mine.reduce((a, f) => a + f.x, 0) / mine.length, z = mine.reduce((a, f) => a + f.z, 0) / mine.length;
+    stages[type].push({
+      mesh: m, x, z, r: Math.max(...mine.map(f => Math.hypot(f.x - x, f.z - z))), rise: type === 'castelo' ? 26 : 14,
+      spots: mine.map(f => ({ x: f.x, y: f.y, z: f.z })), flags: flags.filter(f => f.stage === id)
+    });
+  }
+  // Primeiro os lanços com porta, por onde passam as estradas.
+  const gated = (s: Stage) => gates.some(g => s.spots.some(p => Math.hypot(p.x - g.x, p.z - g.z) < 3)) ? 0 : 1;
+  stages.muralha.sort((p, q) => gated(p) - gated(q));
+
+  const mesh = staged ? new Mesh(`vila_${def.id}`, scene) : b.build(`vila_${def.id}`, scene);
   mesh.freezeWorldMatrix();
   mesh.isPickable = false;
   const housesNear = kit ? kit.build(`casario_${def.id}`, scene, inst) : near.build(`casario_${def.id}`, scene);
-  const housesFar = far.build(`casario_l_${def.id}`, scene);
+  const housesFar = staged ? new Mesh(`casario_l_${def.id}`, scene) : far.build(`casario_l_${def.id}`, scene);
   for (const m of [housesNear, housesFar]) { m.freezeWorldMatrix(); m.isPickable = false; }
   // (com o kit, housesNear é um nó vazio com uma malha por variante)
   // Adereços (lenha, barris, laranjeiras, roupa a secar, poços...) ligam-se e desligam-se com o casario.
-  if (kit && edif) {
+  if (kit && edif && !staged) {
     const P = townProps({
       kit: edif, houses: propHouses, streets, streetW, inside: (x, z, m) => inside(x, z, m), keepOut, ground,
       box: { x0: Math.min(...poly.map(p => p.x)), z0: Math.min(...poly.map(p => p.z)), x1: Math.max(...poly.map(p => p.x)), z1: Math.max(...poly.map(p => p.z)) },
@@ -314,9 +378,9 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
   }
   housesNear.setEnabled(false);
   const radius = Math.max(...sm) + 40;
-  const fortMesh = fort ? fort.build(`forte_${def.id}`, scene, F) : undefined;
-  const landmarks = edif && E.length ? edif.build(`marcos_${def.id}`, scene, E) : undefined;
-  return { def, center: v(cx, ground(cx, cz), cz), summit, radius, mesh, housesNear, housesFar, wall: poly, fort: fortMesh, landmarks, streets, streetW, gates: gates.length ? gates : [gateOf(poly[0], poly[1], sx, sz)], castleGate: gateOf(corners[1], corners[2], cxC, czC), flags, outer };
+  const fortMesh = fort && !staged ? fort.build(`forte_${def.id}`, scene, F) : undefined;
+  const landmarks = edif && E.length && !staged ? edif.build(`marcos_${def.id}`, scene, E) : undefined;
+  return { def, center: v(cx, ground(cx, cz), cz), summit, radius, mesh, housesNear, housesFar, wall: poly, fort: fortMesh, landmarks, streets, streetW, gates: gates.length ? gates : [gateOf(poly[0], poly[1], sx, sz)], castleGate: gateOf(corners[1], corners[2], cxC, czC), castle: { x: cxC, z: czC, hx: cw / 2, hz: cd / 2, ax, az }, hall, stages, flags: staged ? [] : flags, outer };
 }
 
 type G = (x: number, z: number) => number;

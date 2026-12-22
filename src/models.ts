@@ -125,6 +125,9 @@ export class HouseKit {
   /** Multiplica a cor de todos os materiais do conjunto (p. ex. granito mais quente e claro). */
   tint(c: Color3) { for (const m of this.mats) m.diffuseColor = c; }
 
+  /** Clareia (ou escurece) um só modelo. */
+  brighten(name: string, k: number) { const m = this.mats[this.index(name)]; if (m) m.diffuseColor = new Color3(k, k, k); }
+
   /** Índice do modelo com este nome (edificios.json), ou -1. */
   index(name: string): number {
     return this.variants.findIndex(v => v.name === name);
@@ -149,7 +152,7 @@ export class HouseKit {
   }
 
   /** Cria as malhas (uma por variante, com instâncias) debaixo de um nó vazio. */
-  build(name: string, scene: Scene, list: HouseInstance[]): Mesh {
+  build(name: string, scene: Scene, list: HouseInstance[], frozen = true): Mesh {
     const root = new Mesh(name, scene);
     const q = new Quaternion(), s = new Vector3(), tr = new Vector3(), mat = new Matrix();
     this.variants.forEach((v, k) => {
@@ -170,7 +173,7 @@ export class HouseKit {
       m.thinInstanceSetBuffer('tint', tints, 3, true);
       m.thinInstanceRefreshBoundingInfo(false);
       m.isPickable = false;
-      m.freezeWorldMatrix();
+      if (frozen) m.freezeWorldMatrix();
     });
     root.isPickable = false;
     return root;

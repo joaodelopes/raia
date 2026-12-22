@@ -50,21 +50,43 @@ export class TownLife {
     for (let i = 1; i < line.length; i++) len += Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z);
     const n = Math.min(max, Math.round(len / every));
     for (let k = 0; k < n && this.walkers.length < MAX; k++) {
-      this.walkers.push({
-        line, seg: Math.floor(this.rnd() * (line.length - 1)), t: this.rnd(), dir: this.rnd() < 0.5 ? 1 : -1,
-        speed: 1.1 + this.rnd() * 0.6, wait: this.rnd() * 6, woman: this.rnd() < 0.5,
-        tint: Math.floor(this.rnd() * CLOTHES.length), phase: this.rnd() * 10, yaw: 0
-      });
+      this.walkers.push(this.walker(line));
+    }
+  }
+
+  private walker(line: { x: number; z: number }[]): Walker {
+    return {
+      line, seg: Math.floor(this.rnd() * (line.length - 1)), t: this.rnd(), dir: this.rnd() < 0.5 ? 1 : -1,
+      speed: 1.1 + this.rnd() * 0.6, wait: this.rnd() * 6, woman: this.rnd() < 0.5,
+      tint: Math.floor(this.rnd() * CLOTHES.length), phase: this.rnd() * 10, yaw: 0
+    };
+  }
+
+  /** Gente da vila do jogador, pelas ruas que ele vai abrindo: refaz-se quando as ruas ou a população mudam. */
+  private local: Walker[] = [];
+  private localKey = '';
+  private syncLocal(people: number) {
+    const key = `${this.roads.version},${people}`;
+    if (key === this.localKey) return;
+    this.localKey = key;
+    const lines = this.roads.lines().filter(l => l.length > 3), alive = new Set(lines);
+    this.local = this.local.filter(w => alive.has(w.line)).slice(0, people);
+    const len = lines.map(l => l.length), sum = len.reduce((a, b) => a + b, 0);
+    while (lines.length && this.local.length < people) {
+      let r = this.rnd() * sum, k = 0;
+      while (k < lines.length - 1 && (r -= len[k]) > 0) k++;
+      this.local.push(this.walker(lines[k]));
     }
   }
 
   private rnd() { this.st = (Math.imul(this.st, 1664525) + 1013904223) >>> 0; return this.st / 4294967296; }
 
-  sync(dt: number, scale: number) {
+  sync(dt: number, scale: number, people: number) {
     if (!this.kinds.length) return;
+    this.syncLocal(Math.min(60, people));
     this.time += dt;
     for (const k of this.kinds) k.n = 0;
-    for (const w of this.walkers) {
+    for (const w of [...this.walkers, ...this.local]) {
       let moving = false;
       if (w.wait > 0) w.wait -= dt;
       else {

@@ -19,22 +19,13 @@ export class Flags {
   private cloths: { mesh: Mesh; base: Float32Array; pos: Float32Array; nor: Float32Array; idx: number[]; phase: number }[] = [];
   private time = 0;
 
-  constructor(scene: Scene, look: Look, spots: FlagSpot[]) {
-    const pole = MeshBuilder.CreateCylinder('mastros', { height: 1, diameterTop: 0.7, diameterBottom: 1, tessellation: 6 }, scene);
-    pole.bakeTransformIntoVertices(Matrix.Translation(0, 0.5, 0));
+  private poleMat: StandardMaterial;
+  private mats: Record<'royal' | 'plain', StandardMaterial>;
+
+  constructor(private scene: Scene, private look: Look, spots: FlagSpot[]) {
     const pm = new StandardMaterial('mastro', scene);
     pm.diffuseColor = new Color3(0.62, 0.4, 0.2); pm.specularColor = Color3.Black();
-    pole.material = pm; pole.isPickable = false;
-    const poles: number[] = [];
-    for (const s of spots) {
-      const m = Matrix.Scaling(0.13 * s.size, 5.2 * s.size, 0.13 * s.size).multiply(Matrix.Translation(s.x, s.y, s.z));
-      poles.push(...m.asArray());
-    }
-    if (!spots.length) { pole.dispose(); return; }
-    pole.thinInstanceSetBuffer('matrix', new Float32Array(poles), 16, true);
-    pole.thinInstanceRefreshBoundingInfo(false);
-    look.addCaster(pole);
-
+    this.poleMat = pm;
     const royalMat = new StandardMaterial('bandeira_real', scene);
     royalMat.diffuseTexture = royalTexture(scene);
     const plainMat = new StandardMaterial('galhardete', scene);
@@ -42,12 +33,32 @@ export class Flags {
       m.specularColor = Color3.Black(); m.backFaceCulling = false; m.twoSidedLighting = true;
       m.emissiveColor = new Color3(0.16, 0.16, 0.16); // pano fino: a luz passa
     }
+    this.mats = { royal: royalMat, plain: plainMat };
+    this.add(spots);
+  }
+
+  /** Iça bandeiras novas (uma torre acabada de construir). */
+  add(spots: FlagSpot[]) {
+    if (!spots.length) return;
+    const { scene, look } = this;
+    const pole = MeshBuilder.CreateCylinder('mastros', { height: 1, diameterTop: 0.7, diameterBottom: 1, tessellation: 6 }, scene);
+    pole.bakeTransformIntoVertices(Matrix.Translation(0, 0.5, 0));
+    pole.material = this.poleMat; pole.isPickable = false;
+    const poles: number[] = [];
+    for (const s of spots) {
+      const m = Matrix.Scaling(0.13 * s.size, 5.2 * s.size, 0.13 * s.size).multiply(Matrix.Translation(s.x, s.y, s.z));
+      poles.push(...m.asArray());
+    }
+    pole.thinInstanceSetBuffer('matrix', new Float32Array(poles), 16, true);
+    pole.thinInstanceRefreshBoundingInfo(false);
+    look.addCaster(pole);
+
     // Duas fases de cada feitio, para as bandeiras não baterem todas ao mesmo tempo.
     for (const royal of [true, false]) for (const ph of [0, 1]) {
       const list = spots.filter((s, i) => s.royal === royal && i % 2 === ph);
       if (!list.length) continue;
       const mesh = cloth(scene, royal);
-      mesh.material = royal ? royalMat : plainMat;
+      mesh.material = royal ? this.mats.royal : this.mats.plain;
       mesh.isPickable = false;
       const mats: number[] = [], cols: number[] = [];
       for (const s of list) {

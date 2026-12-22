@@ -1,9 +1,10 @@
 import { tex } from '../builder';
 import { Mesh, Scene, Vector3, Color3, MeshBuilder, LinesMesh, Color4, StandardMaterial, ParticleSystem, DynamicTexture, Texture, VertexData } from '@babylonjs/core';
 import type { Look } from '../look';
-import type { Roads } from '../roads';
+import type { Door, Roads } from '../roads';
+import type { Settlement, Stage } from '../settlement';
 import type { Vegetation } from '../vegetation';
-import { Game, type Carrier } from '../sim/game';
+import { Game, type Building, type Carrier } from '../sim/game';
 import { BUILDINGS, BuildingType, type Resource } from '../sim/data';
 import { Terrain } from '../terrain';
 import { buildingModel, scaffoldModel, figureModel, cargoModel } from './models';
@@ -36,6 +37,10 @@ const EXTRAS: Partial<Record<BuildingType, [string, number, number, number][]>> 
 };
 /** Retângulo da seara da quinta (coordenadas locais). */
 const FIELD = { x0: 1.5, x1: 14.5, z0: -10, z1: 10 };
+/** Lado da porta de cada edifício que não a tem no meio da frente (−z local): [x, z, direção x, direção z]. */
+const DOORS: Partial<Record<BuildingType, [number, number, number, number]>> = {
+  igreja: [15.2, 0, 1, 0], quinta: [-6.5, -6, 0, -1]
+};
 /** Edifícios com lume aceso: fumo na chaminé quando trabalham (posição local da chaminé). */
 const SMOKE: Partial<Record<BuildingType, [number, number, number]>> = {
   padaria: [4.5, 5.2, 0], armeiro: [3, 7.8, 1.5], quinta: [-10, 7.2, 0], casa: [2, 8.4, 0.9]
@@ -66,7 +71,7 @@ export class GameView {
   private wheatMat?: StandardMaterial;
   private buf = { car: new Float32Array(16 * 1024), crg: new Float32Array(16 * 1024), rai: new Float32Array(16 * 512), sol: new Float32Array(16 * 128) };
 
-  constructor(private scene: Scene, private terrain: Terrain, private game: Game, private castleDisplay: Vector3, private look: Look, private roads: Roads, private veg?: Vegetation) {
+  constructor(private scene: Scene, private terrain: Terrain, private game: Game, private home: Settlement, private look: Look, private roads: Roads, private veg?: Vegetation) {
     const puff = puffTexture(scene);
     this.smokeTex = puff;
     this.puffs = new Puffs(scene, puff);
@@ -76,7 +81,7 @@ export class GameView {
     // Edifícios do Blender: a saída do fumo vem com o modelo.
     for (const v of kitRef.edif?.variants ?? []) if (v.name && v.smoke && v.name in BUILDINGS) SMOKE[v.name as BuildingType] = v.smoke;
     for (const type of Object.keys(BUILDINGS) as BuildingType[]) {
-      if (type === 'castelo') continue;
+      if (BUILDINGS[type].stages) continue;
       const { body } = buildingModel(type, scene);
       body.setEnabled(false);
       this.templates.set(type, body);
@@ -280,12 +285,26 @@ export class GameView {
   /** Altura a que um edifício assenta (a do seu terreiro), para o fantasma de colocação. */
   seatBuilding(type: BuildingType, x: number, z: number, rot: number) { return this.padRects(type, x, z, rot).top; }
 
-  /** Rumo de um edifício: atravessado na encosta, com as traseiras para cima; em chão plano, virado ao castelo. */
+  /**
+   * Rumo de um edifício: a porta vira-se para a rua mais próxima (ou para a Câmara); na encosta, o
+   * edifício fica atravessado, com a porta para o lado da rua ao longo da curva de nível.
+   */
   facing(x: number, z: number) {
-    const g = this.terrain.gradAt(x, z), c = this.game.castle;
-    const dx = c.x - x, dz = c.z - z, l = Math.hypot(dx, dz) || 1;
-    const w = Math.min(1, Math.hypot(g.x, g.z) / 0.16);
-    return Math.atan2((dx / l) * (1 - w) + g.x * w * 4, (dz / l) * (1 - w) + g.z * w * 4) + Math.PI / 2;
+    const g = this.terrain.gradAt(x, z), c = this.roads.nearest(x, z, 160) ?? this.game.hall;
+    const dx = c.x - x, dz = c.z - z, l = Math.hypot(dx, dz) || 1, s = Math.hypot(g.x, g.z);
+    const w = Math.min(1, s / 0.3);
+    // Direção da frente em chão plano (para a rua) e na encosta (curva de nível, no sentido da rua).
+    let tx = -g.z / (s || 1), tz = g.x / (s || 1);
+    if (tx * dx + tz * dz < 0) { tx = -tx; tz = -tz; }
+    const fx = (dx / l) * (1 - w) + tx * w, fz = (dz / l) * (1 - w) + tz * w;
+    return Math.atan2(-fx, -fz);
+  }
+
+  /** Porta de um edifício no mundo (à beira do terreiro), para a rua lá chegar. */
+  private door(type: BuildingType, x: number, z: number, rot: number): Door {
+    const b = this.bounds.get(type)!, [lx, lz, nx, nz] = DOORS[type] ?? [b.cx, b.cz - b.hz, 0, -1];
+    const c = Math.cos(rot), s = Math.sin(rot);
+    return { x: x + lx * c + lz * s, z: z - lx * s + lz * c, nx: nx * c + nz * s, nz: -nx * s + nz * c };
   }
 
   /** Altura de assentamento: o ponto mais baixo da pegada, para não flutuar em encosta. */
@@ -308,7 +327,7 @@ export class GameView {
     const s = this.game.s;
     const alive = new Set<number>();
     for (const b of s.buildings) {
-      if (b.type === 'castelo') continue;
+      if (BUILDINGS[b.type].stages) { this.syncStage(b); continue; }
       alive.add(b.id);
       let e = this.meshes.get(b.id);
       if (!e) {
@@ -333,7 +352,7 @@ export class GameView {
         this.veg?.clearAround(b.x, b.z, BUILDINGS[b.type].footprint + 6);
         for (const q of e.pads) this.veg?.clearAround(q.x, q.z, this.pads.reach(q) - q.R * 0.35);
         if (b.type === 'quinta' && kitRef.edif) this.makeField(body);
-        this.roads.connect(b.id, b.x, b.z, BUILDINGS[b.type].footprint);
+        if (b.type !== 'camara') this.roads.connect(b.id, this.door(b.type, b.x, b.z, b.rot), [pr.main, ...pr.extras]);
         this.terrain.paint(b.x, b.z, BUILDINGS[b.type].footprint * 0.5 + 4, b.type === 'quinta' ? [0.5, 0.2, 0] : [0.15, 0.4, 0.03]);
       }
       // A obra sobe do chão.
@@ -412,7 +431,7 @@ export class GameView {
 
   /** Rebanhos no campo à volta da vila, desde o início: ovelhas nas pastagens e porcos no montado. */
   private ambientHerds() {
-    const c = this.castleDisplay;
+    const c = this.home.center;
     let st = 12345;
     const rnd = () => { st = (Math.imul(st, 1664525) + 1013904223) >>> 0; return st / 4294967296; };
     const flat = (x: number, z: number) => {
@@ -456,17 +475,21 @@ export class GameView {
     }
     this.raiders.thinInstanceCount = r; this.raiders.thinInstanceBufferUpdated('matrix');
 
-    // Soldados em formação à porta do castelo.
-    const c = this.castleDisplay;
+    // Soldados em formação ao lado do quartel; enquanto não há, ao lado da Câmara.
+    const c = s.buildings.find(b => b.type === 'quartel' && b.built >= 1) ?? this.game.hall;
+    const yard = this.bounds.get(c.type)!, cr = Math.cos(c.rot), sr = Math.sin(c.rot);
     const sol = Math.min(128, s.soldiers);
-    for (let i = 0; i < sol; i++) this.compose(this.buf.sol, i, c.x + 40 + (i % 6) * 3.2, c.z - 30 - Math.floor(i / 6) * 3.2, Math.PI / 2);
+    for (let i = 0; i < sol; i++) {
+      const lx = yard.cx + yard.hx + 3 + Math.floor(i / 5) * 2.6, lz = yard.cz - yard.hz + 2 + (i % 5) * 2.6;
+      this.compose(this.buf.sol, i, c.x + lx * cr + lz * sr, c.z - lx * sr + lz * cr, c.rot + Math.PI);
+    }
     this.soldiers.thinInstanceCount = sol; this.soldiers.thinInstanceBufferUpdated('matrix');
   }
 
-  /** Onde vai um carregador: pela estrada do seu edifício, do castelo para lá ou de volta. */
+  /** Onde vai um carregador: pela rua do seu edifício, da Câmara para lá ou de volta. */
   private carrierAt(c: Carrier) {
-    const out = this.game.s.buildings.find(b => b.type !== 'castelo' && b.x === c.to.x && b.z === c.to.z);
-    const b = out ?? this.game.s.buildings.find(b => b.type !== 'castelo' && b.x === c.from.x && b.z === c.from.z);
+    const out = this.game.s.buildings.find(b => b.type !== 'camara' && b.x === c.to.x && b.z === c.to.z);
+    const b = out ?? this.game.s.buildings.find(b => b.type !== 'camara' && b.x === c.from.x && b.z === c.from.z);
     const r = b && this.roads.route(b.id);
     if (r) {
       const p = r.at(out ? c.t : 1 - c.t);
@@ -498,7 +521,7 @@ export class GameView {
     return ps;
   }
 
-  /** Linha de fronteira do território (castelo + torres), refeita quando muda. */
+  /** Linha de fronteira do território (Câmara + torres), refeita quando muda. */
   private syncBorder() {
     const owners = this.game.s.buildings.filter(b => b.built >= 1 && BUILDINGS[b.type].territory);
     const key = owners.map(b => b.id).join(',');
@@ -538,10 +561,61 @@ export class GameView {
     this.border.isPickable = false;
   }
 
+  // ---------- Castelo e muralhas, por fases ----------
+
+  private works = new Map<number, { stage: Stage; done: boolean; dust: number }>();
+  private preview: Stage | null = null;
+  /** Fase pronta: põe as bandeiras. */
+  onStage?: (s: Stage) => void;
+
+  /** Fase k do castelo ou das muralhas (na ordem em que se constroem). */
+  stage(type: BuildingType, k: number): Stage | undefined { return this.home.stages[type as 'castelo' | 'muralha']?.[k]; }
+
+  /** Mostra (ou esconde, com null) como vai ficar a próxima fase, no sítio dela. */
+  showStage(s: Stage | null | undefined) {
+    const paint = (g: Stage, on: boolean) => {
+      for (const m of g.mesh.getChildMeshes()) { m.renderOverlay = on; m.overlayColor = new Color3(0.45, 1, 0.3); m.overlayAlpha = 0.3; }
+      g.mesh.position.y = 0;
+      g.mesh.setEnabled(on);
+    };
+    if (this.preview) paint(this.preview, false);
+    this.preview = s ?? null;
+    if (s) paint(s, true);
+  }
+
+  /** A obra sobe do chão, com pó à volta dos módulos; no fim ficam as bandeiras. */
+  private syncStage(b: Building) {
+    let w = this.works.get(b.id);
+    if (!w) {
+      const k = this.game.s.buildings.filter(q => q.type === b.type).indexOf(b), stage = this.stage(b.type, k);
+      if (!stage) return;
+      if (this.preview === stage) this.showStage(null);
+      this.works.set(b.id, w = { stage, done: false, dust: 0 });
+      for (const p of stage.spots) this.veg?.clearAround(p.x, p.z, 7);
+      stage.mesh.setEnabled(true);
+    }
+    if (w.done) return;
+    const { stage } = w, f = Math.min(1, b.built);
+    stage.mesh.position.y = -stage.rise * (1 - f) + (f < 1 ? Math.sin(this.time * 9) * 0.05 : 0);
+    if (f < 1) {
+      if ((w.dust += this.dtFig) > 0.35) {
+        w.dust = 0;
+        const p = stage.spots[Math.floor(hash2(Math.floor(this.time * 10), b.id, 3) * stage.spots.length)];
+        this.puffs.ring(p.x, p.y, p.z, 2.5, 5);
+      }
+      return;
+    }
+    w.done = true;
+    for (const m of stage.mesh.getChildMeshes()) { m.computeWorldMatrix(true); m.freezeWorldMatrix(); }
+    this.onStage?.(stage);
+  }
+
   /** Edifício sob um ponto do mapa (para selecionar com toque). */
   buildingAt(x: number, z: number): number | null {
     let best: number | null = null, bd = Infinity;
     for (const b of this.game.s.buildings) {
+      const w = this.works.get(b.id);
+      if (w) { if (w.stage.spots.some(p => Math.hypot(p.x - x, p.z - z) < 5)) return b.id; continue; }
       const r = BUILDINGS[b.type].footprint + 4;
       const d = (b.x - x) ** 2 + (b.z - z) ** 2;
       if (d < r * r && d < bd) { bd = d; best = b.id; }

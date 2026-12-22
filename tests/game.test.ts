@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Game } from '../src/sim/game';
-import { BALANCE } from '../src/sim/data';
+import { BALANCE, BUILDINGS, type BuildingType, type Resource } from '../src/sim/data';
+import { GOALS, taskProgress } from '../src/sim/goals';
 
 const flat = { slope: () => 0, inBounds: () => true };
 const newGame = () => new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, flat);
@@ -81,7 +82,7 @@ describe('pressão de Castela', () => {
   });
   it('defesa forte repele, defesa fraca perde o alvo', () => {
     const g = newGame();
-    const c = g.castle;
+    const c = g.hall;
     g.s.soldiers = 20;
     g.battle({ id: 1, x: 0, z: 0, targetId: c.id, strength: 5 }, c);
     expect(g.drainEvents().some(e => e.kind === 'raidRepelled')).toBe(true);
@@ -103,5 +104,49 @@ describe('gravação', () => {
     const g2 = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, flat, JSON.parse(g.serialize()));
     expect(g2.s.buildings.length).toBe(g.s.buildings.length);
     expect(g2.s.stock).toEqual(g.s.stock);
+  });
+});
+
+describe('objetivos', () => {
+  it('castelo e muralhas fazem-se por fases, no sítio marcado', () => {
+    const g = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { ...flat, site: (_t, k) => ({ x: 500 + k, z: 7 }) });
+    Object.assign(g.s.stock, { madeira: 200, pedra: 200 });
+    const a = g.place('muralha', 0, 0);
+    expect(a).toMatchObject({ x: 500, z: 7 });
+    expect(g.canPlace('muralha', 0, 0)).toBe('busy');
+    run(g, BUILDINGS.muralha.buildTime + 1);
+    for (let k = 1; k < 4; k++) { expect(g.place('muralha', 0, 0)).toMatchObject({ x: 500 + k }); run(g, BUILDINGS.muralha.buildTime + 1); }
+    expect(g.canPlace('muralha', 0, 0)).toBe('complete');
+  });
+  it('uma partida cumpre-se do princípio ao fim seguindo só os objetivos', () => {
+    const g = newGame();
+    // Jogador simples: constrói o que o objetivo pede; se faltar material, mais um produtor; se faltar casa, mais casas.
+    const put = (type: BuildingType) => {
+      if (g.canPlace(type, 0, 0) === null && BUILDINGS[type].stages) return !!g.place(type, 0, 0);
+      const p = g.findSpot(type, 60, 0, 500);
+      return !!p && typeof g.place(type, p.x, p.z) !== 'string';
+    };
+    const log: string[] = [];
+    let last = -1;
+    while (!g.s.won && g.s.time < 3 * 3600) {
+      run(g, 5);
+      if (g.s.goal !== last) { last = g.s.goal; log.push(`${GOALS[last]?.id ?? 'fim'} ${(g.s.time / 60).toFixed(0)}min`); }
+      const goal = GOALS[g.s.goal];
+      if (!goal) break;
+      const open = g.s.buildings.some(b => b.built < 1);
+      if (open) continue;
+      const need = goal.tasks.find(t => t.kind === 'build' && taskProgress(t, g) < t.n);
+      if (need?.kind === 'build') {
+        const cost = BUILDINGS[need.type].cost;
+        const lack = (Object.keys(cost) as Resource[]).find(r => g.s.stock[r] < cost[r]!);
+        if (!lack) put(need.type);
+        else if (lack === 'pedra' && g.count('pedreira') < 3 && g.idle > 0) put('pedreira');
+        else if (lack === 'madeira' && g.count('lenhador') < 2 && g.idle > 0) put('lenhador');
+      } else if (g.s.settlers + g.s.soldiers >= g.housing) put('casa');
+    }
+    console.log(log.join(' · '));
+    expect(g.s.won).toBe(true);
+    expect(g.s.time).toBeLessThan(100 * 60);
+    expect(g.s.time).toBeGreaterThan(20 * 60);
   });
 });

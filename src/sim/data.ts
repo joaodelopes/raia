@@ -5,7 +5,7 @@ export type Resource = typeof RESOURCES[number];
 export type Stock = Record<Resource, number>;
 
 export type BuildingType =
-  | 'castelo' | 'casa' | 'lenhador' | 'pedreira' | 'quinta' | 'moinho' | 'padaria'
+  | 'camara' | 'castelo' | 'muralha' | 'igreja' | 'casa' | 'lenhador' | 'pedreira' | 'quinta' | 'moinho' | 'padaria'
   | 'corticeiro' | 'mercado' | 'armeiro' | 'quartel' | 'torre';
 
 export interface BuildingDef {
@@ -19,12 +19,14 @@ export interface BuildingDef {
   footprint: number;            // raio em metros para colocação
   territory?: number;           // alarga o território (m)
   defence?: number;             // força defensiva própria
-  recruits?: boolean;           // quartel: transforma recursos em soldados
+  recruits?: number;            // quartel: transforma colonos em soldados, até este número por quartel
   buildable: boolean;           // aparece no menu
+  stages?: number;              // obra com sítio marcado no mapa, feita por fases (castelo, muralhas)
+  growth?: number;              // multiplica o tempo entre chegadas de colonos (igreja)
 }
 
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
-  castelo:    { cost: {}, buildTime: 0, workers: 0, housing: 6, footprint: 40, territory: 650, defence: 4, buildable: false },
+  camara:     { cost: {}, buildTime: 0, workers: 0, housing: 10, footprint: 12, territory: 650, defence: 2, buildable: false },
   casa:       { cost: { madeira: 3, pedra: 2 }, buildTime: 20, workers: 0, housing: 4, footprint: 7, buildable: true },
   lenhador:   { cost: { madeira: 2 }, buildTime: 15, workers: 1, outputs: { madeira: 1 }, cycle: 10, footprint: 8, buildable: true },
   pedreira:   { cost: { madeira: 3 }, buildTime: 20, workers: 1, outputs: { pedra: 1 }, cycle: 18, footprint: 9, buildable: true },
@@ -34,8 +36,11 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   corticeiro: { cost: { madeira: 2, pedra: 1 }, buildTime: 20, workers: 1, outputs: { cortica: 1 }, cycle: 20, footprint: 9, buildable: true },
   mercado:    { cost: { madeira: 4, pedra: 4 }, buildTime: 35, workers: 1, inputs: { cortica: 2 }, outputs: { moeda: 3 }, cycle: 20, footprint: 11, buildable: true },
   armeiro:    { cost: { madeira: 3, pedra: 3 }, buildTime: 30, workers: 1, inputs: { madeira: 2 }, outputs: { armas: 1 }, cycle: 20, footprint: 8, buildable: true },
-  quartel:    { cost: { madeira: 5, pedra: 6 }, buildTime: 40, workers: 0, inputs: { pao: 1, armas: 1, moeda: 2 }, cycle: 15, recruits: true, footprint: 12, buildable: true },
-  torre:      { cost: { madeira: 2, pedra: 6 }, buildTime: 35, workers: 1, territory: 320, defence: 2, footprint: 6, buildable: true }
+  quartel:    { cost: { madeira: 5, pedra: 6 }, buildTime: 40, workers: 0, inputs: { pao: 1, armas: 1, moeda: 2 }, cycle: 15, recruits: 8, footprint: 12, buildable: true },
+  torre:      { cost: { madeira: 2, pedra: 6 }, buildTime: 35, workers: 1, territory: 320, defence: 2, footprint: 6, buildable: true },
+  igreja:     { cost: { madeira: 6, pedra: 10, moeda: 10 }, buildTime: 60, workers: 0, growth: 0.6, footprint: 15, buildable: true },
+  castelo:    { cost: { madeira: 6, pedra: 14 }, buildTime: 50, workers: 0, defence: 4, footprint: 40, stages: 3, buildable: true },
+  muralha:    { cost: { madeira: 4, pedra: 12 }, buildTime: 45, workers: 0, defence: 2, footprint: 8, stages: 4, buildable: true }
 };
 
 export const START_STOCK: Stock = { madeira: 24, pedra: 16, cereal: 0, farinha: 0, pao: 12, cortica: 0, moeda: 6, armas: 0 };
@@ -46,12 +51,13 @@ export const BALANCE = {
   breadPerSettlerPerMinute: 0.1,   // 10 colonos comem 1 pão por minuto
   growthEvery: 25,                 // segundos para nascer/chegar um colono se houver casa e pão
   carrierSpeed: 6,                 // m/s (acelerado, ao estilo dos jogos do género)
-  threatPerMinute: 10,              // ameaça base
+  gap: 12,                         // espaço livre (m) entre edifícios: cabe uma rua e respira-se
+  threatPerMinute: 8,               // ameaça base
   threatPerWealth: 0.02,           // por unidade de recursos guardados, por minuto
   raidAt: 100,
   raidBase: 3, raidGrowth: 2,      // soldados castelhanos na incursão n: base + growth*n
   raiderSpeed: 3.5,
-  firstRaidGrace: 180              // segundos sem incursões no início
+  firstRaidGrace: 300              // segundos sem incursões no início
 };
 
 export function emptyStock(): Stock {

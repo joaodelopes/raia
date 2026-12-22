@@ -262,6 +262,110 @@ def igreja(high, rng):
     return out
 
 
+# ------------------------------------------------------------------ casa da câmara
+
+def camara(high, rng):
+    """Casa da Câmara (Paços do Concelho): dois pisos caiados com arcada de granito, varanda corrida com
+    três janelas, armas do reino e torre do relógio com sino. É o edifício com que o jogo começa."""
+    G = Geo()
+    W, D, H, RH = 12.0, 8.4, 7.4, 2.5
+    F1 = 4.1  # cota do andar nobre
+    xs = (-3.7, 0.0, 3.7)
+    # Fachada (-y): arcada em baixo, janelas de sacada em cima
+    sub = Geo()
+    wall(sub, -W / 2, W / 2, -2.0, F1, [dict(x=x, w=2.3, spring=2.1, kind='round', depth=1.3, sill=0.15, back=WOOD if x == 0 else CAL,
+                                              back_col=(0.42, 0.26, 0.15) if x == 0 else (0.82, 0.8, 0.76)) for x in xs], 1.3, CAL)
+    wall(sub, -W / 2, W / 2, F1, H, [dict(x=x, w=1.15, sill=F1 + 0.15, spring=F1 + 2.25, kind='rect', depth=0.35, back=WOOD, back_col=(0.13, 0.3, 0.2)) for x in xs], 0.35, CAL)
+    for x in xs:
+        archivolt(sub, x, 2.3, 2.1, 'round', 1, y0=-0.05, step=0.34, proud=0.0, z0=0.15)
+        frame(sub, x, 1.15, F1 + 0.15, F1 + 2.25, y=-0.04, m=0.2, sill=False)
+        sub.box((x, -0.1, F1 + 2.62), (1.9, 0.26, 0.16), GRANITE, (1.1, 1.08, 1.02), skip=('+y',))
+        if high:  # caixilhos
+            for z in (F1 + 0.8, F1 + 1.5):
+                sub.box((x, 0.31, z), (1.1, 0.05, 0.07), WOOD, (0.9, 0.88, 0.82), skip=('+y',))
+            sub.box((x, 0.31, F1 + 1.2), (0.09, 0.05, 2.1), WOOD, (0.9, 0.88, 0.82), skip=('+y',))
+    door_leaf(sub, 0.0, 1.5, 2.3, 1.27, high, (0.5, 0.16, 0.12), studs=True)
+    # varanda de granito com guarda de ferro
+    sub.box((0, -0.5, F1), (9.8, 1.0, 0.22), GRANITE, (1.1, 1.08, 1.02), skip=('+y',))
+    for x in (-4.4, -1.85, 1.85, 4.4):
+        sub.box((x, -0.35, F1 - 0.28), (0.3, 0.7, 0.36), GRANITE, (1.04, 1.02, 0.98), skip=('+y',))
+    sub.box((0, -0.94, F1 + 1.05), (9.8, 0.09, 0.09), METAL, IRON)
+    n = 28 if high else 9
+    for k in range(n + 1):
+        sub.box((-4.86 + 9.72 * k / n, -0.94, F1 + 0.58), (0.05 if high else 0.07, 0.05, 0.95), METAL, IRON, skip=('+z', '-z'))
+    for x in (-3.7, 3.7):
+        geranium_pot(sub, (x - 0.55, -0.72, F1 + 0.11), 1.1, seed=int(x * 10) + 50)
+        geranium_pot(sub, (x + 0.55, -0.72, F1 + 0.11), 1.1, (0.95, 0.4, 0.5), seed=int(x * 10) + 70)
+    # degraus
+    sub.box((0, -0.55, 0.06), (8.6, 1.1, 0.16), GRANITE, (1.06, 1.04, 0.98), skip=('-z', '+y'))
+    merge(G, sub, 0, -D / 2, 0, 0)
+    # Costas e empena livre
+    sub = Geo()
+    wall(sub, -W / 2, W / 2, -2.0, H, [dict(x=x, w=0.9, sill=F1 + 0.6, spring=F1 + 1.9, kind='rect', depth=0.3, back=WOOD, back_col=(0.13, 0.3, 0.2)) for x in xs], 0.3, CAL)
+    for x in xs: frame(sub, x, 0.9, F1 + 0.6, F1 + 1.9, y=-0.03, m=0.16)
+    merge(G, sub, 0, D / 2, 0, math.pi)
+    for s in (-1, 1):
+        sub = Geo()
+        wall(sub, -D / 2, D / 2, -2.0, H, [dict(x=0.0, w=0.9, sill=F1 + 0.6, spring=F1 + 1.9, kind='rect', depth=0.3, back=WOOD, back_col=(0.13, 0.3, 0.2))] if s < 0 else [], 0.3, CAL)
+        if s < 0: frame(sub, 0.0, 0.9, F1 + 0.6, F1 + 1.9, y=-0.03, m=0.16)
+        sub.quad_out([(-D / 2, 0, H), (D / 2, 0, H), (0, 0, H + RH - 0.12)], (0, -1, 0), CAL)
+        merge(G, sub, s * W / 2, 0, 0, s * math.pi / 2)
+    # Cunhais, barra pintada e cornija
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            G.box((sx * (W / 2 - 0.26), sy * (D / 2 - 0.26), (H - 1.4) / 2), (0.64, 0.64, H + 0.6), GRANITE, (1.06, 1.04, 1.0), skip=('-z', '+z'))
+    block(G, -W / 2 - 0.02, 0.3, 0.06, D - 1.6, -0.2, 0.9, TRIM)
+    block(G, 0, D / 2 + 0.02, W - 1.4, 0.06, -0.2, 0.9, TRIM)
+    band(G, 0, 0, W + 0.5, D + 0.5, H - 0.36, H, GRANITE, (1.08, 1.06, 1.0), inner=0.25, top=False)
+    gable_roof(G, 0, 0, W + 0.4, D + 0.4, H, RH, high, rng, og=0.2, oe=0.4)
+    # Armas do reino, por cima da varanda
+    shield(G, (0, -D / 2 - 0.12, F1 + 3.02 + 0.55), (0, -1, 0), 0.62, (0.12, 0.2, 0.6), (0.95, 0.93, 0.88))
+    # Torre do relógio, encostada do lado +x
+    T, HS, HB = 3.8, 11.0, 13.6
+    tx, ty = W / 2 + T / 2 - 0.3, -D / 2 + T / 2 - 0.25
+    sub = Geo()
+    for a, b, out in (((-T / 2, -T / 2), (T / 2, -T / 2), (0, -1, 0)), ((T / 2, -T / 2), (T / 2, T / 2), (1, 0, 0)), ((T / 2, T / 2), (-T / 2, T / 2), (0, 1, 0)), ((-T / 2, T / 2), (-T / 2, -T / 2), (-1, 0, 0))):
+        vquad(sub, a, b, -2.0, HS, out, CAL)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            sub.box((sx * (T / 2 - 0.22), sy * (T / 2 - 0.22), (HS - 1.0) / 2), (0.54, 0.54, HS + 1.0), GRANITE, (1.06, 1.04, 1.0), skip=('-z', '+z'))
+    for k in (0, 1):  # mostrador do relógio, na frente e no lado
+        cs = Geo()
+        tube(cs, (0, -T / 2, 9.0), (0, -T / 2 - 0.14, 9.0), 1.08, 20, GRANITE, (1.1, 1.08, 1.02), smooth=False)
+        tube(cs, (0, -T / 2 - 0.14, 9.0), (0, -T / 2 - 0.17, 9.0), 0.86, 20, CLOTH, (0.97, 0.95, 0.88), smooth=False)
+        if high:
+            for h in range(12):
+                a = h * math.pi / 6
+                box_rot(cs, (math.sin(a) * 0.7, -T / 2 - 0.18, 9.0 + math.cos(a) * 0.7), (0.07, 0.03, 0.18), METAL, IRON, ry=a)
+        box_rot(cs, (0.14, -T / 2 - 0.2, 9.24), (0.1, 0.03, 0.62), METAL, IRON, ry=0.52)
+        box_rot(cs, (0.2, -T / 2 - 0.21, 8.89), (0.08, 0.03, 0.5), METAL, IRON, ry=2.1)
+        frame(cs, 0.0, 0.7, 4.6, 6.0, y=-T / 2 - 0.03, m=0.16)
+        cs.quad_out([(-0.35, -T / 2 - 0.012, 4.6), (0.35, -T / 2 - 0.012, 4.6), (0.35, -T / 2 - 0.012, 6.0), (-0.35, -T / 2 - 0.012, 6.0)], (0, -1, 0), WOOD, (0.13, 0.3, 0.2))
+        merge(sub, cs, 0, 0, 0, k * math.pi / 2)
+    band(sub, 0, 0, T + 0.4, T + 0.4, HS - 0.35, HS, GRANITE, (1.08, 1.06, 1.0), inner=0.2, top=True)
+    for k in range(4):
+        bs = Geo()
+        t = T - 0.3
+        wall(bs, -t / 2, t / 2, HS, HB, [dict(x=0.0, w=1.5, sill=HS + 0.35, spring=HS + 1.45, kind='round', depth=0.45, through=True)], 0.45, CAL)
+        archivolt(bs, 0.0, 1.5, HS + 1.45, 'round', 1, y0=-0.04, step=0.18, proud=0.0, z0=HS + 0.35)
+        if k == 0:
+            bell(bs, (0, t / 2, HS + 0.75))
+            bs.box((0, t / 2, HS + 1.5), (t - 0.4, 0.14, 0.14), WOOD, WOOD_D)
+        merge(sub, merge(Geo(), bs, 0, -t / 2), 0, 0, 0, k * math.pi / 2)
+    band(sub, 0, 0, T + 0.2, T + 0.2, HB - 0.05, HB + 0.3, GRANITE, (1.08, 1.06, 1.0), inner=0.25, top=True)
+    merge(G, sub, tx, ty)
+    pyramid_roof(G, tx, ty, T - 0.1, HB + 0.3, 2.6, high, rng, o=0.15)
+    beam(G, (tx, ty, HB + 2.7), (tx, ty, HB + 4.2), 0.07, 0.07, METAL, IRON)
+    # Bandeira do reino num mastro à frente, do outro lado
+    tube(G, (-W / 2 - 1.1, -D / 2 - 1.2, 0), (-W / 2 - 1.1, -D / 2 - 1.2, 10.4), 0.1, 8, WOOD, WOOD_L, r1=0.06)
+    G.box((-W / 2 - 1.1, -D / 2 - 1.2, 0.2), (0.8, 0.8, 0.4), GRANITE, (1.05, 1.03, 0.98), skip=('-z',))
+    ellipsoid(G, (-W / 2 - 1.1, -D / 2 - 1.2, 10.5), 0.15, 0.15, 0.15, METAL, (0.8, 0.65, 0.25), 8, 4)
+    flag(G, -W / 2 - 1.02, 8.0, 3.2, 2.1, -D / 2 - 1.2, high)
+    out = Geo()
+    merge(out, G, -1.2, 0.2)
+    return out
+
+
 # ------------------------------------------------------------------ cisterna
 
 def cisterna(high, rng):
@@ -1516,7 +1620,7 @@ def laranjeira(high, rng):
 
 MODELS = []   # (nome, função, tamanho da textura, opções)
 # edifícios com cal e telha que levam o pormenor pintado (reboco estalado, musgo nas telhas)
-DETAILED = {'igreja', 'cisterna', 'lenhador', 'pedreira', 'quinta', 'moinho', 'padaria', 'corticeiro', 'mercado', 'armeiro', 'quartel', 'torre', 'poco'}
+DETAILED = {'igreja', 'cisterna', 'lenhador', 'pedreira', 'quinta', 'moinho', 'padaria', 'corticeiro', 'mercado', 'armeiro', 'quartel', 'torre', 'poco', 'camara'}
 
 
 def make(name, fn, size, o):
@@ -1622,6 +1726,7 @@ MODELS += [
     ('poco', poco, 512, dict(ext=0.08, ray=0.25, wobble=0.02, lean=0.0, bevel=0.02, ao_samples=16)),
     ('carroca', carroca, 512, dict(ext=0.06, ray=0.2, wobble=0.0, lean=0.0, bevel=0.02, ao_samples=16)),
     ('laranjeira', laranjeira, 512, dict(ext=0.12, ray=0.35, wobble=0.0, lean=0.0, bevel=0.0, ao_samples=24, cavity=0.3)),
+    ('camara', camara, 2048, dict(wobble=0.04, lean=0.003)),
 ]
 
 if __name__ == '__main__':

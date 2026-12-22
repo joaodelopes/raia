@@ -50,7 +50,7 @@ export class BuildZone {
       const e = inside ? g.canPlace(type, x, z) : 'territory';
       const ok = e === null || e === 'cost';
       pos.push(x, T.heightAt(x, z) + 0.5, z);
-      col.push(...(e === 'territory' || e === 'bounds' ? [0.45, 0.9, 0.2, 0] : ok ? [0.85, 1, 0.5, 0.2] : [0.92, 0.14, 0.06, 0.36]));
+      col.push(...(e === 'territory' || e === 'bounds' ? [0.45, 0.9, 0.2, 0] : ok ? [0.85, 1, 0.5, 0.2] : e === 'reserved' ? [1, 0.72, 0.1, 0.4] : [0.92, 0.14, 0.06, 0.36]));
       if (ok) this.dot(dot, x, z);
       if (i > i0 && j > j0) { const d = pos.length / 3 - 1, b = d - w; idx.push(b - 1, d - 1, b, b, d - 1, d); }
     }

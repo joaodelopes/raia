@@ -1,0 +1,42 @@
+import type { Resource } from '../sim/data';
+
+const svg = (body: string) => `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" width="24" height="24">${body}</svg>`;
+const line = (d: string) => svg(`<path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`);
+const grain = (x: number, y: number, r: number) => `<ellipse cx="${x}" cy="${y}" rx="1.9" ry="3.1" transform="rotate(${r} ${x} ${y})"/>`;
+
+/** Recursos: desenhos a cores, os mesmos na interface e nos balões por cima das oficinas. */
+export const RES_ICON: Record<Resource | 'soldado', string> = {
+  madeira: svg('<rect x="5" y="4.5" width="13" height="7" rx="3.5" fill="#a8652f"/><circle cx="17.5" cy="8" r="3.5" fill="#f0c388"/><circle cx="17.5" cy="8" r="1.6" fill="none" stroke="#b97a3f" stroke-width="1.1"/><rect x="2" y="12" width="15" height="7.6" rx="3.8" fill="#8a4f22"/><path d="M6 14.6h5M8 17h5" stroke="#6b3a16" stroke-width="1.1" stroke-linecap="round"/><circle cx="16.8" cy="15.8" r="3.8" fill="#f0c388"/><circle cx="16.8" cy="15.8" r="1.8" fill="none" stroke="#b97a3f" stroke-width="1.1"/>'),
+  pedra: svg('<path d="M3 18.5 5 10l6-4.5 7 2 3.5 6.5-1.5 4.5Z" fill="#a9a59b"/><path d="m5 10 6-4.5 1.5 5.5-4 3.5Z" fill="#d6d2c7"/><path d="m12.5 11 5.5-3.5 3.5 6.5-5 1Z" fill="#c0bcb0"/><path d="m8.5 14.5 4-3.5 4 4-1 3.5H8Z" fill="#8f8b81"/>'),
+  cereal: svg(`<path d="M12 22c0-5 .2-9 0-13" stroke="#c98a1b" stroke-width="1.7" stroke-linecap="round" fill="none"/><g fill="#f4b92e">${grain(12, 5, 0)}${grain(8.7, 8.4, -35)}${grain(15.3, 8.4, 35)}${grain(8.5, 12.8, -35)}${grain(15.5, 12.8, 35)}</g><g fill="#ffd970">${grain(11.5, 4.6, 0)}</g>`),
+  farinha: svg('<path d="M7.5 7.5C4 11 3 21 6 21.5h12c3-.5 2-10.5-1.5-14Z" fill="#f3e6cc"/><path d="M16.5 7.5C20 11 21 21 18 21.5h-4c3-3 3.5-10 .5-14Z" fill="#d9c49c"/><path d="M8 2.8c1.3 1 2.7 1 4 .2 1.3.8 2.7.8 4-.2l-.8 4.2H8.8Z" fill="#f3e6cc"/><rect x="7.2" y="6.3" width="9.6" height="2.2" rx="1.1" fill="#b5532a"/>'),
+  pao: svg('<path d="M2.5 14.5c0-5 4.5-8.5 9.5-8.5s9.5 3.5 9.5 8.5c0 3-2 4-4 4h-11c-2 0-4-1-4-4Z" fill="#c9782f"/><path d="M4.5 12.5C5.5 9 8.5 7.5 12 7.5s6.5 1.5 7.5 5c-2.5-2-5-2.7-7.5-2.7s-5 .7-7.5 2.7Z" fill="#eba655"/><path d="m8 9.5 1.7 3.5M12 8.8v3.7M16 9.5 14.3 13" stroke="#fbe0b0" stroke-width="1.5" stroke-linecap="round"/>'),
+  cortica: svg('<path d="M5 6.5C5 4 19 4 19 6.5L17.5 19c0 2.3-11 2.3-11 0Z" fill="#c1814a"/><ellipse cx="12" cy="6.4" rx="7" ry="2.3" fill="#e5b07c"/><g fill="#8f5627"><circle cx="9.5" cy="12" r=".9"/><circle cx="13.5" cy="10.8" r=".7"/><circle cx="14.5" cy="15" r="1"/><circle cx="10.5" cy="16.5" r=".7"/><circle cx="8" cy="14.8" r=".5"/></g>'),
+  moeda: svg('<circle cx="12" cy="12.6" r="9" fill="#c98a1b"/><circle cx="12" cy="11.6" r="9" fill="#ffc93c"/><circle cx="12" cy="11.6" r="6.6" fill="none" stroke="#d99a1f" stroke-width="1.3"/><path d="M12 7.6v8M8.3 10.3h7.4" stroke="#b97a12" stroke-width="2.2" stroke-linecap="round"/>'),
+  armas: svg('<path d="M20.5 3.5 19.5 8l-9 9-3.5-3.5 9-9Z" fill="#dfe6ec"/><path d="m20.5 3.5-1 4.5-9 9-1.7-1.7Z" fill="#a9b6c2"/><path d="m4.8 12.3 6.9 6.9" stroke="#e0a02c" stroke-width="2.6" stroke-linecap="round"/><path d="m7 17-3 3" stroke="#7a4320" stroke-width="3" stroke-linecap="round"/><circle cx="3.5" cy="20.5" r="1.6" fill="#e0a02c"/>'),
+  soldado: svg('<path d="M12 2.5 20 5v6.5c0 5-3.5 8.3-8 10-4.5-1.7-8-5-8-10V5Z" fill="#2f63c4"/><path d="M12 2.5 20 5v6.5c0 5-3.5 8.3-8 10Z" fill="#234fa3"/><path d="M12 6v11M7.5 10h9" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>')
+};
+
+/** Símbolos da interface (herdam a cor do texto). */
+export const UI = {
+  people: line('M8.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2 20c0-3.5 2.8-6 6.5-6s6.5 2.5 6.5 6M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.5c2.4.7 4 2.8 4 5.5'),
+  shield: line('M12 3 19.5 5.5V11c0 4.8-3.3 8-7.5 9.8C7.8 19 4.5 15.8 4.5 11V5.5Z'),
+  swords: line('m4 4 11 11M4 4v3l9.5 9.5M20 4 9 15M20 4v3l-9.5 9.5M13 18l5-5M11 18l-5-5M17 17l3.5 3.5M7 17l-3.5 3.5'),
+  hammer: line('m13 8 7.5 7.5a2 2 0 0 1-2.8 2.8L10.2 10.8M7 12.5 13.5 6c-2-2.5-5-3.3-8-2.5l3 3-1 2.5-2.5 1Z'),
+  gear: line('M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4ZM19 12c0-.5 0-1-.1-1.4l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2.4-1.4L13.9 3h-3.8l-.3 2.3a7 7 0 0 0-2.4 1.4l-2.3-1-2 3.4 2 1.5a7 7 0 0 0 0 2.8l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2.4 1.4l.3 2.3h3.8l.3-2.3a7 7 0 0 0 2.4-1.4l2.3 1 2-3.4-2-1.5c.1-.4.1-.9.1-1.4Z'),
+  home: line('M3.5 11.5 12 4l8.5 7.5M6 9.8V20h12V9.8M10 20v-5.5h4V20'),
+  plus: line('M12 5v14M5 12h14'),
+  minus: line('M5 12h14'),
+  rotL: line('M4 5v5h5M4.6 10A8 8 0 1 1 4 13.5'),
+  rotR: line('M20 5v5h-5M19.4 10A8 8 0 1 0 20 13.5'),
+  close: line('M6 6l12 12M18 6 6 18'),
+  check: line('m5 12.5 4.5 4.5L19 7'),
+  trash: line('M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5'),
+  flag: line('M6 21V4M6 4.5c4-2 7 2 12 0v9c-5 2-8-2-12 0'),
+  chevron: line('m6 9 6 6 6-6'),
+  arrow: line('M4 12h15M13 6l6 6-6 6'),
+  warn: line('M12 4 2.5 20h19ZM12 10v4.5M12 17.3v.2'),
+  mouse: line('M12 3a6 6 0 0 0-6 6v6a6 6 0 0 0 12 0V9a6 6 0 0 0-6-6ZM12 3v7M6 10h12'),
+  pause: svg('<rect x="6" y="5" width="4" height="14" rx="1.3" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1.3" fill="currentColor"/>'),
+  play: svg('<path d="M7.5 5.2v13.6c0 .8.9 1.3 1.6.8l10-6.8c.6-.4.6-1.2 0-1.6l-10-6.8c-.7-.5-1.6 0-1.6.8Z" fill="currentColor"/>')
+};

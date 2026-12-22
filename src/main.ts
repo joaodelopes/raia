@@ -1,4 +1,4 @@
-import { Color3, Engine, Scene } from '@babylonjs/core';
+import { Color3, Engine, MeshBuilder, Plane, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
 import { setupLook } from './look';
 import { createTerrainMaterial } from './terrainMaterial';
 import { buildStreets, onStreet } from './streets';
@@ -12,8 +12,8 @@ import { GroundClutter } from './clutter';
 import { Vegetation } from './vegetation';
 import { buildSettlement, SettlementDef } from './settlement';
 import { HouseKit, TreeKit, kitRef } from './models';
-import { createRtsCamera, flyTo, rotate } from './camera';
-import { applyI18n, getLang, setLang, t } from './i18n';
+import { RtsCamera } from './camera';
+import { applyI18n } from './i18n';
 import { registerSW } from 'virtual:pwa-register';
 import { store } from './store';
 import { startGame } from './game/play';
@@ -24,7 +24,7 @@ const isPhone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width
 const quality: Quality = (params.get('q') as Quality) || (store.get('raia.q') as Quality) || (isPhone ? 'low' : 'high');
 
 const SETTLEMENTS: SettlementDef[] = [
-  { id: 'marvao', name: 'Marvão', lon: -7.377, lat: 39.394, wallDrop: 40, castleAtHighEnd: true, outerHouses: 14, seed: 7, townBearing: 160, reachAhead: 330, reachBehind: 45, reachSide: 95 },
+  { id: 'marvao', name: 'Marvão', lon: -7.377, lat: 39.394, wallDrop: 40, castleAtHighEnd: true, outerHouses: 0, seed: 7, townBearing: 160, reachAhead: 330, reachBehind: 45, reachSide: 95, empty: true },
   { id: 'cvide', name: 'Castelo de Vide', lon: -7.4565, lat: 39.417, wallDrop: 22, castleAtHighEnd: false, outerHouses: 260, seed: 11, townBearing: 90, reachAhead: 150, reachBehind: 60, reachSide: 80 }
 ];
 
@@ -63,10 +63,12 @@ async function main() {
 
   kitRef.kit = kit;
   kitRef.edif = edif;
+  edif?.brighten('camara', 1.32); // cal acabada de pintar: é o edifício que manda na vila
   fort?.tint(new Color3(1.16, 1.07, 0.92)); // muralhas de granito dourado ao sol, não cinzento
-  const towns = SETTLEMENTS.map(d => buildSettlement(scene, terrain, d, kit, fort, edif));
+  const towns = SETTLEMENTS.map(d => buildSettlement(scene, terrain, d, kit, fort, edif, full));
+  const marvao = towns[0], built = towns.filter(tw => !tw.def.empty);
   // Dentro das muralhas o chão é calçada de granito e terra batida.
-  for (const tw of towns) terrain.paintPolygon(tw.wall, [0.2, 0.22, 0.08]); // erva entre as casas, com terra batida e pouca rocha
+  for (const tw of built) terrain.paintPolygon(tw.wall, [0.2, 0.22, 0.08]); // erva entre as casas, com terra batida e pouca rocha
   const streetCells = new Set<string>();
   for (const tw of towns) { const st = buildStreets(scene, terrain, tw.streets, tw.streetW, streetCells); if (st) look.addReceiver(st); }
   // Estradas reais entre as portas das vilas e a fronteira; os caminhos dos edifícios ligam-se a elas.
@@ -78,6 +80,7 @@ async function main() {
   const outer = towns.flatMap(tw => tw.outer);
   const fwalls = new FieldWalls(scene, terrain, fields, (x, z) =>
     towns.some(tw => insidePoly(tw.wall, x, z, 25)) || rivers.distToWater(x, z) < 10 || roads.near(x, z) || outer.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < 110));
+  for (const s of [...marvao.stages.castelo, ...marvao.stages.muralha]) for (const m of s.mesh.getChildMeshes()) { look.addCaster(m); look.addReceiver(m); }
   for (const c of fwalls.casters) { look.addCaster(c); look.addReceiver(c); }
   for (const tw of towns) for (const m of [tw.mesh, tw.housesNear, ...tw.housesNear.getChildMeshes(), tw.housesFar, ...(tw.fort?.getChildMeshes() ?? []), ...(tw.landmarks?.getChildMeshes() ?? [])]) { look.addCaster(m); look.addReceiver(m); }
 
@@ -86,8 +89,8 @@ async function main() {
     chunkSize: 500,
     detail: high ? 2 : 1,
     nearDist: high ? 520 : 320,
-    exclusions: [],
-    walls: towns.map(s => s.wall),
+    exclusions: [{ x: marvao.hall.x, z: marvao.hall.z, r: 42 }], // clareira onde a vila começa
+    walls: built.map(s => s.wall),
     rivers,
     villages: towns.map(s => ({ x: s.center.x, z: s.center.z })),
     trees,
@@ -100,11 +103,10 @@ async function main() {
   scene.onAfterRenderObservable.addOnce(() => {
     veg.build();
     for (const c of veg.casters) look.addCaster(c);
-    $('trees').textContent = veg.count.toLocaleString();
   });
 
-  const marvao = towns[0];
-  const cam = createRtsCamera(scene, canvas, terrain, marvao.summit);
+  const { hall } = marvao;
+  const rig = new RtsCamera(scene, canvas, terrain, new Vector3(hall.x, terrain.heightAt(hall.x, hall.z), hall.z), 150, -Math.PI / 2 - hall.rot - 0.45), cam = rig.cam;
   look.attachCamera(cam);
   const cullDist = high ? 4200 : 2600;
   // Tufos de erva e flores ao perto (só em qualidade alta).
@@ -122,29 +124,16 @@ async function main() {
     }
   });
 
-  // Interface
-  $('go-marvao').onclick = () => flyTo(cam, towns[0].summit, 300);
-  $('rot-l').onclick = () => rotate(cam, -Math.PI / 4);
-  $('rot-r').onclick = () => rotate(cam, Math.PI / 4);
-
-  startGame(scene, cam, terrain, towns[0], towns.slice(1), look, roads, veg);
-  $('lang').onclick = () => setLang(getLang() === 'pt' ? 'en' : 'pt');
-  const qBtn = $('quality');
-  const showQ = () => (qBtn.textContent = `${t('quality')}: ${t(quality)}`);
-  showQ();
-  qBtn.onclick = () => { store.set('raia.q', quality === 'high' ? 'low' : 'high'); location.reload(); };
+  startGame(scene, rig, terrain, marvao, towns.slice(1), look, roads, veg, {
+    quality,
+    setQuality(q) { store.set('raia.q', q); location.reload(); },
+    stats: () => `${engine.getFps().toFixed(0)} fps · ${veg.count.toLocaleString()}`
+  });
   $('loading').remove();
 
-  let acc = 0;
-  engine.runRenderLoop(() => {
-    scene.render();
-    if ((acc += engine.getDeltaTime()) > 500) {
-      acc = 0;
-      $('fps').textContent = `${engine.getFps().toFixed(0)} fps`;
-    }
-  });
+  engine.runRenderLoop(() => scene.render());
   addEventListener('resize', () => engine.resize());
-  (window as unknown as { raia: unknown }).raia = { engine, scene, cam, terrain, veg, towns, roads };
+  (window as unknown as { raia: unknown }).raia = { kit: { MeshBuilder, StandardMaterial, Color3, Plane }, engine, scene, cam, rig, terrain, veg, towns, roads };
 
   registerSW({ immediate: true, onOfflineReady() { const el = $('offline'); el.hidden = false; setTimeout(() => (el.hidden = true), 4000); } });
 }

@@ -1,4 +1,5 @@
 import { BALANCE, BUILDINGS, BuildingType, RESOURCES, Resource, START_STOCK, Stock, emptyStock } from './data';
+import { GOALS, goalDone } from './goals';
 import { Rng } from '../noise';
 
 export interface Vec2 { x: number; z: number; }
@@ -9,6 +10,7 @@ export interface Building {
   x: number; z: number; rot: number;
   built: number;          // 0..1 (1 = pronto)
   progress: number;       // progresso do ciclo atual (s)
+  paused?: boolean;       // o jogador mandou parar o trabalho
   working: boolean;       // ciclo em curso (entradas já retiradas)
   workers: number;        // colonos atribuídos
 }
@@ -35,17 +37,21 @@ export type GameEvent =
   | { kind: 'raidWon'; targetType: BuildingType; lost: number }
   | { kind: 'built'; buildingId: number; type: BuildingType }
   | { kind: 'recruited'; soldiers: number }
+  | { kind: 'goal'; index: number }
+  | { kind: 'victory' }
   | { kind: 'hunger' };
 
 /** Consulta ao relevo, injetada pela camada de desenho (e por testes). */
 export interface Ground {
   slope(x: number, z: number): number;
   inBounds(x: number, z: number): boolean;
-  blocked?(x: number, z: number, r: number): boolean; // muralhas, vila existente…
+  blocked?(x: number, z: number, r: number): boolean; // outra vila, estrada real, rio…
+  reserved?(x: number, z: number, r: number): boolean; // guardado para o castelo e as muralhas
+  site?(type: BuildingType, stage: number): Vec2; // sítio de cada fase das obras com lugar marcado
 }
 
 export interface GameState {
-  version: 1;
+  version: 2;
   time: number;
   stock: Stock;
   settlers: number;
@@ -61,12 +67,14 @@ export interface GameState {
   hungerTimer: number;
   seed: number;
   raidSpawn: Vec2;
+  goal: number;           // objetivo em curso (índice em GOALS)
+  won: boolean;
 }
 
 /** Declive máximo (1 = 45°): os edifícios fazem socalcos; a seara pede encosta mais mansa. */
 export const MAX_SLOPE = { building: 0.72, field: 0.5 };
 
-export type PlaceError = 'territory' | 'slope' | 'overlap' | 'cost' | 'bounds' | 'blocked';
+export type PlaceError = 'territory' | 'slope' | 'overlap' | 'cost' | 'bounds' | 'blocked' | 'reserved' | 'complete' | 'busy';
 
 /**
  * Simulação pura: não sabe nada de Babylon. Avança com step(dt) a passo fixo,
@@ -77,21 +85,25 @@ export class Game {
   events: GameEvent[] = [];
   private rng: Rng;
 
-  constructor(castle: Vec2, raidSpawn: Vec2, public ground: Ground, state?: GameState) {
+  constructor(hall: Vec2 & { rot?: number }, raidSpawn: Vec2, public ground: Ground, state?: GameState) {
     if (state) {
       this.s = state;
     } else {
       this.s = {
-        version: 1, time: 0, stock: { ...START_STOCK }, settlers: BALANCE.startSettlers, soldiers: BALANCE.startSoldiers,
+        version: 2, time: 0, stock: { ...START_STOCK }, settlers: BALANCE.startSettlers, soldiers: BALANCE.startSoldiers,
         buildings: [], carriers: [], raids: [], threat: 0, raidsSurvived: 0, raidCount: 0, nextId: 1,
-        growthTimer: 0, hungerTimer: 0, seed: 20261221, raidSpawn
+        growthTimer: 0, hungerTimer: 0, seed: 20261221, raidSpawn, goal: 0, won: false
       };
-      this.s.buildings.push({ id: this.s.nextId++, type: 'castelo', x: castle.x, z: castle.z, rot: 0, built: 1, progress: 0, working: false, workers: 0 });
+      this.s.buildings.push({ id: this.s.nextId++, type: 'camara', x: hall.x, z: hall.z, rot: hall.rot ?? 0, built: 1, progress: 0, working: false, workers: 0 });
     }
     this.rng = new Rng(this.s.seed + Math.floor(this.s.time));
   }
 
-  get castle(): Building { return this.s.buildings.find(b => b.type === 'castelo')!; }
+  /** Casa da Câmara: armazém e sede da vila. */
+  get hall(): Building { return this.s.buildings.find(b => b.type === 'camara')!; }
+
+  /** Quantos edifícios deste tipo há (prontos, ou contando também as obras). */
+  count(type: BuildingType, ready = true): number { return this.s.buildings.reduce((n, b) => n + (b.type === type && (!ready || b.built >= 1) ? 1 : 0), 0); }
 
   // ---------- Território e colocação ----------
 
@@ -104,12 +116,20 @@ export class Game {
 
   canPlace(type: BuildingType, x: number, z: number): PlaceError | null {
     const def = BUILDINGS[type];
+    if (def.stages) {
+      // Castelo e muralhas têm o sítio marcado: só interessa a fase e os materiais.
+      if (this.count(type, false) >= def.stages) return 'complete';
+      if (this.count(type, false) > this.count(type)) return 'busy';
+      return this.affordable(def.cost) ? null : 'cost';
+    }
     if (!this.ground.inBounds(x, z)) return 'bounds';
     if (!this.inTerritory(x, z)) return 'territory';
     if (this.ground.slope(x, z) > MAX_SLOPE[type === 'quinta' ? 'field' : 'building']) return 'slope';
     if (this.ground.blocked?.(x, z, def.footprint)) return 'blocked';
+    if (this.ground.reserved?.(x, z, def.footprint)) return 'reserved';
     for (const b of this.s.buildings) {
-      const r = def.footprint + BUILDINGS[b.type].footprint + 3;
+      if (BUILDINGS[b.type].stages) continue; // (o sítio deles já está guardado)
+      const r = def.footprint + BUILDINGS[b.type].footprint + BALANCE.gap;
       if ((x - b.x) ** 2 + (z - b.z) ** 2 < r * r) return 'overlap';
     }
     if (!this.affordable(def.cost)) return 'cost';
@@ -139,16 +159,21 @@ export class Game {
     if (err) return err;
     const def = BUILDINGS[type];
     for (const r of Object.keys(def.cost) as Resource[]) this.s.stock[r] -= def.cost[r]!;
+    if (def.stages) {
+      const p = this.ground.site?.(type, this.count(type, false)) ?? this.hall;
+      x = p.x; z = p.z;
+    }
     const b: Building = { id: this.s.nextId++, type, x, z, rot, built: 0, progress: 0, working: false, workers: 0 };
     this.s.buildings.push(b);
+    if (def.stages) return b;
     // Os materiais saem do castelo às costas de um colono.
-    this.dispatch(this.castle, b, undefined, 0);
+    this.dispatch(this.hall, b, undefined, 0);
     return b;
   }
 
   demolish(id: number) {
     const b = this.s.buildings.find(q => q.id === id);
-    if (!b || b.type === 'castelo') return;
+    if (!b || b.type === 'camara' || BUILDINGS[b.type].stages) return;
     // Devolve metade do custo.
     const cost = BUILDINGS[b.type].cost;
     for (const r of Object.keys(cost) as Resource[]) this.s.stock[r] += Math.floor(cost[r]! / 2);
@@ -165,6 +190,8 @@ export class Game {
   get defence(): number {
     return this.s.soldiers * 1 + this.s.buildings.reduce((n, b) => n + (b.built >= 1 && b.workers >= BUILDINGS[b.type].workers ? BUILDINGS[b.type].defence ?? 0 : 0), 0);
   }
+  /** Soldados que os quartéis conseguem ter (mais os da Câmara). */
+  get garrison(): number { return BALANCE.startSoldiers + this.s.buildings.reduce((n, b) => n + (b.built >= 1 ? BUILDINGS[b.type].recruits ?? 0 : 0), 0); }
   get wealth(): number { return RESOURCES.reduce((n, r) => n + this.s.stock[r], 0); }
 
   // ---------- Passo da simulação ----------
@@ -179,6 +206,17 @@ export class Game {
     this.stepPopulation(dt);
     this.stepThreat(dt);
     this.stepRaids(dt);
+    this.stepGoals();
+  }
+
+  /** Objetivo cumprido: entrega a recompensa e passa ao seguinte; no fim, a vila está de pé. */
+  private stepGoals() {
+    const s = this.s, g = GOALS[s.goal];
+    if (!g || !goalDone(g, this)) return;
+    for (const r of Object.keys(g.reward ?? {}) as Resource[]) s.stock[r] += g.reward![r]!;
+    this.events.push({ kind: 'goal', index: s.goal });
+    s.goal++;
+    if (s.goal >= GOALS.length) { s.won = true; this.events.push({ kind: 'victory' }); }
   }
 
   private stepConstruction(dt: number) {
@@ -205,15 +243,16 @@ export class Game {
   }
 
   private stepProduction(dt: number) {
+    const s = this.s;
     for (const b of this.s.buildings) {
       const def = BUILDINGS[b.type];
       if (b.built < 1 || !def.cycle || b.workers < def.workers) continue;
       if (!b.working) {
-        if (def.recruits && this.idle <= 0) continue; // um soldado é um colono armado
+        if (b.paused || (def.recruits && (this.idle <= 0 || s.soldiers >= this.garrison))) continue; // um soldado é um colono armado
         if (def.inputs && !this.affordable(def.inputs)) continue;
         if (def.inputs) {
           for (const r of Object.keys(def.inputs) as Resource[]) this.s.stock[r] -= def.inputs[r]!;
-          this.dispatch(this.castle, b, undefined, 0, true);
+          this.dispatch(this.hall, b, undefined, 0, true);
         }
         b.working = true; b.progress = 0;
       }
@@ -224,7 +263,7 @@ export class Game {
           if (this.idle > 0) { this.s.settlers--; this.s.soldiers++; }
           this.events.push({ kind: 'recruited', soldiers: this.s.soldiers });
         }
-        if (def.outputs) for (const r of Object.keys(def.outputs) as Resource[]) this.dispatch(b, this.castle, r, def.outputs[r]!);
+        if (def.outputs) for (const r of Object.keys(def.outputs) as Resource[]) this.dispatch(b, this.hall, r, def.outputs[r]!);
       }
     }
   }
@@ -271,16 +310,26 @@ export class Game {
     }
     // Crescimento: chega gente se houver casa e pão.
     s.growthTimer += dt;
-    if (s.growthTimer >= BALANCE.growthEvery) {
+    const every = this.s.buildings.reduce((t, b) => (b.built >= 1 ? t * (BUILDINGS[b.type].growth ?? 1) : t), BALANCE.growthEvery);
+    if (s.growthTimer >= every) {
       s.growthTimer = 0;
       if (s.settlers + s.soldiers < this.housing && s.stock.pao > 0) s.settlers++;
     }
   }
 
+  private get threatRate() { return (BALANCE.threatPerMinute + BALANCE.threatPerWealth * this.wealth) / 60; }
+  /** Segundos de jogo até à próxima incursão, ao ritmo atual, e a força que trará. */
+  get nextRaid(): { seconds: number; strength: number } {
+    return {
+      seconds: Math.max(0, BALANCE.firstRaidGrace - this.s.time) + (BALANCE.raidAt - this.s.threat) / this.threatRate,
+      strength: BALANCE.raidBase + BALANCE.raidGrowth * this.s.raidCount
+    };
+  }
+
   private stepThreat(dt: number) {
     const s = this.s;
     if (s.time < BALANCE.firstRaidGrace) return;
-    s.threat += (dt / 60) * (BALANCE.threatPerMinute + BALANCE.threatPerWealth * this.wealth);
+    s.threat += dt * this.threatRate;
     if (s.threat >= BALANCE.raidAt) {
       s.threat = 0;
       this.spawnRaid();
@@ -292,8 +341,9 @@ export class Game {
     const strength = BALANCE.raidBase + BALANCE.raidGrowth * s.raidCount;
     s.raidCount++;
     // Alvo: o edifício mais próximo da fronteira (do ponto de entrada).
-    let target = this.castle, best = Infinity;
+    let target = this.hall, best = Infinity;
     for (const b of s.buildings) {
+      if (BUILDINGS[b.type].stages) continue; // ninguém deita abaixo uma muralha à paulada
       const d = (b.x - s.raidSpawn.x) ** 2 + (b.z - s.raidSpawn.z) ** 2;
       if (d < best) { best = d; target = b; }
     }
@@ -305,7 +355,7 @@ export class Game {
   private stepRaids(dt: number) {
     const s = this.s;
     for (const r of [...s.raids]) {
-      const target = s.buildings.find(b => b.id === r.targetId) ?? this.castle;
+      const target = s.buildings.find(b => b.id === r.targetId) ?? this.hall;
       const dx = target.x - r.x, dz = target.z - r.z, d = Math.hypot(dx, dz);
       const stepLen = BALANCE.raiderSpeed * dt;
       if (d > 25) { r.x += (dx / d) * Math.min(stepLen, d); r.z += (dz / d) * Math.min(stepLen, d); continue; }
@@ -317,7 +367,7 @@ export class Game {
   /** Combate simples: defesa (soldados + torres + muralhas do castelo) contra a força da incursão. */
   battle(r: Raid, target: Building) {
     const s = this.s;
-    const walls = target.type === 'castelo' ? BUILDINGS.castelo.defence! : 0;
+    const walls = target.type === 'camara' ? BUILDINGS.camara.defence! : 0;
     const def = this.defence + walls;
     const roll = 0.75 + this.rng.next() * 0.5;
     if (def * roll >= r.strength) {
@@ -328,7 +378,7 @@ export class Game {
     } else {
       const lost = Math.min(s.soldiers, Math.ceil(r.strength / 2));
       s.soldiers -= lost;
-      if (target.type === 'castelo') {
+      if (target.type === 'camara') {
         // Saque: perde um terço do que está guardado.
         for (const k of RESOURCES) s.stock[k] = Math.floor(s.stock[k] * 0.66);
       } else {

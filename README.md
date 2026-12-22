@@ -29,7 +29,10 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | Ficheiro | O quê |
 | --- | --- |
 | `src/sim/` | Simulação pura (sem Babylon): dados do jogo, economia, população, incursões; gravável em JSON |
+| `src/sim/goals.ts` | Os objetivos da partida, por ordem: das primeiras oficinas ao castelo, às muralhas e às incursões repelidas (o teste joga uma partida inteira só com eles) |
 | `src/game/` | Modelos dos edifícios, desenho do estado, interface e controlo (toques, colocação, gravação) |
+| `src/game/hud.ts`, `src/game/icons.ts` | Interface: recursos, objetivos com o próximo passo, conselhos, menu de construção com miniaturas, edifício escolhido, definições, abertura e vitória; símbolos em SVG |
+| `src/roads.ts` | Rede de ruas: da Casa da Câmara à porta de cada edifício e às portas da vila, a contornar edifícios e muralhas; calçada ao pé da Câmara, terra batida mais longe |
 | `src/game/pads.ts` | Obras na encosta: molda o terreno debaixo de cada edifício (terreiro a meia altura, muro baixo, taludes) e troca essas quadrículas por uma malha fina |
 | `src/game/zone.ts` | Mancha no mapa que mostra onde se pode construir (clara, com pontinhos) e onde não (vermelha) |
 | `src/game/workers.ts` | Trabalhadores animados à porta de cada edifício (lenhador a rachar lenha, pedreiros, ferreiro na bigorna, padeiro com a pá, recrutas no estafermo, vendedores e fregueses no mercado, sentinela na torre); corpo e braço com ferramenta que roda no ombro |
@@ -44,20 +47,21 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `src/look.ts` | Luz, sombras, céu, cor e pós-processamento: contorno a tinta nas silhuetas, oclusão, brilho e desfoque de miniatura (só em qualidade alta) |
 | `src/builder.ts`, `src/textures.ts` | Malhas juntas com UV em metros e um material por textura (cal, telha, granito, madeira, folhagem) |
 | `src/vegetation.ts` | Montado (sobreiro, azinheira), castinçal, olival em linhas, mato em flor (esteva, giesta, rosmaninho), sebes e rochas, por instâncias em quadrículas |
-| `src/settlement.ts` | Vila amuralhada gerada a partir do planalto real: muralha, cubelos, castelo, torre de menagem, cisterna, igreja, casario caiado |
+| `src/settlement.ts` | Vila amuralhada gerada a partir do planalto real: muralha, cubelos, castelo, torre de menagem, cisterna, igreja, casario caiado. Marvão começa vazio: o castelo (3 fases) e as muralhas (4 lanços) são obras do jogador, no traçado verdadeiro |
 | `src/architecture.ts` | Casa alentejana (cunhais, cimalha, telhado com beirado e cumeeira, janelas com portadas, chaminé), versão leve para longe |
 | `src/rivers.ts` | Sever e ribeiras: leito escavado no relevo, água com reflexo do céu e ondas, freixos nas margens |
 | `src/clutter.ts` | Tufos de erva e flores do campo junto à câmara (qualidade alta) |
 | `src/models.ts` | Carrega os modelos do Blender: casas e edifícios (instâncias com a cor da barra por casa), módulos das muralhas e do castelo, e árvores (casca e cachos de folhas recortados) |
-| `src/camera.ts` | Câmara de estratégia (arrastar, pinça, rodar), que inclina com o zoom |
+| `src/camera.ts` | Câmara de estratégia com controlos próprios: arrastar agarra o chão, a roda aproxima do ponteiro, o botão direito roda e inclina, dois dedos fazem tudo ao mesmo tempo, WASD/QE no teclado |
 | `src/i18n.ts` | Português e inglês |
 | `public/data/terrain.*` | Recorte do relevo (gerado por `tools/dem.py`) |
 | `public/data/rios.json` | Linhas de água traçadas do relevo por `tools/rivers.py` (enchimento de depressões, escoamento D8, área drenada) |
 | `public/tex/*.jpg` | Texturas próprias, desenhadas em código por `tools/textures.py` (que também gera `src/texmeta.ts`) |
+| `public/ui/*.webp` | Miniaturas dos edifícios para o menu, fotografadas dos modelos 3D por `tools/miniaturas.mjs` |
 | `public/models/casa_*` | Casas alentejanas modeladas no Blender por `tools/blender/casas.py`: telha de canudo uma a uma, molduras, portadas e chaminé, cozidas (cor, sombra e relevo) para uma malha leve |
 | `public/models/forte_*` | Muralhas e castelo em módulos de `tools/blender/muralhas.py` (pano com adarve e ameias, cubelo, torre com balcão de matacães, torre de menagem, porta em arco quebrado), com cantaria de granito cozida; o jogo junta-os ao longo das muralhas, em degraus a seguir o relevo |
 | `public/models/arv_*`, `copa.jpg`, `casca.jpg` | Árvores de desenho animado de `tools/blender/copas.py` (copas em bolas de folhagem, com luz e sombra pintadas nos vértices; usa funções de `arvores.py`) e casca de `tools/blender/folhas.py` |
-| `public/models/edif_*`, `edificios.json` | Tudo o resto, de `tools/blender/edificios.py` (com peças comuns em `geo2.py`): igreja e cisterna de Marvão, os edifícios do jogador (lenhador, pedreira, quinta, moinho com velas que giram, padaria com forno, corticeiro, mercado com pelourinho, armeiro, quartel, torre), as pessoas (colono, soldado da Ordem de Cristo, castelhano, carregador), os bichos (porco preto, ovelha merina, galinha), o marco da fronteira com a bandeira, estevas em flor e penedos de granito, os trabalhadores (obreiro, recruta, mulher com cesto e braços com machado, marreta, martelo, enxada, pá e lança), a horta com cerca e espantalho, o curral com alpendre e manjedoura e a cegonha a voar |
+| `public/models/edif_*`, `edificios.json` | Tudo o resto, de `tools/blender/edificios.py` (com peças comuns em `geo2.py`): igreja e cisterna de Marvão, os edifícios do jogador (Casa da Câmara com torre do relógio, lenhador, pedreira, quinta, moinho com velas que giram, padaria com forno, corticeiro, mercado com pelourinho, armeiro, quartel, torre), as pessoas (colono, soldado da Ordem de Cristo, castelhano, carregador), os bichos (porco preto, ovelha merina, galinha), o marco da fronteira com a bandeira, estevas em flor e penedos de granito, os trabalhadores (obreiro, recruta, mulher com cesto e braços com machado, marreta, martelo, enxada, pá e lança), a horta com cerca e espantalho, o curral com alpendre e manjedoura e a cegonha a voar |
 | `public/models/seara.*` | Textura de seara que se repete (espigas, papoilas e centáureas), cozida por `edificios.py` e estendida sobre o relevo à volta das quintas |
 
 ## Jogar num link

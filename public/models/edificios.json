@@ -248,5 +248,10 @@
   "i": 42,
   "name": "laranjeira",
   "tris": 264
+ },
+ {
+  "i": 43,
+  "name": "camara",
+  "tris": 3397
  }
 ]

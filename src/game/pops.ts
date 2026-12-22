@@ -1,5 +1,6 @@
 import { Color3, Color4, DynamicTexture, Material, Mesh, ParticleSystem, Scene, StandardMaterial, Vector3, VertexBuffer, MeshBuilder } from '@babylonjs/core';
-import { RESOURCES, type Resource } from '../sim/data';
+import { RESOURCES } from '../sim/data';
+import { RES_ICON } from './icons';
 
 /** Nuvem de desenho animado: bolas brancas com a sombra por baixo e recorte nítido. */
 export function puffTexture(scene: Scene): DynamicTexture {
@@ -59,8 +60,7 @@ export class Puffs {
   }
 }
 
-const ICON: Record<Resource | 'soldado', string> = { madeira: '🪵', pedra: '🪨', cereal: '🌾', farinha: '🥣', pao: '🍞', cortica: '🟫', moeda: '🪙', armas: '🗡️', soldado: '🛡️' };
-type IconName = keyof typeof ICON;
+type IconName = keyof typeof RES_ICON;
 const LIFE = 1.9;
 
 /** Balões com o que cada oficina acabou de produzir: saltam por cima do telhado, sobem e desaparecem. */
@@ -79,9 +79,9 @@ export class ResourcePops {
       ctx.beginPath(); ctx.arc(cx, 60, 50, 0, Math.PI * 2); ctx.fillStyle = '#5a3418'; ctx.fill();
       ctx.beginPath(); ctx.moveTo(cx - 14, 100); ctx.lineTo(cx, 124); ctx.lineTo(cx + 14, 100); ctx.fill();
       ctx.beginPath(); ctx.arc(cx, 60, 43, 0, Math.PI * 2); ctx.fillStyle = '#f8e7bd'; ctx.fill();
-      ctx.font = '54px "Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#5a3418';
-      ctx.fillText(ICON[name], cx, 64);
+      const img = new Image(60, 60); // o mesmo desenho da barra de recursos
+      img.onload = () => { ctx.drawImage(img, cx - 30, 30, 60, 60); t.update(); };
+      img.src = `data:image/svg+xml,${encodeURIComponent(RES_ICON[name])}`;
     });
     t.hasAlpha = true;
     t.update();
