@@ -1,0 +1,63 @@
+/**
+ * Proporções de desenho animado, aplicadas aos modelos do Blender quando são carregados: as paredes
+ * abrem para cima, os telhados crescem e as torres acabam numa coroa larga com ameias grandes. A base
+ * fica igual, por isso os trabalhadores, os terreiros e as ruas continuam a bater certo.
+ */
+interface Shape {
+  /** Eixo à volta do qual a forma abre (coordenadas locais x, z). */
+  cx?: number; cz?: number;
+  /** Quanto abre por metro de altura. */
+  flare?: number;
+  /** A partir desta altura (topo das paredes ou base das ameias) o que está acima cresce em altura. */
+  from?: number; grow?: number;
+  /** Coroa: alarga entre estas duas alturas até este fator. */
+  crown?: [number, number, number];
+}
+
+const HOUSE: Shape = { flare: 0.032, grow: 1.32 };
+const SHAPES: Record<string, Shape> = {
+  lenhador: { cx: -2.2, cz: 1.4, flare: 0.035, from: 3.1, grow: 1.35 },
+  quinta: { cx: -6.5, cz: 1.0, flare: 0.034, from: 3.5, grow: 1.35 },
+  padaria: { cx: -2.4, cz: 0.4, flare: 0.034, from: 3.7, grow: 1.35 },
+  armeiro: { cx: 1.4, cz: 0.8, flare: 0.034, from: 3.8, grow: 1.35 },
+  quartel: { cx: 0, cz: 2.2, flare: 0.024, from: 6.3, grow: 1.35 },
+  igreja: { flare: 0.006, from: 12, grow: 1.1 },
+  moinho: { flare: 0.012, from: 10, grow: 1.45 },
+  torre: { from: 15.2, grow: 1.35, crown: [8, 14, 1.2] }
+};
+const FORTS: Record<string, Shape> = {
+  pano: { from: 6.8, grow: 1.35 }, porta: { from: 6.8, grow: 1.35 },
+  cubelo: { from: 9.2, grow: 1.4, crown: [5, 8.8, 1.2] },
+  torre: { from: 11.2, grow: 1.4, crown: [6.5, 10.6, 1.2] },
+  menagem: { from: 21.2, grow: 1.4, crown: [13, 20, 1.18] }
+};
+/** Distância ao eixo (m) a partir da qual já não abre mais: o que está longe desloca-se sem esticar. */
+const REACH = 7;
+
+type P3 = [number, number, number];
+
+export function shapeOf(set: string, name: string | undefined, h: number): Shape | null {
+  if (set === 'casas') return { ...HOUSE, from: h };
+  return (set === 'fortes' ? FORTS : SHAPES)[name ?? ''] ?? null;
+}
+
+export function warpPoint(s: Shape, [x, y, z]: P3): P3 {
+  const up = Math.max(0, y);
+  let k = 1 + (s.flare ?? 0) * Math.min(up, 9);
+  if (s.crown) {
+    const t = Math.min(1, Math.max(0, (y - s.crown[0]) / (s.crown[1] - s.crown[0])));
+    k *= 1 + (s.crown[2] - 1) * t * t * (3 - 2 * t);
+  }
+  const cx = s.cx ?? 0, cz = s.cz ?? 0, dx = x - cx, dz = z - cz;
+  const lim = (d: number) => Math.max(-REACH, Math.min(REACH, d));
+  const from = s.from ?? Infinity;
+  return [x + lim(dx) * (k - 1), y > from ? from + (y - from) * (s.grow ?? 1) : y, z + lim(dz) * (k - 1)];
+}
+
+/** Deforma as posições no próprio vetor (as normais mudam tão pouco que ficam as cozidas). */
+export function caricature(s: Shape, positions: Float32Array) {
+  for (let i = 0; i < positions.length; i += 3) {
+    const p = warpPoint(s, [positions[i], positions[i + 1], positions[i + 2]]);
+    positions[i] = p[0]; positions[i + 1] = p[1]; positions[i + 2] = p[2];
+  }
+}

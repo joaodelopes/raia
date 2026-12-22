@@ -1,5 +1,6 @@
 import { Color3, Material, MaterialPluginBase, Matrix, Mesh, MultiMaterial, Quaternion, Scene, StandardMaterial, SubMesh, Texture, UniformBuffer, Vector3, VertexData } from '@babylonjs/core';
 import type { RGB } from './builder';
+import { caricature, shapeOf, warpPoint } from './caricature';
 
 /**
  * Modelos feitos no Blender (tools/blender): malha leve com a cor, a sombra (oclusão) e o relevo
@@ -110,7 +111,15 @@ export class HouseKit {
       new TintMaskPlugin(m);
       return m;
     });
-    for (const v of info) v.storeys = v.h > 5.2 ? 2 : 1;
+    info.forEach((v, i) => {
+      v.storeys = v.h > 5.2 ? 2 : 1;
+      // Proporções de desenho animado; o fumo e as velas do moinho acompanham.
+      const s = shapeOf(set, v.name, v.h);
+      if (!s) return;
+      caricature(s, geos[i].positions);
+      if (v.smoke) v.smoke = warpPoint(s, v.smoke);
+      if (v.pivot) v.pivot = warpPoint(s, v.pivot);
+    });
     return new HouseKit(info, geos, mats);
   }
 
@@ -282,21 +291,15 @@ export class TreeKit {
     bark.diffuseTexture = bt;
     bark.specularColor = Color3.Black();
     bark.diffuseColor = new Color3(1.12, 1.0, 0.9);
+    // Copas maciças em bolas de folhagem (copas.py): a cor vem dos vértices, a textura só desenha as folhas.
     const leaf = new StandardMaterial('folhas', scene);
-    const lt = new Texture(`${base}models/folhas.webp`, scene);
-    lt.hasAlpha = true;
+    const lt = new Texture(`${base}models/copa.jpg`, scene);
     lt.anisotropicFilteringLevel = high ? 4 : 1;
     leaf.diffuseTexture = lt;
-    // Com transparencyMode definido, o recorte é feito no alfa final: tem de incluir o da textura.
-    leaf.useAlphaFromDiffuseTexture = true;
-    leaf.transparencyMode = Material.MATERIAL_ALPHATEST;
-    leaf.alphaCutOff = 0.42;
-    leaf.backFaceCulling = false;
+    leaf.backFaceCulling = false; // os tufos soltos são folhas finas, vistas dos dois lados
     leaf.specularColor = Color3.Black();
-    // A luz atravessa um pouco as folhas: o interior da copa nunca fica negro.
-    leaf.emissiveColor = new Color3(0.11, 0.14, 0.04);
-    // Copas mais claras e vivas (verde-amarelado ao sol), à maneira de um livro ilustrado.
-    leaf.diffuseColor = new Color3(1.22, 1.32, 0.95);
+    leaf.emissiveColor = new Color3(0.1, 0.13, 0.05); // a luz atravessa as folhas: nunca há copas negras
+    leaf.diffuseColor = new Color3(1.18, 1.18, 1.05);
     new SwayPlugin(leaf);
     const mm = new MultiMaterial('arvore', scene);
     mm.subMaterials.push(bark, leaf);

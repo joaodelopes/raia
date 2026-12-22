@@ -258,7 +258,7 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
       y = top + 0.05;
       if (top - bot > 0.15) b.box(v(hs.x, (y + 0.12 + bot - 0.6) / 2, hs.z), v(hw * 2 + 0.3, y + 0.12 - (bot - 0.6), hd * 2 + 0.3), C.granito, hs.rot, 0.02);
       const spec = houseSpec(rng, hs.x, hs.z, y, hs.rot, V.w * sx, V.d * sz, V.h * sy);
-      spec.rh = V.rh * sy; spec.storeys = V.storeys;
+      spec.rh = V.rh * sy * 1.32; spec.storeys = V.storeys; // telhado alto, como o do modelo de perto (caricature.ts)
       spec.chimney = V.chimney === null ? null : V.chimney * sx;
       houseSimple(far, spec);
       inst.push({ variant: k, x: hs.x, y, z: hs.z, rot: hs.rot, sx, sy, sz, tint: spec.trim });

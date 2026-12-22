@@ -81,16 +81,16 @@ export function setupLook(scene: Scene, high: boolean): Look {
   scene.ambientColor = new Color3(0.25, 0.25, 0.28);
 
   const hemi = new HemisphericLight('ceu', new Vector3(0.2, 1, 0.1), scene);
-  hemi.diffuse = new Color3(0.9, 0.88, 1.0);      // céu: as sombras ficam claras, num lilás suave
+  hemi.diffuse = new Color3(0.78, 0.84, 1.08);      // céu: as sombras ficam claras, num lilás suave
   hemi.groundColor = new Color3(0.74, 0.62, 0.44); // luz quente refletida pelo chão ensolarado
   hemi.specular = Color3.Black();
-  hemi.intensity = 0.95; // sombras claras e alegres, como num livro ilustrado
+  hemi.intensity = 0.72; // sombras claras e alegres, como num livro ilustrado
 
   // Sol baixo a poente (sudoeste), para sombras compridas que dão volume.
   const sun = new DirectionalLight('sol', new Vector3(0.62, -0.55, 0.56).normalize(), scene);
-  sun.diffuse = new Color3(1.0, 0.88, 0.66);  // sol dourado
+  sun.diffuse = new Color3(1.0, 0.9, 0.7);  // sol dourado
   sun.specular = new Color3(0.3, 0.25, 0.2);
-  sun.intensity = 1.5;
+  sun.intensity = 2.15;
   sun.position = new Vector3(-2000, 2000, -2000);
 
   // Correção de cor feita nos próprios materiais: barata, serve também para telemóvel.
@@ -122,7 +122,7 @@ export function setupLook(scene: Scene, high: boolean): Look {
     csm.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
     csm.bias = 0.002;
     csm.normalBias = 0.02;
-    csm.darkness = 0.35;
+    csm.darkness = 0.12;
     csm.cascadeBlendPercentage = 0.1;
     csm.depthClamp = true;
     shadows = csm;
