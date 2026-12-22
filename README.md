@@ -84,7 +84,7 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 
 ## Sala de rivais
 
-Até 8 jogadores, cada um com a sua vila no mesmo mapa e com o nome que lhe quiser dar (sem nome, fica o do sítio). Cada aparelho corre a sua própria vila e só publica um resumo (menos de 1 KB, uma vez por segundo) e os recados para os outros; não há servidor nem estado guardado fora dos aparelhos. O relógio é comum, por isso não há pausa nem velocidades. Quem chega a meio recebe materiais e proteção; quem recarrega a página volta à sua vila.
+Até 8 jogadores, cada um com a sua vila no mesmo mapa e com o nome que lhe quiser dar (sem nome, fica a letra do sítio: "Vila A" a "Vila H"; os nomes verdadeiros dos sítios não aparecem). Cada aparelho corre a sua própria vila e só publica um resumo (menos de 1 KB, uma vez por segundo) e os recados para os outros; não há servidor nem estado guardado fora dos aparelhos. O relógio é comum, por isso não há pausa nem velocidades. Quem chega a meio recebe materiais e proteção; quem recarrega a página volta à sua vila.
 
 A sala usa a capacidade `room` do link do Claude: só existe lá, com sessão iniciada e com internet. Para experimentar no computador, abrir duas janelas com `?sala=local&eu=jogadora1` e `?sala=local&eu=jogadorb2` (ligam-se por BroadcastChannel). `?lugar=escusa` (ou outro `id` de `src/sim/seats.ts`) abre um dos sítios a sós.
 

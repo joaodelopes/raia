@@ -19,5 +19,5 @@ export const SEATS: Seat[] = [
   { id: 'abegoa', name: 'Abegoa', lon: -7.387, lat: 39.4235, color: '#e550a5', town: 180, x: 1569, z: 2188 }
 ];
 
-/** Nome da terra de um jogador: o que ele escreveu ou, sem isso, o do sítio. */
-export const landName = (seat: number, land: string) => land || (SEATS[seat]?.name ?? '');
+/** Como o sítio se chama para os jogadores: A a H. O nome verdadeiro (`name`) não aparece na sala. */
+export const seatLetter = (seat: number) => String.fromCharCode(65 + seat);

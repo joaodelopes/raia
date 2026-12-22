@@ -13,12 +13,12 @@ import { Vegetation } from './vegetation';
 import { buildSettlement, homeDef, SettlementDef } from './settlement';
 import { HouseKit, TreeKit, kitRef } from './models';
 import { RtsCamera } from './camera';
-import { applyI18n, setTown } from './i18n';
+import { applyI18n, landName, setTown } from './i18n';
 import { registerSW } from 'virtual:pwa-register';
 import { store } from './store';
 import { startGame } from './game/play';
 import { again, openTitle } from './game/lobby';
-import { SEATS, landName } from './sim/seats';
+import { SEATS } from './sim/seats';
 
 type Quality = 'high' | 'low';
 const params = new URLSearchParams(location.search);
@@ -56,7 +56,7 @@ async function main() {
   ]);
 
   const choice = await chosen, seat = SEATS[choice.seat];
-  setTown(landName(choice.seat, choice.room?.session.land ?? ''));
+  if (choice.room) setTown(landName(choice.seat, choice.room.session.land));
   await new Promise(ok => setTimeout(ok, 30)); // deixa pintar a mensagem de espera
   rivers.carve(full); // leito do Sever e das ribeiras escavado no relevo real
   const terrain = full.decimate(high ? 1 : 2);

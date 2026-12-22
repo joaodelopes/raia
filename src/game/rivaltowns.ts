@@ -1,5 +1,6 @@
 import { Matrix, Mesh, Vector3, type Scene } from '@babylonjs/core';
 import type { Flags } from '../flags';
+import { landName } from '../i18n';
 import type { Look } from '../look';
 import { kitRef, type HouseInstance, type HouseKit, type KitPool } from '../models';
 import type { Player, Session } from '../net/session';
@@ -11,7 +12,7 @@ import { buildSettlement, castleDistance, homeDef, type Settlement } from '../se
 import { BUILDINGS, type BuildingType } from '../sim/data';
 import { Game, type Building } from '../sim/game';
 import { cellOf, keyOf } from '../sim/grid';
-import { SEATS, landName } from '../sim/seats';
+import { SEATS } from '../sim/seats';
 import type { Terrain } from '../terrain';
 import type { Vegetation } from '../vegetation';
 import { ZONE, type Pad } from './pads';

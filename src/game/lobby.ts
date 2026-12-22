@@ -1,8 +1,8 @@
-import { clock, applyI18n, getLang, setLang, t, type Key } from '../i18n';
+import { clock, landName, applyI18n, getLang, setLang, t, type Key } from '../i18n';
 import { openRoom } from '../net/channel';
 import { LAND_MAX, Session, cleanName, type Ticket } from '../net/session';
 import type { GameState } from '../sim/game';
-import { SEATS, landName } from '../sim/seats';
+import { SEATS, seatLetter } from '../sim/seats';
 import { store } from '../store';
 import type { Terrain } from '../terrain';
 import { UI } from './icons';
@@ -110,8 +110,8 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
       root.replaceChildren(box);
 
       // Mapa em relevo com os oito lugares; também se escolhe carregando neles.
-      const pins = SEATS.map((q, k) => { const b = el('button', 'pin'); b.append(el('i'), el('span', '', q.name)); b.style.setProperty('--c', q.color); b.onclick = () => pick(k); map.append(b); return b; });
-      const rows = SEATS.map((q, k) => { const b = el('button', 'seat'), dot = el('i'); dot.style.background = q.color; b.append(dot, el('b', '', q.name), el('span')); b.onclick = () => pick(k); list.append(b); return b; });
+      const pins = SEATS.map((q, k) => { const b = el('button', 'pin'); b.append(el('i', '', seatLetter(k)), el('span')); b.style.setProperty('--c', q.color); b.onclick = () => pick(k); map.append(b); return b; });
+      const rows = SEATS.map((q, k) => { const b = el('button', 'seat'); b.append(el('i', '', seatLetter(k)), el('b'), el('span')); b.style.setProperty('--c', q.color); b.onclick = () => pick(k); list.append(b); return b; });
       let lost = false;
       const pick = (k: number) => { lost = false; if (s.seat === k) s.sit(-1); else s.sit(k); draw(); };
       s.onSeatLost = () => { lost = true; draw(); };
@@ -135,15 +135,16 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
         if (key === seen) return;
         seen = key;
         count.textContent = here > 1 ? t('roomHere', { n: here }) : t('roomAlone');
-        SEATS.forEach((q, k) => {
+        SEATS.forEach((_, k) => {
           const mine = s.seat === k, free = mine || s.free(k), p = who[k], text = mine ? s.name || t('you') : p ? p.name : free ? t('seatFree') : t('seatKept');
           for (const b of [pins[k], rows[k]]) { b.classList.toggle('mine', mine); b.classList.toggle('taken', !free); b.disabled = !free; }
-          // Quem se senta dá o nome à terra; na lista fica também o do sítio, para se saber onde é.
-          const land = landName(k, mine ? s.land : p?.land ?? '');
-          pins[k].lastElementChild!.textContent = rows[k].children[1].textContent = land;
-          rows[k].lastElementChild!.textContent = land === q.name ? text : `${text} · ${q.name}`;
+          // Os sítios são só letras; quem se senta é que dá o nome à terra.
+          const land = mine ? landName(k, s.land) : p ? landName(k, p.land) : '';
+          pins[k].lastElementChild!.textContent = land;
+          rows[k].children[1].textContent = land || text;
+          rows[k].lastElementChild!.textContent = land && text;
         });
-        land.placeholder = s.seat >= 0 ? SEATS[s.seat].name : t('yourLand');
+        land.placeholder = s.seat >= 0 ? landName(s.seat, '') : t('yourLand');
         dur.classList.toggle('hidden', !!run);
         const ready = s.seat >= 0;
         start.disabled = !ready;

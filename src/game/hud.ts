@@ -1,14 +1,14 @@
 import { RESOURCES, BUILDINGS, BuildingType, Resource, Stock } from '../sim/data';
 import { Game, PlaceError } from '../sim/game';
 import { pathDone, taskProgress, type Task } from '../sim/goals';
-import { clock, getLang, setLang, t, tk } from '../i18n';
+import { clock, landName, getLang, setLang, t, tk } from '../i18n';
 import { RES_ICON, UI } from './icons';
 import { advise, maker, stuck, supply, type Cause, type Fix, type Vars } from '../sim/advice';
 import { standing } from '../sim/war';
 import { DEALS, TRADE } from '../sim/trade';
 import { RIVAL, type Load } from '../sim/rivals';
 import { SCORE_CAP, SCORE_KINDS, scoreOf } from '../sim/score';
-import { SEATS, landName } from '../sim/seats';
+import { SEATS } from '../sim/seats';
 import type { Player, Session } from '../net/session';
 
 export interface HudCallbacks {
