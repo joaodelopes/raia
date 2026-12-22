@@ -1,5 +1,5 @@
 // Fotografa os modelos do jogo para os cartões do menu (public/ui/<tipo>.webp, fundo transparente).
-// Uso: npx vite build && npx vite preview --port 4173, e noutra janela: node tools/miniaturas.mjs
+// Uso: npx vite build && npx vite preview --port 4173, e noutra janela: node tools/miniaturas.mjs [nomes]
 import { writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
@@ -71,6 +71,15 @@ const pics = await page.evaluate(async () => {
     for (const d of base) d.dispose();
     m.dispose();
   }
+  // Estrada: um cruzamento de calçada.
+  const { tiles, grid } = window.raia.roads, road = [], key = (i, j) => (i + 2048) * 4096 + j + 2048;
+  const cross = new tiles.constructor(scene, new grid.constructor({ x: 0, z: 0, rot: 0 }), tiles.mats, () => 0.08, () => true, m => { m.layerMask = MASK; road.push(m); });
+  cross.set(new Set([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(q => key(...q))));
+  cross.flush();
+  const soil = cake(0, 3.2, 11.5, 11.5);
+  frame([...road, ...soil], -1.05, 0.95, 1.35, -2.3);
+  out.estrada = await cutout();
+  for (const m of [...road, ...soil]) m.dispose();
   scene.clipPlane = null;
   // Castelo: as três fases. Muralha: só o que está à volta de uma porta.
   const { castelo, muralha } = towns[0].stages, g = towns[0].gates[0];
@@ -93,6 +102,7 @@ const pics = await page.evaluate(async () => {
   await group('muralha', muralha, (x, z) => Math.hypot(x - g.x, z - g.z) < 19, Math.atan2(g.oz, g.ox) + 0.5, 1.25);
   return out;
 });
-for (const [k, v] of Object.entries(pics)) writeFileSync(new URL(`../public/ui/${k}.webp`, import.meta.url), Buffer.from(v, 'base64'));
-console.log(Object.keys(pics).join(' '));
+const only = process.argv.slice(2); // sem nomes, grava todas
+for (const [k, v] of Object.entries(pics)) if (!only.length || only.includes(k)) writeFileSync(new URL(`../public/ui/${k}.webp`, import.meta.url), Buffer.from(v, 'base64'));
+console.log((only.length ? only : Object.keys(pics)).join(' '));
 await browser.close();

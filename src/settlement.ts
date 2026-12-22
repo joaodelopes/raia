@@ -5,6 +5,7 @@ import { Builder, C, v, RGB, tag } from './builder';
 import { Terrain } from './terrain';
 import { HouseKit, HouseInstance, FORT } from './models';
 import { Rng } from './noise';
+import { CELL, Grid } from './sim/grid';
 import { townProps, PropHouse } from './townprops';
 
 export interface SettlementDef {
@@ -124,12 +125,47 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
   const axisAngle = Math.atan2(az, ax);
   const yaw = -axisAngle; // convenção de rotação do Babylon (y para cima)
 
+  // Casa da Câmara: o sítio mais plano dentro das muralhas, perto do meio e com largueza à volta.
+  const castleR = def.castleAtHighEnd ? 34 : 26;
+  const cxC = sx + ax * 6, czC = sz + az * 6;
+  const hall = { x: cx, z: cz, rot: Math.atan2(-ax, -az) };
+  let best = Infinity;
+  for (let dx = -120; dx <= 120; dx += 6) for (let dz = -120; dz <= 120; dz += 6) {
+    const x = cx + dx, z = cz + dz;
+    if (!inside(x, z, 34) || Math.hypot(x - cxC, z - czC) < castleR + 42) continue;
+    let s = 0;
+    for (let a = 0; a < 8; a++) for (const r of [8, 16]) s += Math.abs(plan.heightAt(x + Math.cos(a * 0.785) * r, z + Math.sin(a * 0.785) * r) - plan.heightAt(x, z));
+    s = s / 16 + Math.hypot(dx, dz) * 0.03;
+    if (s < best) { best = s; hall.x = x; hall.z = z; }
+  }
+  // Marvão tem mais uma porta na ponta da vila: a rua do meio atravessa-a toda.
+  const staged = !!def.empty && !!fort;
+  const gateAngles = [axisAngle + 0.5, axisAngle - 0.9, ...(staged ? [axisAngle] : [])];
+  const isGate = (i: number) => {
+    const a = Math.PI * 2 * ((i + 0.5) / N);
+    return gateAngles.some(g => Math.abs(Math.atan2(Math.sin(a - g), Math.cos(a - g))) < 0.08);
+  };
+  if (staged) {
+    // Tudo no mesmo xadrez: a Câmara no eixo do castelo, e cada porta de frente para uma rua da grelha.
+    const off = (hall.x - cxC) * -az + (hall.z - czC) * ax;
+    if (Math.abs(off) < 14) { hall.x += off * az; hall.z -= off * ax; }
+    const grid = new Grid(hall);
+    for (let i = 0; i < N; i++) {
+      if (!isGate(i)) continue;
+      const p = poly[i], q = poly[(i + 1) % N], [px, pz] = grid.local(p.x, p.z), [qx, qz] = grid.local(q.x, q.z);
+      const mx = (px + qx) / 2, mz = (pz + qz) / 2, snap = (v: number) => Math.round(v / CELL) * CELL, half = Math.hypot(qx - px, qz - pz) / 2;
+      const wide = Math.abs(qx - px) > Math.abs(qz - pz); // o lanço corre mais ao longo de x ou de z?
+      const s = Math.sign(wide ? qx - px : qz - pz) * half;
+      Object.assign(p, wide ? grid.world(snap(mx) - s, mz) : grid.world(mx, snap(mz) - s));
+      Object.assign(q, wide ? grid.world(snap(mx) + s, mz) : grid.world(mx, snap(mz) + s));
+    }
+  }
+
   const b = new Builder();
   const ground = (x: number, z: number) => t.heightAt(x, z);
 
   // 3) Muralha com ameias e torreões; duas portas no lado oposto ao castelo.
   // Com os módulos do Blender: panos de 4 m em degraus a seguir o relevo, cubelos, torres e portas.
-  const staged = !!def.empty && !!fort;
   const F: (HouseInstance & { stage: string })[] = [];
   const flags: (FlagSpot & { stage: string })[] = [];
   /** Fase a que pertencem os módulos que se estão a pôr. */
@@ -164,8 +200,6 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
     panels(a, { x: mx - dx * 3, z: mz - dz * 3 }, rot, sy, sz);
     panels({ x: mx + dx * 3, z: mz + dz * 3 }, c, rot, sy, sz);
   };
-  // Marvão tem mais uma porta na ponta da vila: a rua do meio atravessa-a toda.
-  const gateAngles = [axisAngle + 0.5, axisAngle - 0.9, ...(staged ? [axisAngle] : [])];
   const gates: Gate[] = [];
   const gateOf = (a: { x: number; z: number }, c: { x: number; z: number }, ox: number, oz: number): Gate => {
     const x = (a.x + c.x) / 2, z = (a.z + c.z) / 2, l = Math.hypot(c.x - a.x, c.z - a.z) || 1;
@@ -174,27 +208,24 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
   };
   for (let i = 0; i < N; i++) {
     const a = poly[i], c = poly[(i + 1) % N];
-    const segA = Math.atan2((a.z + c.z) / 2 - sz, (a.x + c.x) / 2 - sx);
-    const isGate = gateAngles.some(g => Math.abs(Math.atan2(Math.sin(segA - g), Math.cos(segA - g))) < 0.08);
-    if (isGate) gates.push(gateOf(a, c, sx, sz));
+    const gate = isGate(i);
+    if (gate) gates.push(gateOf(a, c, sx, sz));
     stage = `muralha${Math.floor((i * SECTIONS) / N)}`;
     if (fort) {
-      fortWall(a, c, sx, sz, 7.5, 2.4, isGate);
+      fortWall(a, c, sx, sz, 7.5, 2.4, gate);
       if (i % 3 === 0) { // cubelos, como em Marvão
         put(FORT.cubelo, a.x, a.z, 0, 1, 1, 1, 3);
         if (i % 2 === 0) flagOn(8.6, 1.35, false);
       }
-      if (isGate) for (const p of [a, c]) put(FORT.torre, p.x, p.z, faceOut(a, c, sx, sz), 1, 1, 1, 3), flagOn(10.6, 1.5, true);
+      if (gate) for (const p of [a, c]) put(FORT.torre, p.x, p.z, faceOut(a, c, sx, sz), 1, 1, 1, 3), flagOn(10.6, 1.5, true);
       continue;
     }
-    wallSegment(b, ground, a, c, 7.5, 2.4, isGate);
+    wallSegment(b, ground, a, c, 7.5, 2.4, gate);
     if (i % 3 === 0) roundTower(b, ground, a.x, a.z, 6.5, 10.5); // cubelos semicirculares, como em Marvão
-    if (isGate) { tower(b, ground, a.x, a.z, 6.5, 12, C.granito); tower(b, ground, c.x, c.z, 6.5, 12, C.granito); }
+    if (gate) { tower(b, ground, a.x, a.z, 6.5, 12, C.granito); tower(b, ground, c.x, c.z, 6.5, 12, C.granito); }
   }
 
   // 4) Castelo no cume: cerca com torres, torre de menagem quadrada e cisterna.
-  const castleR = def.castleAtHighEnd ? 34 : 26;
-  const cxC = sx + ax * 6, czC = sz + az * 6;
   const cw = castleR * 1.6, cd = castleR * 1.1;
   const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => {
     const lx = (i * cw) / 2, lz = (j * cd) / 2;
@@ -325,18 +356,6 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
     }
   }
 
-  // Casa da Câmara: o sítio mais plano dentro das muralhas, perto do meio e com largueza à volta.
-  const hall = { x: cx, z: cz, rot: Math.atan2(-ax, -az) };
-  let best = Infinity;
-  for (let dx = -120; dx <= 120; dx += 6) for (let dz = -120; dz <= 120; dz += 6) {
-    const x = cx + dx, z = cz + dz;
-    if (!inside(x, z, 34) || Math.hypot(x - cxC, z - czC) < castleR + 42) continue;
-    let s = 0;
-    for (let a = 0; a < 8; a++) for (const r of [8, 16]) s += Math.abs(plan.heightAt(x + Math.cos(a * 0.785) * r, z + Math.sin(a * 0.785) * r) - plan.heightAt(x, z));
-    s = s / 16 + Math.hypot(dx, dz) * 0.03;
-    if (s < best) { best = s; hall.x = x; hall.z = z; }
-  }
-
   // Fases das obras: cada uma com a sua malha, que sobe do chão quando é construída.
   const stages: Settlement['stages'] = { castelo: [], muralha: [] };
   if (staged) for (const [type, n] of [['castelo', 3], ['muralha', SECTIONS]] as const) for (let k = 0; k < n; k++) {
@@ -381,6 +400,22 @@ export function buildSettlement(scene: Scene, t: Terrain, def: SettlementDef, ki
   const fortMesh = fort && !staged ? fort.build(`forte_${def.id}`, scene, F) : undefined;
   const landmarks = edif && E.length && !staged ? edif.build(`marcos_${def.id}`, scene, E) : undefined;
   return { def, center: v(cx, ground(cx, cz), cz), summit, radius, mesh, housesNear, housesFar, wall: poly, fort: fortMesh, landmarks, streets, streetW, gates: gates.length ? gates : [gateOf(poly[0], poly[1], sx, sz)], castleGate: gateOf(corners[1], corners[2], cxC, czC), castle: { x: cxC, z: czC, hx: cw / 2, hz: cd / 2, ax, az }, hall, stages, flags: staged ? [] : flags, outer };
+}
+
+/** Distância (m) à linha da muralha de uma vila. */
+export function wallDistance(s: Settlement, x: number, z: number): number {
+  let d = Infinity;
+  for (let i = 0, j = s.wall.length - 1; i < s.wall.length; j = i++) {
+    const a = s.wall[i], b = s.wall[j], dx = b.x - a.x, dz = b.z - a.z;
+    const u = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
+    d = Math.min(d, Math.hypot(x - a.x - u * dx, z - a.z - u * dz));
+  }
+  return d;
+}
+/** Distância (m) à cerca do castelo (0 lá dentro). */
+export function castleDistance(s: Settlement, x: number, z: number): number {
+  const c = s.castle, dx = x - c.x, dz = z - c.z;
+  return Math.hypot(Math.max(0, Math.abs(dx * c.ax + dz * c.az) - c.hx), Math.max(0, Math.abs(dz * c.ax - dx * c.az) - c.hz));
 }
 
 type G = (x: number, z: number) => number;

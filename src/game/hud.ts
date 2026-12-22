@@ -12,6 +12,8 @@ export interface HudCallbacks {
   onPause(id: number): void;
   onSpeed(speed: number): void;
   onNewGame(): void;
+  onRoad(mode: 'make' | 'erase'): void;
+  onTurn(): void;
   onRotate(dir: number): void;
   onZoom(f: number): void;
   onHome(): void;
@@ -45,7 +47,7 @@ const button = (cls: string, label: string, onclick: () => void, svg?: string, t
   b.onclick = onclick;
   return b;
 };
-const thumb = (type: BuildingType, cls: string) => {
+const thumb = (type: BuildingType | 'estrada', cls: string) => {
   const e = el('img', cls);
   e.src = `${import.meta.env.BASE_URL}ui/${type}.webp`; e.alt = ''; e.draggable = false;
   return e;
@@ -158,6 +160,13 @@ export class Hud {
       card.onpointerleave = () => this.tip.classList.add('hidden');
       this.cards.append(card);
     }
+    if (TABS[this.tab][0] === 'vila') {
+      // A estrada não é um edifício: abre a ferramenta de desenhar no chão.
+      const card = el('button', 'card road'), free = el('span', 'cost'); free.append(el('small', '', t('free')));
+      card.append(thumb('estrada', 'pic'), el('span', 'name', t('road')), free);
+      card.onclick = () => { if (!wide()) this.toggleMenu(false); this.cb.onRoad('make'); };
+      this.cards.append(card);
+    }
     this.dock.replaceChildren(tabs, this.cards);
   }
 
@@ -212,8 +221,22 @@ export class Hud {
     const text = el('div', 'text'); text.append(el('h3', '', this.label(type)), msg);
     const ok = button('primary', t('build'), () => this.cb.onConfirm(), UI.check); ok.disabled = err !== null;
     this.placeBar.replaceChildren(thumb(type, 'pic'), text);
+    if (!def.stages) this.placeBar.append(button('ghost', t('turn'), () => this.cb.onTurn(), UI.rotR));
     if (!mouse || def.stages) this.placeBar.append(ok);
     this.placeBar.append(button('ghost', t('cancel'), () => this.cb.onCancel(), UI.close));
+  }
+
+  /** Barra da ferramenta de estradas: fazer ou apagar. */
+  roadBar(mode: 'make' | 'erase', err?: PlaceError | null) {
+    const touch = matchMedia('(pointer: coarse)').matches;
+    this.root.classList.add('building');
+    this.placeBar.classList.remove('hidden');
+    this.tip.classList.add('hidden');
+    const msg = el('p', err ? 'bad' : '', err ? tk('e_' + err) : mode === 'erase' ? t('eraseHint') : t(touch ? 'roadHintTouch' : 'roadHint'));
+    const text = el('div', 'text'); text.append(el('h3', '', t('road')), msg);
+    const seg = el('div', 'seg');
+    for (const [m, svg, name] of [['make', UI.road, 'roadMake'], ['erase', UI.trash, 'roadErase']] as const) seg.append(button(m === mode ? 'on' : '', t(name), () => { if (m !== mode) this.cb.onRoad(m); }, svg));
+    this.placeBar.replaceChildren(thumb('estrada', 'pic'), text, seg, button('ghost', t('done'), () => this.cb.onCancel(), UI.check));
   }
 
   /** Nome do edifício; nas obras por fases, com a fase que vem a seguir. */
@@ -337,7 +360,7 @@ export class Hud {
 
   private controls() {
     const c = el('div', 'controls'), touch = matchMedia('(pointer: coarse)').matches;
-    for (const k of touch ? ['tPan', 'tZoom', 'tTap'] : ['cPan', 'cZoom', 'cRot', 'cKeys']) { const [a, b] = tk(k).split('|'), r = el('div'); r.append(el('b', '', a), el('span', '', b)); c.append(r); }
+    for (const k of touch ? ['tPan', 'tZoom', 'tTap', 'tRoad'] : ['cPan', 'cZoom', 'cRot', 'cKeys', 'cTurn', 'cRoad']) { const [a, b] = tk(k).split('|'), r = el('div'); r.append(el('b', '', a), el('span', '', b)); c.append(r); }
     return c;
   }
 
@@ -392,7 +415,7 @@ export class Hud {
 
     // Cartões: esbatidos sem materiais, com a fase das obras e o que o objetivo pede agora.
     const goal = GOALS[s.goal], wanted = new Set(goal?.tasks.filter(k => k.kind === 'build' && taskProgress(k, g) < k.n).map(k => (k as { type: BuildingType }).type));
-    this.cards.querySelectorAll<HTMLButtonElement>('.card').forEach(c => {
+    this.cards.querySelectorAll<HTMLButtonElement>('.card[data-type]').forEach(c => {
       const type = c.dataset.type as BuildingType, def = BUILDINGS[type], n = g.count(type, false);
       c.classList.toggle('poor', !g.affordable(def.cost));
       c.classList.toggle('want', wanted.has(type));

@@ -36,6 +36,7 @@ export const UI = {
   chevron: line('m6 9 6 6 6-6'),
   arrow: line('M4 12h15M13 6l6 6-6 6'),
   warn: line('M12 4 2.5 20h19ZM12 10v4.5M12 17.3v.2'),
+  road: line('M7 21 9.5 3M17 21 14.5 3M12 4.5v2.5M12 10.5v3M12 17v3'),
   mouse: line('M12 3a6 6 0 0 0-6 6v6a6 6 0 0 0 12 0V9a6 6 0 0 0-6-6ZM12 3v7M6 10h12'),
   pause: svg('<rect x="6" y="5" width="4" height="14" rx="1.3" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1.3" fill="currentColor"/>'),
   play: svg('<path d="M7.5 5.2v13.6c0 .8.9 1.3 1.6.8l10-6.8c.6-.4.6-1.2 0-1.6l-10-6.8c-.7-.5-1.6 0-1.6.8Z" fill="currentColor"/>')

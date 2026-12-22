@@ -103,7 +103,7 @@
     .sheet .head { display: flex; justify-content: space-between; align-items: center; } .steps { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 9px; }
     .steps li { counter-increment: s; display: grid; grid-template-columns: 28px 1fr; align-items: center; gap: 11px; } .steps li::before { content: counter(s); width: 28px; height: 28px; border-radius: 50%; background: rgba(255,193,69,.2); color: var(--gold); display: grid; place-items: center; font-weight: 700; }
     .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .controls div { display: grid; padding: 8px 11px; border-radius: 11px; background: rgba(255,255,255,.07); } .controls span { color: var(--dim); font-size: 13px; }
-    .modal button.big { min-height: 50px; font-size: 17px; } .row { display: flex; justify-content: space-between; align-items: center; } .seg { display: flex; background: rgba(255,255,255,.08); border-radius: 12px; padding: 3px; } .modal .seg button { height: 34px; padding: 0 14px; } .modal .seg button.on { background: var(--ink); color: #20302a; }
+    .modal button.big { min-height: 50px; font-size: 17px; } .row { display: flex; justify-content: space-between; align-items: center; } .seg { display: flex; background: rgba(255,255,255,.08); border-radius: 12px; padding: 3px; } .modal .seg button, #gamehud .seg button { height: 34px; padding: 0 14px; } .modal .seg button.on, #gamehud .seg button.on { background: var(--ink); color: #20302a; }
     .credits { color: var(--dim); }
 
     @media (max-width: 1360px) { .top .bar:first-child { position: static; transform: none; margin-right: auto; } }
@@ -113,7 +113,7 @@
       .bar .group + .group { margin-left: 2px; padding-left: 2px; } #gamehud .raid { height: 27px; padding: 0 7px; margin: 0 2px; } #gamehud .top button.icon { width: 32px; height: 32px; }
       .goals { top: calc(var(--t) + 44px); width: 232px; } #gamehud .goals .head { padding: 7px 9px; gap: 8px; } .goals .head > .ic:first-child { width: 28px; height: 28px; border-radius: 9px; } .goals h2 { font-size: 14px; } .goals .body { padding: 0 9px 9px; gap: 5px; } .goals .body > p { font-size: 12px; } #gamehud .task { padding: 6px 8px; font-size: 13px; }
       .toasts { top: calc(var(--t) + 46px); } .toast { font-size: 13px; padding: 7px 13px; } .toast.gold { font-size: 14px; } .info { top: auto; bottom: calc(var(--b) + 62px); width: 250px; padding: 10px; right: calc(var(--r) + 54px); }
-      #gamehud .speed button, #gamehud button.icon { width: 40px; height: 40px; } .card .pic { width: 84px; height: 54px; } #gamehud .card { width: 100px; } .place .text { min-width: 120px; } .place .pic { width: 54px; height: 40px; }
+      #gamehud .speed button, #gamehud button.icon { width: 40px; height: 40px; } .card .pic { width: 84px; height: 54px; } #gamehud .card { width: 100px; } .place { padding: 6px 9px; gap: 9px; } .place .text { min-width: 110px; } .place p { font-size: 12px; } .place .pic { display: none; } #gamehud .place button { min-height: 38px; padding: 0 11px; }
       #gamehud .camctl button:nth-child(-n+2) { display: none; } .advice { padding: 7px 9px; font-size: 12px; } .sheet { padding: 16px 18px; gap: 10px; } .sheet .lead { font-size: 14px; }
     }
     @media (max-width: 899px) and (orientation: portrait) { .goals { top: calc(var(--t) + 84px); } .toasts { top: calc(var(--t) + 88px); width: calc(100vw - 20px); } .dock { width: calc(100vw - 20px); } .speed, .camctl { bottom: calc(var(--b) + 62px); } .place { flex-wrap: wrap; justify-content: center; } }

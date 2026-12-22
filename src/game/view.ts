@@ -13,6 +13,7 @@ import { hash2 } from '../noise';
 import { Animals, AnimalKind } from './animals';
 import { Workers } from './workers';
 import { Pads, type Pad, type Rect } from './pads';
+import { CELL } from '../sim/grid';
 import { idleMatrix, popScale, walkMatrix } from './motion';
 import { Puffs, ResourcePops, puffTexture } from './pops';
 
@@ -24,7 +25,7 @@ const TUNICS: [number, number, number][] = [
 ];
 /** Bichos à volta de cada edifício pronto: espécie, quantos, raio do pasto, distância ao edifício. */
 const HERDS: Partial<Record<BuildingType, [AnimalKind, number, number, number | [number, number]][]>> = {
-  quinta: [['ovelha', 7, 2.6, [-8.5, -16]], ['galinha', 5, 4, 9]],
+  quinta: [['ovelha', 7, 2.6, [-8.5, 16]], ['galinha', 5, 4, 9]],
   corticeiro: [['porco', 5, 8, 18]],
   padaria: [['galinha', 4, 3.5, 8]],
   casa: [['galinha', 3, 3, 8]],
@@ -32,14 +33,14 @@ const HERDS: Partial<Record<BuildingType, [AnimalKind, number, number, number | 
 };
 /** Anexos de cada edifício pronto (modelos do Blender): nome, posição local x, z e rotação. */
 const EXTRAS: Partial<Record<BuildingType, [string, number, number, number][]>> = {
-  quinta: [['horta', -7, 8.5, 0], ['curral', -7, -15.5, 0]],
+  quinta: [['horta', -7, 8.5, 0], ['curral', -7, 16.5, 0]],
   casa: [['horta', 0, 7.6, 0]]
 };
 /** Retângulo da seara da quinta (coordenadas locais). */
 const FIELD = { x0: 1.5, x1: 14.5, z0: -10, z1: 10 };
 /** Lado da porta de cada edifício que não a tem no meio da frente (−z local): [x, z, direção x, direção z]. */
 const DOORS: Partial<Record<BuildingType, [number, number, number, number]>> = {
-  igreja: [15.2, 0, 1, 0], quinta: [-6.5, -6, 0, -1]
+  igreja: [15.2, 0, 1, 0], quinta: [-6.5, -9.5, 0, -1]
 };
 /** Edifícios com lume aceso: fumo na chaminé quando trabalham (posição local da chaminé). */
 const SMOKE: Partial<Record<BuildingType, [number, number, number]>> = {
@@ -226,17 +227,20 @@ export class GameView {
     this.look.addReceiver(tufts);
   }
 
-  /** Mostra um modelo-fantasma para colocar edifícios. */
+  /** Mostra um modelo-fantasma para colocar edifícios, com o lote da grelha por baixo. */
   ghost(type: BuildingType): Mesh {
     const g = this.templates.get(type)!.clone(`fantasma_${type}`)!;
     g.makeGeometryUnique();
     g.setEnabled(true);
-    // Laje por baixo, para se ver o espaço que ocupa; tudo à frente do terreno e das árvores.
-    const b = this.yard(type);
-    const slab = MeshBuilder.CreateBox('laje', { width: b.hx * 2 + 1, depth: b.hz * 2 + 1, height: 0.7 }, this.scene);
+    // Laje do tamanho do lote; tudo à frente do terreno e das árvores.
+    const [w, d, ox, oz] = BUILDINGS[type].lot!;
+    const slab = MeshBuilder.CreateBox('laje', { width: w * CELL - 0.6, depth: d * CELL - 0.6, height: 0.5 }, this.scene);
     const mat = new StandardMaterial('laje', this.scene);
-    mat.disableLighting = true; mat.alpha = 0.75;
-    slab.position.set(b.cx, -0.35, b.cz); slab.parent = g; slab.material = mat;
+    mat.disableLighting = true; mat.alpha = 0.6;
+    // (o lote mede-se com a frente para −z; na igreja o modelo está um quarto de volta rodado)
+    const turned = !!BUILDINGS[type].turn;
+    slab.position.set(turned ? -oz : ox, -0.25, turned ? ox : oz); if (turned) slab.rotation.y = Math.PI / 2;
+    slab.parent = g; slab.material = mat;
     for (const m of [g, ...g.getChildMeshes()] as Mesh[]) { m.isPickable = false; m.renderingGroupId = 1; m.renderOverlay = true; }
     return g;
   }
@@ -284,21 +288,6 @@ export class GameView {
 
   /** Altura a que um edifício assenta (a do seu terreiro), para o fantasma de colocação. */
   seatBuilding(type: BuildingType, x: number, z: number, rot: number) { return this.padRects(type, x, z, rot).top; }
-
-  /**
-   * Rumo de um edifício: a porta vira-se para a rua mais próxima (ou para a Câmara); na encosta, o
-   * edifício fica atravessado, com a porta para o lado da rua ao longo da curva de nível.
-   */
-  facing(x: number, z: number) {
-    const g = this.terrain.gradAt(x, z), c = this.roads.nearest(x, z, 160) ?? this.game.hall;
-    const dx = c.x - x, dz = c.z - z, l = Math.hypot(dx, dz) || 1, s = Math.hypot(g.x, g.z);
-    const w = Math.min(1, s / 0.3);
-    // Direção da frente em chão plano (para a rua) e na encosta (curva de nível, no sentido da rua).
-    let tx = -g.z / (s || 1), tz = g.x / (s || 1);
-    if (tx * dx + tz * dz < 0) { tx = -tx; tz = -tz; }
-    const fx = (dx / l) * (1 - w) + tx * w, fz = (dz / l) * (1 - w) + tz * w;
-    return Math.atan2(-fx, -fz);
-  }
 
   /** Porta de um edifício no mundo (à beira do terreiro), para a rua lá chegar. */
   private door(type: BuildingType, x: number, z: number, rot: number): Door {
@@ -352,7 +341,8 @@ export class GameView {
         this.veg?.clearAround(b.x, b.z, BUILDINGS[b.type].footprint + 6);
         for (const q of e.pads) this.veg?.clearAround(q.x, q.z, this.pads.reach(q) - q.R * 0.35);
         if (b.type === 'quinta' && kitRef.edif) this.makeField(body);
-        if (b.type !== 'camara') this.roads.connect(b.id, this.door(b.type, b.x, b.z, b.rot), [pr.main, ...pr.extras]);
+        const lot = b.lot && this.game.grid.lot(b.type, ...b.lot);
+        if (lot && b.type !== 'camara') this.roads.connect(b.id, this.door(b.type, b.x, b.z, b.rot), lot.door);
         this.terrain.paint(b.x, b.z, BUILDINGS[b.type].footprint * 0.5 + 4, b.type === 'quinta' ? [0.5, 0.2, 0] : [0.15, 0.4, 0.03]);
       }
       // A obra sobe do chão.
@@ -417,6 +407,7 @@ export class GameView {
       this.workers.remove(id);
       this.roads.disconnect(id);
     }
+    this.roads.sync(this.game);
     this.pads.flush();
     this.pops.sync(realDt, cam?.radius ?? 300);
     this.syncFigures();
@@ -610,17 +601,10 @@ export class GameView {
     this.onStage?.(stage);
   }
 
-  /** Edifício sob um ponto do mapa (para selecionar com toque). */
+  /** Edifício sob um ponto do mapa (para selecionar com toque): o dono do lote, ou a obra ali ao pé. */
   buildingAt(x: number, z: number): number | null {
-    let best: number | null = null, bd = Infinity;
-    for (const b of this.game.s.buildings) {
-      const w = this.works.get(b.id);
-      if (w) { if (w.stage.spots.some(p => Math.hypot(p.x - x, p.z - z) < 5)) return b.id; continue; }
-      const r = BUILDINGS[b.type].footprint + 4;
-      const d = (b.x - x) ** 2 + (b.z - z) ** 2;
-      if (d < r * r && d < bd) { bd = d; best = b.id; }
-    }
-    return best;
+    for (const [id, w] of this.works) if (w.stage.spots.some(p => Math.hypot(p.x - x, p.z - z) < 5)) return id;
+    return this.game.ownerAt(x, z);
   }
 }
 

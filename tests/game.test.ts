@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { Game } from '../src/sim/game';
 import { BALANCE, BUILDINGS, type BuildingType, type Resource } from '../src/sim/data';
 import { GOALS, taskProgress } from '../src/sim/goals';
+import { CELL, HUB, SIDES, cellOf, frontCells, keyOf, lotCells } from '../src/sim/grid';
 
 const flat = { slope: () => 0, inBounds: () => true };
 const newGame = () => new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, flat);
@@ -28,19 +29,101 @@ describe('colocação', () => {
   });
   it('encaixa no sítio bom mais próximo', () => {
     const g = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { slope: x => (x < 200 ? 0.9 : 0.1), inBounds: () => true });
-    expect(g.findSpot('casa', 300, 10)).toEqual({ x: 300, z: 10 });
     const p = g.findSpot('casa', 170, 0)!;
-    expect(g.canPlace('casa', p.x, p.z)).toBeNull();
-    expect(Math.hypot(p.x - 170, p.z)).toBeLessThan(40);
+    expect(g.check(p)).toBeNull();
+    expect(p.i * CELL).toBeGreaterThan(185);
     expect(g.findSpot('casa', 100, 0, 40)).toBeNull();
     g.s.stock.madeira = 0; // sem materiais o sítio continua bom
-    expect(g.findSpot('casa', 300, 10)).toEqual({ x: 300, z: 10 });
+    expect(g.findSpot('casa', 300, 10)).toMatchObject({ i: 43, j: 1 });
   });
   it('desconta o custo ao colocar', () => {
     const g = newGame();
     const before = g.s.stock.madeira;
     g.place('lenhador', 100, 0);
     expect(g.s.stock.madeira).toBe(before - 2);
+  });
+});
+
+describe('grelha e ruas', () => {
+  const rich = (ground = flat, hall = { x: 0, z: 0, rot: 0 }) => { const g = new Game(hall, { x: 3000, z: 0 }, ground); Object.assign(g.s.stock, { madeira: 500, pedra: 500, moeda: 500 }); return g; };
+  const types: BuildingType[] = ['casa', 'lenhador', 'quinta', 'moinho', 'padaria', 'mercado', 'quartel', 'igreja', 'torre', 'casa', 'casa', 'casa'];
+
+  it('alinha tudo com a Câmara, mesmo com ela rodada', () => {
+    const g = rich(flat, { x: 2700, z: -500, rot: -0.69 });
+    types.forEach((t, n) => expect(typeof g.build(g.findSpot(t, 2700 + Math.cos(n * 2.4) * 90, -500 + Math.sin(n * 2.4) * 90, 200)!)).toBe('object'));
+    for (const b of g.s.buildings) {
+      const quarter = (b.rot + 0.69) / (Math.PI / 2);
+      expect(Math.abs(quarter - Math.round(quarter))).toBeLessThan(1e-6);
+    }
+    // Ninguém pisa o lote de outro, nem uma rua; e todas as portas têm caminho para a Câmara.
+    const seen = new Set<number>();
+    for (const b of g.s.buildings) {
+      for (const k of lotCells(g.grid.lot(b.type, ...b.lot!))) { expect(seen.has(k) || g.streets.has(k)).toBe(false); seen.add(k); }
+      const way = g.way(b.id);
+      expect(way[0]).toBe(HUB);
+      expect(way[way.length - 1]).toBe(keyOf(...g.grid.lot(b.type, ...b.lot!).door));
+      for (let n = 1; n < way.length; n++) {
+        const [i, j] = cellOf(way[n - 1]), [a, c] = cellOf(way[n]);
+        expect(Math.abs(i - a) + Math.abs(j - c)).toBe(1);
+      }
+    }
+  });
+  it('a porta fica no lado escolhido, e sem escolha vira-se para a rua', () => {
+    const g = rich();
+    for (let r = 0; r < 4; r++) {
+      const l = g.fit('casa', 100, 100, r);
+      expect(l.door).toEqual([l.i + SIDES[r][0] * 2, l.j + SIDES[r][1] * 2]);
+      expect(frontCells(l)).toContain(keyOf(...l.door));
+      expect(lotCells(l).length).toBe(9);
+    }
+    g.pave(g.roadPlan([0, -4], [0, -20]).cells);
+    const l = g.findSpot('casa', 16, -12 * CELL)!; // ao lado da rua: encosta-se e olha para ela
+    expect(l.door[0]).toBe(0);
+    expect(l.r).toBe(1);
+  });
+  it('desenha estradas a direito, com uma curva, e à volta dos edifícios', () => {
+    const g = rich();
+    expect(g.roadPlan([10, 10], [20, 10]).cells.length).toBe(11);
+    expect(g.roadPlan([10, 10], [20, 14]).cells.length).toBe(15);
+    g.build(g.fit('casa', 15 * CELL, 10 * CELL));
+    const p = g.roadPlan([10, 10], [20, 10]);
+    expect(p.ok).toBe(true);
+    expect(p.cells.some(k => g.ownerAt(...(Object.values(g.grid.center(...cellOf(k))) as [number, number])) !== null)).toBe(false);
+    expect(g.pave(p.cells)).toBeGreaterThan(0);
+    expect(g.pave(p.cells)).toBe(0);
+    expect(g.roadPlan([10, 10], [15, 10]).ok).toBe(false); // acaba dentro da casa
+  });
+  it('não apaga a rua de que um edifício precisa', () => {
+    const g = rich();
+    g.build(g.fit('casa', 20 * CELL, 0));
+    const way = g.way(g.s.buildings[1].id);
+    expect(g.unpave([way[way.length - 1]])).toBe('inUse');
+    expect(g.unpave([HUB])).toBe('fixed');
+    expect(g.unpave([keyOf(90, 90)])).toBe('none');
+    g.demolish(g.s.buildings[1].id);
+    expect(g.unpave(way)).toBeNull();
+    expect(g.s.streets.length).toBe(0);
+  });
+  it('uma estrada mais direta encurta o caminho', () => {
+    const walled = { ...flat, reserved: (x: number, z: number) => Math.abs(x - 10 * CELL) < 2 && z > -15 * CELL && z < 10 * CELL };
+    const g = rich(walled);
+    g.build(g.fit('casa', 14 * CELL, -4 * CELL, 0));
+    const id = g.s.buildings[1].id, long = g.way(id).length;
+    g.ground.reserved = undefined;
+    const h = rich(); h.build(h.fit('casa', 14 * CELL, -4 * CELL, 0));
+    expect(h.way(h.s.buildings[1].id).length).toBeLessThan(long);
+  });
+  it('passa um jogo gravado antes da grelha sem perder edifícios', () => {
+    const old = JSON.parse(rich().serialize());
+    old.version = 2; delete old.streets; delete old.buildings[0].lot;
+    old.buildings.push({ id: 50, type: 'casa', x: 60, z: 33, rot: 0.4, built: 1, progress: 0, working: false, workers: 0 }, { id: 51, type: 'quinta', x: 75, z: 40, rot: 2, built: 0.5, progress: 0, working: false, workers: 0 },
+      { id: 52, type: 'muralha', x: 200, z: 0, rot: 0, built: 1, progress: 0, working: false, workers: 0 });
+    const g = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, flat, old);
+    expect(g.s.version).toBe(3);
+    expect(g.s.buildings.map(b => b.id).sort((a, b) => a - b)).toEqual([1, 50, 51, 52]);
+    for (const id of [50, 51]) expect(g.way(id).length).toBeGreaterThan(1);
+    const again = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, flat, JSON.parse(g.serialize()));
+    expect(again.way(51)).toEqual(g.way(51));
   });
 });
 
@@ -138,7 +221,7 @@ describe('objetivos', () => {
     const put = (type: BuildingType) => {
       if (g.canPlace(type, 0, 0) === null && BUILDINGS[type].stages) return !!g.place(type, 0, 0);
       const p = g.findSpot(type, 60, 0, 500);
-      return !!p && typeof g.place(type, p.x, p.z) !== 'string';
+      return !!p && typeof g.build(p) !== 'string';
     };
     const log: string[] = [];
     let last = -1;

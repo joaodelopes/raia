@@ -3,6 +3,9 @@ import type { Terrain } from './terrain';
 import type { Settlement, Gate } from './settlement';
 import type { Look } from './look';
 import { insidePoly } from './vegetation';
+import { castleDistance, wallDistance } from './settlement';
+import { CELL as GRID, Grid, PLAZA, cellOf, findPath, keyOf, lotCells, type Cell } from './sim/grid';
+import { HALF, RoadTiles } from './roadtiles';
 import { tex, texQuality } from './textures';
 import { hash2 } from './noise';
 
@@ -25,57 +28,53 @@ export class Route {
   }
 }
 
-/** Quadrícula (m) das estradas locais e das estradas reais (que atravessam o mapa todo). */
+/** Quadrícula (m) das estradas reais que atravessam o mapa, longe da vila. */
 const CELL = 8, COARSE = 24;
-const TRUNK_W = 5.4, BRANCH_W = 4.6;
+const TRUNK_W = 5.4;
 /** Raio (m) à volta da Câmara onde as ruas são calcetadas. */
 const PAVED = 130;
+/** Até esta distância (m) da Câmara as estradas reais seguem a grelha da vila; mais longe seguem o relevo. */
+const GRID_REACH = 640;
 /** Altura (m) da estrada acima do chão. */
 const LIFT = 0.24;
 /** Do centro da Casa da Câmara ao fim dos degraus da porta (m). */
 const HALL_FRONT = 7;
 
-const keyOf = (x: number, z: number) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
+const near2 = (x: number, z: number) => `${Math.floor(x / 2)},${Math.floor(z / 2)}`;
+const nodeOf = (x: number, z: number) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
 
 /** Porta de um edifício: ponto no chão e direção para fora. */
-export interface Door { x: number; z: number; nx: number; nz: number; drawn?: boolean }
-/** Chão ocupado por um edifício ou anexo (as ruas passam ao lado). */
-export interface Plot { x: number; z: number; rot: number; hx: number; hz: number }
-/** Um ramo da rede: da Casa da Câmara à porta de um edifício (ou, com id negativo, a uma porta da vila). */
-interface Branch { id: number; door: Door; plots: Plot[]; cells: string[]; pts: P[]; meshes: Mesh[]; route: Route }
-
-const inPlot = (o: Plot, x: number, z: number, m: number) => {
-  const c = Math.cos(o.rot), s = Math.sin(o.rot), dx = x - o.x, dz = z - o.z;
-  return Math.abs(dx * c - dz * s) < o.hx + m && Math.abs(dx * s + dz * c) < o.hz + m;
-};
+export interface Door { x: number; z: number; nx: number; nz: number }
+/** Ligação da porta de um edifício ao meio da rua em frente. */
+interface Access { door: Door; street: P; mesh?: Mesh; key: string; route?: Route }
 interface Bridge { ax: number; az: number; bx: number; bz: number; hw: number; ya: number; yb: number; hump: number }
+/** O que a rede precisa de saber do jogo. */
+export interface StreetPlan { version: number; streets: Set<number>; way(id: number): number[] }
 
 /**
- * Rede de ruas e estradas. As estradas reais ligam as portas de Marvão a Castelo de Vide e a Castela, e
- * entram pela vila até à Casa da Câmara; cada edifício novo liga a sua porta à rua mais próxima, por onde
- * a encosta deixa. Ao pé da Câmara as ruas são de calçada, mais longe de terra batida. Os caminhos
- * procuram a subida mais suave e aproveitam as estradas que já existem, como numa rede a sério.
+ * Ruas e estradas. Na vila tudo segue a grelha, alinhada com a Câmara e o castelo: ruas a direito,
+ * esquinas em ângulo reto, calçada ao pé da Câmara e terra batida mais longe. As estradas reais saem
+ * pelas portas, seguem a grelha até sair do território e continuam pelo relevo até Castelo de Vide e Castela.
  */
 export class Roads {
   /** Estradas reais (linhas de pontos), para a gente e as sebes. */
   readonly trunks: P[][] = [];
-  private nodes = new Map<string, P>();
-  private trunkCells = new Set<string>();
+  readonly grid: Grid;
+  /** Quadrados de rua que já lá estão no começo do jogo. */
+  readonly streets: number[];
   private marks = new Set<string>();
-  private branches = new Map<number, Branch>();
+  private nodes = new Set<string>();
   private bridges: Bridge[] = [];
   private laid = new Set<Mesh>();
-  /** Que caminho desenhou cada quadrícula: os outros que passam por lá não a repetem. */
-  private drawn = new Map<string, number>();
+  private tiles: RoadTiles;
+  private doors = new Map<number, Access>();
+  private seen = -1;
   private mat: StandardMaterial;
   private stoneMat: StandardMaterial;
-  private paveMat: StandardMaterial;
   private home: Settlement;
-  private hub: Door;
-  /** Quadrículas da linha da muralha (as ruas só a passam nas portas) e do castelo. */
-  private walled = new Set<string>();
+  private hub: P;
   /** Muda sempre que a rede muda (a gente que passeia segue as ruas novas). */
-  version = 0;
+  get version() { return this.seen; }
   /** Chão com terreiros dos edifícios (posto pela vista do jogo). */
   ground: (x: number, z: number) => number;
   /** Por onde passa uma estrada nova (cortar árvores e muros). */
@@ -103,33 +102,53 @@ export class Roads {
     c.specularColor = Color3.Black();
     c.zOffset = -3;
     c.backFaceCulling = false;
-    this.paveMat = c;
 
-    const [mar, ...rest] = towns;
-    const h = mar.hall, nx = -Math.sin(h.rot), nz = -Math.cos(h.rot);
-    this.hub = { x: h.x + nx * HALL_FRONT, z: h.z + nz * HALL_FRONT, nx, nz };
-    const W = mar.wall;
-    for (let i = 0; i < W.length; i++) {
-      const a = W[i], b = W[(i + 1) % W.length], n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 2);
-      for (let k = 0; k <= n; k++) this.walled.add(keyOf(a.x + ((b.x - a.x) * k) / n, a.z + ((b.z - a.z) * k) / n));
+    const [mar, ...rest] = towns, h = mar.hall, G = this.grid = new Grid(h);
+    this.hub = { x: h.x - Math.sin(h.rot) * HALL_FRONT, z: h.z - Math.cos(h.rot) * HALL_FRONT };
+    this.tiles = new RoadTiles(scene, G, { paved: c, dirt: m }, (x, z) => this.heightAt(x, z) + LIFT,
+      (i, j) => { const p = G.center(i, j); return Math.hypot(p.x - this.hub.x, p.z - this.hub.z) < PAVED; }, q => look.addReceiver(q));
+
+    // Ruas de sempre: o largo da Câmara, uma rua a direito para cada porta e as estradas reais.
+    const net = new Set(PLAZA), hall = new Set(lotCells(G.lot('camara', 0, 0, 0)));
+    const height = (i: number, j: number) => { const p = G.center(i, j); return terrain.heightAt(p.x, p.z); };
+    const cost = (i: number, j: number) => {
+      const k = keyOf(i, j), { x, z } = G.center(i, j);
+      if (net.has(k)) return 0.35;
+      if (hall.has(k) || castleDistance(mar, x, z) < 9 || wallDistance(mar, x, z) < 7) return Infinity;
+      return terrain.water && terrain.water.distToWater(x, z) < 6 ? 12 : 1;
+    };
+    const ends = new Map<Gate, Cell>();
+    for (const g of mar.gates) {
+      const [gi, gj] = G.cellAt(g.x, g.z), [ox, oz] = G.local(G.x0 + g.ox, G.z0 + g.oz);
+      const [di, dj]: Cell = Math.abs(ox) > Math.abs(oz) ? [Math.sign(ox), 0] : [0, Math.sign(oz)];
+      const inside: Cell = [gi - di * 2, gj - dj * 2], path = findPath([0, -3], inside, { cost, height, turn: 9, margin: 14, min: 0.35 });
+      for (const q of path ?? []) net.add(keyOf(...q));
+      for (let k = -2; k <= 3; k++) net.add(keyOf(gi + di * k, gj + dj * k));
+      ends.set(g, [gi + di * 3, gj + dj * 3]);
     }
+    /** Estrada real pela grelha, da porta até ao sítio onde sai do território. */
+    const leave = (g: Gate, to: Gate | P) => {
+      const start = ends.get(g)!, from = G.center(...start), far = this.wide(from, 'ox' in to ? { x: to.x + to.ox * 7, z: to.z + to.oz * 7 } : to) ?? [];
+      const out = far.findIndex(p => Math.hypot(p.x - h.x, p.z - h.z) > GRID_REACH);
+      const path = out > 0 ? findPath(start, G.cellAt(far[out].x, far[out].z), { cost, height, turn: 5, margin: 40, stride: 3, min: 0.35 }) : null;
+      if (!path) { this.trunk(from, to, []); return; }
+      for (const q of path) net.add(keyOf(...q));
+      const line = path.filter((_, i) => i % 2 === 0 || i === path.length - 1).map(q => G.center(...q));
+      this.trunk(line[line.length - 1], to, line);
+    };
     const gA = this.gateToward(mar, rest[0]?.center ?? mar.center);
     const east = { x: terrain.xMax - 40, z: mar.summit.z - 400 };
     const gE = this.gateToward({ ...mar, gates: mar.gates.length > 1 ? mar.gates.filter(g => g !== gA) : mar.gates }, east);
     if (rest[0]) {
       const gB = this.gateToward(rest[0], mar.center);
-      this.trunk(gA, gB, gA, gB);
+      leave(gA, gB);
       const gW = rest[0].gates.find(g => g !== gB) ?? gB;
-      this.trunk(gW, { x: terrain.xMin + 40, z: rest[0].center.z + 250 }, gW);
+      this.trunk(gW, { x: terrain.xMin + 40, z: rest[0].center.z + 250 }, []);
     }
-    this.trunk(gE, east, gE);
-    this.square({ x: this.hub.x + nx * 6, z: this.hub.z + nz * 6 }, 11);
-    // Ruas direitas: da Câmara a cada porta da vila. Ficam para sempre, como as estradas reais.
-    mar.gates.forEach((g, i) => {
-      const id = -1 - i;
-      this.build(id, { x: g.x - g.ox * 3, z: g.z - g.oz * 3, nx: -g.ox, nz: -g.oz }, []);
-      for (const p of this.branches.get(id)?.route.pts ?? []) this.keep(p);
-    });
+    leave(gE, east);
+    this.streets = [...net];
+    this.tiles.set(net);
+    this.tiles.flush();
   }
 
   private gateToward(t: Settlement, p: P): Gate {
@@ -137,40 +156,17 @@ export class Roads {
     return [...t.gates].sort((a, b) => dist(a) - dist(b))[0];
   }
 
-  /** Há estrada (com uma folga de ~1,5 m) neste ponto? */
-  near(x: number, z: number) { return this.marks.has(`${Math.floor(x / 2)},${Math.floor(z / 2)}`); }
+  /** Há rua ou estrada (com uma pequena folga) neste ponto? */
+  near(x: number, z: number) { return this.tiles.has(keyOf(...this.grid.cellAt(x, z))) || this.marks.has(near2(x, z)); }
 
-  private keep(p: P) {
-    const k = keyOf(p.x, p.z);
-    if (!this.nodes.has(k)) this.nodes.set(k, p);
-    this.trunkCells.add(k);
-  }
-
-  /** Ponto da rede mais próximo, até r metros. */
-  nearest(x: number, z: number, r: number): P | null {
-    const n = Math.ceil(r / CELL);
-    let best: P | null = null, bd = r;
-    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
-      const p = this.nodes.get(keyOf(x + i * CELL, z + j * CELL)), d = p ? Math.hypot(p.x - x, p.z - z) : Infinity;
-      if (d < bd) { bd = d; best = p!; }
-    }
-    return best;
+  /** Há uma estrada real, das que não seguem a grelha, a menos de r metros? */
+  trail(x: number, z: number, r: number) {
+    for (let a = -r; a <= r; a += 2) for (let b = -r; b <= r; b += 2) if (a * a + b * b <= r * r && this.marks.has(near2(x + a, z + b))) return true;
+    return false;
   }
 
   /** Ruas da vila do jogador (da Câmara a cada edifício), para a gente passear. */
-  lines(): P[][] { return [...this.branches.values()].map(b => b.route.pts); }
-
-  /** Há uma estrada real a menos de r metros? (não se constrói em cima dela) */
-  trunkNear(x: number, z: number, r: number) {
-    const n = Math.ceil(r / CELL);
-    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
-      const k = keyOf(x + i * CELL, z + j * CELL);
-      if (!this.trunkCells.has(k)) continue;
-      const p = this.nodes.get(k)!;
-      if (Math.hypot(p.x - x, p.z - z) < r) return true;
-    }
-    return false;
-  }
+  lines(): P[][] { return [...this.doors.values()].flatMap(a => (a.route ? [a.route.pts] : [])); }
 
   /** Altura do piso: a do chão ou a do tabuleiro de uma ponte. */
   heightAt(x: number, z: number): number {
@@ -187,8 +183,9 @@ export class Roads {
 
   /** O chão mudou (obras de um edifício): assenta outra vez as estradas dentro deste círculo. */
   redrape(x: number, z: number, r: number) {
+    this.tiles.touch(x, z, r);
+    this.tiles.flush();
     for (const m of this.laid) {
-      if (m.isDisposed()) { this.laid.delete(m); continue; }
       const s = m.getBoundingInfo().boundingSphere;
       if (Math.hypot(s.centerWorld.x - x, s.centerWorld.z - z) > s.radiusWorld + r) continue;
       const pos = m.getVerticesData('position')!;
@@ -202,130 +199,86 @@ export class Roads {
     }
   }
 
-  route(id: number) { return this.branches.get(id)?.route; }
+  route(id: number) { return this.doors.get(id)?.route; }
 
-  /** Liga a porta de um edifício à rede. As ruas que passavam por cima do chão que ele ocupa são refeitas à volta. */
-  connect(id: number, door: Door, plots: Plot[]) {
+  /** Liga a porta de um edifício ao quadrado de rua que tem em frente. */
+  connect(id: number, door: Door, cell: Cell) {
     this.disconnect(id);
-    const onTop = [...this.branches.values()].filter(b => b.id > 0 && b.route.pts.some(p => {
-      const k = keyOf(p.x, p.z);
-      return !this.trunkCells.has(k) && plots.some(o => inPlot(o, p.x, p.z, 2));
-    }));
-    for (const b of onTop) this.disconnect(b.id);
-    this.build(id, door, plots);
-    for (const b of onTop) this.build(b.id, b.door, b.plots);
+    // Da porta a direito até ao eixo da rua.
+    const c = this.grid.center(...cell), d = (c.x - door.x) * door.nx + (c.z - door.z) * door.nz;
+    this.doors.set(id, { door, street: { x: door.x + door.nx * d, z: door.z + door.nz * d }, key: '' });
+    this.seen = -1;
   }
 
   disconnect(id: number) {
-    const b = this.branches.get(id);
-    if (!b) return;
-    this.version++;
-    this.branches.delete(id);
-    b.door.drawn = false;
-    for (const m of b.meshes) m.dispose();
-    // As quadrículas que outro caminho também usa ficam; as outras voltam a ser campo.
-    const used = new Set([...this.branches.values()].flatMap(o => o.cells));
-    for (const k of b.cells) if (!used.has(k) && !this.trunkCells.has(k)) this.nodes.delete(k);
-    // Os troços partilhados que este caminho tinha desenhado passam para os que ficam.
-    for (const k of b.cells) if (this.drawn.get(k) === id) this.drawn.delete(k);
-    for (const o of this.branches.values()) this.draw(o);
+    const a = this.doors.get(id);
+    if (!a) return;
+    a.mesh?.dispose();
+    if (a.mesh) this.laid.delete(a.mesh);
+    this.doors.delete(id);
   }
 
-  /** Desenha os troços deste caminho que ainda ninguém desenhou, com um pouco de sobreposição nos entroncamentos. */
-  private draw(b: Branch) {
-    const n = b.pts.length, last = n - 1;
-    const missing = (i: number) => i < last && !this.trunkCells.has(b.cells[i]) && !this.drawn.has(b.cells[i]);
-    const need = b.pts.map((_, i) => (i === last ? !b.door.drawn : i > 0 && missing(i)));
-    b.door.drawn = true;
-    for (let i = 0; i < n; i++) {
-      if (!need[i]) continue;
-      let j = i;
-      while (j + 1 < n && need[j + 1]) j++;
-      for (let k = i; k <= j && k < last; k++) this.drawn.set(b.cells[k], b.id);
-      const run = b.pts.slice(Math.max(0, i - 1), Math.min(n, j + 2));
-      if (run.length > 1) b.meshes.push(...this.lay(catmull(run, 2.5), BRANCH_W, `estrada_${b.id}`, j === last && b.id > 0));
-      i = j;
+  /** Acerta as ruas com o estado do jogo. */
+  sync(plan: StreetPlan) {
+    if (plan.version === this.seen) return;
+    this.seen = plan.version;
+    for (const k of this.tiles.set(plan.streets)) { const p = this.grid.center(...cellOf(k)); this.onPath?.(p.x, p.z, GRID * 0.8); }
+    this.tiles.flush();
+    for (const [id, a] of this.doors) {
+      const way = plan.way(id), key = way.join();
+      if (key === a.key) continue;
+      a.key = key;
+      a.route = way.length ? new Route(bends([this.hub, ...way.map(k => this.grid.center(...cellOf(k))), a.street, a.door])) : undefined;
+      if (a.mesh || !way.length) continue;
+      // Entrada: um carreiro da beira da rua à porta.
+      const d = Math.hypot(a.street.x - a.door.x, a.street.z - a.door.z), n = Math.max(2, Math.ceil(d - HALF)), e = Math.max(0.5, d - HALF + 0.35);
+      const line = Array.from({ length: n + 1 }, (_, i) => ({ x: a.door.x + (a.door.nx * e * (n - i)) / n, z: a.door.z + (a.door.nz * e * (n - i)) / n }));
+      [a.mesh] = this.lay(line, 2.6, `entrada_${id}`, true);
     }
   }
 
-  private build(id: number, door: Door, plots: Plot[]) {
-    this.version++;
-    const h = this.hub, C = this.home.castle;
-    const hall: Plot = { x: this.home.hall.x, z: this.home.hall.z, rot: this.home.hall.rot, hx: 10, hz: HALL_FRONT - 1 };
-    const keep: Plot = { x: C.x, z: C.z, rot: -Math.atan2(C.az, C.ax), hx: C.hx + 4, hz: C.hz + 4 };
-    const solid = [...plots, hall, keep, ...[...this.branches.values()].flatMap(b => b.plots)];
-    const cost = (free: boolean) => (px: number, pz: number) => {
-      const k = keyOf(px, pz);
-      if (this.nodes.has(k)) return 0.3;
-      if (this.walled.has(k)) return Infinity;
-      for (const o of solid) if (inPlot(o, px, pz, free ? 0 : 3.5)) return Infinity;
-      return this.terrain.water && this.terrain.water.distToWater(px, pz) < 3 ? 15 : 1;
-    };
-    const from = [{ x: h.x + h.nx * 6, z: h.z + h.nz * 6, g: 0 }], goal = { x: door.x + door.nx * 6, z: door.z + door.nz * 6 };
-    const found = this.search(from, goal, CELL, 260, cost(false), 0.3, CELL * 0.9) ?? this.search(from, goal, CELL, 900, cost(true), 0.3, CELL * 1.5);
-    if (!found) return;
-    // Posições: as das quadrículas que já são estrada ficam; as novas alisam-se entre elas.
-    const cells = found.path.map(p => keyOf(p.x, p.z));
-    const fixed = cells.map(k => this.nodes.has(k));
-    const pts = found.path.map((p, i) => {
-      const n = this.nodes.get(cells[i]);
-      if (n) return { ...n };
-      const jx = (hash2(Math.round(p.x), Math.round(p.z), 401) - 0.5) * 3, jz = (hash2(Math.round(p.x), Math.round(p.z), 402) - 0.5) * 3;
-      return { x: p.x + jx, z: p.z + jz };
-    });
-    if (!fixed[0]) { pts[0] = { x: from[0].x, z: from[0].z }; fixed[0] = true; }
-    // Entra a direito na porta de casa.
-    const end = pts.length - 1;
-    if (!fixed[end]) { pts[end] = { ...goal }; fixed[end] = true; }
-    cells.push(keyOf(door.x + door.nx * 1.5, door.z + door.nz * 1.5));
-    pts.push({ x: door.x, z: door.z });
-    fixed.push(true);
-    relax(pts, fixed, 5);
-    for (let i = 0; i <= end; i++) if (!this.nodes.has(cells[i])) this.nodes.set(cells[i], pts[i]);
-    const route = new Route(catmull([{ x: h.x, z: h.z }, ...pts], 3));
-    const branch: Branch = { id, door, plots, cells: cells.slice(0, end + 1), pts, meshes: [], route };
-    this.branches.set(id, branch);
-    this.draw(branch);
+  /** Traçado largo pelo relevo entre dois pontos, por fora das muralhas. */
+  private wide(A: P, B: P): P[] | null {
+    const water = this.terrain.water;
+    const wall = (x: number, z: number) => this.towns.some(t => Math.hypot(x - t.center.x, z - t.center.z) < t.radius + 60 && insidePoly(t.wall, x, z, 24));
+    return this.search([{ ...A, g: 0 }], B, COARSE, 1500, (x, z) => {
+      if (Math.hypot(x - A.x, z - A.z) > 40 && Math.hypot(x - B.x, z - B.z) > 40 && wall(x, z)) return Infinity;
+      return 1 + (water && water.distToWater(x, z) < 12 ? 7 : 0) + (this.nodes.has(nodeOf(x, z)) ? -0.5 : 0);
+    }, 0.5, COARSE)?.path ?? null;
   }
 
-  /** Estrada real entre dois pontos: traçado largo pelo relevo, afinado perto das portas para não bater nas casas. */
-  private trunk(a: P, b: P, ga?: Gate, gb?: Gate) {
+  /**
+   * Estrada real pelo relevo. `a` é uma porta ou o ponto onde a estrada deixa a grelha (e então `before` é
+   * a parte que já vem de trás); `b` é uma porta de outra vila ou a beira do mapa.
+   */
+  private trunk(a: Gate | P, b: Gate | P, before: P[]) {
+    const ga = 'ox' in a ? a : undefined, gb = 'ox' in b ? b : undefined;
     const A = ga ? { x: ga.x + ga.ox * 7, z: ga.z + ga.oz * 7 } : a, B = gb ? { x: gb.x + gb.ox * 7, z: gb.z + gb.oz * 7 } : b;
-    const water = this.terrain.water;
-    const houses = this.towns.flatMap(t => t.outer);
-    const wallM = (x: number, z: number, m: number) => this.towns.some(t => Math.hypot(x - t.center.x, z - t.center.z) < t.radius + 60 && insidePoly(t.wall, x, z, m));
-    const far = this.search([{ ...A, g: 0 }], B, COARSE, 1500, (x, z) => {
-      if (Math.hypot(x - A.x, z - A.z) > 40 && Math.hypot(x - B.x, z - B.z) > 40 && wallM(x, z, 24)) return Infinity;
-      return 1 + (water && water.distToWater(x, z) < 12 ? 7 : 0) + (this.nodes.has(keyOf(x, z)) ? -0.5 : 0);
-    }, 0.5, COARSE);
-    if (!far) return;
+    const water = this.terrain.water, houses = this.towns.flatMap(t => t.outer);
+    let pts = this.wide(A, B);
+    if (!pts) return;
+    // Perto das portas, um traçado mais fino, para não bater nas casas.
     const fineCost = (x: number, z: number) => {
-      if (wallM(x, z, 5)) return Infinity;
+      if (this.towns.some(t => Math.hypot(x - t.center.x, z - t.center.z) < t.radius + 60 && insidePoly(t.wall, x, z, 5))) return Infinity;
       for (const o of houses) if ((o.x - x) ** 2 + (o.z - z) ** 2 < 100) return Infinity;
-      return this.nodes.has(keyOf(x, z)) ? 0.6 : 1 + (water && water.distToWater(x, z) < 4 ? 12 : 0);
+      return this.nodes.has(nodeOf(x, z)) ? 0.6 : 1 + (water && water.distToWater(x, z) < 4 ? 12 : 0);
     };
-    let pts: P[] = far.path;
     if (gb) {
       const i = pts.findIndex(p => Math.hypot(p.x - B.x, p.z - B.z) < 520);
       const f = i > 1 && this.search([{ ...pts[i], g: 0 }], B, CELL, 200, fineCost, 0.6, CELL);
       if (f) pts = [...pts.slice(0, i), ...f.path, B];
+      pts = [...pts, { x: gb.x + gb.ox * 3, z: gb.z + gb.oz * 3 }, { x: gb.x - gb.ox * 3, z: gb.z - gb.oz * 3 }];
     }
     if (ga) {
       const i = pts.findIndex(p => Math.hypot(p.x - A.x, p.z - A.z) > 420);
       const f = i > 1 && this.search([{ ...A, g: 0 }], pts[i], CELL, 200, fineCost, 0.6, CELL);
       if (f) pts = [A, ...f.path, ...pts.slice(i + 1)];
-    }
-    // A estrada entra pela porta dentro.
-    if (ga) pts = [{ x: ga.x - ga.ox * 3, z: ga.z - ga.oz * 3 }, { x: ga.x + ga.ox * 3, z: ga.z + ga.oz * 3 }, ...pts];
-    if (gb) pts = [...pts, { x: gb.x + gb.ox * 3, z: gb.z + gb.oz * 3 }, { x: gb.x - gb.ox * 3, z: gb.z - gb.oz * 3 }];
-    relax(pts, pts.map((_, i) => i < 2 || i > pts.length - 3), 4);
+      pts = [{ x: ga.x - ga.ox * 3, z: ga.z - ga.oz * 3 }, { x: ga.x + ga.ox * 3, z: ga.z + ga.oz * 3 }, ...pts];
+    } else pts = [A, ...pts.slice(1)];
+    relax(pts, pts.map((_, i) => i < (ga ? 2 : 1) || i > pts!.length - 3), 4);
     const line = catmull(pts, 4);
-    this.trunks.push(line);
-    for (const p of line) {
-      const k = keyOf(p.x, p.z);
-      if (!this.nodes.has(k)) this.nodes.set(k, p);
-      this.trunkCells.add(k);
-    }
+    this.trunks.push([...before, ...line]);
+    for (const p of line) this.nodes.add(nodeOf(p.x, p.z));
     this.lay(line, TRUNK_W, `estrada_real_${this.trunks.length}`, false);
     this.edgeStones(line);
   }
@@ -394,11 +347,6 @@ export class Roads {
     const out: Mesh[] = [];
     const n = line.length;
     if (n < 2) return out;
-    // Calçada perto da Câmara, terra batida no resto: parte a linha onde muda.
-    const paved = (p: P) => Math.hypot(p.x - this.hub.x, p.z - this.hub.z) < PAVED;
-    const cut = line.findIndex((p, i) => i > 0 && paved(p) !== paved(line[0]));
-    if (cut > 1 && cut < n - 1) return [...this.lay(line.slice(0, cut + 1), width, name, false), ...this.lay(line.slice(cut), width, name, fadeEnd)];
-    const street = paved(line[n >> 1]) || paved(line[0]);
     const water = this.terrain.water;
     // Troços sobre a água, com um pouco de margem para cada lado.
     const wet = line.map(p => !!water && water.distToWater(p.x, p.z) < 1.5);
@@ -410,11 +358,8 @@ export class Roads {
       if (L > 6 && L < 90) out.push(this.bridge(a, b, width));
       i = j;
     }
-    // Perfil da rua: [posição na largura, opacidade, cor]. Na calçada, um lancil escuro de cada lado e o meio mais gasto.
-    const cross: [number, number, [number, number, number]][] = street ? [
-      [-1.08, 0, [0.8, 0.8, 0.72]], [-0.98, 1, [0.72, 0.7, 0.66]], [-0.84, 1, [1.0, 0.98, 0.95]], [0, 1, [1.12, 1.1, 1.06]],
-      [0.84, 1, [1.0, 0.98, 0.95]], [0.98, 1, [0.72, 0.7, 0.66]], [1.08, 0, [0.8, 0.8, 0.72]]
-    ] : [
+    // Perfil: [posição na largura, opacidade, cor], com trilhos das carroças e erva ao meio.
+    const cross: [number, number, [number, number, number]][] = [
       [-1, 0, [0.95, 0.95, 0.85]], [-0.72, 1, [0.94, 0.93, 0.88]], [-0.4, 1, [1.1, 1.08, 1.04]], [0, 1, [0.92, 0.95, 0.8]],
       [0.4, 1, [1.1, 1.08, 1.04]], [0.72, 1, [0.94, 0.93, 0.88]], [1, 0, [0.95, 0.95, 0.85]]
     ];
@@ -431,15 +376,14 @@ export class Roads {
           const jag = k === 0 || k === W - 1 ? 0.8 + hash2(Math.round(p.x), Math.round(p.z), 410 + k) * 0.5 : 1;
           const x = p.x - dz * f * jag * width * 0.5, z = p.z + dx * f * jag * width * 0.5;
           pos.push(x, this.heightAt(x, z) + LIFT, z);
-          uv.push(x / (street ? 4.5 : 6), z / (street ? 4.5 : 6));
+          uv.push(x / 6, z / 6);
           const v = 0.95 + 0.1 * hash2(Math.round(p.x / 9), Math.round(p.z / 9), 5);
-          // Terra clara, cor de areia, ou granito quente: o tom vai nos vértices (a luz do material satura em 1).
-          const [tr, tg, tb] = street ? [1.4, 1.27, 1.08] : [1.42, 1.72, 1.75];
-          col.push(c[0] * v * tr, c[1] * v * tg, c[2] * v * tb, al * fade);
+          // Terra clara, cor de areia: o tom vai nos vértices (a luz do material satura em 1).
+          col.push(c[0] * v * 1.42, c[1] * v * 1.72, c[2] * v * 1.75, al * fade);
         });
         for (let f = -1; f <= 1; f += 0.5) {
           const x = p.x - dz * f * (width / 2 + 1.4), z = p.z + dx * f * (width / 2 + 1.4);
-          this.marks.add(`${Math.floor(x / 2)},${Math.floor(z / 2)}`);
+          this.marks.add(near2(x, z));
         }
         if (i % 3 === 0) this.onPath?.(p.x, p.z, width / 2 + 2.4);
         if (i < e) for (let k = 0; k < W - 1; k++) {
@@ -456,36 +400,13 @@ export class Roads {
       vd.applyToMesh(m, true);
       this.laid.add(m);
       m.hasVertexAlpha = true;
-      m.material = street ? this.paveMat : this.mat;
+      m.material = this.mat;
       m.isPickable = false;
       m.freezeWorldMatrix();
       this.look.addReceiver(m);
       out.push(m);
     }
     return out;
-  }
-
-  /** Largo calcetado à porta da Câmara, onde todas as ruas se juntam. */
-  private square(c: P, r: number) {
-    const N = 36, rings: [number, number, number][] = [[0, 1, 1.12], [0.35, 1, 1.1], [0.7, 1, 1.02], [0.9, 1, 0.96], [0.97, 1, 0.72], [1.06, 0, 0.8]];
-    const pos: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [];
-    rings.forEach(([f, al, k], j) => {
-      for (let i = 0; i < N; i++) {
-        const a = (i / N) * Math.PI * 2, q = r * f * (1 + 0.05 * Math.sin(a * 3 + 1) + 0.03 * Math.sin(a * 7));
-        const x = c.x + Math.cos(a) * q, z = c.z + Math.sin(a) * q;
-        pos.push(x, this.heightAt(x, z) + LIFT, z); uv.push(x / 4.5, z / 4.5); col.push(1.4 * k, 1.27 * k, 1.08 * k, al);
-        if (j) { const n = j * N + i, m = j * N + ((i + 1) % N); idx.push(n - N, m - N, n, n, m - N, m); }
-      }
-    });
-    for (let x = -r - 2; x <= r + 2; x += 1.5) for (let z = -r - 2; z <= r + 2; z += 1.5) if (x * x + z * z < (r + 1.4) ** 2) this.marks.add(`${Math.floor((c.x + x) / 2)},${Math.floor((c.z + z) / 2)}`);
-    const vd = new VertexData();
-    vd.positions = pos; vd.uvs = uv; vd.colors = col; vd.indices = idx; vd.normals = pos.map((_, i) => (i % 3 === 1 ? 1 : 0));
-    const m = new Mesh('largo', this.scene);
-    vd.applyToMesh(m, true);
-    this.laid.add(m);
-    m.hasVertexAlpha = true; m.material = this.paveMat; m.isPickable = false;
-    m.freezeWorldMatrix();
-    this.look.addReceiver(m);
   }
 
   /** Ponte de pedra em arcos, com o tabuleiro em lomba e guardas, como a da Portagem. */
@@ -585,6 +506,26 @@ function relax(pts: P[], fixed: boolean[], times: number) {
       pts[i].z = (old[i - 1].z + 2 * old[i].z + old[i + 1].z) / 4;
     }
   }
+}
+
+/** Caminho de quem anda pelas ruas: a direito, com as esquinas um pouco cortadas, e um ponto pelo menos a cada 6 m. */
+function bends(pts: P[]): P[] {
+  const line = pts.filter((p, i) => !i || Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z) > 0.4), out: P[] = [line[0]];
+  const to = (q: P) => {
+    const p = out[out.length - 1], n = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 6);
+    for (let k = 1; k <= n; k++) out.push({ x: p.x + ((q.x - p.x) * k) / n, z: p.z + ((q.z - p.z) * k) / n });
+  };
+  for (let i = 1; i < line.length - 1; i++) {
+    const a = line[i - 1], b = line[i], c = line[i + 1], u = Math.hypot(b.x - a.x, b.z - a.z), v = Math.hypot(c.x - b.x, c.z - b.z);
+    const ax = (a.x - b.x) / u, az = (a.z - b.z) / u, cx = (c.x - b.x) / v, cz = (c.z - b.z) / v;
+    if (Math.abs(ax * cz - az * cx) < 0.05) continue; // vai a direito
+    const r = Math.min(1.6, u / 2, v / 2);
+    to({ x: b.x + ax * r, z: b.z + az * r });
+    to({ x: b.x + (ax + cx) * r * 0.3, z: b.z + (az + cz) * r * 0.3 });
+    to({ x: b.x + cx * r, z: b.z + cz * r });
+  }
+  to(line[line.length - 1]);
+  return out;
 }
 
 /** Curva suave (Catmull-Rom) pelos pontos, com um ponto a cada `step` metros. */

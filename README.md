@@ -32,9 +32,11 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade.
 | `src/sim/goals.ts` | Os objetivos da partida, por ordem: das primeiras oficinas ao castelo, às muralhas e às incursões repelidas (o teste joga uma partida inteira só com eles) |
 | `src/game/` | Modelos dos edifícios, desenho do estado, interface e controlo (toques, colocação, gravação) |
 | `src/game/hud.ts`, `src/game/icons.ts` | Interface: recursos, objetivos com o próximo passo, conselhos, menu de construção com miniaturas, edifício escolhido, definições, abertura e vitória; símbolos em SVG |
-| `src/roads.ts` | Rede de ruas: da Casa da Câmara à porta de cada edifício e às portas da vila, a contornar edifícios e muralhas; calçada ao pé da Câmara, terra batida mais longe |
+| `src/sim/grid.ts` | A grelha de 7 m, alinhada com a Câmara e o castelo: lotes dos edifícios (frente, fundo, porta, quatro rotações) e caminhos em ângulo reto |
+| `src/roads.ts` | Ruas e estradas: as da vila seguem a grelha; as estradas reais saem pelas portas e, fora do território, seguem o relevo |
+| `src/roadtiles.ts` | Desenho das ruas da grelha, um ladrilho por quadrado que se liga aos vizinhos (calçada ao pé da Câmara, terra batida mais longe) |
 | `src/game/pads.ts` | Obras na encosta: molda o terreno debaixo de cada edifício (terreiro a meia altura, muro baixo, taludes) e troca essas quadrículas por uma malha fina |
-| `src/game/zone.ts` | Mancha no mapa que mostra onde se pode construir (clara, com pontinhos) e onde não (vermelha) |
+| `src/game/zone.ts` | A grelha desenhada no chão enquanto se constrói: quadrados livres, guardados para as muralhas (amarelo) e onde não dá (vermelho), e a rua que se vai fazer |
 | `src/game/workers.ts` | Trabalhadores animados à porta de cada edifício (lenhador a rachar lenha, pedreiros, ferreiro na bigorna, padeiro com a pá, recrutas no estafermo, vendedores e fregueses no mercado, sentinela na torre); corpo e braço com ferramenta que roda no ombro |
 | `src/game/townlife.ts`, `src/game/birds.ts`, `src/game/animals.ts` | Gente a passear nas ruas das vilas, cegonhas a planar sobre os montes, porcos, ovelhas e galinhas |
 | `src/game/sparks.ts` | Faíscas da bigorna, lascas de lenha e de cortiça, pó e lascas de pedra e torrões de terra, soltos a cada golpe dos trabalhadores |

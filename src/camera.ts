@@ -30,6 +30,10 @@ export class RtsCamera {
   private fly: { a: Vector3; b: Vector3; r0: number; r1: number; al0: number; al1: number; t: number; dur: number } | null = null;
   private lastR: number;
   private cursor = 'grab';
+  /** A desenhar no chão (estradas): o botão esquerdo ou um dedo deixam de puxar o mapa. */
+  drawing = false;
+  /** Há dois dedos no ecrã a mexer o mapa? */
+  get pinching() { return this.fingers.size > 1; }
 
   constructor(private scene: Scene, private canvas: HTMLCanvasElement, private terrain: Terrain, target: Vector3, radius = 170, alpha = -Math.PI / 2 + 0.5) {
     const cam = new ArcRotateCamera('cam', alpha, this.tiltFor(radius), radius, target.clone(), scene);
@@ -98,6 +102,7 @@ export class RtsCamera {
     }
     f.x = p.x; f.y = p.y;
     // Só começa a mexer depois de uns pixéis, para um clique ser um clique.
+    if (this.drawing && f.button === 0) return;
     if (!this.mode && this.fingers.size === 1 && Math.hypot(p.x - f.x0, p.y - f.y0) > (f.mouse ? 4 : 9)) {
       this.halt();
       this.mode = f.button === 0 ? 'pan' : 'rotate';
