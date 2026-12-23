@@ -3,7 +3,7 @@ import { Game } from '../src/sim/game';
 import { MARVAO } from '../src/sim/castile';
 import { around, playthrough, summary } from './bot';
 
-const newGame = () => new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { slope: () => 0, inBounds: () => true, eras: { from: 0, to: 2 }, raia: around(MARVAO, { x: 2741, z: -513 }) });
+const newGame = () => new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { slope: () => 0, inBounds: () => true, eras: { from: 0, to: 2 }, happenings: true, land: 'marvao', raia: around(MARVAO, { x: 2741, z: -513 }) });
 
 describe('partidas inteiras', () => {
   // Três maneiras de ganhar, cada uma jogada do princípio ao fim por quem só segue os objetivos.

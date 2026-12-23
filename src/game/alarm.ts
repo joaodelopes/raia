@@ -9,7 +9,7 @@ import { UI } from './icons';
 export interface Hot extends Vec2 {
   id: string;
   kind: 'march' | 'fight' | 'siege';
-  title: string; text?: string;
+  title: string; text?: string; /** Mais uma linha: a força deles contra a nossa defesa. */ more?: string;
   /** Homens de pé de cada lado, e para que lado pende a luta (0 = eles, 1 = nós). */
   ours?: number; theirs: number; push?: number;
   /** Na vila (e não numa atalaia ao longe)? */
@@ -30,13 +30,13 @@ const lean = (ours: number, theirs: number, win: boolean, k: number) => { const 
 export function hotspots(game: Game, rival: (id: string) => string): Hot[] {
   const { s, war, castile: C } = game, out: Hot[] = [], name = (id: number) => tk('b_' + (s.buildings.find(b => b.id === id)?.type ?? 'camara'));
   for (const r of s.raids) {
-    const theirs = standing(r), who = r.from ? t('hotRival', { p: rival(r.from) }) : t('hotRaid'), at = { id: `r${r.id}`, x: r.x, z: r.z, home: true, raid: r, theirs };
+    const theirs = standing(r), who = r.from ? t('hotRival', { p: rival(r.from) }) : t(r.strength <= 4 ? 'hotBand1' : r.strength <= 10 ? 'hotBand2' : r.strength <= 20 ? 'hotBand3' : 'hotBand4'), at = { id: `r${r.id}`, x: r.x, z: r.z, home: true, raid: r, theirs };
     if (r.fight) {
       const f = r.fight, k = f.t / f.dur, ours = f.relief ? Math.round(r.siege!.relief!.men * (1 - 0.14 * k)) + s.soldiers : (war.absent(r) && !f.field ? 0 : s.soldiers) + (r.from ? 0 : game.trade.allies);
       const mid = f.relief ? r.siege!.relief!.at : at;
       out.push({ ...at, x: mid.x, z: mid.z, kind: 'fight', flee: !f.relief && (!!f.field || !!r.siege?.sortie), title: f.relief ? t('hotRelief') : f.field ? t('hotField') : r.siege ? t('hotSortie') : r.gate ? t('hotWall') : t('hotFight', { b: name(r.targetId) }), ours, push: lean(f.defence, r.strength, f.win, k) });
     } else if (r.siege?.on) out.push({ ...at, kind: 'siege', title: t('hotSiege'), text: t('hotLeft', { t: clock(r.siege.left) }) });
-    else { const eta = war.eta(r); out.push({ ...at, kind: 'march', title: who, text: t('hotAt', { t: clock(eta), b: r.gate ? t('hotGate') : name(r.targetId) }), eta }); }
+    else { const eta = war.eta(r); out.push({ ...at, kind: 'march', title: who, text: t('hotAt', { t: clock(eta), b: r.gate ? t('hotGate') : name(r.targetId) }), more: r.from ? undefined : t('hotForce', { n: r.strength, d: war.defence }), eta }); }
   }
   for (const b of C?.s.bands ?? []) {
     const p = C!.post(b.post), at = C!.site(b.post), o = place(b.post);
@@ -60,7 +60,7 @@ const SOON = 60;
 export class Alarm {
   private panel = el('div', 'battle hidden');
   private fleeBtn = el('button', 'go flee hidden') as HTMLButtonElement;
-  private title = el('b'); private text = el('small'); private go = el('span', 'go');
+  private title = el('b'); private text = el('small'); private more = el('small'); private go = el('span', 'go');
   private ours = el('i', 'ours'); private theirs = el('i', 'theirs'); private bar = el('span', 'tug'); private fill = el('span');
   private pinBox = el('div', 'pins'); private siren = el('div', 'siren');
   private pins = new Map<string, { e: HTMLElement; arrow: HTMLElement; n: HTMLElement; tip: HTMLElement }>();
@@ -74,7 +74,7 @@ export class Alarm {
 
   constructor(private scene: Scene, private root: HTMLElement, toasts: HTMLElement, private height: (x: number, z: number) => number, private see: (h: Hot) => void, flee: () => void) {
     const ic = el('span', 'ic'); ic.innerHTML = UI.swords;
-    const head = el('span', 'head'), words = el('span', 'words'); words.append(this.title, this.text); head.append(ic, words, this.fleeBtn, this.go);
+    const head = el('span', 'head'), words = el('span', 'words'); words.append(this.title, this.text, this.more); head.append(ic, words, this.fleeBtn, this.go);
     this.panel.setAttribute('role', 'button'); this.panel.tabIndex = 0;
     this.fleeBtn.onclick = e => { e.stopPropagation(); flee(); };
     this.bar.append(this.fill); const row = el('span', 'row'); row.append(this.ours, this.bar, this.theirs);
@@ -95,7 +95,7 @@ export class Alarm {
     this.siren.className = `siren${hots.some(q => q.home && q.kind === 'fight') ? ' on' : near && near.eta! < 20 ? ' soon' : ''}`;
     if (!h) { this.lost = { ours: -1, theirs: -1 }; return; }
     this.panel.className = `battle ${h.kind}`;
-    this.title.textContent = h.title; this.text.textContent = h.text ?? (h.home ? this.note : ''); this.go.textContent = t(fight ? 'hotGo' : 'hotSee');
+    this.title.textContent = h.title; this.text.textContent = h.text ?? (h.home ? this.note : ''); this.more.textContent = h.more ?? ''; this.go.textContent = t(fight ? 'hotGo' : 'hotSee');
     this.fleeBtn.classList.toggle('hidden', !h.flee); this.fleeBtn.textContent = t('retreat');
     this.count('ours', this.ours, h.ours === undefined ? -1 : h.ours, t('hotOurs')); this.count('theirs', this.theirs, h.theirs, t('hotTheirs'));
     this.fill.style.width = `${Math.round((h.push ?? 0) * 100)}%`;
@@ -114,7 +114,7 @@ export class Alarm {
   over(won: boolean, text: string, back = false) {
     this.result = 6; this.top = null;
     this.panel.className = `battle ${won ? 'won' : 'lost'}`;
-    this.title.textContent = t(won ? 'hotWon' : back ? 'retreat' : 'hotLost'); this.text.textContent = text; this.go.textContent = ''; this.fleeBtn.classList.add('hidden');
+    this.title.textContent = t(won ? 'hotWon' : back ? 'retreat' : 'hotLost'); this.text.textContent = text; this.more.textContent = ''; this.go.textContent = ''; this.fleeBtn.classList.add('hidden');
     this.siren.className = 'siren'; this.lost = { ours: -1, theirs: -1 };
   }
 

@@ -1,6 +1,8 @@
 import { BALANCE, BUILDINGS, BuildingType, ENOUGH, LEVELS, MOVE, POWDER, RESOURCES, TOP_ERA, type Upgrade, Resource, START_STOCK, Stock, emptyStock } from './data';
 import { GOALS, goalDone, pathDone, taskProgress, type Goal, type Task } from './goals';
 import { ERAS } from './eras';
+import { SEASONS, seasonAt } from './seasons';
+import { Happenings, type HappeningEvent, type HappeningState } from './happenings';
 import { bastionAt, type BastionLot } from './bastion';
 import { Rng } from '../noise';
 import { Walls } from './walls';
@@ -66,6 +68,8 @@ export type GameEvent =
   | { kind: 'breach' | 'gunLost'; n: number }
   | { kind: 'mounted'; guns: number }
   | { kind: 'era'; era: number }
+  | { kind: 'season'; index: number }
+  | HappeningEvent
   | CastileEvent
   | RivalEvent;
 
@@ -87,6 +91,9 @@ export interface Ground {
   goals?: Goal[]; // objetivos próprios, em vez dos de Marvão
   start?: Start; // com que gente e materiais se começa
   growth?: number; // multiplica o tempo entre chegadas de colonos
+  season?: number; // estação em que se começa (0 = primavera)
+  happenings?: boolean; // de vez em quando alguém bate à porta da Câmara, com uma escolha para fazer (só a sós)
+  land?: string; // que terra é (há acontecimentos que são só de umas)
   finale?: Finale; // o grande cerco com que acaba um capítulo
   level?: Level; // dificuldade com que se começa (depois fica no estado do jogo)
   streets?: number[]; // ruas que já lá estão no começo e ficam para sempre (largo, ruas das portas, estradas reais)
@@ -117,6 +124,7 @@ export interface GameState {
   army?: Army;            // a tropa, quando está fora do quartel
   orders?: Orders;        // ordens do jogador à tropa (sem isto, guarda a vila)
   trade: TradeState;      // Castelo de Vide e Castela
+  happenings?: HappeningState; // acontecimentos: o que está à espera de resposta e o que ainda dura
   castile?: CastileState; // as vilas de Castela e as atalaias da raia
   rivals?: RivalsState;   // os outros jogadores (só na sala)
   threat: number;
@@ -167,6 +175,7 @@ export class Game {
   readonly walls: Walls;
   readonly war: War;
   readonly trade: Trade;
+  readonly happenings: Happenings;
   /** Castela do outro lado da raia, quando se joga a sós. */
   readonly castile?: Castile;
   /** Os outros jogadores, quando se joga na sala. */
@@ -203,6 +212,7 @@ export class Game {
     this.history = new History(this);
     this.war = new War(this, new Rng(this.s.seed + Math.floor(this.s.time)));
     this.trade = new Trade(this, new Rng(this.s.seed + 77 + Math.floor(this.s.time)));
+    this.happenings = new Happenings(this, new Rng(this.s.seed + 211 + Math.floor(this.s.time)));
     if (ground.raia) { this.s.castile ??= freshCastile(ground.raia, this.s.time); this.castile = new Castile(this, ground.raia, new Rng(this.s.seed + 131 + Math.floor(this.s.time))); this.castile.newEra(); }
     const was = this.s.version as number;
     this.s.version = 7;
@@ -729,6 +739,13 @@ export class Game {
     return Math.round(this.s.soldiers * this.arms) + (this.powder ? this.guns * POWDER.gun : 0) + this.s.buildings.reduce((n, b) => n + (b.workers >= BUILDINGS[b.type].workers ? this.perk(b, 'defence') : 0), 0);
   }
 
+  // ---------- Estações ----------
+
+  /** A estação do ano, tirada do tempo de jogo. */
+  get season() { return seasonAt(this.s.time, this.ground.season); }
+  /** O ritmo a que esta oficina trabalha agora: a estação e o que estiver a acontecer. */
+  pace(type: BuildingType) { return (SEASONS[this.season.index].work[type] ?? 1) * this.happenings.work(type); }
+
   // ---------- Épocas, pólvora e canhões ----------
 
   get era(): number { return this.s.era; }
@@ -792,7 +809,9 @@ export class Game {
 
   step(dt: number) {
     const s = this.s;
+    const was = this.season.index;
     s.time += dt;
+    if (this.season.index !== was) this.events.push({ kind: 'season', index: this.season.index });
     this.stepConstruction(dt);
     this.assignWorkers();
     this.stepProduction(dt);
@@ -804,6 +823,7 @@ export class Game {
     if (this.castile) { this.s.raidSpawn = this.castile.origin(); this.castile.step(dt); }
     this.war.step(dt);
     this.trade.step(dt);
+    this.happenings.step(dt);
     this.rivals?.step(dt);
     this.stepGoals();
   }
@@ -894,7 +914,7 @@ export class Game {
         }
         b.working = true; b.progress = 0;
       }
-      b.progress += dt * this.speed(b);
+      b.progress += dt * this.speed(b) * this.pace(b.type);
       if (b.progress >= def.cycle) {
         b.working = false; b.progress = 0;
         if (def.recruits) {
@@ -939,7 +959,7 @@ export class Game {
     const s = this.s;
     // Consumo de pão.
     s.hungerTimer += dt;
-    const period = 60 / Math.max(0.0001, BALANCE.breadPerSettlerPerMinute * (s.settlers + s.soldiers + (this.castile?.away ?? 0)));
+    const now = SEASONS[this.season.index], period = 60 / Math.max(0.0001, BALANCE.breadPerSettlerPerMinute * now.bread * (s.settlers + s.soldiers + (this.castile?.away ?? 0)));
     let hungry = false;
     while (s.hungerTimer >= period) {
       s.hungerTimer -= period;
@@ -951,7 +971,7 @@ export class Game {
     }
     // Crescimento: chega gente se houver casa e pão.
     s.growthTimer += dt;
-    const every = this.s.buildings.reduce((t, b) => (b.built >= 1 ? t * (BUILDINGS[b.type].growth ?? 1) : t), BALANCE.growthEvery * (this.ground.growth ?? 1) * (this.trade.level >= 3 ? TRADE.growth : 1));
+    const every = this.s.buildings.reduce((t, b) => (b.built >= 1 ? t * (BUILDINGS[b.type].growth ?? 1) : t), BALANCE.growthEvery * now.growth * this.happenings.growth * (this.ground.growth ?? 1) * (this.trade.level >= 3 ? TRADE.growth : 1));
     if (s.growthTimer >= every) {
       s.growthTimer = 0;
       if (s.settlers + s.soldiers < this.housing && s.stock.pao > 0 && !this.war.besieged) s.settlers++;

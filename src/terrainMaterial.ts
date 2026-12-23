@@ -1,5 +1,6 @@
 import { MaterialPluginBase, StandardMaterial, Scene, Texture, UniformBuffer, Color3 } from '@babylonjs/core';
 import { tex } from './textures';
+import { seen } from './season-look';
 
 /**
  * Mistura de texturas do terreno (erva, erva seca, terra e rocha), com pesos por vértice
@@ -22,13 +23,15 @@ class SplatPlugin extends MaterialPluginBase {
   }
   getUniforms() {
     return {
-      ubo: [{ name: 'spScale', size: 4, type: 'vec4' }, { name: 'spTime', size: 1, type: 'float' }, { name: 'fdGrid', size: 4, type: 'vec4' }, { name: 'fdSize', size: 4, type: 'vec4' }],
-      fragment: '#ifdef SPLAT\nuniform vec4 spScale;\nuniform float spTime;\nuniform vec4 fdGrid;\nuniform vec4 fdSize;\n#endif\n'
+      ubo: [{ name: 'spScale', size: 4, type: 'vec4' }, { name: 'spTime', size: 1, type: 'float' }, { name: 'fdGrid', size: 4, type: 'vec4' }, { name: 'fdSize', size: 4, type: 'vec4' }, { name: 'spYear', size: 4, type: 'vec4' }, { name: 'spSnow', size: 4, type: 'vec4' }],
+      fragment: '#ifdef SPLAT\nuniform vec4 spScale;\nuniform float spTime;\nuniform vec4 fdGrid;\nuniform vec4 fdSize;\nuniform vec4 spYear;\nuniform vec4 spSnow;\n#endif\n'
     };
   }
   bindForSubMesh(ubo: UniformBuffer) {
     ubo.updateFloat4('spScale', 1 / 7, 1 / 37, 1 / 16, 1.0);
     ubo.updateFloat('spTime', performance.now() / 1000);
+    ubo.updateFloat4('spYear', ...seen.w);
+    ubo.updateFloat4('spSnow', seen.snow, seen.low, seen.high, 0);
     ubo.setTexture('spGrass', this.t[0]);
     ubo.setTexture('spDry', this.t[1]);
     ubo.setTexture('spDirt', this.t[2]);
@@ -137,7 +140,22 @@ float spNoise(vec2 p) {
   e *= vec3(1.12, 0.98, 0.84);   // terra avermelhada do Alentejo
   d *= mix(vec3(0.95, 0.95, 0.98), vec3(1.06, 1.02, 0.9), m1);
   d = mix(d, g * vec3(1.28, 1.06, 0.72), 0.62) * 1.2;   // erva seca dourada, ainda com verde
-  float dry = smoothstep(0.66, 0.86, m2) * 0.5;
+  // Estações (spYear = primavera, verão, outono, inverno): no verão o prado fica cor de palha, no outono apaga-se e no
+  // inverno empalidece com a geada.
+  float su = spYear.y, au = spYear.z, wi = spYear.w;
+  {
+    float gl = spLum(g);
+    vec3 straw = mix(vec3(1.26, 0.86, 0.44), vec3(1.22, 0.95, 0.54), m1) * (0.32 + 0.85 * gl);
+    vec3 dull = mix(vec3(1.05, 0.72, 0.36), vec3(0.86, 0.78, 0.4), m1) * (0.28 + 0.9 * gl);
+    vec3 frost = mix(vec3(0.78, 0.76, 0.66), vec3(0.98, 0.94, 0.86), m1) * (0.34 + 0.8 * gl);
+    g = mix(g, straw, su * (0.74 + 0.22 * smoothstep(0.28, 0.6, m2)));
+    g = mix(g, dull, au * (0.62 + 0.36 * smoothstep(0.25, 0.6, m2)));
+    g = mix(g, frost, wi * 0.84);
+    d = mix(d, d * vec3(1.06, 0.92, 0.72), au * 0.8);
+    d = mix(d, vec3(0.94, 0.92, 0.76) * (0.4 + 0.8 * spLum(d)), wi * 0.7);
+    e *= mix(vec3(1.0), vec3(0.84, 0.8, 0.8), au * 0.7 + wi * 0.6);   // terra molhada, mais escura
+  }
+  float dry = smoothstep(0.66 - 0.22 * su - 0.1 * au, 0.86 - 0.14 * su, m2) * (0.5 + 0.3 * su);
   w.y += w.x * dry; w.x *= 1.0 - dry;
   // Mistura por "altura": as zonas claras de cada textura ganham, para transições recortadas.
   vec4 h = vec4(spLum(g), spLum(d) * 0.9, spLum(e) * 1.1, spLum(r) * 1.2);
@@ -153,7 +171,7 @@ float spNoise(vec2 p) {
     vec3 fcol = kind < 0.45 ? vec3(1.05, 0.84, 0.16) : kind < 0.66 ? vec3(0.56, 0.3, 0.86) : vec3(0.98, 0.97, 0.9);
     float far = kind < 0.45 ? 0.2 : kind < 0.66 ? 0.16 : 0.07;          // de longe, o branco quase não se vê
     float sp = smoothstep(0.55, 0.68, spNoise(p * 1.7 + kind * 9.0)) * 0.9 + smoothstep(0.7, 0.8, spNoise(p * 4.3)) * 0.4;
-    float amt = carpet * mix(far, sp * 0.85, spNear) * (1.0 - w.y * 0.7);
+    float amt = carpet * mix(far, sp * 0.85, spNear) * (1.0 - w.y * 0.7) * (spYear.x + 0.18 * su);
     g = mix(g, fcol * (0.75 + 0.35 * spLum(g)), amt);
   }
   // Tufos: o prado nunca é relva aparada; manchas mais escuras de erva alta e mais claras de rasa.
@@ -174,28 +192,34 @@ float spNoise(vec2 p) {
       float lumG = spLum(g);
       vec3 fc = mixC;
       if (fType < 1.5) {
-        fc = g * vec3(0.9, 1.12, 0.84);                                   // pasto viçoso
+        fc = g * mix(vec3(0.9, 1.12, 0.84), vec3(1.0, 1.04, 0.9), su + wi);  // pasto viçoso
       } else if (fType < 2.5) {
         float aa = clamp(fwidth(fu) / 1.3, 0.0, 1.0);
         float st = mix(0.5 + 0.5 * sin(fu * 6.2832 / 1.3), 0.5, smoothstep(0.25, 0.6, aa));
         fc = d * vec3(1.2, 1.1, 0.7) * mix(0.86, 1.1, st);              // seara com regos
         fc = mix(fc, fc * vec3(0.92, 1.0, 0.8), smoothstep(0.35, 0.8, spNoise(p / 16.0 + fd.y)) * 0.5);
+        // Verde na primavera, dourada no verão, restolho e terra virada no outono, e no inverno a nascer aos regos.
+        vec3 young = vec3(0.42, 0.72, 0.16) * (0.55 + 0.9 * lumG) * mix(0.82, 1.12, st);
+        vec3 stub = mix(e * vec3(0.98, 0.84, 0.72), d * vec3(1.02, 0.86, 0.6), smoothstep(0.42, 0.6, spNoise(p / 21.0 + fd.y * 1.7))) * mix(0.78, 1.06, st);
+        vec3 shoot = mix(e * 0.92, vec3(0.38, 0.56, 0.2) * (0.6 + 0.7 * lumG), smoothstep(0.35, 0.85, st) * 0.62);
+        fc = young * spYear.x + fc * vec3(1.16, 1.02, 0.78) * su + stub * au + shoot * wi;
       } else if (fType < 3.5) {
         float aa = clamp(fwidth(fu) / 0.95, 0.0, 1.0);
         float st = mix(sin(fu * 6.2832 / 0.95), 0.0, smoothstep(0.25, 0.6, aa));
         fc = e * vec3(0.96, 0.9, 0.84) * (0.72 + 0.38 * smoothstep(-0.7, 0.9, st));  // lavrado
-        fc = mix(fc, g * 0.9, smoothstep(0.55, 0.9, spNoise(p / 9.0 + fd.y)) * 0.35);  // erva a nascer
+        fc = mix(fc, g * 0.9, smoothstep(0.55 - 0.3 * su, 0.9 - 0.2 * su, spNoise(p / 9.0 + fd.y)) * (0.35 + 0.3 * su - 0.25 * au));  // erva a nascer
       } else if (fType < 4.5) {
         vec3 fl = fd.y < 7.0 ? vec3(1.0, 0.84, 0.16) : (fd.y < 12.0 ? vec3(0.68, 0.42, 0.9) : vec3(1.0, 0.98, 0.94));
         float cover = smoothstep(0.25, 0.65, spNoise(p * 0.09 + fd.y));
         float speck = smoothstep(0.58, 0.7, spNoise(p * 2.4 + fd.y * 3.1));
         float flower = mix(0.22, speck, spNear) * cover;                  // malmequeres, rosmaninho, margaças
-        fc = mix(g * vec3(1.0, 1.08, 0.82), fl * (0.85 + 0.3 * lumG), flower * 0.8);
+        fc = mix(g * vec3(1.0, 1.08, 0.82), fl * (0.85 + 0.3 * lumG), flower * 0.8 * (spYear.x + 0.25 * su));
       } else {
         float dr = abs(fract(fu / 2.4) - 0.5) * 2.4;
         float dv = abs(fract(fv / 1.3) - 0.5) * 1.3;
         float plant = (1.0 - smoothstep(0.28, 0.46, dr)) * mix(0.55, 1.0, 1.0 - smoothstep(0.3, 0.55, dv));
-        fc = mix(e * vec3(1.08, 0.9, 0.74), vec3(0.34, 0.52, 0.14) * (0.8 + 0.4 * lumG), plant);  // vinha
+        vec3 vine = vec3(0.42, 0.62, 0.15) * spYear.x + vec3(0.3, 0.5, 0.13) * su + mix(vec3(0.86, 0.3, 0.1), vec3(0.9, 0.62, 0.14), spNoise(p / 14.0 + fd.y)) * au + vec3(0.34, 0.25, 0.18) * wi;
+        fc = mix(e * vec3(1.08, 0.9, 0.74), vine * (0.8 + 0.4 * lumG), plant * (1.0 - 0.45 * wi));  // vinha
       }
       fc *= 0.92 + fd.y * 0.012;                                         // cada parcela com o seu tom
       fc = mix(vec3(dot(fc, vec3(0.3, 0.55, 0.15))), fc, 0.78);          // menos berrante que o pasto
@@ -203,6 +227,16 @@ float spNoise(vec2 p) {
     }
   }
 #endif
+  // Neve: manchas que crescem com a altura; não pega nas paredes de rocha nem na terra pisada.
+  float sn = 0.0;
+  if (spSnow.x > 0.004) {
+    float hi = smoothstep(spSnow.y, spSnow.z, vSpPos.y);
+    float k = spSnow.x * (0.7 + 0.42 * hi) * (1.0 - 0.35 * w.z);
+    float n = m1 * 0.38 + m2 * 0.32 + spNoise(p / 4.3 + 1.7) * 0.2 + spNoise(p / 1.3 + 4.0) * 0.1;
+    sn = smoothstep(0.92 - k, 1.06 - k, n + 0.14) * smoothstep(0.62, 0.84, normalW.y);
+    vec3 white = mix(vec3(0.74, 0.86, 1.08), vec3(0.94, 0.98, 1.12), smoothstep(0.25, 0.7, spNoise(p / 6.5) * 0.6 + spNoise(p / 1.9) * 0.4));
+    mixC = mix(mixC, white, sn * 0.95);
+  }
   baseColor.rgb *= mixC * spScale.w;
 #ifdef SPLAT_HIGH
   // Relevo de cada textura (erva, terra, pedra) para o sol pegar nos tufos e nas pedras; some ao longe.
@@ -221,7 +255,7 @@ float spNoise(vec2 p) {
   // Vento: rajadas a varrer a erva, em faixas mais claras que passam depressa.
   vec2 wp = p + vec2(-9.0, -5.8) * spTime;
   float gust = spNoise(wp / 38.0) * 0.6 + spNoise(vec2(wp.x * 0.6 + wp.y * 0.8, wp.y * 0.6 - wp.x * 0.8) / 11.0 + 2.3) * 0.4;
-  float sheen = smoothstep(0.56, 0.82, gust) * (w.x + w.y * 0.8);
+  float sheen = smoothstep(0.56, 0.82, gust) * (w.x + w.y * 0.8) * (1.0 - sn);
   baseColor.rgb = mix(baseColor.rgb, baseColor.rgb * vec3(1.16, 1.18, 1.02) + vec3(0.015, 0.02, 0.0), sheen * 0.6);
   // Sombras de nuvens a passar devagar com o vento (de sudoeste).
   vec2 cp = p + vec2(-5.0, -3.2) * spTime;

@@ -54,6 +54,11 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade; `?cap=vide` (ou `m
 | `src/sim/walls.ts` | Muralhas livres: troços na grelha, portas onde uma rua atravessa a direito, o que fica lá dentro, a obra pedra a pedra e o traçado histórico |
 | `src/sim/war.ts` | Incursões, cercos e tropa: caminho à volta das muralhas até ao alvo ou à porta, acampamento, surtida, luta com baixas ao longo do tempo, brecha na porta |
 | `src/sim/guide.ts`, `src/game/guide.ts`, `src/guide.ts` | O guia dos primeiros minutos: os passos e quando estão feitos (sem ecrã, os testes seguem-nos); o cartão, o anel e a seta; e onde o jogador ia, guardado no aparelho |
+| `src/sim/seasons.ts` | As estações: três minutos cada, e quanto mudam o ritmo das oficinas, a chegada de gente, o pão e a pressa de Castela |
+| `src/sim/happenings.ts`, `src/textos-acontecimentos.ts` | Os acontecimentos da raia: quando batem à porta, o que se pode escolher, o que custa e o que fica a valer durante um tempo; os textos em PT e EN |
+| `src/game/door.ts`, `src/game/medals.ts` | O acontecimento no ecrã: o cartão, o sinal por cima da Câmara, a janela com a história e as escolhas; e os medalhões desenhados à mão |
+| `src/season-look.ts`, `src/game/weather.ts` | As estações na paisagem: cor da erva, folhas que douram e caem, flor na primavera, neve nos telhados das terras altas; e o que anda no ar (pétalas, folhas, neve, chuva) |
+| `src/game/troops.ts` | As colunas de tropa: quantos homens se desenham por cada um que conta, o capitão a cavalo, os pendões, o pó e o povo que acode com forquilhas |
 | `src/sim/undo.ts` | As últimas obras e como se desfaz cada uma: construir, mudar, melhorar, demolir, estradas e muralhas |
 | `src/game/minimap.ts`, `src/game/relief.ts` | O mapa pequeno e o relevo pintado visto de cima (que serve também à sala de espera) |
 | `src/game/ordersfx.ts` | As ordens vistas no chão: o estandarte onde a tropa espera, o círculo até onde sai ao caminho e as setas por onde o inimigo vem |

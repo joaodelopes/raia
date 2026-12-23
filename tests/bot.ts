@@ -34,6 +34,9 @@ export function playthrough(g: Game, path: PathId, limit: number): { log: string
   let last = -1;
   while (!g.s.won && g.s.time < limit) {
     run(5);
+    // Quem bate à porta tem resposta: a primeira escolha que se possa pagar.
+    const ask = g.happenings.now;
+    if (ask) g.happenings.choose(ask.choices.findIndex(c => !g.happenings.error(c)));
     for (const e of g.drainEvents()) if (/^(raid(Inc|Rep|Won)|siege|storm|sortie|post|town|breach|gunLost|era|hunger|starv)/.test(e.kind)) seen.push(`${(g.s.time / 60).toFixed(0)}:${e.kind}${'strength' in e ? e.strength : ''}${'post' in e ? '=' + e.post + e.men : ''}`);
     if (g.s.goal !== last) { last = g.s.goal; log.push(`${g.goals[last]?.id ?? 'fim'} ${(g.s.time / 60).toFixed(0)}min`); }
     const goal = g.goals[g.s.goal];

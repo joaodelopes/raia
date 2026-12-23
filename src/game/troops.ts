@@ -6,6 +6,7 @@ import { standing, type Raid, type Relief } from '../sim/war';
 import type { Look } from '../look';
 import type { Route } from '../roads';
 import type { Cannons } from './cannons';
+import { Builder, v as vec } from '../builder';
 import { figureModel, type Figure } from './models';
 import { gallopMatrix, idleMatrix, walkMatrix } from './motion';
 import type { Puffs } from './pops';
@@ -15,13 +16,13 @@ import type { Quarter } from './siege';
 type P = { x: number; z: number };
 interface Slot extends P { yaw: number; y?: number; bow?: boolean }
 /** Um homem: onde está, para onde olha, a altura extra (em cima da muralha) e há quanto tempo caiu. */
-interface Man extends P { yaw: number; up: number; down: number; pace: number; seed: number; cycle?: number; horse?: boolean }
+interface Man extends P { yaw: number; up: number; down: number; pace: number; seed: number; cycle?: number; horse?: boolean; /** O capitão: a cavalo, à frente da coluna e atrás das linhas. */ boss?: boolean }
 interface Arrow { ax: number; ay: number; az: number; bx: number; by: number; bz: number; t: number; dur: number }
 /** Homens que se vão embora: castelhanos para nascente, rivais (e os nossos que os atacam) pelo seu rumo. */
 interface Band { men: Man[]; dir: number; t: number; color?: RGB; ours?: boolean; /** Raio à volta da vila que contornam, e segundos até se irem de vista. */ clear?: number; gone?: number }
 type RGB = [number, number, number];
 /** Quem se desenha: os homens, se estão a lutar e a cor do pendão que levam. */
-type Group = [men: Man[], fight: boolean, color?: RGB];
+type Group = [men: Man[], fight: boolean, color?: RGB | RGB[], folk?: boolean];
 /** A tropa de cada época: primeiro as armas de ponta, depois as de fogo. */
 const OURS: Figure[][] = [['soldado'], ['soldado', 'arcabuzeiro'], ['piqueiro', 'mosqueteiro']], FOES: Figure[][] = [['castelhano'], ['castelhano', 'arcabuzeiro_c'], ['piqueiro_c', 'mosqueteiro_c']];
 interface Side { kinds: Figure[][]; coat: RGB; meshes: Map<Figure, { mesh: Mesh; buf: Float32Array; n: number }> }
@@ -37,8 +38,17 @@ const WHITE: RGB = [0.96, 0.96, 1];
 const MAX = 256, ARROWS = 48, FLAGS = 160;
 /** Segundos que um homem leva a cair e a desaparecer. */
 const FALL = 2.4;
-/** Homens que se desenham por cada um que conta na luta: num cerco vê-se um exército, e no último o maior de todos. */
-const CROWD = { siege: 2, last: 3 };
+/**
+ * Homens que se desenham por cada um que conta na luta (cada um vale por uma lança: ele e quem o segue). Uma incursão
+ * nunca tem menos de `least` homens à vista, num cerco vê-se um exército, e no último o maior de todos.
+ */
+const CROWD = { raid: 2.6, least: 12, siege: 2.6, last: 3 };
+/** Quem leva armas desenha-se maior do que quem trabalha, e os castelhanos ainda um pouco mais. */
+const TALL = { ours: 1.28, foes: 1.42 };
+/** Pendões de Castela nas lanças: vermelhos e dourados. */
+const CASTILE: RGB[] = [[0.86, 0.08, 0.06], [1, 0.76, 0.12]];
+/** O povo que acode de forquilha quando a vila é atacada: quantos por cada soldado, e no máximo. */
+const FOLK = { per: 0.9, most: 36 };
 /** Cavalos do socorro. */
 const RIDERS = 26;
 
@@ -57,7 +67,7 @@ export class Troops {
   rival?: (seat: number) => { x: number; z: number; color: RGB };
   /** Tropa minha que já se viu sair. */
   private sent = new Set<number>();
-  private from = new Map<number, { seat?: number; home?: P; crowd: number; clear?: number }>();
+  private from = new Map<number, { seat?: number; home?: P; crowd: number; clear?: number; dust?: number }>();
   /** Os quartéis em que se divide o exército que nos cerca. */
   quarters?: (r: Raid) => Quarter[];
   /** O exército de socorro: a pé e a cavalo. */
@@ -68,6 +78,8 @@ export class Troops {
   /** Os homens de Castelo de Vide, com pendões verdes nas lanças. */
   private allies: Man[] = []; private flag: Mesh; private flagBuf = new Float32Array(16 * FLAGS); private flagCol = new Float32Array(4 * FLAGS).fill(1);
   private bands: Band[] = [];
+  /** O povo que acode à luta, com forquilhas. */
+  private folk: Man[] = []; private fork: Mesh; private forkBuf = new Float32Array(16 * MAX); private forks = 0;
   private time = 0; private last = -1; private shoot = 0; private dust = 0; private cheerT = 0;
   /** Quem cai, golpes e setas, para o som. */
   onHit?: (x: number, z: number, what: 'sword' | 'arrow' | 'fall') => void;
@@ -80,11 +92,13 @@ export class Troops {
     a.thinInstanceCount = 0;
     this.arrowMesh = a;
     const f = new Mesh('pendoes', scene), v = new VertexData(), g = new StandardMaterial('pendoes', scene);
-    v.positions = [0.38, 3.15, 0.12, 0.38, 2.45, 0.12, -0.75, 2.8, 0.12]; v.indices = [0, 1, 2]; v.normals = [0, 0, 1, 0, 0, 1, 0, 0, 1];
+    v.positions = [0.38, 3.3, 0.12, 0.38, 2.45, 0.12, -1, 2.87, 0.12]; v.indices = [0, 1, 2]; v.normals = [0, 0, 1, 0, 0, 1, 0, 0, 1];
     v.applyToMesh(f); g.emissiveColor = new Color3(0.35, 0.35, 0.35); g.specularColor = Color3.Black(); g.backFaceCulling = false;
     f.material = g; f.isPickable = false; f.alwaysSelectAsActiveMesh = true;
     f.thinInstanceSetBuffer('matrix', this.flagBuf, 16, false); f.thinInstanceSetBuffer('color', this.flagCol, 4, false); f.thinInstanceCount = 0;
+    f.setEnabled(false); // (com zero instâncias o material seria compilado sem a cor de cada uma)
     this.flag = f;
+    this.fork = forkModel(scene); this.fork.thinInstanceSetBuffer('matrix', this.forkBuf, 16, false); this.fork.thinInstanceCount = 0;
   }
 
   /** A malha de um tipo de soldado; só se faz quando aparece o primeiro. */
@@ -103,7 +117,7 @@ export class Troops {
   /** Metade da tropa leva arma de fogo, desde que haja pólvora no mundo. */
   private gunner(m: Man) { return this.game.era > 0 && m.seed > 5; }
   /** Quem vai para os primeiros lugares: atiradores para cima da muralha, piques para a primeira linha. */
-  private order(men: Man[], guns: boolean) { if (this.game.era > 0) men.sort((a, b) => (Number(this.gunner(b)) - Number(this.gunner(a))) * (guns ? 1 : -1)); }
+  private order(men: Man[], guns: boolean) { if (this.game.era > 0) men.sort((a, b) => Number(!!b.boss) - Number(!!a.boss) || (Number(this.gunner(b)) - Number(this.gunner(a))) * (guns ? 1 : -1)); }
 
   /** Vitória: saltam de contentes. */
   cheer(seconds = 4) { this.cheerT = seconds; }
@@ -166,7 +180,7 @@ export class Troops {
     for (; up < alive; up++) men.push(this.spawn(slots[Math.min(up, slots.length - 1)]));
     for (; up > alive; up--) {
       // Cai quem está à frente.
-      const list = men.filter(m => !m.down), m = list[Math.floor(Math.random() * Math.min(6, list.length))];
+      const list = men.filter(m => !m.down && (!m.boss || up === 1)), m = list[Math.floor(Math.random() * Math.min(6, list.length))];
       m.down = 0.01;
       this.puffs.ring(m.x, this.ground(m.x, m.z) + m.up, m.z, 0.8, 4);
       this.onHit?.(m.x, m.z, 'fall');
@@ -192,10 +206,10 @@ export class Troops {
   }
 
   private draw(side: Side, groups: Group[], scale: number) {
-    const kinds = side.kinds[this.game.era] ?? side.kinds[0];
+    const arms = side.kinds[this.game.era] ?? side.kinds[0], folks: Figure[] = ['colono'];
     for (const q of side.meshes.values()) q.n = 0;
-    for (const [men, fight, color] of groups) for (const m of men) {
-      const gun = kinds.length > 1 && !m.horse && this.gunner(m), to = this.mesh(side, m.horse ? (side === this.ours ? 'cavaleiro' : 'cavaleiro_c') : kinds[gun ? 1 : 0]);
+    for (const [men, fight, color, folk] of groups) for (const m of men) {
+      const kinds = folk ? folks : arms, gun = kinds.length > 1 && !m.horse && this.gunner(m), to = this.mesh(side, m.horse ? (side === this.ours ? 'cavaleiro' : 'cavaleiro_c') : kinds[gun ? 1 : 0]);
       if (to.n >= MAX) continue;
       const y = this.up(m), i = to.n++;
       if (m.down) this.fallen(to.buf, i, m, y, scale);
@@ -214,11 +228,13 @@ export class Troops {
       else if (this.cheerT > 0 && side === this.ours) walkMatrix(to.buf, i, m.x, y, m.z, m.yaw, scale, this.time * 8 + m.seed, 0.7, 0.1);
       else idleMatrix(to.buf, i, m.x, y, m.z, m.yaw, scale, this.time * 2 + m.seed);
       // Pendão na ponta da lança (no pique fica mais alto).
-      if (color && !gun && !m.horse && this.pennants < FLAGS) {
+      if (folk && this.forks < MAX) this.forkBuf.set(to.buf.subarray(i * 16, i * 16 + 16), this.forks++ * 16);
+      const tint = color && (Array.isArray(color[0]) ? (color as RGB[])[Math.floor(m.seed * 7) % color.length] : color as RGB);
+      if (tint && !gun && !m.horse && this.pennants < FLAGS) {
         const o = this.pennants * 16, src = i * 16;
         this.flagBuf.set(to.buf.subarray(src, src + 16), o);
         if (kinds[0].startsWith('piqueiro')) for (let k = 0; k < 3; k++) this.flagBuf[o + 12 + k] += to.buf[src + 4 + k] * 1.3;
-        this.flagCol.set([...color, 1], this.pennants++ * 4);
+        this.flagCol.set([...tint, 1], this.pennants++ * 4);
       }
     }
     for (const q of side.meshes.values()) if (q.n || q.mesh.thinInstanceCount) { q.mesh.thinInstanceCount = q.n; q.mesh.thinInstanceBufferUpdated('matrix'); }
@@ -250,8 +266,8 @@ export class Troops {
   }
 
   /** `scale`: tamanho das figuras (maiores vistas de longe); `yard`: onde a tropa forma quando está em casa. */
-  sync(scale: number, yard: (i: number) => Slot) {
-    const s = this.game.s, dt = this.last < 0 ? 0 : Math.max(0, Math.min(1.5, s.time - this.last)), gap = 1.55 * Math.max(1, scale / 1.15);
+  sync(size: number, yard: (i: number) => Slot) {
+    const scale = size * TALL.ours, s = this.game.s, dt = this.last < 0 ? 0 : Math.max(0, Math.min(1.5, s.time - this.last)), gap = 1.55 * Math.max(1, scale / 1.15);
     this.last = s.time; this.time += Math.min(dt, 0.12);
     this.cheerT = Math.max(0, this.cheerT - dt);
     const groups: Group[] = [], leaving: Group[] = [], seen = new Set<number>(), army = s.army, near = (r: Raid) => army && Math.hypot(r.x - army.x, r.z - army.z) < 60;
@@ -261,7 +277,7 @@ export class Troops {
       const men = this.raids.get(r.id) ?? [];
       if (!men.length) { this.raids.set(r.id, men); this.from.set(r.id, { ...(r.from ? { seat: r.seat } : { home: r.home }), crowd: this.crowd(r) }); }
       const from = this.from.get(r.id)!, many = Math.round(r.strength * from.crowd), R = r.siege?.relief;
-      const color = r.from ? this.toward(r.seat).color : undefined;
+      const color = r.from ? this.toward(r.seat).color : CASTILE, raid = !r.from && !r.siege; // (`raid`: incursão de Castela, com capitão)
       let slots: Slot[];
       if (R?.go && Math.hypot(R.x - R.at.x, R.z - R.at.z) < 230) {
         // Vem aí o socorro: três em cada quatro correm para as linhas desse lado; os outros guardam o acampamento.
@@ -270,7 +286,9 @@ export class Troops {
         if (r.fight) { if (!front) front = r; this.scuffle(mid, yaw, dt); if (met) this.scuffle(c.mid, c.yaw, 0); }
       } else if (r.fight) {
         const c = this.face(r), gate = r.gate && !r.siege;
-        slots = this.lines(c.mid, c.yaw, many, gap, gate ? 5 : from.crowd > 1 ? 12 : 7, gate ? 3.6 : gap * 0.8);
+        const wide = gate ? 6 : from.crowd > 1 ? Math.max(7, Math.min(13, Math.ceil(Math.sqrt(many * 3.2)))) : 7;
+        slots = this.lines(c.mid, c.yaw, many, gap, wide, gate ? 3.6 : gap * 0.8);
+        if (raid) slots.unshift({ ...this.lines(c.mid, c.yaw, 1, gap, 1, (Math.ceil(many / wide) + 1.2) * gap)[0] });
         if (!front) front = r;
         this.scuffle(c.mid, c.yaw, dt);
       } else if (r.siege?.on) {
@@ -280,9 +298,13 @@ export class Troops {
       }
       else {
         const q = r.path?.[0], yaw = q ? Math.atan2(q.x - r.x, q.z - r.z) : men[0]?.yaw ?? 0;
-        slots = this.column(r, yaw, many, gap, from.crowd > 1 ? 5 : 3);
+        slots = this.column(r, yaw, many, gap, from.crowd > 1 ? (many > 40 ? 6 : many > 18 ? 5 : 4) : 3);
+        if (raid) slots.unshift({ x: r.x + Math.sin(yaw) * gap * 2, z: r.z + Math.cos(yaw) * gap * 2, yaw });
+        // O pó que a coluna levanta vê-se antes de se verem os homens.
+        if (from.crowd > 1 && (from.dust = (from.dust ?? 0) - dt) < 0) { from.dust = 0.45; const tail = slots[Math.floor((0.35 + Math.random() * 0.65) * (slots.length - 1))]; this.puffs.ring(tail.x, this.ground(tail.x, tail.z), tail.z, 1.8 * gap / 2, 3); }
       }
-      this.muster(men, slots, Math.min(MAX, Math.ceil(standing(r) * from.crowd)));
+      this.muster(men, slots, Math.min(MAX, Math.ceil(standing(r) * from.crowd) + Number(raid)));
+      if (raid) men.forEach((m, i) => { if (i === 0 && m.horse === undefined) m.boss = true; m.horse ??= i === 0 || (many > 16 && i % 10 === 5); });
       if (from.crowd === CROWD.last) men.forEach((m, i) => { m.horse ??= i % 9 === 4; });
       if (r.fight) this.order(men, false);
       this.steer(men, slots, dt, BALANCE.raiderSpeed, !r.siege?.on);
@@ -348,6 +370,14 @@ export class Troops {
     if (post) this.order(this.soldiers, archers.length > 0);
     this.steer(this.soldiers, ours, dt, BALANCE.soldierSpeed);
     this.soldiers = this.soldiers.filter(m => m.down < FALL);
+    // O povo larga o trabalho e acode atrás da tropa; acabada a luta, volta para a Câmara e some-se.
+    const hall = this.game.hall, riot = post && foe && !foe.from && !(out && s.orders), crowd = riot ? Math.min(FOLK.most, Math.round(n * FOLK.per), Math.floor(s.settlers * 0.7)) : 0;
+    if (crowd > this.folk.length && dt > 0) this.folk.push(this.spawn({ x: hall.x + (Math.random() - 0.5) * 12, z: hall.z + (Math.random() - 0.5) * 12, yaw: 0 }));
+    if (this.folk.length) {
+      const c = riot ? this.face(foe!) : undefined, wide = foe?.gate && !(foe.siege && foe.fight) ? 5 : 7, back = (Math.ceil((all - archers.length) / wide) + 1.4) * gap;
+      this.steer(this.folk, c && crowd ? this.lines(c.mid, c.yaw + Math.PI, Math.max(crowd, this.folk.length), gap, 8, back) : this.folk.map(() => ({ x: hall.x, z: hall.z, yaw: 0 })), dt, BALANCE.soldierSpeed * 1.35, false);
+      if (!riot) this.folk = this.folk.filter(m => Math.hypot(m.x - hall.x, m.z - hall.z) > 7);
+    }
     // Aliados: chegam pela estrada de Castelo de Vide quando há perigo e voltam por onde vieram.
     if (this.west) {
       const far = (i: number): Slot => { const p = this.west!.at(Math.min(1, (170 + i * 3) / this.west!.length)); return { ...p, yaw: p.yaw }; };
@@ -365,17 +395,18 @@ export class Troops {
     this.syncAway(dt, gap, groups, leaving);
     this.drawArrows(dt);
     // Pendões nas lanças: verdes nos aliados, da cor do jogador nos homens de um rival.
-    this.pennants = 0;
-    this.draw(this.foes, groups, scale);
-    this.draw(this.ours, [[this.soldiers, !!front && !!post], ...leaving, [this.allies, !!front && !!post, GREEN]], scale);
-    this.flag.thinInstanceCount = this.pennants; this.flag.thinInstanceBufferUpdated('matrix'); this.flag.thinInstanceBufferUpdated('color');
+    this.pennants = 0; this.forks = 0;
+    this.draw(this.foes, groups, size * TALL.foes);
+    this.draw(this.ours, [[this.soldiers, !!front && !!post], ...leaving, [this.allies, !!front && !!post, GREEN], [this.folk, !!front && !!post, undefined, true]], scale);
+    this.fork.thinInstanceCount = this.forks; if (this.forks) this.fork.thinInstanceBufferUpdated('matrix');
+    this.flag.setEnabled(this.pennants > 0); this.flag.thinInstanceCount = this.pennants; this.flag.thinInstanceBufferUpdated('matrix'); this.flag.thinInstanceBufferUpdated('color');
   }
 
   /** Por quantos homens se desenha cada um dos que vêm. */
   private crowd(r: Raid) {
-    if (r.from || !r.siege) return 1;
-    const k = this.game.s.last?.raid === r.id ? CROWD.last : CROWD.siege;
-    return this.look.shadows ? k : (k + 1) / 2; // em qualidade baixa, metade dos figurantes
+    if (r.from) return 1;
+    const k = this.game.s.last?.raid === r.id ? CROWD.last : r.siege ? CROWD.siege : CROWD.raid, few = r.siege ? 0 : CROWD.least / Math.max(1, r.strength);
+    return Math.max(few, this.look.shadows ? k : (k + 1) / 2); // em qualidade baixa, metade dos figurantes
   }
   /** Onde o socorro e as linhas se encontram: a frente vai recuando para o lado da vila. `yaw`: para onde olham os castelhanos. */
   private clashAt(r: Raid, R: Relief) {
@@ -436,4 +467,15 @@ export class Troops {
     });
     this.arrowMesh.thinInstanceCount = this.arrows.length; this.arrowMesh.thinInstanceBufferUpdated('matrix');
   }
+}
+
+/** Forquilha de três dentes, na mão direita de quem acode da vila. */
+function forkModel(scene: Scene): Mesh {
+  const b = new Builder(), wood: RGB = [0.5, 0.33, 0.18];
+  b.box(vec(0.44, 1.55, 0.18), vec(0.09, 2.7, 0.09), wood);
+  b.box(vec(0.44, 2.9, 0.18), vec(0.5, 0.08, 0.08), wood);
+  for (const x of [-0.21, 0, 0.21]) b.box(vec(0.44 + x, 3.2, 0.18), vec(0.07, 0.62, 0.07), wood);
+  const m = b.build('forquilhas', scene);
+  m.isPickable = false; m.alwaysSelectAsActiveMesh = true;
+  return m;
 }

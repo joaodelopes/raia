@@ -5,11 +5,12 @@ import * as campanha from './textos-campanha';
 import * as luta from './textos-luta';
 import * as ordens from './textos-ordens';
 import * as guia from './textos-guia';
+import * as acontecimentos from './textos-acontecimentos';
 export type Lang = 'pt' | 'en';
 
 const dict = {
   pt: {
-    ...epocas.pt, ...campanha.pt, ...luta.pt, ...ordens.pt, ...guia.pt,
+    ...epocas.pt, ...campanha.pt, ...luta.pt, ...ordens.pt, ...guia.pt, ...acontecimentos.pt,
     loading: 'A carregar o relevo…',
     quality: 'Qualidade', volFx: 'Sons', volMusic: 'Música', auto: 'Automática', slowGame: 'O jogo está a custar a este aparelho. Na qualidade leve fica mais rápido, sem sombras. A partida continua onde está.', slowGo: 'Passar a leve', slowStay: 'Ficar assim', high: 'Alta', low: 'Baixa',
     trees: 'árvores', offlineReady: 'Pronto para jogar offline',
@@ -109,7 +110,7 @@ const dict = {
     win_guerra: 'Marvão está de pé!', win_comercio: 'Marvão, terra de mercadores!', win_diplomacia: 'Marvão, terra de amigos!', winText: 'Em {m} minutos ergueste o castelo e as muralhas, juntaste {c} colonos e repeliste {r} incursões.', keepPlaying: 'Continuar a jogar'
   },
   en: {
-    ...epocas.en, ...campanha.en, ...luta.en, ...ordens.en, ...guia.en,
+    ...epocas.en, ...campanha.en, ...luta.en, ...ordens.en, ...guia.en, ...acontecimentos.en,
     loading: 'Loading terrain…',
     quality: 'Quality', volFx: 'Sounds', volMusic: 'Music', auto: 'Automatic', slowGame: 'This device is struggling with the game. Light quality runs faster, without shadows. Your match carries on where it is.', slowGo: 'Switch to light', slowStay: 'Stay like this', high: 'High', low: 'Low',
     trees: 'trees', offlineReady: 'Ready to play offline',
@@ -210,6 +211,8 @@ const dict = {
   }
 } as const;
 
+/** Os textos todos, para os testes verem se falta algum. */
+export const dictionary = dict;
 export type Key = keyof typeof dict['pt'];
 
 let lang: Lang = (store.get('raia.lang') as Lang) || (navigator.language.startsWith('pt') ? 'pt' : 'en');

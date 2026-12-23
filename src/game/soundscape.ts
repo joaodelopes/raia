@@ -12,7 +12,7 @@ const HOUR = 170;
 
 /** Liga o que se passa no jogo aos sons: ferramentas, obras, bichos, sinos e batalha. */
 export class Soundscape {
-  private beast = 3; private mill = 1; private hammer = 0; private hour = 60; private rooster = 14; private stork = 8;
+  private beast = 3; private mill = 1; private hammer = 0; private hour = 60; private rooster = 14; private stork = 8; private drum = 0;
   private coins = 0; private bells = 1; private caravans: Caravans;
 
   constructor(private sound: Sound, private game: Game, view: GameView, private animals: Animals, private cam: { target: { x: number; z: number }; radius: number; alpha: number }) {
@@ -45,6 +45,9 @@ export class Soundscape {
       case 'built': case 'trip': case 'upgraded': sound.cue('built'); break;
       case 'friend': sound.cue('goal'); break;
       case 'ask': for (const k of [0, 1]) sound.play('sineta', h.x, h.z, 0.5, k * 0.7); break;
+      case 'happening': for (const k of [0, 1, 2]) sound.play('sineta', h.x, h.z, 0.8, k * 0.45); break;
+      case 'chosen': if (!e.auto) sound.cue(e.luck === false ? 'lost' : e.luck ? 'goal' : 'built'); break;
+      case 'season': for (const k of [0, 1]) sound.play('sino', h.x, h.z, 0.45, k * 1.2); break;
       case 'era': sound.cue('victory'); for (let i = 0; i < 4; i++) sound.play('sino', h.x, h.z, 0.7, 0.3 + i * 1.3); break;
       case 'mounted': sound.play('pousar', this.cam.target.x, this.cam.target.z); sound.cue('built'); break;
       case 'breach': sound.play('desabar', this.cam.target.x, this.cam.target.z); sound.cue('alarm'); break;
@@ -66,6 +69,9 @@ export class Soundscape {
     // Com a câmara a rodar à volta do alvo, a direita do ecrã é perpendicular a ela.
     sound.sync(real, { x: cam.target.x, z: cam.target.z, radius: cam.radius, rx: -Math.sin(cam.alpha), rz: Math.cos(cam.alpha) }, danger);
     if (!dt || !sound.ready) return;
+    // Os bombos de Castela, ao passo da coluna que vem a caminho.
+    const march = s.raids.find(r => !r.from && !r.fight && !r.siege?.on);
+    if (march && (this.drum -= dt) < 0) { this.drum = 2; for (const [at, what, v] of [[0, 'bombo', 1], [0.5, 'adufe', 0.7], [0.75, 'adufe', 0.7], [1, 'bombo', 1], [1.5, 'adufe', 0.6]] as const) sound.play(what, march.x, march.z, v, at); }
     const near = (b: { x: number; z: number }) => Math.hypot(b.x - cam.target.x, b.z - cam.target.z) < 160, any = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)] as T | undefined;
     const done = (type: Building['type']) => s.buildings.filter(b => b.type === type && b.built >= 1 && near(b));
     if (cam.radius < 260) {

@@ -126,7 +126,7 @@ export class Trade {
   }
 
   private pay(cost: Partial<Stock>) { for (const r of Object.keys(cost) as Resource[]) this.game.s.stock[r] -= cost[r]!; }
-  private befriend(n: number) {
+  befriend(n: number) {
     const was = this.level;
     this.s.friend = Math.max(0, Math.min(100, this.s.friend + n));
     if (this.level > was) this.game.events.push({ kind: 'friend', level: this.level });

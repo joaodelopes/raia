@@ -3,7 +3,10 @@ import { Game, PlaceError, type Building } from '../sim/game';
 import { pathDone, taskProgress, type Task } from '../sim/goals';
 import { centuryName, clock, hasOwn, hasText, isTown, landName, getLang, place, setLang, t, tk } from '../i18n';
 import { level, setLevel } from '../level';
+import { button, el, icon } from './dom';
 import { RES_ICON, UI } from './icons';
+import { SEASON_MEDAL } from './medals';
+import { chip, type Door } from './door';
 import { levelRow } from './level-row';
 import { advise, maker, stuck, supply, type Cause, type Fix, type Vars } from '../sim/advice';
 import { standing, type OrderError, type Survey } from '../sim/war';
@@ -15,6 +18,7 @@ import { SEATS } from '../sim/seats';
 import type { Player, Session } from '../net/session';
 import { RAIA } from '../sim/castile';
 import { ERAS, century, unlocked } from '../sim/eras';
+import { SEASONS, YEAR } from '../sim/seasons';
 import { store } from '../store';
 import type { ChapterId } from '../sim/chapters';
 import { SIDE_COLOR } from './frontier';
@@ -81,22 +85,6 @@ const SPEEDS = [0, 1, 2, 4];
 /** Bens que só se conhecem mais tarde: não ocupam lugar na barra antes disso. */
 const LATER: Partial<Record<Resource, number>> = { azeite: 1, polvora: 1, canhao: 2 };
 
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text?: string) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-};
-/** Elemento com um símbolo SVG (os desenhos são nossos, em icons.ts). */
-const icon = (svg: string, cls = 'ic') => { const e = el('i', cls); e.innerHTML = svg; return e; };
-const button = (cls: string, label: string, onclick: () => void, svg?: string, title?: string) => {
-  const b = el('button', cls);
-  if (svg) b.append(icon(svg));
-  if (label) b.append(el('span', '', label));
-  if (title) { b.title = title; b.setAttribute('aria-label', title); }
-  b.onclick = onclick;
-  return b;
-};
 const thumb = (type: BuildingType | 'estrada' | 'muralha' | 'mula', cls: string) => {
   const e = el('img', cls);
   e.src = `${import.meta.env.BASE_URL}ui/${type}.webp`; e.alt = ''; e.draggable = false;
@@ -141,6 +129,7 @@ export class Hud {
   private adviceSince = new Map<string, number>();
   private left = el('div', 'left');
   /** O cartão do guia, enquanto o houver: fica por cima dos objetivos. */
+  private door: Door | null = null;
   private guide: HTMLElement | null = null; private marks: HTMLElement[] = [];
   private dock = el('section', 'dock glass');
   private cards = el('div', 'cards');
@@ -233,9 +222,9 @@ export class Hud {
     this.renderDock();
     this.dock.classList.toggle('hidden', !wide() || !this.guided('build'));
     this.fab.classList.toggle('hidden', wide());
-    this.left.replaceChildren(this.age, ...(this.guide ? [this.guide] : []), this.goals, this.advice);
+    this.left.replaceChildren(this.age, ...(this.door ? [this.door.spells, this.door.card] : []), ...(this.guide ? [this.guide] : []), this.goals, this.advice);
     if (this.session) this.renderBoard();
-    this.root.append(top, this.left, this.info, ...(this.session ? [this.board] : []), this.deck, ...(this.map ? [this.map.root] : []), cam, this.fab, this.dock, this.troops, this.tip, this.placeBar, this.whyTip, this.toasts, ...this.marks);
+    this.root.append(top, this.left, this.info, ...(this.session ? [this.board] : []), this.deck, ...(this.map ? [this.map.root] : []), cam, this.fab, this.dock, this.troops, this.tip, this.placeBar, this.whyTip, this.toasts, ...(this.door ? [this.door.pin] : []), ...this.marks);
     this.showMap(this.mapOn);
     window.addEventListener('pointermove', e => { this.pointing = e.pointerType === 'mouse' && e.target instanceof HTMLCanvasElement; this.whyTip.style.transform = `translate(${Math.min(e.clientX + 20, innerWidth - this.whyTip.offsetWidth - 8)}px, ${Math.min(e.clientY + 22, innerHeight - 120)}px)`; this.whyTip.classList.toggle('off', !this.pointing); });
     this.setSpeed(this.speed);
@@ -247,6 +236,8 @@ export class Hud {
   /** Sem guia, ou se ele já mostrou esta parte do ecrã. */
   guided(part: 'build' | 'time' | 'food' | 'castile' | 'goals') { const c = this.root.classList; return !c.contains('guiding') || c.contains('see-' + part); }
   /** O cartão do guia e o que ele desenha por cima do resto (null: acabou). */
+  /** Quem bate à porta da Câmara tem o cartão por cima dos objetivos. */
+  addDoor(door: Door) { this.door = door; this.renderAll(); }
   addGuide(card: HTMLElement | null, ...marks: HTMLElement[]) { this.guide = card; this.marks = marks; this.renderAll(); }
   /** O guia chegou às construções: abre o menu onde houver espaço para ele. */
   openBuild() { this.tab = 0; this.renderDock(); this.toggleMenu(wide()); }
@@ -849,23 +840,41 @@ export class Hud {
 
   /** Ano em que uma época começa nesta partida: um capítulo abre no ano dele. */
   private yearOf(era: number) { return this.campaign && era === this.game.firstEra ? this.campaign.year : ERAS[era].year; }
+  private get seasonName() { return tk('s_' + SEASONS[this.game.season.index].id); }
   /** «Idade Média» ou «Século XVI». */
   private ageName(era: number) { return era ? centuryName(century(this.yearOf(era))) : t('era_media'); }
-  /** A etiqueta da época, com um sinal quando já se pode passar à seguinte. */
+  /** A etiqueta da época e da estação, com um sinal quando já se pode passar à época seguinte. */
   private renderAge() {
-    const g = this.game, era = g.era, soon = g.s.advance, ready = g.advanceError() === null, key = [era, ready, soon === undefined ? '' : Math.floor(soon * 100), getLang()].join();
+    const g = this.game, era = g.era, soon = g.s.advance, ready = g.advanceError() === null, now = g.season, gone = Math.round(100 * (1 - now.left / YEAR.season));
+    this.age.style.setProperty('--gone', `${gone}%`);
+    const key = [era, ready, now.index, soon === undefined ? '' : Math.floor(soon * 100), getLang()].join();
     if (key === this.ageKey) return;
     this.ageKey = key;
     const text = el('span'), sub = el('small');
     if (soon !== undefined) sub.append(t('eraBusy', { n: Math.floor(soon * 100) }));
-    else sub.append(...(era ? [] : [el('span', 'cent', `${centuryName(century(this.yearOf(era)))} · `)]), String(this.yearOf(era)));
+    else sub.append(era ? `${this.yearOf(era)} · ` : el('span', 'cent', `${centuryName(century(this.yearOf(era)))} · `), this.seasonName);
     text.append(el('b', '', this.ageName(era)), sub);
-    this.age.replaceChildren(icon(UI.time), text);
+    this.age.replaceChildren(icon(SEASON_MEDAL[now.index], 'medal'), text);
     this.age.classList.toggle('ready', ready);
-    this.age.title = ready ? t('a_era', { e: tk('eraIn_' + ERAS[era + 1].id) }) : t('eraTip'); this.age.setAttribute('aria-label', `${this.ageName(era)}. ${this.age.title}`);
+    this.age.title = ready ? t('a_era', { e: tk('eraIn_' + ERAS[era + 1].id) }) : t('eraTip'); this.age.setAttribute('aria-label', `${this.ageName(era)}, ${this.seasonName}. ${this.age.title}`);
     this.age.onclick = () => this.ages();
   }
-  /** Janela com as épocas desta partida: as que já passaram, a de agora e a que vem. */
+  /** A estação de agora: o que muda na vila, quanto falta para a próxima e o que mais está a durar. */
+  private seasonCard() {
+    const g = this.game, now = g.season, S = SEASONS[now.index], card = el('section', 'season'), text = el('div'), fx = el('span', 'fxs');
+    const pct = (k: number) => `${k > 1 ? '+' : '−'}${Math.round(Math.abs(k - 1) * 100)}%`;
+    for (const [type, k] of Object.entries(S.work) as [BuildingType, number][]) if (k !== 1 && (BUILDINGS[type].era ?? 0) <= g.era) fx.append(chip(UI.hammer, t('sx_work', { b: tk('b_' + type), n: pct(k) }), k > 1));
+    if (S.growth !== 1) fx.append(chip(UI.people, t('sx_growth', { n: pct(1 / S.growth) }), S.growth < 1));
+    if (S.bread !== 1) fx.append(chip(RES_ICON.pao, t('sx_bread', { n: pct(S.bread) }), S.bread < 1));
+    if (S.threat !== 1) fx.append(chip(UI.swords, t('sx_threat', { n: pct(S.threat) }), S.threat < 1));
+    const line = el('ol', 'year');
+    SEASONS.forEach((q, i) => { const li = el('li', i === now.index ? 'now' : ''); li.append(icon(SEASON_MEDAL[i], 'medal'), el('small', '', tk('s_' + q.id))); line.append(li); });
+    text.append(el('b', '', this.seasonName), el('p', '', tk('sd_' + S.id)), fx, el('small', 'dim', t('seasonNext', { s: tk('s_' + SEASONS[(now.index + 1) % 4].id), t: clock(now.left) })));
+    card.append(line, text);
+    if (this.door && g.happenings.spells.length) { const row = el('div', 'spells'); row.append(...g.happenings.spells.map(q => this.door!.spellRow(q.id, q.left))); card.append(row); }
+    return card;
+  }
+  /** Janela com a estação do ano e as épocas desta partida: as que já passaram, a de agora e a que vem. */
   ages() {
     const g = this.game, head = el('div', 'head'), line = el('ol', 'ages');
     head.append(el('h2', '', t('eraTitle')), button('icon', '', () => this.closeModal(), UI.close, t('close')));
@@ -877,7 +886,7 @@ export class Hud {
       text.append(row, el('small', '', [...sub, this.yearOf(e)].join(' · ')), ...(now ? [el('p', '', tk('eraIs_' + id))] : []));
       li.append(el('i', 'dot2'), text); line.append(li);
     }
-    this.open('settings', head, line, g.era < g.lastEra ? button('primary big', t('eraSee'), () => this.eraSheet(), UI.arrow) : el('p', 'hint', t('eraLast')));
+    this.open('settings waits', head, this.seasonCard(), line, g.era < g.lastEra ? button('primary big', t('eraSee'), () => this.eraSheet(), UI.arrow) : el('p', 'hint', t('eraLast')));
   }
 
   private needRow(k: Task) {
@@ -962,13 +971,19 @@ export class Hud {
     if (!b) { this.select(null); return; }
     const def = BUILDINGS[b.type], done = b.built >= 1;
     const why = done ? stuck(this.game, b) : null, fix = why?.fix && !(why.fix.kind === 'look' && why.fix.id === b.id) && why.why !== 'paused' ? why.fix : undefined;
-    const guns = def.guns ? b.guns ?? 0 : 0, key = `${b.id}${done}${guns}/${b.level}${b.up !== undefined}${this.game.upgradeError(b)}${this.game.moveError(b)}/${this.game.era}${def.guns ? this.game.powder : ''}${why ? why.why + JSON.stringify([why.vars, fix]) : ''}`;
+    const guns = def.guns ? b.guns ?? 0 : 0, key = `${b.id}${done}${guns}/${b.level}${b.up !== undefined}${this.game.upgradeError(b)}${this.game.moveError(b)}/${this.game.era}${def.cycle ? this.game.pace(b.type) : ''}${def.guns ? this.game.powder : ''}${why ? why.why + JSON.stringify([why.vars, fix]) : ''}`;
     if (this.infoFor !== key) { // só o estado muda a cada passo; os botões ficam (e as confirmações armadas também)
       this.infoFor = key;
       const head = el('div', 'head'); head.append(thumb(b.type, 'pic'), el('h2', '', tk('b_' + b.type)), button('icon', '', () => this.select(null), UI.close, t('close')));
       const status = el('p', 'status'), bar = el('span', 'track'), fill = el('span', 'fill'); bar.append(fill);
       this.info.replaceChildren(head, el('p', 'desc', tk('d_' + b.type)));
-      if (def.cycle) this.info.append(this.flowRow(b.type, this.game.speed(b)));
+      if (def.cycle) {
+        const pace = this.game.pace(b.type), S = SEASONS[this.game.season.index].work[b.type] ?? 1, row = el('span', 'fxs');
+        if (pace) this.info.append(this.flowRow(b.type, this.game.speed(b) * pace));
+        if (S !== 1) row.append(chip(SEASON_MEDAL[this.game.season.index], `${this.seasonName}: ${S > 1 ? '+' : '−'}${Math.round(Math.abs(S - 1) * 100)}%`, S > 1));
+        if (this.door) row.append(...this.game.happenings.spells.filter(q => this.game.happenings.touches(q.id, b.type)).map(q => this.door!.spellRow(q.id, q.left)));
+        if (row.children.length) this.info.append(row);
+      }
       if (def.perks) this.info.append(this.stageList());
       this.info.append(status, bar);
       if (why && why.why !== 'garrison' && why.why !== 'paused') { this.info.append(el('p', 'why', reason(why))); if (fix) this.info.append(this.fixButton(fix)); }
@@ -1085,8 +1100,9 @@ export class Hud {
 
   // ---------- Avisos e janelas ----------
 
-  toast(msg: string, kind: 'info' | 'bad' | 'good' | 'gold' = 'info', how?: Cause) {
-    const e = el('div', `toast${kind === 'info' ? '' : ' ' + kind}`), stay = how ? 9000 : kind === 'gold' ? 6500 : 4200;
+  toast(msg: string, kind: 'info' | 'bad' | 'good' | 'gold' = 'info', how?: Cause, medal?: string) {
+    const e = el('div', `toast${kind === 'info' ? '' : ' ' + kind}`), stay = how ? 9000 : kind === 'gold' || medal ? 6500 : 4200;
+    if (medal) { e.classList.add('told'); e.append(icon(medal, 'medal')); }
     e.append(el('span', '', msg));
     // Más notícias trazem a solução.
     if (how) { if (how.why) e.append(el('small', '', reason(how))); if (how.fix) { const b = this.fixButton(how.fix, 'act'); b.addEventListener('click', () => e.remove()); e.append(b); } }
@@ -1101,10 +1117,11 @@ export class Hud {
   get modalOpen() { return !!this.modal; }
   /** Janelas que pedem uma resposta (começo, época nova, fim): o jogo só anda depois do botão. */
   get asking() { return !!this.modal?.querySelector('.intro'); }
-  get menuOpen() { return !!this.modal?.querySelector('.pausa'); }
+  /** Janela que se lê com calma: o jogo espera que se feche. */
+  get waiting() { return !!this.modal?.querySelector('.pausa, .waits'); }
   get busy() { return this.selected !== null || this.troopsOpen; }
 
-  private open(cls: string, ...kids: (Node | string)[]) {
+  open(cls: string, ...kids: (Node | string)[]) {
     this.closeModal();
     const back = el('div', 'modal'), box = el('div', `sheet glass ${cls}`);
     box.append(...kids); back.append(box);

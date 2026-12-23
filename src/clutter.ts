@@ -3,6 +3,7 @@ import { Builder, v, RGB } from './builder';
 import type { Terrain } from './terrain';
 import { hash2 } from './noise';
 import { SwayPlugin } from './models';
+import { blend, onSeason } from './season-look';
 
 /**
  * Tufos de erva e flores do campo à volta da câmara (só ao perto e em qualidade alta).
@@ -33,6 +34,13 @@ export class GroundClutter {
     this.flower.thinInstanceSetBuffer('matrix', this.fBuf, 16, false);
     this.flower.thinInstanceSetBuffer('color', this.fCol, 4, false);
     this.tuft.thinInstanceCount = 0; this.flower.thinInstanceCount = 0;
+    // Erva verde na primavera, palha no verão, parda no outono e pálida com a geada; as flores murcham e somem-se no chão.
+    const grass = this.tuft.material as StandardMaterial;
+    onSeason(() => {
+      grass.diffuseColor = new Color3(blend([1, 1.5, 1.2, 1.22]), blend([1, 0.92, 0.68, 0.88]), blend([1, 1.1, 0.8, 1.9]));
+      this.tuft.position.y = -blend([0, 0, 0.1, 0.22]);
+      this.flower.position.y = -blend([0, 0.25, 0.75, 0.85]);
+    });
   }
 
   /** Volta a semear a erva (abriu-se um caminho ou um terreiro). */

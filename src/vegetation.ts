@@ -297,8 +297,8 @@ export class Vegetation {
           continue;
         }
         if (cover < 0.42) { if (r < 0.07) bush(px, pz, rng.range(0.8, 1.3), r * 40); continue; }
-        // Castanheiros na serra alta; sobreiros a meia encosta; azinheiras no baixo, mais seco.
-        const pCast = smoothstep(0.62, 0.8, h);
+        // Castanheiros e carvalhos na serra, já à volta da vila; sobreiros a meia encosta; azinheiras no baixo, mais seco.
+        const pCast = smoothstep(0.4, 0.72, h) * 0.9;
         const pSob = smoothstep(0.15, 0.35, h) * (1 - pCast);
         const pick = rng.next();
         const sp: Species = pick < pCast ? 'castanheiro' : pick < pCast + pSob ? 'sobreiro' : 'azinheira';
@@ -309,7 +309,7 @@ export class Vegetation {
           const n = Math.floor(1 + rng.next() * 4.2 * smoothstep(0.42, 0.66, cover)), a0 = rng.next() * 6.28;
           for (let k = 0; k < n; k++) {
             const a = a0 + k * 2.1 + rng.next() * 0.8, d = rng.range(7, 12), qx = px + Math.cos(a) * d, qz = pz + Math.sin(a) * d;
-            if (!excluded(qx, qz)) add(rng.next() < 0.85 ? sp : 'freixo', qx, qz, rng.range(0.55, 0.95), rng.next() * 6.28);
+            if (!excluded(qx, qz)) add(rng.next() < 0.72 ? sp : 'freixo', qx, qz, rng.range(0.55, 0.95), rng.next() * 6.28);
           }
         }
         else if (r < dens * 0.5 + 0.07) bush(px, pz, rng.range(0.9, 1.5), r * 50);

@@ -56,6 +56,7 @@ void main(void) {
   gl_FragColor = vec4(mix(c.rgb, ink, e * 0.8), c.a);
 }`;
 import { hash2 } from './noise';
+import { blend, onSeason } from './season-look';
 
 /**
  * Aspeto visual: luz de fim de tarde quente, sombras suaves, céu com nuvens,
@@ -143,7 +144,19 @@ export function setupLook(scene: Scene, high: boolean): Look {
   ip.vignetteWeight = 1.6;
   ip.vignetteColor = new Color4(0.15, 0.1, 0.05, 0);
 
-  buildSky(scene, high);
+  const sky = buildSky(scene, high);
+
+  // A luz de cada estação: dourada e forte no verão, baixa e cor de mel no outono, pálida e azulada no inverno.
+  const mix = (l: [number, number, number][], k = 1) => new Color3(blend(l.map(c => c[0])) * k, blend(l.map(c => c[1])) * k, blend(l.map(c => c[2])) * k);
+  onSeason(() => {
+    hemi.diffuse = mix([[0.78, 0.84, 1.08], [0.84, 0.82, 0.98], [0.86, 0.8, 0.98], [0.78, 0.9, 1.16]]);
+    hemi.intensity = blend([0.66, 0.64, 0.64, 0.62]);
+    sun.diffuse = mix([[1, 0.9, 0.7], [1, 0.87, 0.6], [1, 0.8, 0.54], [0.95, 0.93, 0.88]]);
+    sun.intensity = blend([1.25, 1.26, 1.14, 0.94]);
+    scene.fogColor = mix([[HORIZON.r, HORIZON.g, HORIZON.b], [0.97, 0.88, 0.72], [0.95, 0.84, 0.72], [0.85, 0.89, 0.95]], 0.97);
+    curves.globalSaturation = blend(high ? [44, 24, 34, 14] : [16, 12, 13, 2]);
+    sky(blend([0, 6, -8, -46]), blend([1, 1.02, 0.98, 0.95]), scene.fogColor);
+  });
 
   const onShadows: Look['onShadows'] = [];
   let shadows: ShadowGenerator | undefined;
@@ -218,7 +231,7 @@ export function setupLook(scene: Scene, high: boolean): Look {
 }
 
 /** Cúpula do céu com gradiente e nuvens de algodão pintadas numa textura gerada. */
-function buildSky(scene: Scene, high: boolean) {
+function buildSky(scene: Scene, high: boolean): (saturation: number, exposure: number, haze: Color3) => void {
   const W = high ? 1024 : 512, H = W / 2;
   const tex = new DynamicTexture('ceuTex', { width: W, height: H }, scene, true);
   const ctx = tex.getContext() as CanvasRenderingContext2D;
@@ -284,7 +297,8 @@ function buildSky(scene: Scene, high: boolean) {
   mat.disableLighting = true;
   mat.backFaceCulling = false;
   mat.fogEnabled = false;
-  mat.imageProcessingConfiguration = new ImageProcessingConfiguration(); // céu sem tone mapping, cores diretas
+  const ip = mat.imageProcessingConfiguration = new ImageProcessingConfiguration(); // céu sem tone mapping, cores diretas
+  ip.colorCurves = new ColorCurves(); ip.colorCurvesEnabled = true;
   dome.material = mat;
   dome.infiniteDistance = true;
   dome.isPickable = false;
@@ -296,6 +310,7 @@ function buildSky(scene: Scene, high: boolean) {
   sm.emissiveColor = HORIZON; sm.disableLighting = true; sm.fogEnabled = false;
   sm.imageProcessingConfiguration = mat.imageProcessingConfiguration;
   skirt.material = sm; skirt.infiniteDistance = true; skirt.isPickable = false;
+  return (saturation, exposure, haze) => { ip.colorCurves!.globalSaturation = saturation; ip.exposure = exposure; sm.emissiveColor = haze.scale(1 / 0.97); };
 }
 
 /** Textura de pormenor do chão (tons de cinzento à volta de 1), multiplicada pela cor do terreno. */

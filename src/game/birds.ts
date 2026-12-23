@@ -1,6 +1,7 @@
 import { Color3, Matrix, Mesh, Scene, StandardMaterial, Vector3, VertexData } from '@babylonjs/core';
 import type { Terrain } from '../terrain';
 import { kitRef } from '../models';
+import { seen } from '../season-look';
 
 /**
  * Cegonhas a planar em térmicas por cima das vilas e do campo: voltas largas, inclinadas para dentro,
@@ -86,7 +87,7 @@ export class Butterflies {
   }
 
   sync(dt: number, target: Vector3, radius: number) {
-    const on = radius < 170;
+    const on = radius < 170 && seen.w[0] + seen.w[1] > 0.4; // no frio não há borboletas
     if (this.mesh.isEnabled() !== on) this.mesh.setEnabled(on);
     if (!on) return;
     this.time += dt;

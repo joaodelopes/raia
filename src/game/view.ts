@@ -24,6 +24,7 @@ import { Debris, Plumes } from './debris';
 import { Ramparts } from './ramparts';
 import { STYLES } from '../castles';
 import type { Flags } from '../flags';
+import { blend, onSeason } from '../season-look';
 import type { HouseKit } from '../models';
 
 const FIG_SCALE = 2.6;
@@ -94,12 +95,14 @@ export class GameView {
   private borderKey = '';
   private fieldMat?: StandardMaterial;
   private wheatMat?: StandardMaterial;
+  private crops: Mesh[] = [];
   private buf = { car: new Float32Array(16 * 1024), crg: new Float32Array(16 * 1024) };
 
   constructor(private scene: Scene, private terrain: Terrain, readonly game: Game, private home: Settlement, private look: Look, private roads: Roads, flags: Flags, fort?: HouseKit, private veg?: Vegetation) {
     const puff = puffTexture(scene);
     this.smokeTex = puff;
     this.puffs = new Puffs(scene, puff);
+    onSeason(() => this.dressCrops());
     this.debris = new Debris(scene, look, (x, z) => this.ground(x, z)); this.plumes = new Plumes(scene, puff);
     this.pops = new ResourcePops(scene);
     const style = STYLES[home.def.style ?? 'marvao'];
@@ -161,6 +164,13 @@ export class GameView {
    * Seara da quinta: uma malha que acompanha o relevo (a quinta é rígida e, em encosta, a seara
    * ficaria enterrada), com o ladrilho de trigo cozido no Blender. Filha do edifício, cresce com a obra.
    */
+  /** A seara ao longo do ano: verde e baixa na primavera, dourada e alta no verão, restolho no outono, a nascer no inverno. */
+  private dressCrops() {
+    const c = (a: number[], b: number[], d: number[]) => new Color3(blend(a), blend(b), blend(d));
+    if (this.fieldMat) this.fieldMat.diffuseColor = c([0.62, 1.1, 0.74, 0.52], [1.02, 1, 0.56, 0.66], [0.5, 0.86, 0.5, 0.44]);
+    if (this.wheatMat) this.wheatMat.diffuseColor = c([0.66, 1.08, 0.86, 0.6], [1.12, 1, 0.7, 0.86], [0.6, 0.86, 0.6, 0.6]);
+    for (const m of this.crops) if (!m.isDisposed()) m.position.y = blend([-0.16, 0, -0.5, -0.42]);
+  }
   makeField(body: Mesh) {
     if (!this.fieldMat) {
       const base = import.meta.env.BASE_URL;
@@ -227,6 +237,7 @@ export class GameView {
     m.parent = body;
     m.isPickable = false;
     this.look.addReceiver(m);
+    this.crops = this.crops.filter(q => !q.isDisposed()); this.crops.push(m); this.dressCrops();
     // Espigas soltas por cima da seara, a ondular ao vento (dão volume e movimento ao campo).
     const tufts = wheatTufts(this.scene);
     const mats: number[] = [];
@@ -248,7 +259,7 @@ export class GameView {
       new GustPlugin(wm, 0.38);
       this.wheatMat = wm;
     }
-    tufts.material = this.wheatMat;
+    tufts.material = this.wheatMat; this.dressCrops();
     tufts.parent = m;
     tufts.isPickable = false;
     this.look.addReceiver(tufts);

@@ -16,6 +16,8 @@ export interface Chapter {
   /** Quanto costuma durar (minutos de jogo). */
   minutes: number;
   eras: { from: number; to: number; need?: Task[] };
+  /** Estação em que começa (0 = primavera). */
+  season?: number;
   goals: Goal[];
   start?: Start;
   raia: RaiaSites;
@@ -82,7 +84,7 @@ export const CHAPTERS: Chapter[] = [
   },
   {
     // Terra de mercadores: chega gente expulsa de Castela, e ganha-se pela feira e pela amizade.
-    id: 'vide', year: 1492, minutes: 45, eras: { from: 1, to: 1 }, raia: VIDE, growth: 0.65, legacy: { moeda: 25 },
+    id: 'vide', year: 1492, season: 1, minutes: 45, eras: { from: 1, to: 1 }, raia: VIDE, growth: 0.65, legacy: { moeda: 25 },
     start: { settlers: 10, soldiers: 2, stock: { madeira: 36, pedra: 28, pao: 24, moeda: 12, polvora: 4 } },
     goals: [
       trades, bread,
@@ -97,7 +99,7 @@ export const CHAPTERS: Chapter[] = [
   },
   {
     // A Restauração: armar a praça, aguentar os canhões e responder do outro lado, como em 1644.
-    id: 'campomaior', year: 1640, minutes: 50, eras: { from: 1, to: 2, need: [{ kind: 'build', type: 'polvorista', n: 1 }, { kind: 'settlers', n: 18 }] }, raia: CAMPO_MAIOR, legacy: { canhao: 2, polvora: 6 },
+    id: 'campomaior', year: 1640, season: 3, minutes: 50, eras: { from: 1, to: 2, need: [{ kind: 'build', type: 'polvorista', n: 1 }, { kind: 'settlers', n: 18 }] }, raia: CAMPO_MAIOR, legacy: { canhao: 2, polvora: 6 },
     start: { settlers: 12, soldiers: 3, stock: { madeira: 44, pedra: 40, pao: 30, moeda: 24, armas: 3, polvora: 4 } },
     goals: [
       trades, bread,

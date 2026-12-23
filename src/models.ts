@@ -2,6 +2,7 @@ import { Color3, Material, MaterialPluginBase, Matrix, Mesh, MultiMaterial, Quat
 import type { RGB } from './builder';
 import { loadBinary } from './assets';
 import { caricature, shapeOf, warpPoint } from './caricature';
+import { LEAF_KIND, LeafSeasonPlugin, SnowPlugin } from './season-look';
 
 /**
  * Modelos feitos no Blender (tools/blender): malha leve com a cor, a sombra (oclusão) e o relevo
@@ -117,6 +118,7 @@ export class HouseKit {
         m.invertNormalMapY = true;
       }
       new TintMaskPlugin(m);
+      new SnowPlugin(m);
       return m;
     });
     info.forEach((v, i) => {
@@ -346,11 +348,13 @@ export class TreeKit {
     leaf.emissiveColor = new Color3(0.1, 0.13, 0.05); // a luz atravessa as folhas: nunca há copas negras
     leaf.diffuseColor = new Color3(1.18, 1.18, 1.05);
     new SwayPlugin(leaf);
+    new LeafSeasonPlugin(leaf);
     const mm = new MultiMaterial('arvore', scene);
     mm.subMaterials.push(bark, leaf);
     // Ao longe o tronco usa o material das folhas (metade dos desenhos), com a cor média da casca nos vértices.
     const BARK = [138 / 209 * 1.12 / 1.18, 129 / 216 / 1.18, 118 / 198 * 0.9 / 1.05];
-    const mk = (name: string, g: TreeGeo, lite = false) => {
+    const mk = (name: string, sp: string, g: TreeGeo, lite = false) => {
+      for (let i = g.nBark; i < g.nBark + g.nLeaf; i++) g.colors[i * 4 + 3] = LEAF_KIND[sp] ?? 0.9; // que árvore é
       if (lite) for (let i = 0; i < g.nBark; i++) for (let j = 0; j < 3; j++) g.colors[i * 4 + j] *= BARK[j];
       const m = new Mesh(name, scene);
       const vd = new VertexData();
@@ -374,8 +378,8 @@ export class TreeKit {
     await Promise.all(TREE_SPECIES.map(async sp => {
       // Em qualidade baixa o modelo de perto tem menos cartões (maiores) e só as pernadas.
       const [a, b] = await Promise.all([loadTree(`${base}models/arv_${sp}${high ? '' : '_m'}.bin`), loadTree(`${base}models/arv_${sp}_l.bin`)]);
-      near.set(sp, mk(`arv_${sp}`, a));
-      far.set(sp, mk(`arv_${sp}_l`, b, true));
+      near.set(sp, mk(`arv_${sp}`, sp, a));
+      far.set(sp, mk(`arv_${sp}_l`, sp, b, true));
     }));
     return new TreeKit(near, far);
   }

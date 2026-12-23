@@ -1,6 +1,7 @@
 import type { Building, Finale, Game, Vec2 } from './game';
 import { BALANCE, BUILDINGS, FIELD, POWDER, RESOURCES, WALL, type Resource } from './data';
 import { RAIA } from './castile';
+import { SEASONS } from './seasons';
 import { CELL, HUB, cellOf, findPath, keyOf, type Cell } from './grid';
 import type { Rng } from '../noise';
 
@@ -63,7 +64,9 @@ export class War {
   private seen = -1;
   constructor(private game: Game, private rng: Rng) {}
 
-  private get threatRate() { return (BALANCE.threatPerMinute + BALANCE.threatPerWealth * Math.min(BALANCE.threatWealthMax, this.game.wealth)) * this.game.rules.pace / 60; }
+  private get threatRate() { return (BALANCE.threatPerMinute + BALANCE.threatPerWealth * Math.min(BALANCE.threatWealthMax, this.game.wealth)) * this.game.rules.pace * SEASONS[this.game.season.index].threat / 60; }
+  /** Atrasa a próxima incursão estes segundos (ou adianta-a). */
+  delay(seconds: number) { this.game.s.threat = Math.min(BALANCE.raidAt * 0.92, this.game.s.threat - seconds * this.threatRate); }
   /** Segundos de paz no começo. */
   private get grace() { return BALANCE.firstRaidGrace / this.game.rules.pace; }
   /** Homens (ou canhões) que Castela traz, conforme a dificuldade. */
