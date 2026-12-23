@@ -10,6 +10,7 @@ import { Rng } from '../noise';
 import { Walls } from './walls';
 import { Trade, TRADE, freshTrade, type TradeState } from './trade';
 import { RULES, type Level, type Rules } from './levels';
+import { HAVOC, Havoc, type HavocEvent } from './havoc';
 import { War, type Army, type Orders, type Raid } from './war';
 import { History } from './undo';
 import { Castile, freshCastile, type CastileEvent, type CastileState, type RaiaSites } from './castile';
@@ -35,6 +36,9 @@ export interface Building {
   pupil?: Corps;          // …e quem está lá dentro a treinar agora
   level?: number;         // nível (sem isto, 1)
   up?: number;            // 0..1: obras para o nível seguinte (entretanto continua a trabalhar)
+  hurt?: number;          // 0..1: estragos de um assalto (sem isto, está inteiro)
+  fire?: number;          // segundos que ainda vai arder
+  mending?: number;       // estão a arranjá-lo: os estragos que tinha quando começaram
 }
 
 export interface Carrier {
@@ -73,6 +77,7 @@ export type GameEvent =
   | { kind: 'mounted'; guns: number }
   | { kind: 'era'; era: number }
   | { kind: 'season'; index: number }
+  | HavocEvent
   | CharterEvent
   | HappeningEvent
   | CastileEvent
@@ -131,6 +136,7 @@ export interface GameState {
   carriers: Carrier[];
   raids: Raid[];
   army?: Army;            // a tropa, quando está fora do quartel
+  bell?: number;          // segundos desde que o sino tocou (sem isto, o povo anda ao trabalho)
   orders?: Orders;        // ordens do jogador à tropa (sem isto, guarda a vila)
   trade: TradeState;      // Castelo de Vide e Castela
   happenings?: HappeningState; // acontecimentos: o que está à espera de resposta e o que ainda dura
@@ -183,6 +189,7 @@ export class Game {
   readonly grid: Grid;
   readonly walls: Walls;
   readonly war: War;
+  readonly havoc: Havoc;
   readonly trade: Trade;
   readonly happenings: Happenings;
   readonly charters: Charters;
@@ -222,6 +229,7 @@ export class Game {
     this.walls = new Walls(this);
     this.history = new History(this);
     this.war = new War(this, new Rng(this.s.seed + Math.floor(this.s.time)));
+    this.havoc = new Havoc(this);
     this.trade = new Trade(this, new Rng(this.s.seed + 77 + Math.floor(this.s.time)));
     this.happenings = new Happenings(this, new Rng(this.s.seed + 211 + Math.floor(this.s.time)));
     if (ground.raia) { this.s.castile ??= freshCastile(ground.raia, this.s.time); this.castile = new Castile(this, ground.raia, new Rng(this.s.seed + 131 + Math.floor(this.s.time))); this.castile.newEra(); }
@@ -260,7 +268,10 @@ export class Game {
     if (b.built < 1) return 0;
     const def = BUILDINGS[b.type];
     if (def.perks && what !== 'defence') return def.perks[this.s.buildings.filter(q => q.type === b.type).indexOf(b)]?.[what] ?? 0;
-    return (b.level && b.level > 1 ? LEVELS[b.type]?.[b.level - 2][what] : undefined) ?? def[what] ?? 0;
+    const n = (b.level && b.level > 1 ? LEVELS[b.type]?.[b.level - 2][what] : undefined) ?? def[what] ?? 0;
+    // Estragado, dá metade; em ruínas, nada. (O território é de quem lá estava.)
+    const stage = b.hurt && what !== 'territory' ? this.havoc.stage(b) : 0;
+    return stage > 2 ? 0 : stage > 1 ? Math.floor(n / 2) : n;
   }
   private sum(what: 'recruits' | 'housing') { return this.s.buildings.reduce((n, b) => n + this.perk(b, what), 0); }
 
@@ -292,6 +303,18 @@ export class Game {
     this.version++;
   }
 
+  /** O caminho pelas ruas desde este sítio até ao largo da Câmara. */
+  homeward(p: Vec2): Vec2[] {
+    let [i, j] = this.nearStreet(...this.grid.cellAt(p.x, p.z)), d = this.dist.get(keyOf(i, j));
+    const out: Vec2[] = [{ x: p.x, z: p.z }];
+    while (d !== undefined) {
+      out.push(this.grid.center(i, j));
+      const next = SIDES.map(([a, b]) => [i + a, j + b] as Cell).find(c => (this.dist.get(keyOf(...c)) ?? Infinity) < d!);
+      if (!next) break;
+      [i, j] = next; d = this.dist.get(keyOf(i, j));
+    }
+    return out;
+  }
   /** Distância (em quadrados) da Câmara a cada quadrado de rua a que se chega. */
   private reach(streets: Set<number>): Map<number, number> {
     const dist = new Map<number, number>([[HUB, 0]]), todo = [HUB];
@@ -677,9 +700,9 @@ export class Game {
   demolish(id: number) {
     const b = this.s.buildings.find(q => q.id === id);
     if (!b || b.type === 'camara' || BUILDINGS[b.type].stages) return;
-    // Devolve metade do que custou.
+    // Devolve metade do que custou, tirando o que ardeu.
     const cost = this.worth(b), back: Partial<Stock> = {};
-    for (const r of Object.keys(cost) as Resource[]) back[r] = Math.floor(cost[r]! / 2);
+    for (const r of Object.keys(cost) as Resource[]) back[r] = Math.floor((cost[r]! / 2) * (1 - (b.hurt ?? 0)));
     if (b.guns) back.canhao = b.guns;
     for (const r of Object.keys(back) as Resource[]) this.s.stock[r] += back[r]!;
     this.s.buildings = this.s.buildings.filter(q => q !== b);
@@ -690,15 +713,15 @@ export class Game {
   // ---------- Mudar de sítio ----------
 
   /** Porque é que este edifício não pode sair de onde está (`fixed`: nunca pode). */
-  moveError(b: Building): 'fixed' | 'siege' | 'hit' | null {
+  moveError(b: Building): 'fixed' | 'siege' | 'hit' | 'hurt' | null {
     if (!b.lot || b.type === 'camara' || b.type === 'baluarte' || BUILDINGS[b.type].stages) return 'fixed';
     if (this.war.besieged) return 'siege';
-    return this.s.raids.some(r => r.targetId === b.id) ? 'hit' : null;
+    return this.s.raids.some(r => !r.booty && r.targetId === b.id) ? 'hit' : b.hurt ? 'hurt' : null;
   }
   /** Pega num edifício (o lote dele fica livre para se escolher o sítio novo); sem nada, larga-o onde estava. */
   lift(id?: number) { if (this.lifted === id) return; this.lifted = id; this.touch(); }
   /** Muda o edifício para este lote. Os materiais são os mesmos, mas metade da obra faz-se de novo. */
-  move(id: number, l: Lot): PlaceError | 'fixed' | 'siege' | 'hit' | null {
+  move(id: number, l: Lot): PlaceError | 'fixed' | 'siege' | 'hit' | 'hurt' | null {
     const b = this.s.buildings.find(q => q.id === id), no = b ? this.moveError(b) : 'fixed';
     if (!b || no) { this.lift(); return no; }
     this.lift(id);
@@ -720,12 +743,13 @@ export class Game {
   /** As obras para o nível seguinte (sem nada: já está no último, ou não tem níveis). */
   nextLevel(b: Building): Upgrade | undefined { return LEVELS[b.type]?.[(b.level ?? 1) - 1]; }
   /** Quantas vezes mais depressa trabalha do que no primeiro nível. */
-  speed(b: Building) { return b.level && b.level > 1 ? LEVELS[b.type]?.[b.level - 2].speed ?? 1 : 1; }
-  upgradeError(b: Building): 'max' | 'building' | 'busy' | 'era' | 'siege' | 'cost' | null {
+  speed(b: Building) { return (b.level && b.level > 1 ? LEVELS[b.type]?.[b.level - 2].speed ?? 1 : 1) * HAVOC.speed[this.havoc.stage(b)]; }
+  upgradeError(b: Building): 'max' | 'building' | 'busy' | 'hurt' | 'era' | 'siege' | 'cost' | null {
     const u = this.nextLevel(b);
     if (!u) return 'max';
     if (b.built < 1) return 'building';
     if (b.up !== undefined) return 'busy';
+    if (b.hurt) return 'hurt';
     if ((b.level ?? 1) > 1 && this.era < Math.min(TOP_ERA, this.lastEra)) return 'era';
     return this.cutOff(b) ? 'siege' : this.affordable(u.cost) ? null : 'cost';
   }
@@ -881,6 +905,7 @@ export class Game {
     this.walls.step(dt);
     if (this.castile) { this.s.raidSpawn = this.castile.origin(); this.castile.step(dt); }
     this.war.step(dt);
+    this.havoc.step(dt);
     this.trade.step(dt);
     this.happenings.step(dt);
     if (this.charters.on) this.charters.step();
@@ -899,7 +924,7 @@ export class Game {
   /** Sem madeira e sem lenhador ninguém fica encalhado: a Câmara junta lenha até dar para um. */
   private stepTwigs(dt: number) {
     const s = this.s;
-    if (s.stock.madeira < BUILDINGS.lenhador.cost.madeira! && !this.count('lenhador', false)) s.stock.madeira += BALANCE.twigs * dt;
+    if (s.stock.madeira < BUILDINGS.lenhador.cost.madeira! && !s.buildings.some(b => b.type === 'lenhador' && this.havoc.stage(b) < 3)) s.stock.madeira += BALANCE.twigs * dt;
   }
 
   /** Os objetivos desta partida. Na sala ganha-se por pontos, e os objetivos param nas muralhas. */
@@ -925,6 +950,7 @@ export class Game {
 
   private stepConstruction(dt: number) {
     let ready = false;
+    if (this.havoc.ringing) return; // os pedreiros também fugiram
     for (const b of this.s.buildings) {
       if (b.up !== undefined && (b.up += dt / this.nextLevel(b)!.seconds) >= 1) {
         b.up = undefined; b.level = (b.level ?? 1) + 1; ready = true;
@@ -951,7 +977,7 @@ export class Game {
     const list = this.s.stock.pao < 3 ? [...this.s.buildings].sort((a, b) => (FOOD.includes(b.type) ? 1 : 0) - (FOOD.includes(a.type) ? 1 : 0)) : this.s.buildings;
     for (const b of list) {
       const need = BUILDINGS[b.type].workers;
-      if (b.built >= 1 && !b.paused && b.workers < need && this.idle > 0) b.workers++;
+      if (b.built >= 1 && !b.paused && b.workers < need && this.idle > 0 && this.havoc.stage(b) < 3) b.workers++;
     }
   }
 
@@ -963,7 +989,7 @@ export class Game {
   /** Muda um colono de outra oficina para o edifício `id`, que não tem ninguém; devolve de onde veio. */
   reassign(id: number): Building | undefined {
     const to = this.s.buildings.find(b => b.id === id);
-    if (!to || to.built < 1 || to.workers >= BUILDINGS[to.type].workers) return;
+    if (!to || to.built < 1 || to.workers >= BUILDINGS[to.type].workers || this.havoc.stage(to) > 2) return;
     const from = this.spare(to);
     if (from) { from.workers--; to.workers++; to.paused = false; }
     return from;
@@ -980,7 +1006,7 @@ export class Game {
     for (const b of this.s.buildings) {
       const def = BUILDINGS[b.type];
       if (b.built >= 1 && def.guns) this.mount(b, dt);
-      if (b.built < 1 || !def.cycle || b.workers < def.workers || this.cutOff(b)) continue;
+      if (b.built < 1 || !def.cycle || b.workers < def.workers || b.fire || this.cutOff(b) || this.havoc.idle(b) || this.havoc.stage(b) > 2) continue;
       if (!b.working) {
         if (b.paused || (def.recruits && (this.idle <= 0 || s.soldiers >= this.garrison || s.stock.pao < BALANCE.recruitBread))) continue; // um soldado é um colono armado, e não come o último pão da vila
         const inputs = this.inputs(b);
@@ -1006,6 +1032,8 @@ export class Game {
     }
   }
 
+  /** Um colono leva os materiais de uma obra a este edifício (só para se ver). */
+  supply(b: Building) { this.dispatch(this.hall, b, undefined, 0, true); }
   /** Cria um colono que leva carga de um ponto a outro. */
   private dispatch(from: Vec2, to: Vec2, cargo: Resource | undefined, amount: number, visualOnly = false) {
     // Vai pela rua: quanto mais direta a estrada, mais depressa chega.
@@ -1054,7 +1082,7 @@ export class Game {
     const every = this.s.buildings.reduce((t, b) => (b.built >= 1 ? t * (BUILDINGS[b.type].growth ?? 1) : t), BALANCE.growthEvery * now.growth * this.happenings.growth * this.charters.times('growth') * (this.ground.growth ?? 1) * (this.trade.level >= 3 ? TRADE.growth : 1));
     if (s.growthTimer >= every) {
       s.growthTimer = 0;
-      if (s.settlers + s.soldiers < this.housing && s.stock.pao > 0 && !this.war.besieged) s.settlers++;
+      if (s.settlers + s.soldiers < this.housing && s.stock.pao > 0 && !this.war.besieged && !this.havoc.ringing) s.settlers++;
     }
   }
 

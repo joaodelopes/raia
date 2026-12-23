@@ -38,6 +38,8 @@ export class Skins {
 
   /** Pede já as imagens destes modelos. */
   need(names: Iterable<string>) { const list = new Set(names); return this.fetch(this.all.filter(s => list.has(s.name))); }
+  /** Pede já as deste material. */
+  wear(mat: StandardMaterial) { return this.fetch(this.all.filter(s => s.mat === mat)); }
   /** Pede as de tudo o que está agora no mapa até `reach` metros de um ponto, à vista da câmara ou não. O que está mais longe vem a seguir, sem pressa. */
   around(scene: Scene, at: Vector3, reach: number) {
     const near = new Set<unknown>(), far = new Set<unknown>();

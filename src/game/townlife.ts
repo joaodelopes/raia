@@ -17,6 +17,9 @@ const MAX = 520;
 
 interface Walker { line: { x: number; z: number }[]; seg: number; t: number; dir: number; speed: number; wait: number; woman: boolean; tint: number; phase: number; yaw: number }
 
+/** O que é preciso saber para o povo fugir: se o sino toca, de que portas sai gente e por onde se vai para a Câmara. */
+export interface Shelter { on: boolean; doors(): { x: number; z: number }[]; way(p: { x: number; z: number }): { x: number; z: number }[] }
+
 export class TownLife {
   private kinds: { mesh: Mesh; buf: Float32Array; tint: Float32Array; n: number }[] = [];
   private walkers: Walker[] = [];
@@ -79,14 +82,33 @@ export class TownLife {
     }
   }
 
+  /** Com o sino a tocar, toda a gente corre pelas ruas até à Câmara e some-se lá dentro; quando ele se cala, voltam a sair. */
+  private runners: Walker[] = []; private hiding = false;
+  private run(line: { x: number; z: number }[], back: boolean) {
+    if (line.length < 2) return;
+    const w = this.walker(line);
+    Object.assign(w, { seg: back ? line.length - 2 : 0, t: back ? 1 : 0, dir: back ? -1 : 1, speed: 5.2 + this.rnd() * 2, wait: this.rnd() * (back ? 5 : 1.6) });
+    this.runners.push(w);
+  }
+  private alarm(shelter: Shelter) {
+    if (shelter.on === this.hiding) return;
+    this.hiding = shelter.on;
+    if (shelter.on) for (const w of this.local) { const a = w.line[w.seg], b = w.line[w.seg + 1]; this.run(shelter.way({ x: a.x + (b.x - a.x) * w.t, z: a.z + (b.z - a.z) * w.t }), false); }
+    for (const p of shelter.doors()) this.run(shelter.way(p), !shelter.on);
+    this.local = []; this.localKey = '';
+  }
+
   private rnd() { this.st = (Math.imul(this.st, 1664525) + 1013904223) >>> 0; return this.st / 4294967296; }
 
-  sync(dt: number, scale: number, people: number) {
+  sync(dt: number, scale: number, people: number, shelter?: Shelter) {
     if (!this.kinds.length) return;
-    this.syncLocal(Math.min(60, people));
+    if (shelter) this.alarm(shelter);
+    this.syncLocal(this.hiding || this.runners.length ? 0 : Math.min(60, people));
     this.time += dt;
     for (const k of this.kinds) k.n = 0;
-    for (const w of [...this.walkers, ...this.local]) {
+    this.runners = this.runners.filter(w => (w.dir > 0 ? w.seg < w.line.length - 2 || w.t < 0.98 : w.seg > 0 || w.t > 0.02));
+    const hurry = new Set(this.runners);
+    for (const w of [...this.walkers, ...this.local, ...this.runners]) {
       let moving = false;
       if (w.wait > 0) w.wait -= dt;
       else {
@@ -96,9 +118,10 @@ export class TownLife {
         moving = true;
         if (w.t > 1 || w.t < 0) {
           w.seg += w.dir;
+          if (hurry.has(w) && (w.seg < 0 || w.seg >= w.line.length - 1)) { w.seg = Math.max(0, Math.min(w.line.length - 2, w.seg)); w.t = w.dir > 0 ? 1 : 0; continue; }
           if (w.seg < 0 || w.seg >= w.line.length - 1) { w.dir = -w.dir; w.seg = Math.max(0, Math.min(w.line.length - 2, w.seg)); }
           w.t = w.dir > 0 ? 0 : 1;
-          if (this.rnd() < 0.18) w.wait = 2 + this.rnd() * 8; // para à conversa / à porta
+          if (!hurry.has(w) && this.rnd() < 0.18) w.wait = 2 + this.rnd() * 8; // para à conversa / à porta
         }
       }
       const a = w.line[w.seg], b = w.line[w.seg + 1];
@@ -111,7 +134,7 @@ export class TownLife {
       const y = this.roads.heightAt(x, z) + 0.24;
       const k = this.kinds[w.woman ? 1 : 0];
       if (k.n >= MAX) continue;
-      if (moving) walkMatrix(k.buf, k.n, x, y, z, w.yaw, scale, this.time * 8 + w.phase, 0.13);
+      if (moving) walkMatrix(k.buf, k.n, x, y, z, w.yaw, scale, this.time * (hurry.has(w) ? 15 : 8) + w.phase, hurry.has(w) ? 0.24 : 0.13);
       else idleMatrix(k.buf, k.n, x, y, z, w.yaw + Math.sin(this.time * 0.6 + w.phase) * 0.3, scale, this.time * 2.4 + w.phase);
       k.tint.set(CLOTHES[w.tint], k.n * 3);
       k.n++;

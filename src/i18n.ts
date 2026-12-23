@@ -7,11 +7,12 @@ import * as ordens from './textos-ordens';
 import * as guia from './textos-guia';
 import * as acontecimentos from './textos-acontecimentos';
 import * as privilegios from './textos-privilegios';
+import * as ataque from './textos-ataque';
 export type Lang = 'pt' | 'en';
 
 const dict = {
   pt: {
-    ...epocas.pt, ...campanha.pt, ...luta.pt, ...ordens.pt, ...guia.pt, ...acontecimentos.pt, ...privilegios.pt,
+    ...epocas.pt, ...campanha.pt, ...luta.pt, ...ordens.pt, ...guia.pt, ...acontecimentos.pt, ...privilegios.pt, ...ataque.pt,
     loading: 'A carregar o relevo…',
     quality: 'Qualidade', volFx: 'Sons', volMusic: 'Música', auto: 'Automática', slowGame: 'O jogo está a custar a este aparelho. Na qualidade leve fica mais rápido, sem sombras. A partida continua onde está.', slowGo: 'Passar a leve', slowStay: 'Ficar assim', high: 'Alta', low: 'Baixa',
     trees: 'árvores', offlineReady: 'Pronto para jogar offline',
@@ -37,7 +38,7 @@ const dict = {
     wallCost: '{m} m de muralha, {n} de pedra. A obra vai gastando a que houver', wallShut: 'Fechada: {n} edifícios protegidos', wallTrace: 'Traçado antigo', wallTraced: 'Traçado de Marvão marcado: {m} m, {n} de pedra', wallDone: 'O traçado antigo já está completo', ev_walled: 'Muralha fechada! Edifícios lá dentro: {n}', walled: 'Edifícios dentro das muralhas',
     st_building: 'Em obra', st_working: 'A trabalhar', st_waiting: 'À espera de matéria-prima', st_noWorker: 'Sem colono livre', st_idle: 'Pronto', st_paused: 'Trabalho parado', st_full: 'Quartel cheio',
     ev_raid: 'Incursão castelhana a caminho! Força: {n}', ev_repelled: 'Incursão repelida! Soldados perdidos: {n}.',
-    ev_lost: 'Os castelhanos destruíram: {b}. Eram {n}, a tua defesa era {d}', ev_lostHall: 'Os castelhanos saquearam a Casa da Câmara! Eram {n}, a tua defesa era {d}', ev_breach: 'Arrombaram uma porta da muralha! Eram {n}, a tua defesa era {d}. A reparação já está marcada', ev_fight: 'Começou a luta!', ev_moved: 'Um colono mudou-se: {a} → {b}', ev_goal: 'Objetivo cumprido: {g}', ev_built: 'Concluído: {b}',
+    ev_lost: 'Os castelhanos entraram e deitaram fogo a: {b}. Eram {n}, a tua defesa era {d}', ev_lostHall: 'Os castelhanos saquearam a Casa da Câmara! Eram {n}, a tua defesa era {d}', ev_breach: 'Arrombaram uma porta da muralha! Eram {n}, a tua defesa era {d}. A reparação já está marcada', ev_fight: 'Começou a luta!', ev_moved: 'Um colono mudou-se: {a} → {b}', ev_goal: 'Objetivo cumprido: {g}', ev_built: 'Concluído: {b}',
     ev_hunger: 'O povo passa fome: falta pão!', ev_recruit: 'Novo soldado ({n} no total)',
     tapToPlace: 'Toca no mapa para escolher o sítio', clickToPlace: 'Clica para construir, arrasta para mover o mapa. R roda', clickToPlaceFixed: 'Clica para construir, arrasta para mover o mapa', noSpot: 'Não há espaço livre por aqui', tapAgain: 'Toca outra vez, ou em Construir', missing: 'Falta', newGameConfirm: 'O jogo atual perde-se. Tens a certeza?', sure: 'Tens a certeza?',
     
@@ -77,7 +78,7 @@ const dict = {
     cPan: 'Arrastar|mover o mapa', cZoom: 'Roda|aproximar e afastar', cRot: 'Botão direito|rodar e inclinar', cKeys: 'WASD, Q e E|mover e rodar', cTurn: 'R|rodar o edifício', cEdge: 'Borda do ecrã|mover o mapa enquanto constróis', cFight: 'F|ver a luta', cRoad: 'Estrada|arrastar no chão',
     tPan: 'Um dedo|mover o mapa', tZoom: 'Dois dedos|aproximar e rodar', tTap: 'Toque|escolher', tRoad: 'Estrada|arrastar no chão',
     level: 'Dificuldade', lv_facil: 'Fácil', lv_normal: 'Normal', lv_dificil: 'Difícil',
-    lh_facil: 'Castela traz menos um terço dos homens e demora mais a atacar. Começas com mais materiais.', lh_normal: 'Castela aperta, mas dá tempo de preparar a defesa.', lh_dificil: 'Castela traz mais um terço dos homens e ataca mais vezes. Começas com menos materiais.',
+    lh_facil: 'Castela traz menos um terço dos homens e demora mais a atacar. Ninguém do povo morre e nenhum edifício vem abaixo. Começas com mais materiais.', lh_normal: 'Castela aperta, mas dá tempo de preparar a defesa.', lh_dificil: 'Castela traz mais um terço dos homens e ataca mais vezes. Começas com menos materiais.',
     tagline: 'Ergue uma vila na raia alentejana, entre castelos, sobreiros e Castela.', solo: 'Jogar sozinho', soloGo: 'Continuar sozinho', soloNote: 'Marvão. Funciona sem internet', room: 'Sala de rivais', roomNote: 'Até 8 jogadores. Precisa de internet', roomBack: 'Voltar à partida', roomLeft: 'Faltam {t}',
     roomWait: 'A entrar na sala…', roomNone: 'Não consegui abrir a sala. Ela só existe no link do jogo no Claude, com a sessão iniciada e com internet.', roomServer: 'Não consegui ligar à sala. Confirma que tens internet e que o servidor do jogo está ligado, e tenta outra vez.', roomCode: 'Falta o código da sala, ou não é este. Abre o jogo pelo link que te mandaram.', roomFull: 'A sala está cheia. Tenta outra vez daqui a pouco.', back: 'Voltar', yourName: 'O teu nome', yourLand: 'Nome da terra', landNone: 'Vila {l}', someone: 'Alcaide', you: 'Tu', duration: 'Duração',
     roomHere: 'Na sala: {n}', roomAlone: 'Por agora só estás tu', seatFree: 'Livre', seatKept: 'Guardado', roomStart: 'Começar a partida', roomEnter: 'Entrar na partida', roomDrop: 'Ligação perdida. A tentar outra vez…', roomRejoin: 'Ligação de volta.', seatLost: 'Alguém chegou primeiro a esse sítio. Escolhe outro.', roomRunning: 'A partida começou há {t}, de {m} minutos. Quem entra a meio recebe materiais e proteção.',
@@ -111,7 +112,7 @@ const dict = {
     win_guerra: 'Marvão está de pé!', win_comercio: 'Marvão, terra de mercadores!', win_diplomacia: 'Marvão, terra de amigos!', winText: 'Em {m} minutos ergueste o castelo e as muralhas, juntaste {c} colonos e repeliste {r} incursões.', keepPlaying: 'Continuar a jogar'
   },
   en: {
-    ...epocas.en, ...campanha.en, ...luta.en, ...ordens.en, ...guia.en, ...acontecimentos.en, ...privilegios.en,
+    ...epocas.en, ...campanha.en, ...luta.en, ...ordens.en, ...guia.en, ...acontecimentos.en, ...privilegios.en, ...ataque.en,
     loading: 'Loading terrain…',
     quality: 'Quality', volFx: 'Sounds', volMusic: 'Music', auto: 'Automatic', slowGame: 'This device is struggling with the game. Light quality runs faster, without shadows. Your match carries on where it is.', slowGo: 'Switch to light', slowStay: 'Stay like this', high: 'High', low: 'Low',
     trees: 'trees', offlineReady: 'Ready to play offline',
@@ -137,7 +138,7 @@ const dict = {
     wallCost: '{m} m of wall, {n} stone. Work goes on as stone comes in', wallShut: 'Closed: {n} buildings protected', wallTrace: 'Old line', wallTraced: 'Marvão line marked: {m} m, {n} stone', wallDone: 'The old line is already complete', ev_walled: 'The wall is closed! Buildings inside: {n}', walled: 'Buildings inside the walls',
     st_building: 'Under construction', st_working: 'Working', st_waiting: 'Waiting for materials', st_noWorker: 'No free settler', st_idle: 'Ready', st_paused: 'Work stopped', st_full: 'Barracks full',
     ev_raid: 'Castilian raid incoming! Strength: {n}', ev_repelled: 'Raid repelled! Soldiers lost: {n}.',
-    ev_lost: 'The Castilians destroyed: {b}. They were {n}, your defence was {d}', ev_lostHall: 'The Castilians plundered the town hall! They were {n}, your defence was {d}', ev_breach: 'They broke through a gate! They were {n}, your defence was {d}. The repair is already planned', ev_fight: 'The fight has begun!', ev_moved: 'A settler moved: {a} → {b}', ev_goal: 'Goal reached: {g}', ev_built: 'Completed: {b}',
+    ev_lost: 'The Castilians broke in and set fire to: {b}. They were {n}, your defence was {d}', ev_lostHall: 'The Castilians plundered the town hall! They were {n}, your defence was {d}', ev_breach: 'They broke through a gate! They were {n}, your defence was {d}. The repair is already planned', ev_fight: 'The fight has begun!', ev_moved: 'A settler moved: {a} → {b}', ev_goal: 'Goal reached: {g}', ev_built: 'Completed: {b}',
     ev_hunger: 'The people are hungry: no bread!', ev_recruit: 'New soldier ({n} in total)',
     tapToPlace: 'Tap the map to choose a spot', clickToPlace: 'Click to build, drag to move the map. R rotates', clickToPlaceFixed: 'Click to build, drag to move the map', noSpot: 'No free space around here', tapAgain: 'Tap again, or press Build', missing: 'Missing', newGameConfirm: 'The current game will be lost. Are you sure?', sure: 'Are you sure?',
     
@@ -177,7 +178,7 @@ const dict = {
     cPan: 'Drag|move the map', cZoom: 'Wheel|zoom in and out', cRot: 'Right button|rotate and tilt', cKeys: 'WASD, Q and E|move and rotate', cTurn: 'R|rotate the building', cEdge: 'Screen edge|move the map while building', cFight: 'F|see the fight', cRoad: 'Road|drag on the ground',
     tPan: 'One finger|move the map', tZoom: 'Two fingers|zoom and rotate', tTap: 'Tap|select', tRoad: 'Road|drag on the ground',
     level: 'Difficulty', lv_facil: 'Easy', lv_normal: 'Normal', lv_dificil: 'Hard',
-    lh_facil: 'Castile brings a third fewer men and takes longer to attack. You start with more goods.', lh_normal: 'Castile presses hard, but leaves you time to prepare.', lh_dificil: 'Castile brings a third more men and attacks more often. You start with fewer goods.',
+    lh_facil: 'Castile brings a third fewer men and takes longer to attack. No settler dies and no building collapses. You start with more goods.', lh_normal: 'Castile presses hard, but leaves you time to prepare.', lh_dificil: 'Castile brings a third more men and attacks more often. You start with fewer goods.',
     tagline: 'Raise a town on the Alentejo border, among castles, cork oaks and Castile.', solo: 'Play alone', soloGo: 'Continue alone', soloNote: 'Marvão. Works offline', room: 'Rivals room', roomNote: 'Up to 8 players. Needs internet', roomBack: 'Back to the match', roomLeft: '{t} left',
     roomWait: 'Entering the room…', roomNone: 'I could not open the room. It only exists in the game link on Claude, when you are signed in and online.', roomServer: 'I could not reach the room. Check that you are online and that the game server is running, then try again.', roomCode: 'The room code is missing or wrong. Open the game with the link you were sent.', roomFull: 'The room is full. Try again in a moment.', back: 'Back', yourName: 'Your name', yourLand: 'Town name', landNone: 'Town {l}', someone: 'Mayor', you: 'You', duration: 'Length',
     roomHere: 'In the room: {n}', roomAlone: 'Only you for now', seatFree: 'Free', seatKept: 'Kept', roomStart: 'Start the match', roomEnter: 'Join the match', roomDrop: 'Connection lost. Trying again…', roomRejoin: 'Back online.', seatLost: 'Someone got to that place first. Pick another.', roomRunning: 'The match started {t} ago and lasts {m} minutes. Late players get materials and protection.',

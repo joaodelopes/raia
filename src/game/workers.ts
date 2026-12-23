@@ -52,7 +52,7 @@ export const SPOTS: Partial<Record<BuildingType, Spot[]>> = {
 const SHOULDER = [0.34, 1.45, 0];
 const SCALE = 0.95;
 
-interface Live { bx: number; by: number; bz: number; rot: number; spots: Spot[]; working: () => boolean; phase: number }
+interface Live { bx: number; by: number; bz: number; rot: number; spots: Spot[]; working: () => boolean; here: () => boolean; phase: number }
 
 export class Workers {
   private meshes = new Map<string, { mesh: Mesh; buf: Float32Array; tint?: Float32Array; n: number }>();
@@ -87,9 +87,9 @@ export class Workers {
   }
 
   /** Põe os trabalhadores de um edifício pronto (base em bx, by, bz, rodado de rot). */
-  add(id: number, type: BuildingType, bx: number, by: number, bz: number, rot: number, working: () => boolean) {
+  add(id: number, type: BuildingType, bx: number, by: number, bz: number, rot: number, working: () => boolean, here: () => boolean = () => true) {
     const spots = SPOTS[type];
-    if (spots && this.meshes.size) this.live.set(id, { bx, by, bz, rot, spots, working, phase: (id * 0.37) % 1 });
+    if (spots && this.meshes.size) this.live.set(id, { bx, by, bz, rot, spots, working, here, phase: (id * 0.37) % 1 });
   }
 
   remove(id: number) { this.live.delete(id); for (const k of [...this.beats.keys()]) if (k.startsWith(`${id}:`)) this.beats.delete(k); }
@@ -132,6 +132,7 @@ export class Workers {
     this.time += dt;
     for (const e of this.meshes.values()) e.n = 0;
     for (const [id, L] of this.live) {
+      if (!L.here()) continue; // fugiram ao toque do sino, ou andam com os baldes de água
       const on = L.working();
       const cr = Math.cos(L.rot), sr = Math.sin(L.rot);
       L.spots.forEach((sp, i) => {

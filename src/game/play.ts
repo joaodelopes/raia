@@ -7,7 +7,7 @@ import { BuildZone } from './zone';
 import { Bastions } from './bastions';
 import type { BastionLot } from '../sim/bastion';
 import { GameView } from './view';
-import { TownLife } from './townlife';
+import { TownLife, type Shelter } from './townlife';
 import { Birds, Butterflies } from './birds';
 import { Flags } from '../flags';
 import { SEASONS } from '../sim/seasons';
@@ -41,7 +41,7 @@ import { scoreOf } from '../sim/score';
 import { SEATS } from '../sim/seats';
 import { ROOM_KEY, SOLO_KEYS, again, type RoomSave } from './lobby';
 import { RivalTowns, rgb } from './rivaltowns';
-import { Alarm, hotspots, type Hot } from './alarm';
+import { Alarm, hotspots, type Hot, goods as haul } from './alarm';
 import { BattleFx } from './battlefx';
 import { OrdersFx } from './ordersfx';
 import { Minimap } from './minimap';
@@ -318,24 +318,26 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   }
   /** As lutas à vista: painel, alfinetes no mapa, estandartes, pó e fogo. */
   const goSee = (h?: Hot) => { if (h) rig.flyTo(new Vector3(h.x, terrain.heightAt(h.x, h.z), h.z), h.kind === 'fight' ? 95 : 200); };
-  const alarm = new Alarm(scene, hud.root, hud.toasts, (x, z) => terrain.heightAt(x, z), goSee, () => order('back')), battle = new BattleFx(scene, view, flags), orders = new OrdersFx(scene, view, flags);
+  const alarm = new Alarm(scene, hud.root, hud.toasts, (x, z) => terrain.heightAt(x, z), goSee, () => order('back'), () => ring()), battle = new BattleFx(scene, view, flags), orders = new OrdersFx(scene, view, flags);
   /** O jogador tem as mãos livres? (a câmara só vai sozinha a um sítio se não lhe estragar nada) */
   const idle = () => !placingType && !tool && !posting && !hud.modalOpen && !hud.busy;
   /** Onde está o edifício que a última luta ameaçou. */
   let struck: { x: number; z: number } | null = null;
   const won = (text: string) => alarm.over(true, text);
   /** Perdeu-se: o painel conta o que aconteceu e o aviso diz o que fazer. */
-  const beaten = (text: string) => { alarm.over(false, text); const how = stronger(game); if (how) hud.toast(reason(how), 'bad', { ...how, why: '' }); };
+  const beaten = (text: string) => { alarm.over(false, text); const how = stronger(game); if (how) hud.toast(reason(how), 'info', { ...how, why: '' }); };
   const syncFights = (dt: number, on: boolean, tick: boolean) => {
     alarm.hots = hotspots(game, id => rivals?.name(id) ?? '');
     for (const h of alarm.hots) if (h.raid?.fight && !h.raid.fight.field && h.home) struck = game.s.buildings.find(b => b.id === h.raid!.targetId) ?? struck;
     if (fast && !alarm.hots.some(h => h.home && h.kind === 'fight')) { if (speed === 1) setSpeed(fast); fast = 0; }
     alarm.note = fast ? t('hotSlow') : '';
+    const H = game.havoc;
+    alarm.bell = H.danger ? { on: H.ringing, text: H.ringing ? t(H.safe < 1 ? 'bellRun' : 'bellSafe') : '' } : null;
     if (tick) alarm.update();
     alarm.sync(dt);
     battle.sync(dt, alarm.hots, on, cam.radius);
   };
-  const seeRaid = () => { const r = game.s.raids[0] ?? game.castile?.assault?.band; if (r) rig.flyTo(new Vector3(r.x, terrain.heightAt(r.x, r.z), r.z), r.fight ? 90 : 220); };
+  const seeRaid = () => { const r = game.war.foes[0] ?? game.s.raids[0] ?? game.castile?.assault?.band; if (r) rig.flyTo(new Vector3(r.x, terrain.heightAt(r.x, r.z), r.z), r.fight ? 90 : 220); };
   /** O socorro a caminho ou, depois de chegar, a batalha nas linhas. */
   const seeRelief = () => { const R = game.war.camp?.siege?.relief; if (R) rig.flyTo(new Vector3(R.x, terrain.heightAt(R.x, R.z), R.z), 150); };
   const truce = () => { if (!game.trade.makeTruce()) hud.toast(t('ev_truce', { m: TRADE.truce.seconds / 60 }), 'good'); };
@@ -352,6 +354,9 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     else if (f.kind === 'truce') { truce(); hud.update(); }
     else if (f.kind === 'era') hud.eraSheet();
     else if (f.kind === 'orders') hud.openTroops(true);
+    else if (f.kind === 'bell') ring(true);
+    else if (f.kind === 'chase') order('attack');
+    else if (f.kind === 'mend') mend(f.id);
     else if (f.kind === 'drill') {
       // Muda já o quartel indicado; sem ele, mostra onde se treina este tipo, ou o que falta construir.
       const camp = f.id === undefined ? game.s.buildings.find(q => BUILDINGS[q.type].cycle && BUILDINGS[q.type].recruits && game.drills(q, f.corps)) ?? game.s.buildings.find(q => q.type === 'quartel') : undefined;
@@ -366,6 +371,22 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
       else { const from = game.reassign(b.id); if (from) hud.toast(t('ev_moved', { a: name(from.type), b: name(b.type) }), 'good'); }
       save(); hud.update();
     }
+  };
+  /** Toca o sino, ou cala-o. */
+  const ring = (on = !game.havoc.ringing) => {
+    if (!game.havoc.ring(on)) { hud.toast(t('ev_noBell')); return; }
+    const to = game.walls.shelters(game.hall.lot) ? 'in_wall' : game.count('castelo') ? 'in_castle' : 'in_hall';
+    // Com o painel da luta aberto, é ele que o diz: o recado por baixo só tapava a vista.
+    if (!alarm.telling) hud.toast(on ? t('ev_bell', { x: t(to) }) : t('ev_bellOff'), on ? 'gold' : 'good');
+    save(); hud.update();
+  };
+  /** Repara um edifício, ou todos os que se puderem pagar. */
+  const mend = (id?: number) => {
+    const b = game.s.buildings.find(q => q.id === id), n = b ? Number(game.havoc.mend(b.id) === null) : game.havoc.mendAll();
+    if (!n) return;
+    hud.toast(b || n < 2 ? t('ev_mendOne', { b: name(b?.type ?? game.s.buildings.find(q => q.mending)!.type) }) : t('ev_mendMany', { n }), 'good');
+    sound.play('martelo', cam.target.x, cam.target.z, 0.7);
+    save(); hud.update();
   };
   /** Passa a treinar outro tipo de soldado num quartel. */
   const drill = (id: number, k: Corps) => { game.setDrill(id, k); hud.toast(t('ev_drill', { c: corpsName(k, game.era).toLowerCase() }), 'good'); save(); };
@@ -610,6 +631,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     if (e.key === 'r' || e.key === 'R') turnGhost();
     if (e.key === 'b' || e.key === 'B') hud.toggleMenu();
     if (e.key === 't' || e.key === 'T') { if (posting) stopPlacing(); hud.openTroops(); }
+    if (e.key === 'n' || e.key === 'N') ring();
     if (e.key === 'm' || e.key === 'M') hud.toggleMap();
     if (e.key === 'e' || e.key === 'E') door.ask();
     if (e.key === 'p' || e.key === 'P') court.ask();
@@ -625,12 +647,16 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   const showYear = () => { const q = game.season; showSeason(q.index, q.turn, cold); };
   showYear();
   const most = (m: Mix) => corpsName(mainOf(m), game.era).toLowerCase();
-  const name = (type: BuildingType) => tk('b_' + type), post = place, goods = (l: Load[]) => l.map(([r, n]) => `${n} ${tk('r_' + r).toLowerCase()}`).join(', ');
+  const name = (type: BuildingType) => tk('b_' + type), post = place, goods = (l: Load[]) => haul(Object.fromEntries(l));
   const scape = new Soundscape(sound, game, view, view.animals, cam);
   /** Muda a época: bandeiras, tropa, e uma janela que conta o que aconteceu (com o relógio parado). */
   const newEra = () => { flags.era(game.era); const was = speed; setSpeed(0); hud.era(game.era, () => setSpeed(was || 1)); save(); };
   const handleEvents = () => {
-    for (const e of game.drainEvents()) {
+    const news = game.drainEvents();
+    // Uma luta que acaba mal traz várias notícias de uma vez: juntam-se todas no mesmo painel.
+    const lost = news.some(e => e.kind === 'raidWon' || e.kind === 'sacked'), dead = news.reduce((n, e) => n + (e.kind === 'killed' ? e.n : 0), 0), fell = lost && news.some(e => e.kind === 'hurt' && e.stage > 3);
+    const toll = dead ? t(dead > 1 ? 'ev_killed' : 'ev_killed1', { n: dead }) : '', also = (text: string) => (toll ? `${text}. ${toll}.` : text);
+    for (const e of news) {
       scape.event(e);
       switch (e.kind) {
         case 'raidIncoming': {
@@ -646,10 +672,19 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
         case 'raidRepelled': won(t('ev_repelled', { n: e.lost })); view.troops.cheer(); break;
         case 'raidWon': {
           const v = { n: e.strength, d: e.defence };
-          beaten(e.targetType === 'camara' ? t('ev_lostHall', v) : e.targetType === 'muralha' ? t('ev_breach', v) : t('ev_lost', { ...v, b: name(e.targetType) }));
-          if (struck && e.targetType !== 'muralha') battle.burn(struck.x, struck.z);
+          beaten(also(e.targetType === 'camara' ? t('ev_lostHall', v) : e.targetType === 'muralha' ? t('ev_breach', v) : t(fell ? 'ev_razed' : 'ev_lost', { ...v, b: name(e.targetType) })));
           break;
         }
+        case 'hurt':
+          if (e.stage > 3 && struck) battle.burn(struck.x, struck.z);
+          if (!lost) hud.toast(e.stage > 3 ? t('ev_fell', { b: name(e.type) }) : t('ev_hurt', { b: name(e.type), s: tk('dm_' + e.stage) }), 'bad', e.stage > 3 ? undefined : { why: '', fix: { kind: 'look', id: e.buildingId } });
+          break;
+        case 'killed': if (!lost) hud.toast(toll, 'bad'); break;
+        case 'plundered': hud.toast(t('ev_plunder', { x: haul(e.loot) }), 'bad', { why: '', fix: { kind: game.war.orderError('attack') ? 'raid' : 'chase' } }); break;
+        case 'lootBack': hud.toast(t('ev_lootBack', { x: haul(e.loot) }), 'gold'); break;
+        case 'lootGone': hud.toast(t('ev_lootGone', { x: haul(e.loot) }), 'bad'); break;
+        case 'mended': hud.toast(t('ev_mended', { b: name(e.type) }), 'good'); break;
+        case 'allClear': hud.toast(t('ev_clear'), 'good'); break;
         case 'trip': hud.toast(t('ev_trip', { x: Object.entries(e.get).map(([r, n]) => `${n} ${tk('r_' + r).toLowerCase()}`).join(', ') }), 'good'); break;
         case 'friend': hud.toast(`${tk('ev_friend_' + e.level)} ${tk('perk_' + e.level)}.`, 'gold'); break;
         case 'ask': hud.toast(t('ev_ask', { n: e.n, r: tk('r_' + e.res).toLowerCase() }), 'info', { why: '', fix: { kind: 'trade' } }); break;
@@ -692,7 +727,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
         case 'victory': if (chapter) { markWon(chapter.id, game.s.time / 60); markLevel(chapter.id, game.s.level ?? 'normal'); } save(); setSpeed(0); hud.victory(() => setSpeed(1)); break;
         case 'march': hud.toast(t('ev_march', { p: rivals!.name(e.from), n: e.men, t: clock(e.seconds) }), 'bad', stronger(game)); break;
         case 'held': won(t('ev_held', { p: rivals!.name(e.from), n: e.lost })); view.troops.cheer(); break;
-        case 'sacked': beaten(e.gate ? t('ev_sackGate', { p: rivals!.name(e.from) }) : t('ev_sacked', { p: rivals!.name(e.from), x: goods(e.loot) || t('nothing') })); break;
+        case 'sacked': beaten(also(e.gate ? t('ev_sackGate', { p: rivals!.name(e.from) }) : t('ev_sacked', { p: rivals!.name(e.from), x: goods(e.loot) || t('nothing') }))); break;
         case 'duel': hud.toast(t(e.result === 1 ? 'ev_won' : e.result ? 'ev_noFight' : 'ev_beaten', { p: rivals!.name(e.to), n: e.men, l: e.lost, x: goods(e.loot) || t('nothing') }), e.result === 1 ? 'gold' : e.result ? 'info' : 'bad'); break;
         case 'partyBack': hud.toast(t('ev_back', { n: e.men })); break;
         case 'peaceAsk': hud.toast(t('ev_peaceAsk', { p: rivals!.name(e.from) }), 'info', { why: '', fix: { kind: 'rivals' } }); break;
@@ -726,6 +761,8 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     if (session.fin && !ended) { ended = true; handleEvents(); store.remove(ROOM_KEY); over = true; hud.results(); sound.cue(session.fin.id === session.id ? 'victory' : 'lost'); }
   }, 500);
 
+  // Quem trabalha sai da oficina a correr quando o sino toca, e volta para lá no fim.
+  const shelter: Shelter = { on: game.havoc.ringing, doors: () => game.s.buildings.flatMap(b => (b.built >= 1 && (b.workers || b.type === 'casa') ? Array.from({ length: Math.min(2, b.workers || 1) }, () => ({ x: b.x, z: b.z })) : [])).slice(0, 80), way: p => game.homeward(p) };
   let hudTimer = 0, saveTimer = 0;
   // As imagens do que ainda não se vê chegam enquanto se joga: as desta época e, passado um bocado, as da seguinte.
   let since = 0, age = game.era, asked = -1;
@@ -748,7 +785,8 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     orders.sync(cam.radius);
     mini.sync(dt);
     const sc = Math.max(1.0, Math.min(2.2, cam.radius / 110));
-    townLife.sync(dt * (pace ? 1 : 0), sc, game.s.settlers);
+    shelter.on = game.havoc.ringing;
+    townLife.sync(dt * (pace ? 1 : 0), sc, game.s.settlers, shelter);
     flags.sync(dt * (pace ? 1 : 0));
     weather.sync(pace ? dt : 0, cam.target, cam.radius, game.happenings.spells.some(q => q.id === 'chuva'));
     butterflies.sync(dt * (pace ? 1 : 0), cam.target, cam.radius);

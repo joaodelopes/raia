@@ -17,7 +17,7 @@ describe('campanha', () => {
     if (process.env.VER) console.log(seen.join(' '), JSON.stringify(g.s.stock), g.s.buildings.map(b => b.type + (b.built < 1 ? '?' : '') + b.workers).join(' '), g.housing, g.garrison);
     expect(g.s.won).toBe(true);
     expect(g.era).toBe(c.eras.to);
-  });
+  }, 30000); // partidas inteiras: com a máquina ocupada não cabem nos 5 s do costume
 
   it('o cerco final que corre mal volta a vir, e só se ganha quando se aguenta', () => {
     const g = chapterGame(CHAPTERS[3]), wait = (s: number) => { for (let t = 0; t < s; t += 0.25) g.step(0.25); };

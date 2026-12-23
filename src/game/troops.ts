@@ -8,7 +8,8 @@ import type { Look } from '../look';
 import type { Route } from '../roads';
 import type { Cannons } from './cannons';
 import { Builder, v as vec } from '../builder';
-import { figureModel, type Figure } from './models';
+import { cargoModel, figureModel, type Figure } from './models';
+import { kitRef } from '../models';
 import { gallopMatrix, idleMatrix, walkMatrix } from './motion';
 import type { Puffs } from './pops';
 import type { Ramparts } from './ramparts';
@@ -23,7 +24,7 @@ interface Arrow { ax: number; ay: number; az: number; bx: number; by: number; bz
 interface Band { men: Man[]; dir: number; t: number; color?: RGB; ours?: boolean; /** Raio à volta da vila que contornam, e segundos até se irem de vista. */ clear?: number; gone?: number }
 type RGB = [number, number, number];
 /** Quem se desenha: os homens, se estão a lutar e a cor do pendão que levam. */
-type Group = [men: Man[], fight: boolean, color?: RGB | RGB[], folk?: boolean];
+type Group = [men: Man[], fight: boolean, color?: RGB | RGB[], folk?: boolean, /** Levam o saque às costas. */ loot?: boolean];
 /** O boneco de cada tipo de tropa em cada época, nossos e de Castela. */
 const OURS: Record<Corps, Figure[]> = { lanca: ['soldado', 'soldado', 'piqueiro'], besta: ['besteiro', 'arcabuzeiro', 'mosqueteiro'], cavalo: ['cavaleiro_m', 'cavaleiro', 'cavaleiro'] };
 const FOES: Record<Corps, Figure[]> = { lanca: ['castelhano', 'castelhano', 'piqueiro_c'], besta: ['besteiro_c', 'arcabuzeiro_c', 'mosqueteiro_c'], cavalo: ['cavaleiro_m_c', 'cavaleiro_c', 'cavaleiro_c'] };
@@ -86,6 +87,8 @@ export class Troops {
   private bands: Band[] = [];
   /** O povo que acode à luta, com forquilhas. */
   private folk: Man[] = []; private fork: Mesh; private forkBuf = new Float32Array(16 * MAX); private forks = 0;
+  /** Sacos às costas de quem saqueou, e a carroça com o resto. */
+  private sack: Mesh; private sackBuf = new Float32Array(16 * MAX); private sacks = 0; private carts = new Map<number, { cart: Mesh; mule?: Mesh; at: Man }>();
   private time = 0; private last = -1; private shoot = 0; private dust = 0; private cheerT = 0;
   /** Quem cai, golpes e setas, para o som. */
   onHit?: (x: number, z: number, what: 'sword' | 'arrow' | 'fall') => void;
@@ -105,6 +108,7 @@ export class Troops {
     f.setEnabled(false); // (com zero instâncias o material seria compilado sem a cor de cada uma)
     this.flag = f;
     this.fork = forkModel(scene); this.fork.thinInstanceSetBuffer('matrix', this.forkBuf, 16, false); this.fork.thinInstanceCount = 0;
+    this.sack = cargoModel(scene); this.sack.makeGeometryUnique(); this.sack.alwaysSelectAsActiveMesh = true; this.sack.thinInstanceSetBuffer('matrix', this.sackBuf, 16, false); this.sack.thinInstanceCount = 0; look.addCaster(this.sack);
   }
 
   /** A malha de um tipo de soldado; só se faz quando aparece o primeiro. */
@@ -257,7 +261,7 @@ export class Troops {
   private draw(side: Side, groups: Group[], scale: number) {
     const era = this.game.era;
     for (const q of side.meshes.values()) q.n = 0;
-    for (const [men, fight, color, folk] of groups) for (const m of men) {
+    for (const [men, fight, color, folk, loot] of groups) for (const m of men) {
       const kind: Corps = m.boss ? 'cavalo' : m.kind ?? 'lanca', horse = !folk && kind === 'cavalo', gun = !folk && kind === 'besta', who = folk ? 'colono' : side.kinds[kind][era] ?? side.kinds[kind][0], to = this.mesh(side, who);
       if (to.n >= MAX) continue;
       const y = this.up(m), i = to.n++;
@@ -277,6 +281,7 @@ export class Troops {
       else if (this.cheerT > 0 && side === this.ours) walkMatrix(to.buf, i, m.x, y, m.z, m.yaw, scale, this.time * 8 + m.seed, 0.7, 0.1);
       else idleMatrix(to.buf, i, m.x, y, m.z, m.yaw, scale, this.time * 2 + m.seed);
       // Pendão na ponta da lança (no pique fica mais alto).
+      if (loot && !m.down && !horse && this.sacks < MAX && m.seed < 7) this.sackBuf.set(to.buf.subarray(i * 16, i * 16 + 16), this.sacks++ * 16);
       if (folk && this.forks < MAX) this.forkBuf.set(to.buf.subarray(i * 16, i * 16 + 16), this.forks++ * 16);
       const tint = color && (Array.isArray(color[0]) ? (color as RGB[])[Math.floor(m.seed * 7) % color.length] : color as RGB);
       if (tint && !gun && !horse && this.pennants < FLAGS) {
@@ -362,13 +367,14 @@ export class Troops {
         if (all.length && from.crowd > 1 && (from.dust = (from.dust ?? 0) - dt) < 0) { from.dust = 0.45; const tail = all[Math.floor((0.35 + Math.random() * 0.65) * (all.length - 1))]; this.puffs.ring(tail.x, this.ground(tail.x, tail.z), tail.z, 1.8 * gap / 2, 3); }
       }
       this.steer(men, this.seats(men, by, boss), dt, BALANCE.raiderSpeed, !r.siege?.on);
-      groups.push([men, !!r.fight, color]);
+      groups.push([men, !!r.fight, color, false, !!r.booty]);
+      if (r.booty && !r.fight) this.haul(r, by, gap, size, dt); else this.unhitch(r.id);
       if (R?.go) this.syncRelief(r, R, gap, dt);
     }
     // Incursão acabada: os que sobraram voltam para Castela.
     for (const [id, men] of this.raids) if (!seen.has(id)) {
       const q = this.from.get(id);
-      this.raids.delete(id); this.from.delete(id);
+      this.raids.delete(id); this.from.delete(id); this.unhitch(id);
       this.bands.push({ men, t: 0, clear: q?.clear, gone: q?.clear ? 34 : undefined, ...this.toward(q?.seat, q?.home) });
       // O socorro festeja nas linhas tomadas; a cavalaria vai atrás de quem foge.
       if (this.relief) {
@@ -404,7 +410,7 @@ export class Troops {
     for (const [men] of groups) for (let k = men.length - 1; k >= 0; k--) if (men[k].down >= FALL) men.splice(k, 1);
 
     // A nossa tropa: em casa forma no terreiro; na rua marcha; à porta da muralha divide-se entre as torres e o chão.
-    const n = Math.min(128, s.soldiers), help = s.raids.some(r => !r.from) ? this.game.trade.allies : 0, all = n + help, camp = s.raids.find(r => r.siege?.on && !r.fight && !r.siege.sortie), out = s.orders && army; // no campo, por ordem do jogador
+    const n = Math.min(128, s.soldiers), help = this.game.war.foes.some(r => !r.from) ? this.game.trade.allies : 0, all = n + help, camp = s.raids.find(r => r.siege?.on && !r.fight && !r.siege.sortie), out = s.orders && army; // no campo, por ordem do jogador
     const seenBy = (r?: Raid) => (r && out && Math.hypot(r.x - army.x, r.z - army.z) > FIELD.present ? undefined : r), foe = s.raids.find(r => r.fight?.field) ?? seenBy(s.raids.find(r => r.fight)) ?? s.raids.find(near) ?? seenBy(camp);
     let by: Record<Corps, Slot[]>, friends: Slot[] = [], archers: Slot[] = [];
     const post = foe && army && !army.path.length, mix = this.game.corps;
@@ -431,7 +437,7 @@ export class Troops {
     this.steer(this.soldiers, this.seats(this.soldiers, by), dt, BALANCE.soldierSpeed);
     this.soldiers = this.soldiers.filter(m => m.down < FALL);
     // O povo larga o trabalho e acode atrás da tropa; acabada a luta, volta para a Câmara e some-se.
-    const hall = this.game.hall, riot = post && foe && !foe.from && !(out && s.orders), crowd = riot ? Math.min(FOLK.most, Math.round(n * FOLK.per), Math.floor(s.settlers * 0.7)) : 0;
+    const hall = this.game.hall, riot = post && foe && !foe.from && !(out && s.orders) && !this.game.havoc.ringing, crowd = riot ? Math.min(FOLK.most, Math.round(n * FOLK.per), Math.floor(s.settlers * 0.7)) : 0;
     if (crowd > this.folk.length && dt > 0) this.folk.push(this.spawn({ x: hall.x + (Math.random() - 0.5) * 12, z: hall.z + (Math.random() - 0.5) * 12, yaw: 0 }));
     if (this.folk.length) {
       const c = riot ? this.face(foe!) : undefined, across = foe?.gate && !(foe.siege && foe.fight) ? 5 : 7, back = (Math.ceil((all - archers.length - N.cavalo) / across) + (across < 7 && N.cavalo ? Math.ceil(N.cavalo / 3) * 2.3 : 0) + 1.4) * gap;
@@ -456,12 +462,32 @@ export class Troops {
     this.syncAway(dt, gap, groups, leaving);
     this.drawArrows(dt);
     // Pendões nas lanças: verdes nos aliados, da cor do jogador nos homens de um rival.
-    this.pennants = 0; this.forks = 0;
+    this.pennants = 0; this.forks = 0; this.sacks = 0;
     this.draw(this.foes, groups, size * TALL.foes);
     this.draw(this.ours, [[this.soldiers, !!front && !!post], ...leaving, [this.allies, !!front && !!post, GREEN], [this.folk, !!front && !!post, undefined, true]], scale);
     this.fork.thinInstanceCount = this.forks; if (this.forks) this.fork.thinInstanceBufferUpdated('matrix');
+    this.sack.thinInstanceCount = this.sacks; if (this.sacks) this.sack.thinInstanceBufferUpdated('matrix');
     this.flag.setEnabled(this.pennants > 0); this.flag.thinInstanceCount = this.pennants; this.flag.thinInstanceBufferUpdated('matrix'); this.flag.thinInstanceBufferUpdated('color');
   }
+
+  /** A carroça com o saque, puxada por uma mula, atrás da coluna. */
+  private haul(r: Raid, by: Record<Corps, Slot[]>, gap: number, size: number, dt: number) {
+    const kit = kitRef.edif, k = kit?.index('carroca') ?? -1, km = kit?.index('mula') ?? -1;
+    if (!kit || k < 0) return;
+    const all = [...by.lanca, ...by.besta], tail = all[all.length - 1] ?? r, yaw = all[0]?.yaw ?? 0;
+    let e = this.carts.get(r.id);
+    if (!e) {
+      const one = (i: number, name: string) => { const m = kit.single(i, [1, 1, 1], this.scene, name); m.isPickable = false; this.look.addCaster(m); return m; };
+      this.carts.set(r.id, e = { cart: one(k, 'carroca_saque'), mule: km >= 0 ? one(km, 'mula_saque') : undefined, at: this.spawn({ x: tail.x, z: tail.z, yaw }) });
+    }
+    this.steer([e.at], [{ x: tail.x - Math.sin(yaw) * gap * 3.4, z: tail.z - Math.cos(yaw) * gap * 3.4, yaw }], dt, BALANCE.raiderSpeed);
+    const { x, z, yaw: a } = e.at, K = size * 1.25, s = Math.sin(a), c = Math.cos(a), bump = Math.abs(Math.sin(this.time * 7)) * 0.08 * K;
+    e.cart.position.set(x, this.ground(x, z) + bump, z); e.cart.rotation.set(0, a - Math.PI / 2, 0.1); e.cart.scaling.setAll(K);
+    const mx = x + s * 2.35 * K, mz = z + c * 2.35 * K; // entre os varais
+    e.mule?.position.set(mx, this.ground(mx, mz) + Math.abs(Math.sin(this.time * 5)) * 0.12, mz);
+    if (e.mule) { e.mule.rotation.y = a; e.mule.scaling.setAll(K); }
+  }
+  private unhitch(id: number) { const e = this.carts.get(id); if (e) { e.cart.dispose(); e.mule?.dispose(); this.carts.delete(id); } }
 
   /** Por quantos homens se desenha cada um dos que vêm. */
   private crowd(r: Raid) {

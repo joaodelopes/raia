@@ -331,7 +331,7 @@ describe('pressão de Castela', () => {
     h.s.soldiers = 0;
     h.s.raids.push({ id: 2, x: 130, z: 0, targetId: lenhador.id, strength: 30, path: [] });
     run(h, 45);
-    expect(h.s.buildings.some(b => b.type === 'lenhador')).toBe(false);
+    expect(lenhador.hurt).toBeGreaterThan(0.6); // em ruínas
   });
 });
 

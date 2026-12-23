@@ -3,13 +3,15 @@ import type { Game, Vec2 } from '../sim/game';
 import { upright } from '../sim/castile';
 import { standing, type Raid } from '../sim/war';
 import { mainOf } from '../sim/corps';
+import type { Stock } from '../sim/data';
 import { clock, place, t, tk } from '../i18n';
 import { UI } from './icons';
 
 /** Uma coisa que está a acontecer no mapa e que o jogador não pode deixar de ver. */
 export interface Hot extends Vec2 {
   id: string;
-  kind: 'march' | 'fight' | 'siege';
+  /** `loot`: já saquearam e vão-se embora carregados. */
+  kind: 'march' | 'fight' | 'siege' | 'loot';
   title: string; text?: string; /** Mais uma linha: a força deles contra a nossa defesa. */ more?: string;
   /** Homens de pé de cada lado, e para que lado pende a luta (0 = eles, 1 = nós). */
   ours?: number; theirs: number; push?: number;
@@ -24,6 +26,8 @@ export interface Hot extends Vec2 {
   flee?: boolean;
 }
 
+/** Mercadorias por extenso: «12 madeira, 8 pedra». */
+export const goods = (l: Partial<Stock>) => Object.entries(l).filter(([, n]) => n).map(([r, n]) => `${n} ${tk('r_' + r).toLowerCase()}`).join(', ');
 /** Para que lado pende a luta: começa pela força de cada um e vai-se decidindo. */
 const lean = (ours: number, theirs: number, win: boolean, k: number) => { const a = ours * (win ? 1 : 1 - 0.85 * k), b = theirs * (win ? 1 - 0.95 * k : 1 - 0.3 * k); return a / Math.max(0.01, a + b); };
 
@@ -36,7 +40,8 @@ export function hotspots(game: Game, rival: (id: string) => string): Hot[] {
       const f = r.fight, k = f.t / f.dur, ours = f.relief ? Math.round(r.siege!.relief!.men * (1 - 0.14 * k)) + s.soldiers : (war.absent(r) && !f.field ? 0 : s.soldiers) + (r.from ? 0 : game.trade.allies);
       const mid = f.relief ? r.siege!.relief!.at : at;
       out.push({ ...at, x: mid.x, z: mid.z, kind: 'fight', flee: !f.relief && (!!f.field || !!r.siege?.sortie), title: f.relief ? t('hotRelief') : f.field ? t('hotField') : r.siege ? t('hotSortie') : r.gate ? t('hotWall') : t('hotFight', { b: name(r.targetId) }), ours, push: lean(f.defence, r.strength, f.win, k) });
-    } else if (r.siege?.on) out.push({ ...at, kind: 'siege', title: t('hotSiege'), text: t('hotLeft', { t: clock(r.siege.left) }) });
+    } else if (r.booty) out.push({ ...at, kind: 'loot', title: t('hotThief', { x: goods(r.booty) }), eta: war.eta(r) });
+    else if (r.siege?.on) out.push({ ...at, kind: 'siege', title: t('hotSiege'), text: t('hotLeft', { t: clock(r.siege.left) }) });
     else { const eta = war.eta(r); out.push({ ...at, kind: 'march', title: who, text: t('hotAt', { t: clock(eta), b: r.gate ? t('hotGate') : name(r.targetId) }), more: r.from ? undefined : `${t('hotForce', { n: r.strength, d: Math.floor(war.defence) })}${r.mix ? `. ${t('hotMostly', { c: tk(`co_${mainOf(r.mix)}_${game.era}`).toLowerCase() })}` : ''}`, eta }); }
   }
   for (const b of C?.s.bands ?? []) {
@@ -46,7 +51,7 @@ export function hotspots(game: Game, rival: (id: string) => string): Hot[] {
       out.push({ id: `b${b.id}`, x: at.x, z: at.z, kind: 'fight', title: t('hotPost', { o }), ours: mine, theirs: foe, push: lean(Math.max(1, mine), Math.max(1, foe), win, k), home: false });
     } else if (b.raid) { const eta = C!.assault?.band === b ? C!.assault.seconds : 99; out.push({ id: `b${b.id}`, x: b.x, z: b.z, kind: 'march', title: t('hotPostRaid', { o }), text: t('hotIn', { t: clock(eta) }), theirs: b.men, home: false, eta }); }
   }
-  const rank = (h: Hot) => (h.kind === 'fight' ? 0 : h.kind === 'siege' ? 2000 : 1000 + (h.eta ?? 0)) + (h.home ? 0 : 500);
+  const rank = (h: Hot) => (h.kind === 'fight' ? 0 : h.kind === 'loot' ? 5000 : h.kind === 'siege' ? 2000 : 1000 + (h.eta ?? 0)) + (h.home ? 0 : 500);
   return out.sort((a, b) => rank(a) - rank(b));
 }
 
@@ -61,6 +66,9 @@ const SOON = 60;
 export class Alarm {
   private panel = el('div', 'battle hidden');
   private fleeBtn = el('button', 'go flee hidden') as HTMLButtonElement;
+  /** O sino: chama o povo para dentro, ou manda-o de volta ao trabalho. */
+  private toll = el('span', 'toll hidden'); private tollBtn = el('button', 'go') as HTMLButtonElement; private tollText = el('small');
+  bell: { on: boolean; text: string } | null = null;
   private title = el('b'); private text = el('small'); private more = el('small'); private go = el('span', 'go');
   private ours = el('i', 'ours'); private theirs = el('i', 'theirs'); private bar = el('span', 'tug'); private fill = el('span');
   private pinBox = el('div', 'pins'); private siren = el('div', 'siren');
@@ -73,22 +81,26 @@ export class Alarm {
   /** O que está agora no painel. */
   top: Hot | null = null;
 
-  constructor(private scene: Scene, private root: HTMLElement, toasts: HTMLElement, private height: (x: number, z: number) => number, private see: (h: Hot) => void, flee: () => void) {
+  constructor(private scene: Scene, private root: HTMLElement, toasts: HTMLElement, private height: (x: number, z: number) => number, private see: (h: Hot) => void, flee: () => void, bell: () => void) {
     const ic = el('span', 'ic'); ic.innerHTML = UI.swords;
     const head = el('span', 'head'), words = el('span', 'words'); words.append(this.title, this.text, this.more); head.append(ic, words, this.fleeBtn, this.go);
     this.panel.setAttribute('role', 'button'); this.panel.tabIndex = 0;
     this.fleeBtn.onclick = e => { e.stopPropagation(); flee(); };
     this.bar.append(this.fill); const row = el('span', 'row'); row.append(this.ours, this.bar, this.theirs);
-    this.panel.append(head, row);
+    const ring = el('span', 'ic'); ring.innerHTML = UI.bell; this.tollBtn.append(ring, el('span')); this.tollBtn.onclick = e => { e.stopPropagation(); bell(); }; this.toll.append(this.tollText, this.tollBtn);
+    this.panel.append(head, row, this.toll);
     this.panel.onclick = () => { if (this.top) this.see(this.top); };
     toasts.append(this.panel); root.append(this.siren, this.pinBox);
   }
+
+  /** O painel está aberto com um ataque à vila: diz ele se o sino toca. */
+  get telling() { return !!this.top?.home && this.result <= 0; }
 
   /** Quatro vezes por segundo: o que há de novo. */
   update() {
     const { hots } = this;
     if (this.result > 0) return;
-    const h = hots.find(q => q.kind !== 'march' || q.eta! < SOON) ?? null, fight = h?.kind === 'fight';
+    const h = hots.find(q => q.kind !== 'loot' && (q.kind !== 'march' || q.eta! < SOON || (q.home && this.bell?.on))) ?? null, fight = h?.kind === 'fight';
     this.top = h;
     this.panel.classList.toggle('hidden', !h);
     this.root.classList.toggle('fighting', !!fight); // em ecrãs pequenos, os painéis saem da frente da luta
@@ -100,6 +112,9 @@ export class Alarm {
     this.fleeBtn.classList.toggle('hidden', !h.flee); this.fleeBtn.textContent = t('retreat');
     this.count('ours', this.ours, h.ours === undefined ? -1 : h.ours, t('hotOurs')); this.count('theirs', this.theirs, h.theirs, t('hotTheirs'));
     this.fill.style.width = `${Math.round((h.push ?? 0) * 100)}%`;
+    const b = h.home ? this.bell : null;
+    this.toll.classList.toggle('hidden', !b); this.toll.classList.toggle('on', !!b?.on);
+    if (b) { this.tollText.textContent = b.text; this.tollBtn.lastElementChild!.textContent = t(b.on ? 'bellOff' : 'bell'); }
   }
   /** Número de homens de um lado; quando cai alguém, dá um salto. */
   private count(side: 'ours' | 'theirs', e: HTMLElement, n: number, label: string) {
@@ -115,7 +130,7 @@ export class Alarm {
   over(won: boolean, text: string, back = false) {
     this.result = 6; this.top = null;
     this.panel.className = `battle ${won ? 'won' : 'lost'}`;
-    this.title.textContent = t(won ? 'hotWon' : back ? 'retreat' : 'hotLost'); this.text.textContent = text; this.more.textContent = ''; this.go.textContent = ''; this.fleeBtn.classList.add('hidden');
+    this.title.textContent = t(won ? 'hotWon' : back ? 'retreat' : 'hotLost'); this.text.textContent = text; this.more.textContent = ''; this.go.textContent = ''; this.fleeBtn.classList.add('hidden'); this.toll.classList.add('hidden');
     this.siren.className = 'siren'; this.lost = { ours: -1, theirs: -1 };
   }
 
@@ -157,6 +172,7 @@ export class Alarm {
       this.pinBox.append(e);
       this.pins.set(q.id, p = { e, arrow, n, tip });
     }
+    if (p.e.classList.toggle('loot', q.kind === 'loot') !== (p.e.dataset.loot === '1')) { p.e.dataset.loot = q.kind === 'loot' ? '1' : ''; p.e.querySelector('.ic')!.innerHTML = q.kind === 'loot' ? UI.sack : UI.swords; }
     p.n.textContent = String(q.theirs); p.tip.textContent = q.eta !== undefined ? clock(q.eta) : '';
     p.e.classList.toggle('fight', q.kind === 'fight'); p.e.title = q.title;
     return p;

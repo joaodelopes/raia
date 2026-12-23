@@ -2,6 +2,7 @@ import type { Game } from '../src/sim/game';
 import { BUILDINGS, type BuildingType, type Resource } from '../src/sim/data';
 import { taskProgress } from '../src/sim/goals';
 import { RAIA, type RaiaSites } from '../src/sim/castile';
+import { advise } from '../src/sim/advice';
 import type { Cell } from '../src/sim/grid';
 
 /** As vilas e atalaias de um mapa à volta de uma Câmara no ponto (0, 0). */
@@ -39,7 +40,7 @@ export function playthrough(g: Game, path: PathId, limit: number): { log: string
     const due = g.charters.due;
     if (due !== undefined) g.charters.choose(g.charters.options(due).find(c => c.path === path)!.id);
     if (ask) g.happenings.choose(ask.choices.findIndex(c => !g.happenings.error(c)));
-    for (const e of g.drainEvents()) if (/^(raid(Inc|Rep|Won)|siege|storm|sortie|post|town|breach|gunLost|era|hunger|starv)/.test(e.kind)) seen.push(`${(g.s.time / 60).toFixed(0)}:${e.kind}${'strength' in e ? e.strength : ''}${'post' in e ? '=' + e.post + e.men : ''}`);
+    for (const e of g.drainEvents()) if (/^(raid(Inc|Rep|Won)|loot|killed|hurt|siege|storm|sortie|post|town|breach|gunLost|era|hunger|starv)/.test(e.kind)) seen.push(`${(g.s.time / 60).toFixed(0)}:${e.kind}${'strength' in e ? e.strength : ''}${'post' in e ? '=' + e.post + e.men : ''}`);
     if (g.s.goal !== last) { last = g.s.goal; log.push(`${g.goals[last]?.id ?? 'fim'} ${(g.s.time / 60).toFixed(0)}min`); }
     const goal = g.goals[g.s.goal];
     if (!goal) break;
@@ -71,6 +72,12 @@ export function playthrough(g: Game, path: PathId, limit: number): { log: string
       else if (g.s.soldiers >= g.garrison && !g.s.buildings.some(b => b.built < 1)) put('quartel');
     }
     if (g.war.camp && g.war.sortieOdds > 0.8) g.war.sortie();
+    // Faz o que os avisos mandam: toca o sino se vai perder, corre atrás do saque se o pode apanhar, e arranja o que ardeu.
+    for (const a of advise(g)) for (const f of [a.fix]) {
+      if (f?.kind === 'bell' && a.id === 'bell') g.havoc.ring(true);
+      if (f?.kind === 'chase' && a.why === 'chase') g.war.order('attack');
+      if (f?.kind === 'mend') g.havoc.mendAll();
+    }
     if (g.s.buildings.some(b => b.built < 1)) continue;
     const need = tasks.find(t => t.kind === 'build' && taskProgress(t, g) < t.n);
     if (need?.kind === 'build') {

@@ -48,7 +48,8 @@ export class Debris {
 const KINDS = {
   fogueira: { size: 0.75, tone: 0.97, life: 4, rise: 2.6, cap: 160 },
   incendio: { size: 2.1, tone: 0.42, life: 6.5, rise: 4.2, cap: 200 },
-  batalha: { size: 2.6, tone: 1, life: 6, rise: 0.9, cap: 200 }
+  batalha: { size: 2.6, tone: 1, life: 6, rise: 0.9, cap: 200 },
+  chama: { size: 1.9, tone: 1, life: 0.95, rise: 5.5, cap: 320 }
 };
 export type Smoke = keyof typeof KINDS;
 /** Onde sai fumo: `rate`: baforadas por segundo; `spread`: até onde se espalham (m). */
@@ -56,7 +57,7 @@ export interface Plume { x: number; y: number; z: number; kind: Smoke; rate: num
 
 /** Colunas de fumo que ficam no ar: fogueiras do acampamento, muralhas acabadas de cair e a nuvem de uma batalha. */
 export class Plumes {
-  private due = { fogueira: [] as Plume[], incendio: [] as Plume[], batalha: [] as Plume[] };
+  private due = { fogueira: [] as Plume[], incendio: [] as Plume[], batalha: [] as Plume[], chama: [] as Plume[] };
   private all: { ps: ParticleSystem; due: Plume[] }[];
   private list = new Map<string, Plume>(); private wait = new Map<string, number>();
 
@@ -66,12 +67,21 @@ export class Plumes {
       ps.particleTexture = tex; ps.emitter = new Vector3(0, 0, 0); ps.emitRate = 0;
       ps.startPositionFunction = (_m, pos) => {
         const p = due.shift(), r = () => (Math.random() - 0.5) * 2 * (p?.spread ?? 0.25);
-        if (p) pos.set(p.x + r(), p.y + Math.random() * 0.6, p.z + r()); else pos.set(0, -1000, 0);
+        if (p) pos.set(p.x + r(), p.y + Math.random() * (kind === 'chama' ? 2.2 : 0.6), p.z + r()); else pos.set(0, -1000, 0);
       };
       ps.direction1 = new Vector3(-0.15, 1, -0.1); ps.direction2 = new Vector3(0.3, 1, 0.25);
       ps.minLifeTime = K.life * 0.75; ps.maxLifeTime = K.life; ps.minEmitPower = K.rise * 0.7; ps.maxEmitPower = K.rise;
       ps.minSize = 1; ps.maxSize = 1;
-      ps.addSizeGradient(0, 0.6 * K.size, 0.95 * K.size); ps.addSizeGradient(0.3, 1.5 * K.size, 2.1 * K.size); ps.addSizeGradient(1, 2.7 * K.size, 3.7 * K.size);
+      ps.addSizeGradient(0, 0.6 * K.size, 0.95 * K.size); if (kind !== 'chama') ps.addSizeGradient(0.3, 1.5 * K.size, 2.1 * K.size); if (kind !== 'chama') ps.addSizeGradient(1, 2.7 * K.size, 3.7 * K.size);
+      if (kind === 'chama') {
+        // Lume: nasce amarelo, passa a laranja e acaba a sumir-se em vermelho, cada vez mais fino.
+        ps.addSizeGradient(0.2, 1.1 * K.size, 1.7 * K.size); ps.addSizeGradient(1, 0.15, 0.4);
+        ps.addColorGradient(0, new Color4(1, 0.82, 0.3, 0)); ps.addColorGradient(0.08, new Color4(1, 0.68, 0.14, 0.95)); ps.addColorGradient(0.35, new Color4(1, 0.4, 0.05, 0.92)); ps.addColorGradient(1, new Color4(0.7, 0.1, 0.03, 0));
+        ps.minAngularSpeed = -2; ps.maxAngularSpeed = 2; ps.minInitialRotation = 0; ps.maxInitialRotation = 6.28;
+        ps.minScaleY = 1.2; ps.maxScaleY = 1.7; ps.blendMode = ParticleSystem.BLENDMODE_STANDARD; ps.gravity = new Vector3(0.4, 1.5, 0.3);
+        ps.start();
+        return { ps, due };
+      }
       const c = K.tone, light = Math.min(1, c + 0.25);
       ps.addColorGradient(0, new Color4(c, c, c, 0)); ps.addColorGradient(0.08, new Color4(c, c, c, 0.92));
       ps.addColorGradient(0.6, new Color4(light, light, light, 0.7)); ps.addColorGradient(1, new Color4(light, light, light, 0));

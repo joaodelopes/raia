@@ -20,6 +20,7 @@ Estado: **passo 3 — Marvão e a campanha pela raia** (em curso). Por cima do p
 - três níveis de dificuldade (fácil, normal e difícil) no jogo livre e na campanha, que se podem mudar a meio
 - mapa pequeno ao canto, com o relevo, a vila, as atalaias, as vilas de Castela e quem vem a caminho; carregar leva a câmara para lá, e um botão troca entre a vila e a raia toda; o traço minimiza-o e fica uma etiqueta «Mapa» para o voltar a abrir (a escolha fica guardada)
 - a época, o século e o ano sempre à vista, ao cimo à esquerda; carregar mostra as épocas da partida e o que falta para a seguinte
+- ataques com consequências: uma luta perdida deixa o edifício a arder e em três fases de estragos (chamuscado, muito estragado, em ruínas), cada uma a render menos, até ser reparado por uma parte do que custou; os castelhanos carregam o saque numa carroça e, apanhados antes da fronteira, devolve-se tudo; o sino chama o povo para dentro, e quem fica de fora pode morrer. No fácil não morre ninguém nem cai nenhum edifício
 - desfazer a última obra com os materiais todos de volta (até 2 minutos de jogo depois) e mudar um edifício de sítio (metade da obra faz-se outra vez)
 - ordens à tropa: guardar a vila, esperar pelo inimigo num sítio à escolha, avançar já ou recuar a meio da luta; em campo aberto contam os homens, a altura do terreno e as torres ali perto, e a muralha não ajuda
 - edifícios que evoluem em três níveis: a casa pobre passa a casa caiada e depois a solar (4, 6 e 9 pessoas), as oficinas ganham anexos e trabalham mais depressa, o quartel leva mais soldados e a torre vê mais longe
@@ -27,7 +28,7 @@ Estado: **passo 3 — Marvão e a campanha pela raia** (em curso). Por cima do p
 - qualidade que se ajusta sozinha ao aparelho (ou à mão, nas definições)
 - território com fronteira, colocação com fantasma (verde/vermelho), menu tátil, pausa e velocidades, gravação automática no dispositivo
 
-Atalhos de teclado: `B` construir, `Espaço` pausa, `Enter` confirmar, `Esc` cancelar ou, sem nada na mão, abrir o menu (continuar, menu inicial, definições), `F` ver a luta, `T` ordens à tropa, `M` minimizar ou abrir o mapa pequeno, `Ctrl+Z` desfazer, `R` rodar o edifício. Com um edifício na mão, arrastar move o mapa e um clique constrói; com uma estrada ou muralha, desenha-se com o botão esquerdo e move-se o mapa com o direito. Encostar o rato à borda do ecrã também anda com o mapa.
+Atalhos de teclado: `B` construir, `Espaço` pausa, `Enter` confirmar, `Esc` cancelar ou, sem nada na mão, abrir o menu (continuar, menu inicial, definições), `F` ver a luta, `T` ordens à tropa, `N` tocar ou calar o sino, `M` minimizar ou abrir o mapa pequeno, `Ctrl+Z` desfazer, `R` rodar o edifício. Com um edifício na mão, arrastar move o mapa e um clique constrói; com uma estrada ou muralha, desenha-se com o botão esquerdo e move-se o mapa com o direito. Encostar o rato à borda do ecrã também anda com o mapa.
 
 ## Correr
 
@@ -60,6 +61,8 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade; `?cap=vide` (ou `m
 | `src/sim/charters.ts`, `src/game/court.ts`, `src/textos-privilegios.ts` | Os privilégios de el-rei: nove, um à escolha de três em cada época (comércio, guerra ou diplomacia), o que cada um dá e o edifício que cada caminho abre (estalagem, comenda, paço); o cartão, a janela da escolha e os textos em PT e EN. Só a sós: na sala de rivais não há |
 | `src/sim/corps.ts` | Os três tipos de tropa e quem vence quem (lança, cavalo, besta), quanto vale cada um na muralha e em campo aberto, quanto custa treiná-los e de que gente é feita cada incursão |
 | `src/skins.ts`, `src/game/arrivals.ts` | As imagens dos modelos chegam quando fazem falta: antes de abrir só as do que está perto da Câmara, as outras uma a uma enquanto se joga, por época; se a rede falhar o modelo fica com uma cor lisa e tenta-se outra vez |
+| `src/sim/havoc.ts`, `src/textos-ataque.ts` | O que um ataque deixa: os estragos por fases, o fogo, a reparação e o que custa, o saque que se leva e se recupera, o sino, e quem não chega a tempo; todos os números estão em `HAVOC` |
+| `src/char-look.ts` | O aspeto queimado dos edifícios: fuligem, buracos nos telhados e o escuro lá dentro, por cima das mesmas imagens |
 | `src/season-look.ts`, `src/game/weather.ts` | As estações na paisagem: cor da erva, folhas que douram e caem, flor na primavera, neve nos telhados das terras altas; e o que anda no ar (pétalas, folhas, neve, chuva) |
 | `src/game/troops.ts` | As colunas de tropa: quantos homens se desenham por cada um que conta, o boneco de cada tipo em cada época, os lugares de cada um (lanças à frente, atiradores atrás ou nas torres, cavalos nas alas), o capitão a cavalo, os pendões, o pó e o povo que acode com forquilhas |
 | `src/sim/undo.ts` | As últimas obras e como se desfaz cada uma: construir, mudar, melhorar, demolir, estradas e muralhas |

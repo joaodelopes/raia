@@ -118,7 +118,7 @@ export class Trade {
     return null;
   }
 
-  truceError(): TradeError | null { return this.s.truce > 0 ? 'truce' : this.game.s.raids.length ? 'raid' : this.game.s.stock.moeda >= this.truceCost ? null : 'cost'; }
+  truceError(): TradeError | null { return this.s.truce > 0 ? 'truce' : this.game.war.foes.length ? 'raid' : this.game.s.stock.moeda >= this.truceCost ? null : 'cost'; }
   /** Compra uns minutos de paz a Valência de Alcântara. Cada vez custa mais. */
   makeTruce(): TradeError | null {
     const e = this.truceError();

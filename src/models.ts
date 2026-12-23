@@ -78,6 +78,16 @@ export interface HouseVariant {
 
 export interface HouseInstance { variant: number; x: number; y: number; z: number; rot: number; sx: number; sy: number; sz: number; tint: RGB; /** Inclinação para trás (rad), à volta do eixo da frente. */ tilt?: number }
 
+/** Outro material igual a um dos modelos, com a tinta e a neve, para se poder mudar sem mexer nos outros. */
+export function twin(from: StandardMaterial): StandardMaterial {
+  const m = new StandardMaterial(from.name, from.getScene());
+  m.diffuseTexture = from.diffuseTexture; m.bumpTexture = from.bumpTexture;
+  m.diffuseColor = from.diffuseColor; m.specularColor = from.specularColor;
+  m.invertNormalMapX = from.invertNormalMapX; m.invertNormalMapY = from.invertNormalMapY;
+  new TintMaskPlugin(m); new SnowPlugin(m);
+  return m;
+}
+
 /** Kits carregados no arranque (os modelos do jogo vão buscá-los aqui): casas e edifícios. */
 export const kitRef: { kit?: HouseKit; edif?: HouseKit } = {};
 

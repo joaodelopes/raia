@@ -159,7 +159,7 @@ export class Walls {
   /** A obra anda quadrado a quadrado, com a pedra que houver acima da reserva. */
   step(dt: number) {
     const s = this.game.s;
-    if (!s.wallQueue.length || s.raids.some(r => r.breach)) return; // com o inimigo na brecha não se trabalha
+    if (!s.wallQueue.length || s.bell !== undefined || s.raids.some(r => r.breach)) return; // com o inimigo na brecha, ou o povo recolhido, não se trabalha
     if (s.wallWork <= 0) {
       if (s.wallStone <= 0) { if (s.stock.pedra <= WALL.reserve) return; s.stock.pedra--; s.wallStone = this.perStone; }
       s.wallStone--;

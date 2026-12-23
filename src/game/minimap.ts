@@ -6,6 +6,7 @@ import type { BuildingType } from '../sim/data';
 import type { Game, Vec2 } from '../sim/game';
 import { cellOf, CELL } from '../sim/grid';
 import { place, t, tk } from '../i18n';
+import { goods } from './alarm';
 import { SIDE_COLOR } from './frontier';
 import { UI } from './icons';
 import { GREENS, Relief } from './relief';
@@ -225,12 +226,12 @@ export class Minimap {
     if (s.orders?.mode === 'hold') { const q = this.edge(s.orders); g.fillStyle = OURS; g.strokeStyle = '#fff'; g.lineWidth = u; g.beginPath(); g.moveTo(q.x, q.y); g.lineTo(q.x, q.y - 10 * u); g.lineTo(q.x + 7 * u, q.y - 7 * u); g.lineTo(q.x, q.y - 4.5 * u); g.stroke(); g.fill(); }
     if (s.army && s.soldiers) { this.dot(s.army, OURS, 4.2); this.marks.push({ ...this.at(s.army), name: t('miniOurs', { n: s.soldiers }) }); }
     for (const r of s.raids) {
-      if (r.path?.length && !r.fight) this.dashed([r, ...r.path], THEIRS);
+      if (r.path?.length && !r.fight) this.dashed([r, ...r.path], r.booty ? '#ffc145' : THEIRS);
       const R = r.siege?.relief;
       if (R) { this.dot(R, '#ffc145', 4.2); this.marks.push({ ...this.at(R), name: t('miniRelief', { n: R.men }) }); }
       this.ring(r, THEIRS);
       this.dot(r, THEIRS, 6, r.strength);
-      this.marks.push({ ...this.at(r), name: r.from ? `${t('hotTheirs')}: ${r.strength}` : t('miniTheirs', { n: r.strength }) });
+      this.marks.push({ ...this.at(r), name: r.booty ? t('hotThief', { x: goods(r.booty) }) : r.from ? `${t('hotTheirs')}: ${r.strength}` : t('miniTheirs', { n: r.strength }) });
     }
     const m = this.hover && this.near(this.hover, 9 * u);
     this.tip.textContent = m?.name ?? ''; this.canvas.style.cursor = m ? 'pointer' : 'crosshair';

@@ -8,7 +8,8 @@ import { Game, type Building, type Carrier } from '../sim/game';
 import { BUILDINGS, BuildingType, type Resource } from '../sim/data';
 import { Terrain } from '../terrain';
 import { ANNEXES, ATTACHED, buildingModel, scaffoldModel, figureModel, cargoModel, playerHouses, rankHouses, type Home } from './models';
-import { kitRef, GustPlugin, SwayPlugin } from '../models';
+import { kitRef, GustPlugin, SwayPlugin, twin } from '../models';
+import { char, syncChar } from '../char-look';
 import { hash2 } from '../noise';
 import { Animals, AnimalKind } from './animals';
 import { Workers } from './workers';
@@ -59,7 +60,7 @@ const SMOKE: Partial<Record<BuildingType, [number, number, number]>> = {
 };
 
 /** Um edifício no mapa. `key`: sítio e nível com que foi feito; `flame`: de onde sai o fumo. */
-interface Shown { key: string; body: Mesh; scaffold?: Mesh; built: boolean; smoke?: ParticleSystem; flame?: [number, number, number]; herds?: number[]; extras?: Mesh[]; pads: Pad[]; pop: number; prog: number }
+interface Shown { key: string; body: Mesh; scaffold?: Mesh; built: boolean; smoke?: ParticleSystem; flame?: [number, number, number]; herds?: number[]; extras?: Mesh[]; pads: Pad[]; pop: number; prog: number; /** Fase dos estragos que se está a ver, e o entulho à volta. */ harm?: number; rubble?: Mesh[] }
 
 /** Liga o estado da simulação ao que se vê: edifícios, obras, colonos, estradas, incursões e fronteira. */
 export class GameView {
@@ -424,10 +425,11 @@ export class GameView {
           this.look.addCaster(m); this.look.addReceiver(m);
           e.extras.push(m);
         }
-        this.workers.add(b.id, b.type, b.x, e.body.position.y, b.z, b.rot, () => b.working);
+        this.workers.add(b.id, b.type, b.x, e.body.position.y, b.z, b.rot, () => b.working, () => !b.fire && !this.game.havoc.ringing && this.game.havoc.stage(b) < 3);
       }
-      // Obras para o nível seguinte: andaimes à volta, e o edifício a trabalhar na mesma.
-      if (b.built >= 1 && (b.up !== undefined) !== !!e.scaffold) {
+      if (b.hurt || e.harm) this.syncHarm(b, e);
+      // Obras para o nível seguinte, ou para reparar estragos: andaimes à volta, e o edifício a trabalhar na mesma.
+      if (b.built >= 1 && (b.up !== undefined || !!b.mending) !== !!e.scaffold) {
         if (e.scaffold) { e.scaffold.dispose(); e.scaffold = undefined; }
         else { const sc = e.scaffold = this.scaffold.clone(`melhoria_${b.id}`)!; sc.setEnabled(true); sc.position.copyFrom(e.body.position); sc.rotation.y = b.rot; if (b.type === 'torre') sc.scaling.y = 2; this.look.addCaster(sc); }
       }
@@ -456,14 +458,40 @@ export class GameView {
     this.ramparts.sync(realDt);
     this.bastions.sync(realDt);
     this.cannons.sync(realDt);
+    syncChar();
     this.debris.sync(realDt); this.plumes.sync(realDt);
     this.pops.sync(realDt, cam?.radius ?? 300);
     this.syncFigures();
     this.syncBorder();
   }
 
+  /** Edifício que ardeu: chamas e fumo enquanto arde, fuligem e buracos conforme os estragos, e entulho à volta quando está em ruínas. */
+  private syncHarm(b: Building, e: Shown) {
+    const stage = b.built >= 1 ? this.game.havoc.stage(b) : 0, was = e.harm ?? 0, y = e.body.position.y, F = BUILDINGS[b.type].footprint, tall = Math.min(9, Math.max(4, F * 0.55));
+    if (stage !== was) {
+      e.harm = stage || undefined;
+      const all = [e.body, ...e.body.getChildMeshes(), ...(e.extras ?? [])], field = all.filter(m => m.name === 'seara');
+      char(all.filter(m => !field.includes(m) && !field.some(f => m.parent === f)), stage, twin);
+      for (const m of field) m.setEnabled(stage < 2); // a seara ardeu
+      if (stage > was) this.debris.burst({ x: b.x, y: y + tall * 0.6, z: b.z }, 10 + stage * 8, 0, 0, 6, 0.45, F * 0.3);
+      else this.puffs.ring(b.x, y, b.z, F * 0.7, 18);
+      const k = kitRef.edif?.index('escombros') ?? -1;
+      if (stage > 2 && !e.rubble && k >= 0) e.rubble = [0, 1, 2].map(i => {
+        const m = kitRef.edif!.single(k, [1, 1, 1], this.scene, `entulho_${b.id}`), a = b.rot + 0.7 + i * 2.2 + (b.id % 7) * 0.3, r = F * 0.42;
+        m.position.set(b.x + Math.sin(a) * r, y - 0.1, b.z + Math.cos(a) * r); m.rotation.y = a * 3; m.scaling.setAll(0.5 + 0.12 * ((b.id + i) % 3)); m.isPickable = false;
+        char([m], 1, twin); this.look.addCaster(m); this.look.addReceiver(m);
+        return m;
+      });
+      else if (stage < 3 && e.rubble) { for (const m of e.rubble) m.dispose(); e.rubble = undefined; }
+    }
+    const burning = !!b.fire, key = `fogo${b.id}`;
+    this.plumes.set(`${key}c`, burning ? { x: b.x, y: y + tall * 0.55, z: b.z, kind: 'chama', rate: 20 + stage * 8, spread: F * 0.32 } : null);
+    this.plumes.set(key, burning || stage > 1 ? { x: b.x, y: y + tall * 0.8, z: b.z, kind: 'incendio', rate: burning ? 2.2 : stage > 2 ? 0.7 : 0.35, spread: F * 0.2 } : null);
+  }
+
   /** Tira um edifício do mapa, com tudo o que é dele. */
   private take(id: number, e: Shown) {
+    if (e.harm) { this.plumes.set(`fogo${id}c`, null); this.plumes.set(`fogo${id}`, null); for (const m of e.rubble ?? []) m.dispose(); }
     e.smoke?.dispose(false); // (a textura da nuvem é de todos)
     for (const m of e.extras ?? []) m.dispose();
     e.body.dispose(); e.scaffold?.dispose(); this.meshes.delete(id);

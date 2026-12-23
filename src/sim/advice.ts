@@ -4,6 +4,7 @@ import { RAIA } from './castile';
 import { RIVAL } from './rivals';
 import { ERAS } from './eras';
 import { answerTo, mainOf, type Corps } from './corps';
+import { amount } from './havoc';
 
 /** O que se pode fazer com um toque para resolver um aviso. */
 export type Fix =
@@ -19,6 +20,9 @@ export type Fix =
   | { kind: 'era' }
   | { kind: 'truce' }
   | { kind: 'orders' }
+  | { kind: 'bell' }
+  | { kind: 'chase' }
+  | { kind: 'mend'; /** Só este (sem isto, todos os que se puderem pagar). */ id?: number }
   | { kind: 'drill'; corps: Corps; id?: number };
 export type Vars = { b?: BuildingType; c?: BuildingType; r?: Resource; n?: number; d?: number; p?: string; o?: string; e?: string; /** Tipo de tropa e época (besta_0). */ k?: string };
 /** Porque é que uma coisa não anda, e como se resolve. Os textos estão em i18n (w_<why>). */
@@ -50,6 +54,9 @@ export function stuck(g: Game, b: Building, depth = 0): Cause | null {
   const def = BUILDINGS[b.type], inputs = g.inputs(b), v = { b: b.type };
   if (b.built < 1) return { why: 'building', vars: v, fix: { kind: 'look', id: b.id } };
   if (g.cutOff(b)) return { why: 'siege', vars: v, fix: { kind: 'raid' } };
+  if (b.fire) return { why: 'fire', vars: v };
+  if (g.havoc.stage(b) > 2) { const c = mending(g, b); return b.mending ? { why: 'mending', vars: v } : c.why === 'mend' ? { ...c, why: 'ruin' } : c; }
+  if (g.havoc.idle(b)) return { why: 'bell', vars: v, fix: { kind: 'bell' } };
   if (b.paused && !b.working) return { why: 'paused', vars: v, fix: { kind: 'resume', id: b.id } };
   if (b.workers < def.workers) {
     if (FOOD.includes(b.type) && g.spare(b)) return { why: 'move', vars: v, fix: { kind: 'move', id: b.id } };
@@ -64,6 +71,13 @@ export function stuck(g: Game, b: Building, depth = 0): Cause | null {
   }
   const r = (Object.keys(inputs) as Resource[]).find(q => g.s.stock[q] < inputs[q]!);
   return r ? supply(g, r, depth + 1) ?? { why: 'onWay', vars: { b: b.type, r } } : null;
+}
+
+/** Arranjar um edifício: com um toque, ou o que falta para isso. */
+export function mending(g: Game, b: Building): Cause {
+  const e = g.havoc.mendError(b), cost = g.havoc.cost(b), r = (Object.keys(cost) as Resource[]).find(q => g.s.stock[q] < cost[q]!);
+  if (e === 'cost' && r) return { why: 'mendLack', vars: { b: b.type, r, n: Math.ceil(cost[r]! - g.s.stock[r]) }, fix: supply(g, r)?.fix };
+  return { why: 'mend', vars: { b: b.type }, fix: e ? undefined : { kind: 'mend', id: b.id } };
 }
 
 /** Porque é que um recurso não chega: segue a cadeia até ao primeiro elo partido (null se estiver tudo a andar). */
@@ -125,7 +139,7 @@ function field(g: Game, n: number): Advice {
 
 /** Os avisos de agora, do mais urgente para o menos. */
 export function advise(g: Game): Advice[] {
-  const s = g.s, out: Advice[] = [], war = g.war, march = s.rivals?.marches[0], raid = s.raids[0];
+  const s = g.s, out: Advice[] = [], war = g.war, march = s.rivals?.marches[0], raid = war.foes[0], thief = war.thieves[0];
   const C = g.castile, hit = C?.assault?.band;
   if (hit) { const p = C!.post(hit.post), d = C!.defence(p), sure = d * 0.75 >= hit.men; out.push({ id: 'postRaid', title: { o: p.id, n: hit.men, d }, bad: !sure, why: sure ? 'postOk' : 'postWeak', fix: { kind: 'raia', id: p.id } }); }
   if (g.war.besieged) out.push(siege(g));
@@ -134,6 +148,23 @@ export function advise(g: Game): Advice[] {
     const n = raid?.strength ?? g.rivals!.force(march!.men), from = raid ? raid.from : march!.from, d = Math.floor(from ? war.guard : war.defence), sure = d * 0.75 >= n;
     const how: Cause = sure ? { why: 'raidOk', fix: raid && { kind: 'raid' } } : stronger(g);
     out.push(from ? { id: 'rival', title: { n, d, p: g.rivals?.name(from) }, bad: !sure, ...how } : { id: 'raid', title: { n, d }, bad: !sure, ...how, also: raid && !raid.fight && s.soldiers >= 1 ? { kind: 'orders' } : undefined });
+  }
+  // Vão ganhar e há gente na rua: que toque o sino.
+  if (raid && !g.havoc.ringing && g.havoc.danger && !raid.siege && !raid.fight && war.eta(raid) < 60 && (raid.from ? war.guard : war.defence) * 0.75 < raid.strength) {
+    const n = g.rules.toll ? g.havoc.exposed(g.s.buildings.find(b => b.id === raid.targetId) ?? raid) : 0;
+    out.push({ id: 'bell', bad: true, why: n ? 'bellFolk' : 'bellGoods', fix: { kind: 'bell' } });
+  }
+  const no = war.orderError('attack');
+  if (thief && (!no || no === 'men')) {
+    // Ainda se vai a tempo? A tropa anda o dobro, mas eles levam avanço.
+    const o = war.advance, late = !!o && o.seconds > war.eta(thief), title = { n: amount(thief.booty!) };
+    out.push({ id: 'thief', title, bad: true, ...(s.orders?.mode === 'attack' ? { why: 'chasing', fix: { kind: 'raid' } } : no ? { why: 'chaseNone', fix: { kind: 'raid' } }
+      : { why: late ? 'chaseLate' : o && o.odds >= 0.5 ? 'chase' : 'chaseHard', fix: { kind: 'chase' }, also: { kind: 'raid' } }) });
+  }
+  const hurt = g.havoc.wounded.filter(b => !b.mending && !b.fire);
+  if (hurt.length && !raid) {
+    const ready = hurt.filter(b => !g.havoc.mendError(b));
+    out.push({ id: hurt.length > 1 ? 'hurts' : 'hurt', title: { n: hurt.length, b: hurt[0].type }, bad: false, ...(ready.length ? { why: hurt.length > 1 ? 'mendAll' : 'mend', fix: hurt.length > 1 ? { kind: 'mend' } : { kind: 'mend', id: ready[0].id } } : mending(g, hurt[0])) });
   }
   if (s.stock.pao < 1) out.push({ id: 'hunger', bad: true, ...bread(g) });
   else if (s.stock.pao < 5) { const c = bread(g); if (c.why !== 'breadWay' && c.why !== 'soldiersEat') out.push({ id: 'bread', bad: true, ...c }); }

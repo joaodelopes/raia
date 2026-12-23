@@ -10,6 +10,7 @@ import { chip, type Door } from './door';
 import type { Court } from './court';
 import { levelRow } from './level-row';
 import { advise, maker, stuck, supply, type Cause, type Fix, type Vars } from '../sim/advice';
+import { HAVOC } from '../sim/havoc';
 import { standing, type OrderError, type Survey } from '../sim/war';
 import { BEATEN, BEATS, CORPS, answerTo, headcount, type Corps, type Mix } from '../sim/corps';
 import { CELL } from '../sim/grid';
@@ -114,7 +115,7 @@ const words = (v: Vars = {}) => {
 /** O nome de um tipo de tropa numa época: lanceiros, e mais tarde piqueiros. */
 export const corpsName = (k: Corps, era: number, one = false) => tk(`${one ? 'c1' : 'co'}_${k}_${era}`);
 export const reason = (c: Cause) => (c.why ? tk('w_' + c.why, words(c.vars)) : '');
-const FIX_ICON: Record<Fix['kind'], string> = { build: UI.hammer, look: UI.home, resume: UI.play, move: UI.people, wall: UI.wall, raid: UI.swords, relief: UI.flag, trade: UI.hands, truce: UI.flag, rivals: UI.people, raia: UI.flag, sortie: UI.swords, era: UI.crown, orders: UI.flag, improve: UI.up, drill: RES_ICON.soldado };
+const FIX_ICON: Record<Fix['kind'], string> = { build: UI.hammer, look: UI.home, resume: UI.play, move: UI.people, wall: UI.wall, raid: UI.swords, relief: UI.flag, trade: UI.hands, truce: UI.flag, rivals: UI.people, raia: UI.flag, sortie: UI.swords, era: UI.crown, orders: UI.flag, improve: UI.up, drill: RES_ICON.soldado, bell: UI.bell, chase: UI.swords, mend: UI.hammer };
 /** Um número com uma casa decimal, à maneira de cada língua. */
 const num = (v: number) => (Math.round(v * 10) / 10).toLocaleString(getLang());
 /** Hipóteses de ganhar, em palavras e em cor. */
@@ -149,7 +150,7 @@ export class Hud {
   private fab: HTMLButtonElement;
   private info = el('aside', 'info glass hidden');
   private infoFor = '';
-  private infoLive: { status: HTMLElement; bar: HTMLElement; pause?: HTMLButtonElement; up?: { text: HTMLElement; bar: HTMLElement } } | null = null;
+  private infoLive: { status: HTMLElement; bar: HTMLElement; pause?: HTMLButtonElement; up?: { text: HTMLElement; bar: HTMLElement }; harm?: { text: HTMLElement; bar: HTMLElement } } | null = null;
   private placeBar = el('div', 'place glass hidden');
   readonly toasts = el('div', 'toasts');
   /** Porque é que não dá, ao pé do rato. */
@@ -940,7 +941,7 @@ export class Hud {
   // ---------- Avisos: o problema, a causa e um botão para resolver ----------
 
   private fixButton(f: Fix, cls = 'fix') {
-    return button(cls, tk('fix_' + f.kind, f.kind === 'build' ? { b: tk('b_' + f.type) } : f.kind === 'drill' ? { c: corpsName(f.corps, this.game.era).toLowerCase() } : undefined), () => this.cb.onFix(f), FIX_ICON[f.kind]);
+    return button(cls, tk('fix_' + (f.kind === 'mend' && f.id === undefined ? 'mendAll' : f.kind), f.kind === 'build' ? { b: tk('b_' + f.type) } : f.kind === 'drill' ? { c: corpsName(f.corps, this.game.era).toLowerCase() } : undefined), () => this.cb.onFix(f), FIX_ICON[f.kind]);
   }
 
   private renderAdvice() {
@@ -959,7 +960,7 @@ export class Hud {
     this.adviceKey = key;
     // Em ecrãs baixos não cabem os dois: o aviso recolhe o objetivo, que volta quando o aviso passar.
     if (innerHeight < 720 && this.advice.classList.contains('hidden') === list.length > 0) this.goals.classList.toggle('shut', list.length > 0);
-    this.advice.classList.toggle('hidden', !list.length);
+    this.advice.classList.toggle('hidden', !list.length); this.advice.classList.toggle('urgent', !!list[0]?.bad);
     this.advice.replaceChildren(...(this.allAdvice ? list : list.slice(0, 1)).map(a => {
       const e = el('div', a.bad ? 'adv bad' : 'adv'), text = el('div');
       text.append(el('b', '', tk('a_' + a.id, words(a.title))), el('p', '', reason(a)));
@@ -989,29 +990,30 @@ export class Hud {
     if (!b) { this.select(null); return; }
     const def = BUILDINGS[b.type], done = b.built >= 1;
     const why = done ? stuck(this.game, b) : null, fix = why?.fix && !(why.fix.kind === 'look' && why.fix.id === b.id) && why.why !== 'paused' ? why.fix : undefined;
-    const guns = def.guns ? b.guns ?? 0 : 0, key = `${b.id}${done}${guns}/${b.level}${def.recruits ? this.game.drill(b) + this.game.drills(b, 'cavalo') + JSON.stringify(this.game.inputs(b)) : ''}${b.up !== undefined}${this.game.upgradeError(b)}${this.game.moveError(b)}/${this.game.era}${def.cycle ? this.game.pace(b.type) : ''}${def.guns ? this.game.powder : ''}${why ? why.why + JSON.stringify([why.vars, fix]) : ''}`;
+    const guns = def.guns ? b.guns ?? 0 : 0, key = `${b.id}${done}${guns}/${b.level}${def.recruits ? this.game.drill(b) + this.game.drills(b, 'cavalo') + JSON.stringify(this.game.inputs(b)) : ''}${b.up !== undefined}${this.game.upgradeError(b)}${this.game.moveError(b)}/${this.game.era}${def.cycle ? this.game.pace(b.type) : ''}${def.guns ? this.game.powder : ''}${b.hurt ? `${this.game.havoc.stage(b)}${!!b.fire}${this.game.havoc.mendError(b)}${b.mending ? '' : JSON.stringify(this.game.havoc.cost(b))}` : ''}${why ? why.why + JSON.stringify([why.vars, fix]) : ''}`;
     if (this.infoFor !== key) { // só o estado muda a cada passo; os botões ficam (e as confirmações armadas também)
       this.infoFor = key;
       const head = el('div', 'head'); head.append(thumb(b.type, 'pic'), el('h2', '', tk('b_' + b.type)), button('icon', '', () => this.select(null), UI.close, t('close')));
       const status = el('p', 'status'), bar = el('span', 'track'), fill = el('span', 'fill'); bar.append(fill);
       this.info.replaceChildren(head, el('p', 'desc', tk('d_' + b.type)));
+      const harm = this.harmCard(b); if (harm) this.info.append(harm);
       if (def.cycle) {
         const pace = this.game.pace(b.type), S = SEASONS[this.game.season.index].work[b.type] ?? 1, row = el('span', 'fxs');
-        if (pace) this.info.append(this.flowRow(b.type, this.game.speed(b) * pace, b));
-        if (S !== 1) row.append(chip(SEASON_MEDAL[this.game.season.index], `${this.seasonName}: ${S > 1 ? '+' : '−'}${Math.round(Math.abs(S - 1) * 100)}%`, S > 1));
+        if (pace && this.game.speed(b)) this.info.append(this.flowRow(b.type, this.game.speed(b) * pace, b));
+        if (S !== 1 && this.game.speed(b)) row.append(chip(SEASON_MEDAL[this.game.season.index], `${this.seasonName}: ${S > 1 ? '+' : '−'}${Math.round(Math.abs(S - 1) * 100)}%`, S > 1));
         if (this.door) row.append(...this.game.happenings.spells.filter(q => this.game.happenings.touches(q.id, b.type)).map(q => this.door!.spellRow(q.id, q.left)));
         if (row.children.length) this.info.append(row);
       }
       if (done && def.recruits) this.info.append(this.drillRow(b));
       if (def.perks) this.info.append(this.stageList());
-      this.info.append(status, bar);
-      if (why && why.why !== 'garrison' && why.why !== 'paused') { this.info.append(el('p', 'why', reason(why))); if (fix) this.info.append(this.fixButton(fix)); }
+      if (this.game.havoc.stage(b) < 3) this.info.append(status, bar);
+      if (why && why.why !== 'garrison' && why.why !== 'paused' && !(harm && ['ruin', 'fire', 'mending', 'mendLack'].includes(why.why))) { this.info.append(el('p', 'why', reason(why))); if (fix) this.info.append(this.fixButton(fix)); }
       // Um baluarte sem canhões, ou com eles calados, pouco faz.
       if (done && guns < (def.guns ?? 0)) { const m = this.game.count('fundicao', false) ? undefined : ({ kind: 'build', type: 'fundicao' } as const); this.info.append(el('p', 'why', t('gunsWhy', { n: def.guns! - guns }))); this.info.append(m ? this.fixButton(m) : this.fixButton({ kind: 'trade' })); }
       else if (done && def.guns && !this.game.powder) { this.info.append(el('p', 'why', t('gunsDry')), this.fixButton(this.game.count('polvorista', false) ? { kind: 'trade' } : { kind: 'build', type: 'polvorista' })); }
       const acts = el('div', 'acts');
-      this.infoLive = { status, bar: fill };
-      const card = this.levelCard(b); if (card) this.info.append(card);
+      this.infoLive = { status, bar: fill, harm: harm ? this.infoHarm : undefined };
+      const card = harm && b.up === undefined ? null : this.levelCard(b); if (card) // primeiro repara-se this.info.append(card);
       if (done && def.cycle) { const p = button('ghost', '', () => { this.cb.onPause(b.id); this.update(); }, UI.pause); p.append(el('span')); this.infoLive.pause = p; acts.append(p); }
       if (b.type === 'camara' && this.game.lastEra > this.game.era) acts.append(button('ghost', tk('eraGo_' + ERAS[this.game.era + 1].id), () => this.eraSheet(), UI.crown));
       if (done && b.type === 'mercado') acts.append(button('ghost', t('caravans'), () => { this.select(null); this.openTrade(); }, UI.hands));
@@ -1025,6 +1027,7 @@ export class Hud {
     const live = this.infoLive!;
     const soon = b.type === 'camara' ? this.game.s.advance : undefined;
     const f = !done ? b.built : soon !== undefined ? soon : b.working && def.cycle ? b.progress / this.game.cycle(b) : 0;
+    if (live.harm && b.hurt) { live.harm.text.textContent = b.mending ? t('mendWork', { n: Math.floor((1 - b.hurt / b.mending) * 100) }) : ''; live.harm.bar.style.width = `${b.hurt * 100}%`; }
     if (live.up && b.up !== undefined) { live.up.text.textContent = t('upWork', { n: Math.floor(b.up * 100) }); live.up.bar.style.width = `${b.up * 100}%`; }
     this.info.querySelectorAll<HTMLElement>('.lvl .c').forEach(q => q.classList.toggle('lack', this.game.s.stock[q.dataset.r as Resource] < Number(q.dataset.n)));
     live.status.textContent = this.game.cutOff(b) && def.cycle ? t('st_siege') : !done ? `${t('st_building')} · ${Math.floor(b.built * 100)}%` : soon !== undefined ? t('eraWork', { n: Math.floor(soon * 100) }) : def.guns ? t('st_guns', { n: guns, of: def.guns }) : b.paused && !b.working ? t('st_paused') : b.workers < def.workers ? t('st_noWorker')
@@ -1033,6 +1036,29 @@ export class Hud {
     live.bar.parentElement!.classList.toggle('hidden', !f);
     if (live.pause) { live.pause.lastElementChild!.textContent = b.paused ? t('resume') : t('stop'); live.pause.firstElementChild!.innerHTML = b.paused ? UI.play : UI.pause; }
   }
+
+  /** Os estragos: quanto falta para cair, o que deixou de fazer, e o botão para o reparar. */
+  private harmCard(b: Building): HTMLElement | null {
+    const g = this.game, H = g.havoc, n = H.stage(b), def = BUILDINGS[b.type];
+    if (!n || b.built < 1) return null;
+    const box = el('div', `lvl harm s${n}`), top = el('div', 'lvtop'), bar = el('span', 'track'), fill = el('span', 'fill'), text = el('small'), what: string[] = [];
+    top.append(icon(UI.warn), el('b', '', tk('dm_' + n)), text); bar.append(fill); box.append(top, bar);
+    if (b.fire) what.push(t('dmFire'));
+    if (n > 2 && b.type !== 'camara') what.push(t('dmStop')); else if (def.cycle) what.push(t('dmWork', { n: Math.round(HAVOC.speed[n] * 100) }));
+    for (const k of ['housing', 'defence'] as const) { const full = g.perk({ ...b, hurt: undefined }, k), now = g.perk(b, k); if (now < full) what.push(t(k === 'housing' ? 'dmHome' : 'dmDefence', { a: now, b: full })); }
+    if (n > 1 && b.type !== 'camara' && g.rules.raze) what.push(t('dmRisk'));
+    if (what.length) box.append(el('small', '', what.join(' ')));
+    if (!b.mending) {
+      const e = H.mendError(b), go = button('primary', t('mend'), () => { this.cb.onFix({ kind: 'mend', id: b.id }); this.update(); }, UI.hammer);
+      go.disabled = e !== null;
+      box.append(this.costRow(H.cost(b)));
+      if (e === 'fire' || e === 'siege') box.append(el('small', 'why', tk('md_' + e)));
+      box.append(go);
+    }
+    this.infoHarm = { text, bar: fill };
+    return box;
+  }
+  private infoHarm?: { text: HTMLElement; bar: HTMLElement };
 
   /** Que tipo de soldado se treina aqui, e contra quem é que ele é bom. */
   private drillRow(b: Building) {
@@ -1055,7 +1081,7 @@ export class Hud {
   private corpsBox() {
     const g = this.game, box = el('div', 'match'), mine = el('div'), theirs = el('div'), note = el('small'); let key = '';
     const paint = () => {
-      const { corps } = g, near = g.s.raids.find(q => q.mix && !q.from), n = g.war.next, mix = near?.mix ?? (n.kind === 'post' ? undefined : n.mix), men = near ? standing(near) : n.strength, k = JSON.stringify([corps, mix, men, g.era, !!near]);
+      const { corps } = g, near = g.war.foes.find(q => q.mix && !q.from), n = g.war.next, mix = near?.mix ?? (n.kind === 'post' ? undefined : n.mix), men = near ? standing(near) : n.strength, k = JSON.stringify([corps, mix, men, g.era, !!near]);
       if (k === key) return;
       key = k;
       mine.replaceChildren(el('b', '', t('coOurs')), this.corpsRow(corps));
@@ -1119,7 +1145,7 @@ export class Hud {
     return !o ? 'guard' : o.mode === 'attack' ? 'attack' : s.army && Math.hypot(s.army.x - o.x, s.army.z - o.z) < 8 ? 'hold' : 'going';
   }
   private renderTroops() {
-    const g = this.game, { war, s } = g, duty = this.duty, coming = s.raids.find(r => !r.fight && !r.siege?.on), siege = war.besieged, broken = !!war.skirmish || !!(war.camp?.siege!.sortie && war.camp.fight);
+    const g = this.game, { war, s } = g, duty = this.duty, coming = war.foes.find(r => !r.fight && !r.siege?.on), siege = war.besieged, broken = !!war.skirmish || !!(war.camp?.siege!.sortie && war.camp.fight);
     const eh = war.orderError('hold'), ea = war.orderError('attack'), key = [duty, !!coming, siege, broken, war.canRetreat, eh, ea].join();
     if (key !== this.troopKey) {
       this.troopKey = key; this.troopLive = [];
@@ -1147,7 +1173,7 @@ export class Hud {
     for (const f of this.troopLive) f();
   }
   /** A força da vila, se ficarem em casa, contra quem aí vem. */
-  private guardOdds(): [number, number] | null { const { war, s } = this.game, r = s.raids.find(q => !q.fight && !q.siege?.on); return r ? [r.from ? war.guard : war.defence, r.strength] : null; }
+  private guardOdds(): [number, number] | null { const { war } = this.game, r = war.foes.find(q => !q.fight && !q.siege?.on); return r ? [r.from ? war.guard : war.defence, r.strength] : null; }
 
   // ---------- Avisos e janelas ----------
 
@@ -1183,7 +1209,7 @@ export class Hud {
 
   private controls() {
     const c = el('div', 'controls'), touch = matchMedia('(pointer: coarse)').matches;
-    for (const k of touch ? ['tPan', 'tZoom', 'tTap', 'tRoad'] : ['cPan', 'cZoom', 'cRot', 'cKeys', 'cEdge', 'cTurn', 'cRoad', 'cFight', 'cTroop', 'cUndo', 'cMap']) { const [a, b] = tk(k).split('|'), r = el('div'); r.append(el('b', '', a), el('span', '', b)); c.append(r); }
+    for (const k of touch ? ['tPan', 'tZoom', 'tTap', 'tRoad'] : ['cPan', 'cZoom', 'cRot', 'cKeys', 'cEdge', 'cTurn', 'cRoad', 'cFight', 'cBell', 'cTroop', 'cUndo', 'cMap']) { const [a, b] = tk(k).split('|'), r = el('div'); r.append(el('b', '', a), el('span', '', b)); c.append(r); }
     return c;
   }
 
@@ -1262,15 +1288,15 @@ export class Hud {
     const f = s.raids.find(r => r.fight), camp = g.war.camp, hit = g.castile?.assault;
     const truce = s.trade.truce;
     this.raid.textContent = truce > 0 && eta === null ? `${t('truceNow')} ${clock(truce)}` : f ? t('fightNow', { a: standing(f), b: Math.floor(f.siege ? f.fight!.defence : defence) }) : camp ? `${t('siegeNow')} ${clock(camp.siege!.left / (g.trade.allies ? RAIA.siege.helped : 1))}` : eta !== null ? `${t('raidNow')} ${clock(eta)}` : clock(next.seconds);
-    this.raidChip.classList.toggle('now', s.raids.length > 0 || !!hit || !!s.rivals?.marches.length);
-    this.raidChip.classList.toggle('low', !s.raids.length && next.seconds < 90 && next.strength > next.defence);
+    this.raidChip.classList.toggle('now', g.war.foes.length > 0 || !!hit || !!s.rivals?.marches.length);
+    this.raidChip.classList.toggle('low', !g.war.foes.length && next.seconds < 90 && next.strength > next.defence);
     if (camp && g.war.wallLeft < camp.siege!.left) this.raid.textContent += ` · ${t('siegeWall', { t: clock(g.war.wallLeft) })}`;
     if (g.castile) this.raidChip.title = `${t('tipRaid')}. ${this.nextRaid()}`;
     const last = g.history.last, men = Math.floor(s.soldiers);
     this.undoBtn.disabled = !last; this.undoBtn.title = last ? t('undoWhat', { x: this.stepName(last) }) : t('undoNone');
     this.troopBtn.lastElementChild!.textContent = String(men); this.troopBtn.classList.toggle('away', !!s.orders); this.troopBtn.classList.toggle('none', men < 1);
     if (this.troopsOpen) this.renderTroops();
-    this.map?.root.classList.toggle('alert', s.raids.length > 0);
+    this.map?.root.classList.toggle('alert', g.war.foes.length > 0);
     this.renderAge();
     this.renderGoals();
     this.renderAdvice();

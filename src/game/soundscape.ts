@@ -12,7 +12,7 @@ const HOUR = 170;
 
 /** Liga o que se passa no jogo aos sons: ferramentas, obras, bichos, sinos e batalha. */
 export class Soundscape {
-  private beast = 3; private mill = 1; private hammer = 0; private hour = 60; private rooster = 14; private stork = 8; private drum = 0;
+  private beast = 3; private mill = 1; private hammer = 0; private hour = 60; private rooster = 14; private stork = 8; private drum = 0; private alarmBell = 0;
   private coins = 0; private bells = 1; private caravans: Caravans;
 
   constructor(private sound: Sound, private game: Game, view: GameView, private animals: Animals, private cam: { target: { x: number; z: number }; radius: number; alpha: number }) {
@@ -29,7 +29,7 @@ export class Soundscape {
   }
 
   event(e: GameEvent) {
-    const { sound, game } = this, h = game.hall, r = game.s.raids[0] ?? h;
+    const { sound, game } = this, h = game.hall, r = game.war.foes[0] ?? game.s.raids[0] ?? h;
     switch (e.kind) {
       case 'raidIncoming': sound.alarm(h.x, h.z); sound.cue('alarm'); break;
       case 'march': sound.alarm(h.x, h.z); sound.cue('alarm'); break;
@@ -41,6 +41,10 @@ export class Soundscape {
       case 'raidFight': sound.play('grito', r.x, r.z); break;
       case 'raidRepelled': sound.play('viva', this.cam.target.x, this.cam.target.z); sound.cue('goal'); break;
       case 'fieldLost': sound.cue('lost'); break;
+      case 'plundered': case 'lootGone': sound.play('moeda', h.x, h.z); break;
+      case 'lootBack': for (const k of [0, 1, 2]) sound.play('moeda', h.x, h.z, 0.9, k * 0.18); break;
+      case 'mended': sound.play('martelo', h.x, h.z, 0.8); sound.cue('built'); break;
+      case 'allClear': for (const k of [0, 1]) sound.play('sino', h.x, h.z, 0.5, k * 1.6); break;
       case 'raidWon': sound.play('desabar', this.cam.target.x, this.cam.target.z); sound.cue('lost'); break;
       case 'built': case 'trip': case 'upgraded': sound.cue('built'); break;
       case 'friend': sound.cue('goal'); break;
@@ -70,7 +74,7 @@ export class Soundscape {
     sound.sync(real, { x: cam.target.x, z: cam.target.z, radius: cam.radius, rx: -Math.sin(cam.alpha), rz: Math.cos(cam.alpha) }, danger);
     if (!dt || !sound.ready) return;
     // Os bombos de Castela, ao passo da coluna que vem a caminho.
-    const march = s.raids.find(r => !r.from && !r.fight && !r.siege?.on);
+    const march = game.war.foes.find(r => !r.from && !r.fight && !r.siege?.on);
     if (march && (this.drum -= dt) < 0) { this.drum = 2; for (const [at, what, v] of [[0, 'bombo', 1], [0.5, 'adufe', 0.7], [0.75, 'adufe', 0.7], [1, 'bombo', 1], [1.5, 'adufe', 0.6]] as const) sound.play(what, march.x, march.z, v, at); }
     const near = (b: { x: number; z: number }) => Math.hypot(b.x - cam.target.x, b.z - cam.target.z) < 160, any = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)] as T | undefined;
     const done = (type: Building['type']) => s.buildings.filter(b => b.type === type && b.built >= 1 && near(b));
@@ -96,6 +100,8 @@ export class Soundscape {
     }
     if (s.stock.moeda > this.coins + 0.9) { const b = any(done('mercado')); if (b) sound.play('moeda', b.x, b.z); }
     this.coins = s.stock.moeda;
+    // O toque a rebate, enquanto o povo foge.
+    if (s.bell !== undefined && game.havoc.safe < 1 && (this.alarmBell -= dt) < 0) { this.alarmBell = 0.62; const b = s.buildings.find(q => q.type === 'igreja' && q.built >= 1) ?? game.hall; sound.play('sino', b.x, b.z, 1); }
     // As horas: três badaladas na igreja.
     if (!danger && (this.hour -= dt) < 0) { this.hour = HOUR; const b = s.buildings.find(q => q.type === 'igreja' && q.built >= 1); if (b) for (let i = 0; i < 3; i++) sound.play('sino', b.x, b.z, 1, i * 2.1); }
   }
