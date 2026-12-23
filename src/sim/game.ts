@@ -145,7 +145,9 @@ export const MAX_SLOPE = { building: 0.72, field: 0.5 };
 
 const maxSlope = (type: BuildingType) => MAX_SLOPE[type === 'quinta' ? 'field' : 'building'];
 
-export type PlaceError = 'era' | 'noWall' | 'noWallHere' | 'territory' | 'foreign' | 'slope' | 'overlap' | 'cost' | 'bounds' | 'blocked' | 'reserved' | 'complete' | 'busy' | 'road' | 'noway' | 'wall' | 'door' | 'trail';
+/** Quadrados que têm de ficar ao alcance do largo da Câmara para se dizer que ele tem saída. */
+const OPEN = 70;
+export type PlaceError = 'era' | 'noWall' | 'noWallHere' | 'territory' | 'foreign' | 'slope' | 'overlap' | 'cost' | 'bounds' | 'blocked' | 'reserved' | 'complete' | 'busy' | 'road' | 'noway' | 'wall' | 'door' | 'trail' | 'square';
 /** Porque é que não se pode construir num lote: o motivo, os quadrados que estorvam e, se for o caso, o edifício que lá está. */
 export interface Fault { error: PlaceError; cells: number[]; who?: number }
 /** Obras na rua para um edifício caber: os quadrados que saem do caminho e os que se fazem de novo. */
@@ -331,7 +333,7 @@ export class Game {
   }
 
   /** `move`: as ruas que o jogador pode mudar não contam. */
-  private lotError(l: Lot, move = false): PlaceError | null {
+  lotError(l: Lot, move = false): PlaceError | null {
     if (l.type === 'baluarte') {
       for (const k of l.cells!) { const e = this.cellError('baluarte', k); if (e) return e; if (this.streets.has(k)) return 'road'; }
       return null;
@@ -361,6 +363,7 @@ export class Game {
   /** O que impede de construir neste lote, sem contar com os materiais: com os quadrados que estorvam, para se mostrarem. */
   fault(l: Lot): Fault | null {
     const error = this.lotError(l, true);
+    if (!error && this.seals(l)) return { error: 'square', cells: lotCells(l) };
     if (!error) return this.detour(l) ? null : { error: lotCells(l).some(k => this.streets.has(k)) ? 'road' : 'noway', cells: lotCells(l).filter(k => this.streets.has(k)) };
     const all = lotCells(l), door = keyOf(...l.door);
     if (error === 'territory') return { error, cells: all.filter(k => { const c = this.grid.center(...cellOf(k)); return !this.inTerritory(c.x, c.z); }) };
@@ -403,7 +406,7 @@ export class Game {
    * O melhor encaixe perto deste ponto: o mais próximo, com um puxão para as ruas que já existem (a porta
    * fica virada para elas). Sem rotação escolhida experimenta as quatro. null se não houver nada a `max` metros.
    */
-  findSpot(type: BuildingType, x: number, z: number, max = 45, r?: number): Lot | null {
+  findSpot(type: BuildingType, x: number, z: number, max = 45, r?: number, dead = new Set<number>()): Lot | null {
     if (BUILDINGS[type].guns) return this.findBastion(x, z, max);
     const [ci, cj] = this.grid.cellAt(x, z), [px, pz] = this.grid.local(x, z), rots = r === undefined ? [0, 1, 2, 3] : [r];
     const pull = r === undefined ? CELL * 1.7 : CELL * 0.8;
@@ -417,12 +420,27 @@ export class Game {
           const l = this.grid.lot(type, i, j, q), [fi, fj] = SIDES[q];
           // Sem rua à mão, a porta olha para o lado da Câmara.
           const s = d - (this.dist.has(keyOf(...l.door)) ? pull : 0) + (fi * i + fj * j > 0 ? 1.5 : 0) + (Math.abs(fi ? i : j) < Math.abs(fi ? j : i) ? 0.5 : 0);
-          if (s < bs && !this.lotError(l)) { bs = s; best = l; }
+          if (s < bs && !this.lotError(l) && !dead.has(keyOf(...l.door)) && !this.seals(l)) { bs = s; best = l; }
         }
       }
     }
-    return best;
+    // Sem caminho até à Câmara não serve: procura outro, fora desse recanto.
+    if (!best || this.link(best)) return best;
+    for (const k of this.around(best.door, best, 900)) dead.add(k);
+    return this.findSpot(type, x, z, max, r, dead);
   }
+  /** Quadrados aonde uma rua consegue chegar a partir daqui, com este lote já feito (até `most`). */
+  private around(from: Cell, l: Lot, most: number): Set<number> {
+    const own = new Set(lotCells(l)), cost = this.paving(own, [...own].some(k => this.streets.has(k)) ? new Set([...this.streets].filter(k => !own.has(k))) : this.streets), seen = new Set([keyOf(...from)]);
+    for (const k of seen) { // um Set percorre também o que se lhe junta pelo caminho
+      if (seen.size >= most) break;
+      const [i, j] = cellOf(k);
+      for (const [a, b] of SIDES) if (cost(i + a, j + b) < Infinity) seen.add(keyOf(i + a, j + b));
+    }
+    return seen;
+  }
+  /** Este lote fechava o largo da Câmara? Sem saída do largo, mais nenhuma rua lá chega. */
+  private seals(l: Lot) { return Math.max(Math.abs(l.i), Math.abs(l.j)) < 14 && this.around(cellOf(HUB), l, OPEN).size < OPEN; }
 
   /** O baluarte que encaixa mais perto deste ponto, encostado à muralha por fora. */
   findBastion(x: number, z: number, max: number): BastionLot | null {
@@ -476,6 +494,7 @@ export class Game {
    * null se não houver por onde.
    */
   detour(l: Lot): Detour | null {
+    if (this.seals(l)) return null;
     const own = new Set(lotCells(l)), cut = l.type === 'baluarte' ? [] : [...own].filter(k => this.streets.has(k));
     if (!cut.length) { const add = this.link(l); return add && { cut, add }; }
     if (!cut.every(k => this.movable(k))) return null;

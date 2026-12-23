@@ -36,6 +36,8 @@ import { Alarm, hotspots, type Hot } from './alarm';
 import { BattleFx } from './battlefx';
 import { OrdersFx } from './ordersfx';
 import { Minimap } from './minimap';
+import { Guide } from './guide';
+import { guideAt, guideDone, keepGuide } from '../guide';
 import { Frontier } from './frontier';
 import type { TownScene } from './towns';
 import { MARVAO } from '../sim/castile';
@@ -128,6 +130,8 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   let tool: { what: Tool; mode: 'make' | 'erase' } | null = null;
   let anchor: Cell | null = null;
   let drawing: { fresh: boolean } | null = null;
+  /** Estradas desenhadas nesta sessão, e o guia dos primeiros minutos enquanto está no ecrã. */
+  let drawn = 0, guide: Guide | null = null;
 
   /**
    * Na sala o relógio é de todos: sem pausa nem velocidades, e com a página escondida o jogo continua (o browser só
@@ -271,6 +275,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     },
     onOrder: what => order(what),
     onMap: () => hud.showMap(),
+    onGuide: () => { stopPlacing(); hud.select(null); startGuide(0, true); },
     onEra() { const e = game.advance(); if (e) hud.toast(tk('ae_' + e), 'bad'); else sound.play('pousar', vila.hall.x, vila.hall.z); save(); }
   }, { ...settings, sound, campaign: chapter && {
     n: CHAPTERS.indexOf(chapter) + 1, year: chapter.year, gift, legacy: chapter.legacy,
@@ -481,7 +486,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     if (mode === 'erase') {
       const e = what === 'muralha' ? (game.walls.remove(p.cells), null) : game.unpave(p.cells);
       if (e && e !== 'none') hud.toast(tk('e_' + e), 'bad');
-    } else if (!p.ok) { hud.toast(what === 'muralha' ? t('e_wallRoad') : t('noRoad'), 'bad'); return false; } else if (what === 'muralha') game.walls.add(p.cells); else game.pave(p.cells);
+    } else if (!p.ok) { hud.toast(what === 'muralha' ? t('e_wallRoad') : t('noRoad'), 'bad'); return false; } else if (what === 'muralha') game.walls.add(p.cells); else { game.pave(p.cells); drawn++; }
     save();
     { const q = game.grid.center(...c); sound.play('pousar', q.x, q.z, 0.7); }
     zone.mark([], true);
@@ -643,9 +648,9 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
         case 'bandHome': hud.toast(t('ev_back', { n: e.men })); break;
         case 'truceOver': hud.toast(t('ev_truceOver'), 'bad'); break;
         case 'walled': hud.toast(t('ev_walled', { n: e.n }), 'gold'); break;
-        case 'built': hud.toast(t('ev_built', { b: name(e.type) }), 'good'); break;
+        case 'built': if (!guide) hud.toast(t('ev_built', { b: name(e.type) }), 'good'); break;
         case 'recruited': hud.toast(t('ev_recruit', { n: e.soldiers })); break;
-        case 'goal': hud.toast(t('ev_goal', { g: tk('g_' + game.goals[e.index].id) }), 'gold'); break;
+        case 'goal': if (hud.guided('goals')) hud.toast(t('ev_goal', { g: tk('g_' + game.goals[e.index].id) }), 'gold'); break;
         case 'victory': if (chapter) { markWon(chapter.id, game.s.time / 60); markLevel(chapter.id, game.s.level ?? 'normal'); } save(); setSpeed(0); hud.victory(() => setSpeed(1)); break;
         case 'march': hud.toast(t('ev_march', { p: rivals!.name(e.from), n: e.men, t: clock(e.seconds) }), 'bad', stronger(game)); break;
         case 'held': won(t('ev_held', { p: rivals!.name(e.from), n: e.lost })); view.troops.cheer(); break;
@@ -697,19 +702,37 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     butterflies.sync(dt * (pace ? 1 : 0), cam.target, cam.radius);
     birds.sync(dt * (pace ? 1 : 0), Math.max(1, Math.min(2, cam.radius / 260)));
     const tick = (hudTimer += dt) > 0.25;
-    if (tick) { hudTimer = 0; hud.update(); handleEvents(); }
+    if (tick) { hudTimer = 0; hud.update(); handleEvents(); if (!hud.modalOpen) guide?.update(0.25); }
+    guide?.sync();
     syncFights(dt, !!pace, tick);
     if ((saveTimer += dt) > (session ? 6 : 20)) { saveTimer = 0; save(); }
   });
   addEventListener('visibilitychange', () => { if (document.hidden) save(); });
   addEventListener('pagehide', save);
 
-  // Jogo novo: a abertura explica o que se quer, com o relógio parado.
+  /** Mestre Vasco ensina os primeiros gestos; `calm`: a vila já vai adiantada, por isso não se esconde nada. */
+  const startGuide = (at: number, calm = false) => {
+    guide?.end(true);
+    guide = new Guide(game, hud, scene, {
+      watch: () => ({ x: cam.target.x, z: cam.target.z, radius: cam.radius, drawn }),
+      hand: () => tool?.what ?? (lifting === null ? placingType : null),
+      pick: type => hud.cb.onPick(type), road: () => startTool('rua', 'make'), drop: () => stopPlacing(),
+      aim: l => { turned = l.r; moveGhost(l.x, l.z, matchMedia('(hover: hover) and (pointer: fine)').matches); },
+      look: (x, z, r) => rig.flyTo(new Vector3(x, terrain.heightAt(x, z), z), r),
+      height: (x, z) => terrain.heightAt(x, z), speed: () => speed,
+      cheer: () => sound.cue('built'),
+      over: skipped => { guide = null; if (skipped) hud.toast(t('guideGone')); }
+    }, at, calm);
+  };
+
+  // Jogo novo: a abertura diz onde se está, com o relógio parado, e o guia ensina o resto. Quem o deixou a meio continua onde ia.
+  const half = guideAt();
   if (session) { if (!saved) hud.roomIntro(); }
-  else if (!saved && !new URLSearchParams(location.search).has('novo')) { setSpeed(0); hud.intro(() => setSpeed(1)); }
+  else if (!saved && !new URLSearchParams(location.search).has('novo')) { setSpeed(0); hud.intro(g => { setSpeed(1); if (g) startGuide(0); else keepGuide(null); }, guideDone()); }
+  else if (saved && half !== null && !game.s.won) startGuide(half);
   else if (chapter && game.s.won) { setSpeed(0); hud.victory(() => setSpeed(1)); } // voltou a um capítulo já ganho
 
   // Atalho para testes e depuração.
-  (window as unknown as { raiaGame: unknown }).raiaGame = { flags, session, rivals, rivalTowns, frontier, see, sound, game, view, hud, zone, setSpeed, startPlacing, startMove, startPost, movePost, confirmPost, order, undo, mini, alarm, startTool, drawTrace, fix, moveGhost, turnGhost, build, focus: (x: number, z: number) => cam.target.copyFrom(new Vector3(x, terrain.heightAt(x, z), z)) };
+  (window as unknown as { raiaGame: unknown }).raiaGame = { get guide() { return guide; }, flags, session, rivals, rivalTowns, frontier, see, sound, game, view, hud, zone, setSpeed, startPlacing, startMove, startPost, movePost, confirmPost, order, undo, mini, alarm, startTool, drawTrace, fix, moveGhost, turnGhost, build, focus: (x: number, z: number) => cam.target.copyFrom(new Vector3(x, terrain.heightAt(x, z), z)) };
   return hud;
 }

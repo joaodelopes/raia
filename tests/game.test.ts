@@ -36,6 +36,17 @@ describe('colocação', () => {
     expect(hill.canPlace('casa', 100, 0)).toBeNull();
     expect(hill.canPlace('quinta', 100, 0)).toBe('slope');
   });
+  it('não deixa fechar o largo da Câmara: a última saída fica livre e continua a haver onde construir', () => {
+    const g = newGame();
+    for (const type of ['lenhador', 'pedreira', 'casa', 'casa', 'quinta', 'moinho', 'padaria'] as const) {
+      g.s.stock.madeira = g.s.stock.pedra = 50;
+      expect(typeof g.build(g.findSpot(type, g.hall.x, g.hall.z, 300)!)).not.toBe('string');
+    }
+    // Lotes que tapavam um a um os lados do largo: o que fechava o último diz porquê.
+    const h = newGame(); h.s.stock.madeira = h.s.stock.pedra = 50;
+    const sides = [h.grid.lot('casa', -3, -3, 1), h.grid.lot('casa', 3, -3, 3), h.grid.lot('casa', 0, -5, 2)].map(l => { const f = h.fault(l); if (!f) h.build(l); return f?.error ?? null; });
+    expect(sides).toEqual([null, null, 'square']);
+  });
   it('encaixa no sítio bom mais próximo', () => {
     const g = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { slope: x => (x < 200 ? 0.9 : 0.1), inBounds: () => true });
     const p = g.findSpot('casa', 170, 0)!;

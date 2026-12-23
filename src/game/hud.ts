@@ -47,6 +47,8 @@ export interface HudCallbacks {
   onOrder(what: OrderAct): void;
   /** Mostrar ou esconder o mapa pequeno. */
   onMap(): void;
+  /** Voltar a ver o guia dos primeiros minutos. */
+  onGuide(): void;
 }
 /** Ordens à tropa: esperar num sítio (escolhe-se no mapa), ir ao encontro deles ou voltar para a vila. */
 export type OrderAct = 'hold' | 'attack' | 'back';
@@ -134,6 +136,8 @@ export class Hud {
   private allAdvice = false;
   private adviceSince = new Map<string, number>();
   private left = el('div', 'left');
+  /** O cartão do guia, enquanto o houver: fica por cima dos objetivos. */
+  private guide: HTMLElement | null = null; private marks: HTMLElement[] = [];
   private dock = el('section', 'dock glass');
   private cards = el('div', 'cards');
   private tab = 0;
@@ -195,8 +199,8 @@ export class Hud {
       bar.append(g);
     }
     const side = el('div', 'bar glass');
-    const people = el('span', 'chip'); people.title = t('tipPeople'); people.append(icon(UI.people), this.pop);
-    const defence = el('button', 'chip'); defence.title = t('tipDefence'); defence.onclick = () => this.openTroops(); defence.append(icon(UI.shield), this.def);
+    const people = el('span', 'chip people'); people.title = t('tipPeople'); people.append(icon(UI.people), this.pop);
+    const defence = el('button', 'chip shield'); defence.title = t('tipDefence'); defence.onclick = () => this.openTroops(); defence.append(icon(UI.shield), this.def);
     this.raidChip.replaceChildren(icon(UI.swords), this.raid); this.raidChip.title = t('tipRaid');
     this.raidChip.onclick = () => this.cb.onRaid();
     side.append(people, defence, this.raidChip, button('icon', '', () => this.openMenu(), UI.menu, t('menu')));
@@ -209,7 +213,7 @@ export class Hud {
       sp.append(b);
       return b;
     });
-    this.undoBtn = button('icon', '', () => this.cb.onUndo(), UI.undo, t('undo'));
+    this.undoBtn = button('icon undo', '', () => this.cb.onUndo(), UI.undo, t('undo'));
     this.troopBtn = button('troop', '0', () => this.openTroops(), RES_ICON.soldado, t('troopKey'));
     const tools = el('div', 'tools glass'); tools.append(this.undoBtn, this.troopBtn);
     this.deck.replaceChildren(...(this.session ? [] : [sp]), tools);
@@ -223,15 +227,33 @@ export class Hud {
 
     this.fab.lastElementChild!.textContent = t('build');
     this.renderDock();
-    this.dock.classList.toggle('hidden', !wide());
+    this.dock.classList.toggle('hidden', !wide() || !this.guided('build'));
     this.fab.classList.toggle('hidden', wide());
-    this.left.replaceChildren(this.goals, this.advice);
+    this.left.replaceChildren(...(this.guide ? [this.guide] : []), this.goals, this.advice);
     if (this.session) this.renderBoard();
-    this.root.append(top, this.left, this.info, ...(this.session ? [this.board] : []), this.deck, ...(this.map ? [this.map.root] : []), cam, this.fab, this.dock, this.troops, this.tip, this.placeBar, this.whyTip, this.toasts);
+    this.root.append(top, this.left, this.info, ...(this.session ? [this.board] : []), this.deck, ...(this.map ? [this.map.root] : []), cam, this.fab, this.dock, this.troops, this.tip, this.placeBar, this.whyTip, this.toasts, ...this.marks);
     this.showMap(this.mapOn);
     window.addEventListener('pointermove', e => { this.pointing = e.pointerType === 'mouse' && e.target instanceof HTMLCanvasElement; this.whyTip.style.transform = `translate(${Math.min(e.clientX + 20, innerWidth - this.whyTip.offsetWidth - 8)}px, ${Math.min(e.clientY + 22, innerHeight - 120)}px)`; this.whyTip.classList.toggle('off', !this.pointing); });
     this.setSpeed(this.speed);
     this.update();
+  }
+
+  // ---------- Guia dos primeiros minutos ----------
+
+  /** Sem guia, ou se ele já mostrou esta parte do ecrã. */
+  guided(part: 'build' | 'time' | 'food' | 'castile' | 'goals') { const c = this.root.classList; return !c.contains('guiding') || c.contains('see-' + part); }
+  /** O cartão do guia e o que ele desenha por cima do resto (null: acabou). */
+  addGuide(card: HTMLElement | null, ...marks: HTMLElement[]) { this.guide = card; this.marks = marks; this.renderAll(); }
+  /** O guia chegou às construções: abre o menu onde houver espaço para ele. */
+  openBuild() { this.tab = 0; this.renderDock(); this.toggleMenu(wide()); }
+  /** O que se tem de tocar a seguir para ter isto na mão, e como se diz. */
+  wayTo(what: BuildingType | 'rua'): [HTMLElement | null, string] {
+    const i = what === 'rua' ? 0 : TABS.findIndex(([, l]) => l.includes(what));
+    if (this.dock.classList.contains('hidden')) return [this.fab, t('go_menu')];
+    if (this.tab !== i) return [this.dock.querySelector(`[data-tab=${TABS[i][0]}]`), t('go_tab', { t: tk('tab_' + TABS[i][0]) })];
+    const card = this.cards.querySelector<HTMLElement>(what === 'rua' ? '[data-tool=rua]' : `[data-type=${what}]`), a = card?.getBoundingClientRect(), b = this.cards.getBoundingClientRect();
+    if (a && (a.left < b.left - 2 || a.right > b.right + 2)) card!.scrollIntoView({ inline: 'center', block: 'nearest' });
+    return [card, t('go_card', { b: what === 'rua' ? t('road') : tk('b_' + what) })];
   }
 
   // ---------- Mapa pequeno ----------
@@ -267,7 +289,7 @@ export class Hud {
     for (const type of TABS[this.tab][1]) {
       const card = el('button', 'card');
       card.dataset.type = type;
-      card.append(thumb(type, 'pic'), el('span', 'name', tk('b_' + type)), this.costRow(BUILDINGS[type].cost), el('span', 'badge'));
+      card.append(thumb(type, 'pic'), el('span', tk('b_' + type).length > 12 ? 'name long' : 'name', tk('b_' + type)), this.costRow(BUILDINGS[type].cost), el('span', 'badge'));
       // De uma época mais à frente: vê-se, mas ainda não se constrói.
       if (!this.game.allows(type)) { const e = el('span', 'later', tk('eraChip_' + BUILDINGS[type].era)); e.prepend(icon(UI.lock)); card.append(e); }
       card.onclick = () => { if (!wide()) this.toggleMenu(false); this.tip.classList.add('hidden'); this.cb.onPick(type); };
@@ -660,6 +682,7 @@ export class Hud {
 
   /** Abre ou fecha o menu de construção. */
   toggleMenu(open = this.dock.classList.contains('hidden')) {
+    if (!this.guided('build')) return;
     this.dock.classList.toggle('hidden', !open);
     this.fab.classList.toggle('hidden', open);
     this.tip.classList.add('hidden');
@@ -1055,13 +1078,16 @@ export class Hud {
     return c;
   }
 
-  /** Abertura: o que se quer do jogador e como se mexe no mapa. */
-  intro(start: () => void) {
-    const steps = el('ol', 'steps'), c = this.campaign, own = c && hasOwn('intro4');
-    for (const k of ['intro1', 'intro2', 'intro3', ...((c ? own : this.game.lastEra) ? ['intro4'] : [])]) steps.append(el('li', '', tk(k)));
+  /** Abertura: onde se está e o que se quer. O resto explica-o o guia, ou fica guardado em «Como se joga». `seen`: já fez o guia. */
+  intro(start: (guide: boolean) => void, seen: boolean) {
+    const c = this.campaign, own = ['intro3', 'intro4'].filter(k => c && hasOwn(k));
+    const list = (keys: string[]) => { const l = el('ol', 'steps'); for (const k of keys) l.append(el('li', '', tk(k))); return l; };
     const gift = c && Object.keys(c.gift).length ? [this.costRow(c.gift, 'reward')] : [];
     for (const g of gift) g.prepend(t('aboutLegacy'));
-    this.open('intro', ...(c ? [el('small', 'over', `${t('chapterN', { n: c.n })} · ${c.year}`)] : []), el('h1', '', c ? tk('title') : 'Raia'), el('p', 'lead', t('introLead')), steps, ...gift, this.controls(), button('primary big', t('start'), () => { this.closeModal(); start(); }, UI.flag));
+    const how = el('details'); how.append(el('summary', '', t('howTo')), list(['intro1', 'intro2', 'intro3', ...(this.game.lastEra && !c ? ['intro4'] : [])].filter(k => !own.includes(k))), this.controls());
+    const go = (guide: boolean) => () => { this.closeModal(); start(guide); }, acts = el('div', 'acts2');
+    acts.append(button('primary big', t(seen ? 'start' : 'guideStart'), go(!seen), UI.flag), button('ghost', t(seen ? 'guideAgain' : 'guideKnow'), go(seen)));
+    this.open('intro opening', ...(c ? [el('small', 'over', `${t('chapterN', { n: c.n })} · ${c.year}`)] : []), el('h1', '', c ? tk('title') : 'Raia'), el('p', 'lead', t('introLead')), ...own.map(k => el('p', '', tk(k))), ...gift, acts, how);
   }
 
   victory(after: () => void) {
@@ -1100,7 +1126,7 @@ export class Hud {
     const keys = el('details'); keys.append(el('summary', '', t('controls')), this.controls());
     const head = el('div', 'head'); head.append(el('h2', '', t('menu')), button('icon', '', () => this.closeModal(), UI.close, t('close')));
     this.open('settings pausa', head,
-      button('primary big', t('keepPlaying'), () => this.closeModal(), UI.play), out, ...(chapters ? [chapters] : []), el('h3', '', t('settings')),
+      button('primary big', t('keepPlaying'), () => this.closeModal(), UI.play), out, ...(chapters ? [chapters] : []), ...(room || this.guide ? [] : [button('ghost', t('guideAgain'), () => { this.closeModal(); this.cb.onGuide(); }, UI.book)]), el('h3', '', t('settings')),
       seg(t('language'), [['pt', 'Português'], ['en', 'English']], getLang(), v => { setLang(v as 'pt' | 'en'); this.renderAll(); this.openMenu(); }),
       seg(t('quality'), [['auto', t('auto')], ['high', t('high')], ['low', t('low')]], this.settings.quality, v => this.settings.setQuality(v as Quality)),
       ...(this.session ? [] : [levelRow(level(), v => { setLevel(v); this.game.s.level = v; this.update(); })]),
@@ -1139,7 +1165,7 @@ export class Hud {
     this.renderAdvice();
 
     // Cartões: esbatidos sem materiais, com a fase das obras e o que o objetivo pede agora.
-    const goal = g.goals[s.goal], wanted = new Set(goal?.tasks.filter(k => k.kind === 'build' && taskProgress(k, g) < k.n).map(k => (k as { type: BuildingType }).type));
+    const goal = g.goals[s.goal], wanted = new Set(!this.guided('goals') ? [] : goal?.tasks.filter(k => k.kind === 'build' && taskProgress(k, g) < k.n).map(k => (k as { type: BuildingType }).type));
     this.cards.querySelectorAll<HTMLButtonElement>('.card[data-type]').forEach(c => {
       const type = c.dataset.type as BuildingType, def = BUILDINGS[type], n = g.count(type, false);
       c.classList.toggle('poor', !g.affordable(def.cost));

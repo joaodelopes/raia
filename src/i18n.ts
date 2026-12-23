@@ -4,11 +4,12 @@ import * as epocas from './textos-epocas';
 import * as campanha from './textos-campanha';
 import * as luta from './textos-luta';
 import * as ordens from './textos-ordens';
+import * as guia from './textos-guia';
 export type Lang = 'pt' | 'en';
 
 const dict = {
   pt: {
-    ...epocas.pt, ...campanha.pt, ...luta.pt, ...ordens.pt,
+    ...epocas.pt, ...campanha.pt, ...luta.pt, ...ordens.pt, ...guia.pt,
     loading: 'A carregar o relevo…',
     quality: 'Qualidade', volFx: 'Sons', volMusic: 'Música', auto: 'Automática', slowGame: 'O jogo está a custar a este aparelho. Na qualidade leve fica mais rápido, sem sombras. A partida continua onde está.', slowGo: 'Passar a leve', slowStay: 'Ficar assim', high: 'Alta', low: 'Baixa',
     trees: 'árvores', offlineReady: 'Pronto para jogar offline',
@@ -68,7 +69,7 @@ const dict = {
     w_house: 'Sem casa vaga não chega gente nova. Cada casa aloja 4.', w_castle: 'Tens materiais para mais uma fase do castelo, que dá 4 de defesa.', w_barracks: 'Precisas de soldados. Faz um quartel e um armeiro.', w_training: 'O quartel está a treinar soldados. Cada um vale 1 de defesa.', w_tower: 'Uma torre de vigia dá 2 de defesa e alarga o território.',
     w_raidOk: 'Chega e sobra. A tropa já vai a caminho.', w_stoneWay: 'A pedreira está a trabalhar. Ficam sempre 6 pedras guardadas para outras obras.', w_wallOpen: 'Só conta quando dá a volta toda à vila, sem buracos.',
     fix_build: 'Construir: {b}', fix_look: 'Ver no mapa', fix_resume: 'Retomar o trabalho', fix_move: 'Mudar um colono', fix_wall: 'Continuar a muralha', fix_raid: 'Ver a incursão', fix_trade: 'Abrir os vizinhos', fix_truce: 'Comprar tréguas', moreAdvice: 'Mais avisos: {n}', from: 'Vem de: {b}.',
-    introLead: 'Marvão, 1226. El-rei D. Sancho II deu foral a este monte da raia. Tens uma Casa da Câmara, oito colonos e um cume vazio.',
+    introLead: 'Marvão, 1226. El-rei D. Sancho II deu foral a este monte da raia. Tens uma Casa da Câmara, oito colonos, dois soldados e um cume vazio.',
     intro1: 'Segue os objetivos no canto do ecrã: dizem sempre o próximo passo.', intro2: 'Escolhe um edifício em baixo e clica no mapa. Tudo encaixa na grelha e a rua faz-se sozinha; também podes desenhar estradas.',
     intro3: 'Ergue o castelo, desenha as muralhas e resiste às incursões de Castela. Se algo correr mal, o aviso diz como resolver.', start: 'Começar',
     cPan: 'Arrastar|mover o mapa', cZoom: 'Roda|aproximar e afastar', cRot: 'Botão direito|rodar e inclinar', cKeys: 'WASD, Q e E|mover e rodar', cTurn: 'R|rodar o edifício', cEdge: 'Borda do ecrã|mover o mapa enquanto constróis', cFight: 'F|ver a luta', cRoad: 'Estrada|arrastar no chão',
@@ -108,7 +109,7 @@ const dict = {
     win_guerra: 'Marvão está de pé!', win_comercio: 'Marvão, terra de mercadores!', win_diplomacia: 'Marvão, terra de amigos!', winText: 'Em {m} minutos ergueste o castelo e as muralhas, juntaste {c} colonos e repeliste {r} incursões.', keepPlaying: 'Continuar a jogar'
   },
   en: {
-    ...epocas.en, ...campanha.en, ...luta.en, ...ordens.en,
+    ...epocas.en, ...campanha.en, ...luta.en, ...ordens.en, ...guia.en,
     loading: 'Loading terrain…',
     quality: 'Quality', volFx: 'Sounds', volMusic: 'Music', auto: 'Automatic', slowGame: 'This device is struggling with the game. Light quality runs faster, without shadows. Your match carries on where it is.', slowGo: 'Switch to light', slowStay: 'Stay like this', high: 'High', low: 'Low',
     trees: 'trees', offlineReady: 'Ready to play offline',
@@ -168,7 +169,7 @@ const dict = {
     w_house: 'With no free home, no one new arrives. Each house holds 4.', w_castle: 'You have the materials for another castle stage, worth 4 defence.', w_barracks: 'You need soldiers. Build a barracks and an armourer.', w_training: 'The barracks is training soldiers. Each one is worth 1 defence.', w_tower: 'A watchtower gives 2 defence and extends the territory.',
     w_raidOk: 'More than enough. The troops are on their way.', w_stoneWay: 'The quarry is working. 6 stones are always kept for other works.', w_wallOpen: 'It only counts once it goes all the way around the town, with no gaps.',
     fix_build: 'Build: {b}', fix_look: 'Show on the map', fix_resume: 'Resume work', fix_move: 'Move a settler', fix_wall: 'Continue the wall', fix_raid: 'Show the raid', fix_trade: 'Open neighbours', fix_truce: 'Buy a truce', moreAdvice: 'More warnings: {n}', from: 'Comes from: {b}.',
-    introLead: 'Marvão, 1226. King Sancho II granted a charter to this hill on the border. You have a town hall, eight settlers and an empty summit.',
+    introLead: 'Marvão, 1226. King Sancho II granted a charter to this hill on the border. You have a town hall, eight settlers, two soldiers and an empty summit.',
     intro1: 'Follow the goals in the corner of the screen: they always tell you the next step.', intro2: 'Pick a building below and click the map. Everything snaps to the grid and the street lays itself; you can also draw roads.',
     intro3: 'Raise the castle, draw the walls, and stand up to the raids from Castile. When something goes wrong, the warning says how to fix it.', start: 'Start',
     cPan: 'Drag|move the map', cZoom: 'Wheel|zoom in and out', cRot: 'Right button|rotate and tilt', cKeys: 'WASD, Q and E|move and rotate', cTurn: 'R|rotate the building', cEdge: 'Screen edge|move the map while building', cFight: 'F|see the fight', cRoad: 'Road|drag on the ground',
