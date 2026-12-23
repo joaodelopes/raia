@@ -1013,7 +1013,8 @@ export class Hud {
       else if (done && def.guns && !this.game.powder) { this.info.append(el('p', 'why', t('gunsDry')), this.fixButton(this.game.count('polvorista', false) ? { kind: 'trade' } : { kind: 'build', type: 'polvorista' })); }
       const acts = el('div', 'acts');
       this.infoLive = { status, bar: fill, harm: harm ? this.infoHarm : undefined };
-      const card = harm && b.up === undefined ? null : this.levelCard(b); if (card) // primeiro repara-se this.info.append(card);
+      const card = harm && b.up === undefined ? null : this.levelCard(b); // primeiro repara-se
+      if (card) this.info.append(card);
       if (done && def.cycle) { const p = button('ghost', '', () => { this.cb.onPause(b.id); this.update(); }, UI.pause); p.append(el('span')); this.infoLive.pause = p; acts.append(p); }
       if (b.type === 'camara' && this.game.lastEra > this.game.era) acts.append(button('ghost', tk('eraGo_' + ERAS[this.game.era + 1].id), () => this.eraSheet(), UI.crown));
       if (done && b.type === 'mercado') acts.append(button('ghost', t('caravans'), () => { this.select(null); this.openTrade(); }, UI.hands));
