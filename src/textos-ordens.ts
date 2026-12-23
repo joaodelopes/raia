@@ -1,6 +1,6 @@
 /** Textos do mapa pequeno, de desfazer e mudar de sítio, dos níveis dos edifícios e das ordens à tropa. */
 export const pt = {
-  mini: 'Mostrar ou esconder o mapa (M)', miniFold: 'Minimizar o mapa (M)', miniOpen: 'Mapa', miniNear: 'Ver só a vila', miniFar: 'Ver a raia toda', miniOurs: 'Os nossos: {n}', miniTheirs: 'Castelhanos: {n}', miniRelief: 'O socorro: {n}',
+  mini: 'Mostrar ou esconder o mapa (M)', miniFold: 'Minimizar o mapa (M)', miniOpen: 'Mapa', miniNear: 'Ver só a vila', miniFar: 'Ver o mapa todo', miniOurs: 'Os nossos: {n}', miniTheirs: 'Castelhanos: {n}', miniRelief: 'O socorro: {n}',
   side_nossa: 'Nossa', side_deles: 'De Castela', side_livre: 'Livre',
 
   undo: 'Desfazer', undoNone: 'Nada para desfazer', undoWhat: 'Desfazer: {x}', undone: 'Desfeito: {x}', undoNo: 'Já não dá para desfazer: o sítio foi ocupado ou os materiais foram gastos',
@@ -18,7 +18,7 @@ export const pt = {
   orHold: 'Esperar num sítio', orHoldNote: 'Escolhes no mapa onde os apanhas. Num alto lutam melhor.', orMove: 'Esperar noutro sítio', orAttack: 'Avançar já', orAttackNote: 'Vai ao encontro deles, sem esperar.', orSortie: 'Fazer uma surtida', orSortieNote: 'Abre as portas e ataca o acampamento.',
   now_guard: 'A guardar a vila', now_going: 'A caminho do sítio', now_hold: 'À espera deles', now_attack: 'A avançar', now_fight: 'A lutar', now_sortie: 'Em surtida', now_none: 'Ainda não tens soldados. Constrói um quartel.', nMen: '{n} homens',
   orForce: 'Nós {a}, eles {b}', oe_men: 'Não tens soldados na vila', oe_siege: 'Com a vila cercada só dá para fazer uma surtida', oe_none: 'Ainda não vem ninguém', oe_place: 'Aqui não: é água, uma casa ou fora do mapa', oe_fight: 'Já estão a lutar', oe_out: 'Agora não podem sair',
-  holdTitle: 'Onde esperam por eles?', holdHint: 'Clica no sítio. A linha vermelha é por onde vêm', holdTouch: 'Toca no sítio. A linha vermelha é por onde vêm', holdGo: 'Esperar aqui', holdSure: 'Toca outra vez, ou em Esperar aqui',
+  holdTitle: 'Onde esperam por eles?', holdHint: 'Clica no sítio. A linha vermelha é por onde vêm', holdTouch: 'Toca no sítio. A linha vermelha é por onde vêm', holdGo: 'Esperar aqui', 
   onWay: 'Passam por aqui', offWay: 'Não passam por aqui', upHill: 'num alto: +{n}%', downHill: 'num baixo: {n}%', byTower: 'torres: +{n}', chance0: 'perdem quase de certeza', chance1: 'poucas hipóteses', chance2: 'tanto pode dar', chance3: 'boas hipóteses', chance4: 'ganham quase de certeza',
   ev_hold: 'A tropa vai esperar por eles ali: {t} de caminho', ev_attack: 'A tropa vai ao encontro deles!', ev_home: 'A tropa volta para a vila', ev_fieldWon: 'Vencemos em campo aberto! Trouxemos {x}. Soldados perdidos: {n}.', ev_fieldLost: 'Perdemos no campo. Soldados perdidos: {n}. Eles seguem para a vila com força {m}.', ev_retreat: 'A tropa recuou. Soldados perdidos: {n}. Eles ficaram com força {m}.', ev_fellBack: 'Vinham para nos cercar: a tropa recolheu à vila a tempo.',
   a_field: 'Vem aí uma incursão de força {n}. Lá fora a tropa vale {d}.', w_fieldOk: 'Chega e sobra. A tropa está à espera deles.', w_fieldWeak: 'Pode correr mal. Num alto ou ao pé de uma torre lutam melhor, e na vila têm a ajuda das muralhas.', w_fieldOff: 'Eles não passam pelo sítio onde a tropa está. Escolhe outro, ou chama-a para a vila.',
@@ -26,7 +26,7 @@ export const pt = {
   cUndo: 'Ctrl+Z|desfazer', cTroop: 'T|ordens à tropa', cMap: 'M|mapa pequeno'
 };
 export const en: Record<keyof typeof pt, string> = {
-  mini: 'Show or hide the map (M)', miniFold: 'Minimise the map (M)', miniOpen: 'Map', miniNear: 'Show only the town', miniFar: 'Show the whole border', miniOurs: 'Our men: {n}', miniTheirs: 'Castilians: {n}', miniRelief: 'Relief army: {n}',
+  mini: 'Show or hide the map (M)', miniFold: 'Minimise the map (M)', miniOpen: 'Map', miniNear: 'Show only the town', miniFar: 'Show the whole map', miniOurs: 'Our men: {n}', miniTheirs: 'Castilians: {n}', miniRelief: 'Relief army: {n}',
   side_nossa: 'Ours', side_deles: 'Castilian', side_livre: 'Free',
 
   undo: 'Undo', undoNone: 'Nothing to undo', undoWhat: 'Undo: {x}', undone: 'Undone: {x}', undoNo: 'Too late to undo: the place was taken or the materials were spent',
@@ -44,7 +44,7 @@ export const en: Record<keyof typeof pt, string> = {
   orHold: 'Wait at a place', orHoldNote: 'Choose on the map where to catch them. High ground helps.', orMove: 'Wait somewhere else', orAttack: 'Advance now', orAttackNote: 'They go and meet the enemy without waiting.', orSortie: 'Make a sortie', orSortieNote: 'Open the gates and attack their camp.',
   now_guard: 'Guarding the town', now_going: 'On the way to the place', now_hold: 'Waiting for them', now_attack: 'Advancing', now_fight: 'Fighting', now_sortie: 'On a sortie', now_none: 'You have no soldiers yet. Build a barracks.', nMen: '{n} men',
   orForce: 'Us {a}, them {b}', oe_men: 'You have no soldiers in town', oe_siege: 'During a siege you can only make a sortie', oe_none: 'Nobody is coming yet', oe_place: 'Not here: water, a house or off the map', oe_fight: 'They are already fighting', oe_out: 'They cannot leave now',
-  holdTitle: 'Where should they wait?', holdHint: 'Click the place. The red line is the way they come', holdTouch: 'Tap the place. The red line is the way they come', holdGo: 'Wait here', holdSure: 'Tap again, or press Wait here',
+  holdTitle: 'Where should they wait?', holdHint: 'Click the place. The red line is the way they come', holdTouch: 'Tap the place. The red line is the way they come', holdGo: 'Wait here', 
   onWay: 'They pass here', offWay: 'They do not pass here', upHill: 'high ground: +{n}%', downHill: 'low ground: {n}%', byTower: 'towers: +{n}', chance0: 'almost sure to lose', chance1: 'poor chances', chance2: 'could go either way', chance3: 'good chances', chance4: 'almost sure to win',
   ev_hold: 'The troops will wait for them there: {t} on the way', ev_attack: 'The troops go out to meet them!', ev_home: 'The troops are coming home', ev_fieldWon: 'We won in the open field! We brought back {x}. Soldiers lost: {n}.', ev_fieldLost: 'We lost in the field. Soldiers lost: {n}. They march on the town with strength {m}.', ev_retreat: 'The troops fell back. Soldiers lost: {n}. The enemy is left with strength {m}.', ev_fellBack: 'They came to besiege us: the troops got back into town in time.',
   a_field: 'A raid of strength {n} is coming. Out there the troops are worth {d}.', w_fieldOk: 'More than enough. The troops are waiting for them.', w_fieldWeak: 'This may go badly. They fight better on high ground or near a tower, and in town the walls help them.', w_fieldOff: 'They do not pass where the troops are. Pick another place, or call the troops home.',

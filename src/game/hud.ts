@@ -1,7 +1,7 @@
 import { FIELD, RESOURCES, BUILDINGS, BuildingType, LEVELS, TOP_ERA, Resource, Stock, type Upgrade } from '../sim/data';
 import { Game, PlaceError, type Building } from '../sim/game';
 import { pathDone, taskProgress, type Task } from '../sim/goals';
-import { centuryName, clock, hasOwn, hasText, isTown, landName, getLang, place, setLang, t, tk } from '../i18n';
+import { centuryName, clock, hasOwn, hasText, landName, getLang, place, setLang, t, tk } from '../i18n';
 import { level, setLevel } from '../level';
 import { button, el, icon } from './dom';
 import { CORPS_ICON, RES_ICON, UI } from './icons';
@@ -12,13 +12,18 @@ import type { Prestige } from './prestige';
 import { Captains, type OrderRow } from './captains';
 import { MEAL, MEALS, TREATS, type Meal } from '../sim/meals';
 import { levelRow } from './level-row';
-import { advise, maker, stuck, supply, type Cause, type Fix, type Vars } from '../sim/advice';
+import { Barter } from './barter';
+import { Border } from './border';
+import { Goods } from './goods';
+import { Helper } from './helper';
+import { Mission, type FallHooks } from './mission';
+import { Rail, lead, type Place } from './rail';
+import { advise, maker, stronger, stuck, supply, type Cause, type Fix, type Vars } from '../sim/advice';
 import { HAVOC } from '../sim/havoc';
 import { standing, type OrderError, type Survey } from '../sim/war';
 import { BEATEN, BEATS, CORPS, answerTo, headcount, type Corps, type Mix } from '../sim/corps';
 import { CELL } from '../sim/grid';
 import type { Step } from '../sim/undo';
-import { DEALS, TRADE } from '../sim/trade';
 import { RIVAL, type Load } from '../sim/rivals';
 import { SCORE_CAP, SCORE_KINDS, TROPHIES, TROPHY, feats, scoreOf, trophies } from '../sim/score';
 import { SEATS } from '../sim/seats';
@@ -29,7 +34,7 @@ import { ERAS, century, unlocked } from '../sim/eras';
 import { SEASONS, YEAR } from '../sim/seasons';
 import { store } from '../store';
 import type { ChapterId } from '../sim/chapters';
-import { SIDE_COLOR } from './frontier';
+import { GRIT } from '../sim/grit';
 
 export interface HudCallbacks {
   onPick(type: BuildingType): void;
@@ -41,7 +46,6 @@ export interface HudCallbacks {
   onNewGame(): void;
   onTitle(): void;
   onTool(what: Tool, mode: 'make' | 'erase'): void;
-  onTrace(): void;
   onFix(fix: Fix): void;
   onTrade(what: TradeAct, id?: string): void;
   onRival(what: RivalAct, id: string, a?: number | [Load, Load]): void;
@@ -88,16 +92,18 @@ export interface HudSettings { quality: Quality; high: boolean; setQuality(q: Qu
 /** O capítulo que se está a jogar: número, o que herdou dos outros, o que lhes vai deixar e para onde se segue (`go` sem nada volta ao ecrã da campanha). */
 export interface HudCampaign { n: number; year: number; gift: Partial<Stock>; legacy: Partial<Stock>; last: boolean; next?: { id: ChapterId; name: string }; go(id?: ChapterId): void }
 
-/** Separadores do menu de construção, pela ordem em que fazem falta. */
-let TABS: [string, BuildingType[]][] = [
+/** Separadores do painel Construir, pela ordem em que fazem falta. */
+const TABS: [string, BuildingType[]][] = [
   ['vila', ['casa', 'lenhador', 'pedreira']],
   ['comida', ['quinta', 'moinho', 'padaria', 'queijaria', 'fumeiro', 'adega']],
-  ['beleza', ['fonte', 'pelourinho', 'cruzeiro', 'jardim', 'igreja', 'misericordia', 'paco']], // o que dá prestígio
   ['comercio', ['corticeiro', 'mercado', 'estalagem', 'lagar']],
-  ['defesa', ['armeiro', 'quartel', 'comenda', 'torre', 'castelo', 'polvorista', 'fundicao', 'baluarte']],
-  ['raia', []], // as atalaias e o que Castela anda a fazer
-  ['vizinhos', []] // récuas, amizade e tréguas
+  ['soldados', ['armeiro', 'quartel', 'comenda', 'polvorista', 'fundicao']],
+  ['muralhas', ['torre', 'castelo', 'baluarte']],
+  ['beleza', ['fonte', 'pelourinho', 'cruzeiro', 'jardim', 'igreja', 'misericordia', 'paco']] // o que dá prestígio
 ];
+const TAB_ICON: Record<string, string> = { vila: UI.home, comida: RES_ICON.pao, comercio: RES_ICON.moeda, soldados: RES_ICON.soldado, muralhas: UI.wall, beleza: UI.star };
+/** O que só interessa depois de outra coisa: até lá, não ocupa lugar no painel. */
+const AFTER: Partial<Record<BuildingType, BuildingType>> = { queijaria: 'padaria', fumeiro: 'padaria', adega: 'padaria', comenda: 'quartel', fonte: 'padaria', pelourinho: 'padaria', cruzeiro: 'padaria', jardim: 'padaria' };
 const SPEEDS = [0, 1, 2, 4];
 /** Bens que só se conhecem mais tarde: não ocupam lugar na barra antes disso. */
 const LATER: Partial<Record<Resource, number>> = { azeite: 1, polvora: 1, canhao: 2 };
@@ -124,7 +130,7 @@ const words = (v: Vars = {}) => {
 /** O nome de um tipo de tropa numa época: lanceiros, e mais tarde piqueiros. */
 export const corpsName = (k: Corps, era: number, one = false) => tk(`${one ? 'c1' : 'co'}_${k}_${era}`);
 export const reason = (c: Cause) => (c.why ? tk('w_' + c.why, words(c.vars)) : '');
-const FIX_ICON: Record<Fix['kind'], string> = { scores: UI.flag, build: UI.hammer, look: UI.home, resume: UI.play, move: UI.people, wall: UI.wall, raid: UI.swords, relief: UI.flag, trade: UI.hands, truce: UI.flag, rivals: UI.people, raia: UI.flag, sortie: UI.swords, era: UI.crown, orders: UI.flag, improve: UI.up, drill: RES_ICON.soldado, bell: UI.bell, chase: UI.swords, mend: UI.hammer, pride: UI.star, captain: UI.helm, meal: UI.meal };
+const FIX_ICON: Record<Fix['kind'], string> = { scores: UI.flag, build: UI.hammer, look: UI.home, resume: UI.play, move: UI.people, wall: UI.wall, raid: UI.swords, relief: UI.flag, trade: UI.hands, truce: UI.flag, rivals: UI.people, raia: UI.flag, sortie: UI.swords, era: UI.crown, orders: UI.flag, improve: UI.up, drill: RES_ICON.soldado, bell: UI.bell, chase: UI.swords, mend: UI.hammer, pride: UI.star, captain: UI.helm, meal: UI.meal, mission: UI.heart };
 /** Um número com uma casa decimal, à maneira de cada língua. */
 const num = (v: number) => (Math.round(v * 10) / 10).toLocaleString(getLang());
 /** Hipóteses de ganhar, em palavras e em cor. */
@@ -159,7 +165,12 @@ export class Hud {
   private cards = el('div', 'cards');
   private tab = 0;
   private tip = el('div', 'tip glass hidden');
-  private fab: HTMLButtonElement;
+  /** Os botões de baixo, e o que está aberto por cima deles. */
+  private rail: Rail; private at: Place | null = null; private dockKey = '';
+  /** Edifícios que alguém mandou procurar: mostram-se já, mesmo que ainda fosse cedo. */
+  private named = new Set<BuildingType>();
+  private barter: Barter; private border: Border | null = null; private goods: Goods; private mission: Mission; private helper: Helper;
+  private gritChip = el('button', 'chip grit hidden'); private grit = el('b');
   private info = el('aside', 'info glass hidden');
   private infoFor = '';
   private infoLive: { status: HTMLElement; bar: HTMLElement; pause?: HTMLButtonElement; up?: { text: HTMLElement; bar: HTMLElement }; harm?: { text: HTMLElement; bar: HTMLElement } } | null = null;
@@ -171,7 +182,7 @@ export class Hud {
   pointing = false;
   private speedBtns: HTMLButtonElement[] = [];
   /** Em baixo à esquerda: a velocidade, desfazer e a tropa. */
-  private deck = el('div', 'deck'); private undoBtn!: HTMLButtonElement; private troopBtn!: HTMLButtonElement; private mapBtn!: HTMLButtonElement;
+  private deck = el('div', 'deck'); private undoBtn!: HTMLButtonElement; private mapBtn!: HTMLButtonElement;
   private captains: Captains; private troops = el('section', 'troops glass hidden'); private troopKey = ''; private troopLive: (() => void)[] = [];
   /** O edifício que está na mão já existe: é uma mudança de sítio. */
   moving = false;
@@ -185,6 +196,9 @@ export class Hud {
 
   /** Escolher soldados com o rato: o botão ao lado da tropa e a barra de quem está escolhido (só no computador). */
   private pick: { button: HTMLElement; bar: HTMLElement } | null = null;
+  /** O desenho da muralha tem a sua própria barra. */
+  addWall(nodes: HTMLElement[]) { this.walling = nodes; this.root.append(...nodes); }
+  private walling: HTMLElement[] = [];
   addPick(pick: { button: HTMLElement; bar: HTMLElement }) { this.pick = pick; this.renderAll(); }
 
   private get campaign() { return this.settings.campaign; }
@@ -193,11 +207,15 @@ export class Hud {
     this.root.id = 'gamehud';
     this.captains = new Captains(game, cb, () => { this.troopKey = ''; this.renderTroops(); });
     document.body.append(this.tags);
-    if (session) { TABS = [...TABS, ['rivais', []]]; this.root.classList.add('room'); }
-    if (!game.castile) TABS = TABS.filter(([id]) => id !== 'raia');
-    // Só entram no menu os edifícios das épocas a que esta partida chega.
-    TABS = TABS.map(([id, l]) => [id, l.filter(q => (BUILDINGS[q].era ?? 0) <= game.lastEra && (game.charters.on || !BUILDINGS[q].charter))]);
-    this.fab = button('fab primary', t('build'), () => this.toggleMenu(), UI.hammer);
+    if (session) this.root.classList.add('room');
+    this.rail = new Rail(game, ['construir', 'trocas', 'tropa', ...(game.castile ? ['fronteira'] as const : []), ...(session ? ['rivais'] as const : [])], p => this.go(this.at === p ? null : p));
+    const update = () => this.update(), hooks = { fix: (f: Fix, cls?: string) => this.fixButton(f, cls), reason, cost: (c: Partial<Stock>, cls?: string) => this.costRow(c, cls), update, open: (cls: string, ...kids: (Node | string)[]) => this.open(cls, ...kids), close: () => { this.closeModal(); } };
+    this.barter = new Barter(game, { act: (what, id) => this.cb.onTrade(what, id), cost: hooks.cost, build: () => this.suggest('mercado'), pic: () => thumb('mula', 'pic') });
+    if (game.castile) this.border = new Border(game, { ...hooks, act: (what, id, men) => this.cb.onPost(what, id, men), truce: () => this.cb.onTrade('truce') });
+    this.goods = new Goods(game, { ...hooks, buy: r => { this.barter.want(r); this.openTrade(); }, pic: type => thumb(type, 'pic') });
+    this.mission = new Mission(game, { ...hooks, label: k => this.taskLabel(k), go: k => this.taskGo(k)?.(), path: id => this.pathGo(id) });
+    this.helper = new Helper(this.root);
+    window.addEventListener('resize', () => { this.place(); this.rail.aim(); this.helper.close(); });
     this.renderAll();
     document.body.append(this.root);
   }
@@ -214,8 +232,8 @@ export class Hud {
     for (const group of [['madeira', 'pedra'], ['cereal', 'farinha', 'pao'], ['cortica', 'azeite', 'moeda'], ['armas', 'polvora', 'canhao']] as Resource[][]) {
       const g = el('div', 'group');
       for (const r of group) {
-        const chip = el('span', 'chip'), n = el('b', '', '0');
-        chip.title = tk('r_' + r); chip.append(icon(RES_ICON[r]), n);
+        const chip = button('chip', '', () => this.goods.show(r), RES_ICON[r], tk('r_' + r)), n = el('b', '', '0');
+        chip.append(n);
         this.res.set(r, { chip, n, v: NaN }); g.append(chip);
       }
       if (group.includes('pao')) g.append(this.treats); // os petiscos cabem num só
@@ -223,11 +241,12 @@ export class Hud {
     }
     const side = el('div', 'bar glass');
     const people = el('span', 'chip people'); people.title = t('tipPeople'); people.append(icon(UI.people), this.pop);
-    const defence = el('button', 'chip shield'); defence.title = t('tipDefence'); defence.onclick = () => this.openTroops(); defence.append(icon(UI.shield), this.def);
+    const defence = el('button', 'chip shield'); defence.title = t('tipDefence'); defence.onclick = () => this.go('tropa'); defence.append(icon(UI.shield), this.def);
     this.raidChip.replaceChildren(icon(UI.swords), this.raid); this.raidChip.title = t('tipRaid');
-    this.raidChip.onclick = () => this.cb.onRaid();
+    this.raidChip.onclick = () => (this.game.war.foes.length || this.game.castile?.assault ? this.cb.onRaid() : this.mission.show());
+    this.gritChip.replaceChildren(icon(UI.heart), this.grit); this.gritChip.title = t('gritTip'); this.gritChip.onclick = () => this.mission.show();
     this.starChip.replaceChildren(icon(UI.star), this.star); this.starChip.title = t('pride'); this.starChip.onclick = () => this.fame?.show();
-    side.append(people, this.starChip, defence, this.raidChip, button('icon', '', () => this.openMenu(), UI.menu, t('menu')));
+    side.append(people, this.starChip, defence, this.gritChip, this.raidChip, button('icon helpbtn', '', () => this.help(), UI.help, t('hpOpen')), button('icon', '', () => this.openMenu(), UI.menu, t('menu')));
     top.append(bar, side);
 
     // Velocidade (em baixo à esquerda) e câmara (em baixo à direita).
@@ -238,8 +257,7 @@ export class Hud {
       return b;
     });
     this.undoBtn = button('icon undo', '', () => this.cb.onUndo(), UI.undo, t('undo'));
-    this.troopBtn = button('troop', '0', () => this.openTroops(), RES_ICON.soldado, t('troopKey'));
-    const tools = el('div', 'tools glass'); tools.append(this.undoBtn, this.troopBtn, ...(this.pick ? [this.pick.button] : []));
+    const tools = el('div', 'tools glass'); tools.append(this.undoBtn, ...(this.pick ? [this.pick.button] : []));
     this.deck.replaceChildren(...(this.online ? [] : [sp]), tools);
     this.troopKey = '';
     const cam = el('div', 'camctl glass');
@@ -249,14 +267,12 @@ export class Hud {
       button('icon', '', () => this.cb.onRotate(1), UI.rotL, t('rotL')), button('icon', '', () => this.cb.onRotate(-1), UI.rotR, t('rotR')),
       button('icon', '', () => this.cb.onHome(), UI.home, t('home')), this.mapBtn);
 
-    this.fab.lastElementChild!.textContent = t('build');
-    this.renderDock();
-    this.dock.classList.toggle('hidden', !wide() || !this.guided('build'));
-    this.fab.classList.toggle('hidden', wide());
+    const rail = this.rail.render();
     this.left.replaceChildren(this.age, ...(this.door ? [this.door.spells, this.door.card] : []), ...(this.court ? [this.court.card] : []), ...(this.fame ? [this.fame.card] : []), ...(this.guide ? [this.guide] : []), this.goals, this.advice);
     if (this.session) this.renderBoard();
-    this.root.append(top, this.left, this.info, ...(this.session ? [this.board] : []), this.deck, ...(this.map ? [this.map.root] : []), cam, this.fab, this.dock, this.troops, this.tip, this.placeBar, ...(this.pick ? [this.pick.bar] : []), this.whyTip, this.toasts, ...(this.door ? [this.door.pin] : []), ...this.marks);
+    this.root.append(top, this.left, this.info, ...(this.session ? [this.board] : []), this.deck, ...(this.map ? [this.map.root] : []), cam, ...rail, this.dock, this.troops, this.tip, this.placeBar, ...(this.pick ? [this.pick.bar] : []), ...this.walling, this.whyTip, this.toasts, ...(this.door ? [this.door.pin] : []), ...this.marks);
     this.showMap(this.mapOn);
+    this.go(this.at ?? (wide() && this.guided('build') ? 'construir' : null));
     window.addEventListener('pointermove', e => { this.pointing = e.pointerType === 'mouse' && e.target instanceof HTMLCanvasElement; this.whyTip.style.transform = `translate(${Math.min(e.clientX + 20, innerWidth - this.whyTip.offsetWidth - 8)}px, ${Math.min(e.clientY + 22, innerHeight - 120)}px)`; this.whyTip.classList.toggle('off', !this.pointing); });
     this.setSpeed(this.speed);
     this.update();
@@ -274,11 +290,11 @@ export class Hud {
   charter() { this.renderDock(); this.goalKey = ''; this.update(); }
   addGuide(card: HTMLElement | null, ...marks: HTMLElement[]) { this.guide = card; this.marks = marks; this.renderAll(); }
   /** O guia chegou às construções: abre o menu onde houver espaço para ele. */
-  openBuild() { this.tab = 0; this.renderDock(); this.toggleMenu(wide()); }
+  openBuild() { this.tab = 0; this.go(wide() ? 'construir' : null); }
   /** O que se tem de tocar a seguir para ter isto na mão, e como se diz. */
   wayTo(what: BuildingType | 'rua'): [HTMLElement | null, string] {
     const i = what === 'rua' ? 0 : TABS.findIndex(([, l]) => l.includes(what));
-    if (this.dock.classList.contains('hidden')) return [this.fab, t('go_menu')];
+    if (this.at !== 'construir') return [this.rail.button('construir'), t('go_menu')];
     if (this.tab !== i) return [this.dock.querySelector(`[data-tab=${TABS[i][0]}]`), t('go_tab', { t: tk('tab_' + TABS[i][0]) })];
     const card = this.cards.querySelector<HTMLElement>(what === 'rua' ? '[data-tool=rua]' : `[data-type=${what}]`), a = card?.getBoundingClientRect(), b = this.cards.getBoundingClientRect();
     if (a && (a.left < b.left - 2 || a.right > b.right + 2)) card!.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -290,14 +306,15 @@ export class Hud {
   private map: { root: HTMLElement; show(on: boolean): void; label(): void } | null = null;
   private mapOn = false;
   /** Junta o mapa pequeno à interface; em ecrãs grandes começa aberto. */
-  addMap(map: NonNullable<Hud['map']>) { this.map = map; this.root.insertBefore(map.root, this.fab); this.showMap(wide() && store.get(MAP_KEY) !== 'fechado'); }
+  addMap(map: NonNullable<Hud['map']>) { this.map = map; this.root.insertBefore(map.root, this.rail.root); this.showMap(wide() && store.get(MAP_KEY) !== 'fechado'); }
   /** O jogador abriu ou minimizou o mapa: em ecrãs grandes fica assim para a próxima vez. */
   toggleMap() { this.showMap(); if (wide()) store.set(MAP_KEY, this.mapOn ? 'aberto' : 'fechado'); }
   showMap(on = !this.mapOn) {
     this.mapOn = on;
     this.map?.show(on); this.map?.label(); this.mapBtn.classList.toggle('on', on);
     // Em ecrãs pequenos não cabem os dois.
-    if (on && !wide()) this.closeTroops();
+    if (on && !wide() && this.at) this.go(null);
+    this.place();
   }
 
   // ---------- Construir ----------
@@ -310,213 +327,99 @@ export class Hud {
 
   /** O nome no cartão: há terras com castelos de nome comprido, que aqui é só «Castelo». */
   private cardName(type: BuildingType) { const n = hasText('bs_' + type) ? tk('bs_' + type) : tk('b_' + type); return el('span', n.length > 12 ? 'name long' : 'name', n); }
+  /** Já se mostra no painel? O que é de outra época, ou de um privilégio que não se tem, só atrapalhava. */
+  private listed(type: BuildingType) {
+    const g = this.game, { charter } = BUILDINGS[type], first = AFTER[type];
+    return g.allows(type) && (!charter || g.charters.has(charter)) && (!first || this.named.has(type) || g.count(type, false) > 0 || g.count(first, false) > 0);
+  }
+  private get listKey() { return TABS.flatMap(([, l]) => l.filter(q => this.listed(q))).join(); }
+
+  /** Faz o painel aberto: os edifícios, as trocas, a fronteira ou os rivais. */
   private renderDock() {
+    this.lives = []; this.cards.replaceChildren(); this.cards.className = 'cards'; this.cards.onwheel = null;
+    const at = this.at === 'tropa' || !this.at ? 'construir' : this.at, close = () => this.go(null);
+    if (at !== 'construir') {
+      const body = el('div', `pbody ${at}`);
+      if (at === 'rivais') { this.cards.classList.add('deals'); this.renderRivals(); body.append(this.cards); }
+      else { const { nodes, live } = at === 'trocas' ? this.barter.build() : this.border!.build(); this.asked = this.askKey; body.append(...nodes); this.lives = live; }
+      this.dock.replaceChildren(lead(at, close), body);
+      this.place();
+      return;
+    }
+    this.dockKey = this.listKey;
     const tabs = el('nav', 'tabs');
-    TABS.forEach(([id], i) => {
-      const b = button(i === this.tab ? 'on' : '', tk('tab_' + id), () => { this.tab = i; this.renderDock(); this.update(); });
+    TABS.forEach(([id, l], i) => {
+      if (id !== 'muralhas' && !l.some(q => this.listed(q))) return;
+      const b = button(i === this.tab ? 'on' : '', tk('tab_' + id), () => { this.tab = i; this.renderDock(); this.update(); }, TAB_ICON[id]);
       b.dataset.tab = id;
       tabs.append(b);
     });
-    tabs.append(button('icon shut', '', () => this.toggleMenu(false), UI.close, t('close')));
-    this.cards.replaceChildren(); this.trade = [];
-    if (TABS[this.tab][0] === 'beleza' && this.fame) { const { box, live } = this.fame.deal(); this.cards.append(box); this.trade.push(live); live(); }
-    for (const type of TABS[this.tab][1]) {
-      const { charter } = BUILDINGS[type];
-      if (charter && !this.game.charters.has(charter)) continue; // só aparece com o privilégio que o abre
+    const [here, list] = TABS[this.tab];
+    if (here === 'beleza' && this.fame) { const { box, live } = this.fame.deal(); this.cards.append(box); this.lives.push(live); live(); }
+    for (const type of list) {
+      if (!this.listed(type)) continue;
       const card = el('button', 'card');
       card.dataset.type = type;
       card.append(thumb(type, 'pic'), this.cardName(type), this.costRow(BUILDINGS[type].cost), el('span', 'badge'));
-      // De uma época mais à frente: vê-se, mas ainda não se constrói.
-      if (!this.game.allows(type)) { const e = el('span', 'later', tk('eraChip_' + BUILDINGS[type].era)); e.prepend(icon(UI.lock)); card.append(e); }
-      card.onclick = () => { if (!wide()) this.toggleMenu(false); this.tip.classList.add('hidden'); this.cb.onPick(type); };
+      card.onclick = () => { if (!wide()) this.go(null); this.tip.classList.add('hidden'); this.cb.onPick(type); };
       card.onpointerenter = e => { if (e.pointerType === 'mouse') this.showTip(type, card); };
       card.onpointerleave = () => this.tip.classList.add('hidden');
       this.cards.append(card);
     }
     // Estradas e muralhas não são edifícios: abrem a ferramenta de desenhar no chão.
-    const tool = { vila: 'rua', defesa: 'muralha' }[TABS[this.tab][0]] as Tool | undefined;
+    const tool = { vila: 'rua', muralhas: 'muralha' }[here] as Tool | undefined;
     if (tool) {
       const card = el('button', 'card tool'), price = el('span', 'cost');
       card.dataset.tool = tool;
       if (tool === 'rua') price.append(el('small', '', t('free')));
       else price.append(icon(RES_ICON.pedra), el('small', '', t('wallPrice', { n: this.game.walls.perStone * CELL })));
       card.append(thumb(tool === 'rua' ? 'estrada' : 'muralha', 'pic'), el('span', 'name', t(tool === 'rua' ? 'road' : 'wall')), price, el('span', 'badge'));
-      card.onclick = () => { if (!wide()) this.toggleMenu(false); this.tip.classList.add('hidden'); this.cb.onTool(tool, 'make'); };
+      card.onclick = () => { if (!wide()) this.go(null); this.tip.classList.add('hidden'); this.cb.onTool(tool, 'make'); };
       if (tool === 'muralha') {
         card.onpointerenter = e => { if (e.pointerType === 'mouse') this.placeTip(card, el('h3', '', t('wall')), el('p', '', t('d_muralha'))); };
         card.onpointerleave = () => this.tip.classList.add('hidden');
-      }
-      this.cards.append(card);
+        this.cards.prepend(card);
+      } else this.cards.append(card);
     }
-    this.cards.classList.toggle('deals', ['vizinhos', 'rivais', 'raia'].includes(TABS[this.tab][0]));
-    if (TABS[this.tab][0] === 'vizinhos') this.renderTrade();
-    if (TABS[this.tab][0] === 'rivais') this.renderRivals();
-    if (TABS[this.tab][0] === 'raia') this.renderRaia();
-    this.dock.replaceChildren(tabs, this.cards);
+    this.dock.replaceChildren(tabs, this.cards, button('icon shut', '', close, UI.close, t('close')));
     // A roda do rato anda para os lados quando os cartões não cabem todos.
     this.cards.onwheel = e => { if (this.cards.scrollWidth > this.cards.clientWidth && !e.deltaX) { this.cards.scrollLeft += e.deltaY; e.preventDefault(); } };
+    this.place();
   }
 
-  // ---------- Vizinhos: récuas, amizade e tréguas ----------
-
-  /** O que muda nos cartões dos vizinhos, quatro vezes por segundo, sem os voltar a fazer. */
-  private trade: (() => void)[] = [];
+  /** O que muda no painel aberto, quatro vezes por segundo, sem o voltar a fazer. */
+  private lives: (() => void)[] = [];
   private asked = '';
-
   private get askKey() { const a = this.game.s.trade.ask; return this.game.era + (a ? a.res + a.n : ''); }
 
-  private renderTrade() {
-    const T = this.game.trade, S = T.s, ask = S.ask;
-    this.asked = this.askKey;
-    const act = (label: string, svg: string, what: TradeAct, id?: string, cls = 'send') => button(cls, label, () => { this.cb.onTrade(what, id); this.update(); }, svg);
-    const line = () => { const p = el('small', 'st'); return p; };
-    // Pedido de ajuda: vem primeiro e a dourado.
-    if (ask) {
-      const c = el('div', 'deal ask'), st = line(), go = act(t('help'), UI.hands, 'help');
-      c.append(el('b', '', t('asks')), this.costRow({ [ask.res]: ask.n }), st, go);
-      this.trade.push(() => { if (S.ask) st.textContent = `+${T.askFriend} ${t('friendship')} · ${clock(S.ask.left)}`; go.disabled = T.helpError() !== null; });
-      this.cards.append(c);
-    }
-    // Castelo de Vide: a amizade e o que ela traz a seguir.
-    {
-      const c = el('div', 'deal friend'), name = el('b', '', 'Castelo de Vide'), lv = el('small', 'lv'), bar = el('span', 'track'), fill = el('span', 'fill'), next = line(), gift = act('…', UI.gift, 'gift'), text = el('div');
-      bar.append(fill, ...TRADE.levels.map(n => { const i = el('i', 'tick'); i.style.left = n + '%'; return i; }));
-      text.append(name, lv);
-      const top = el('div', 'top2'); top.append(thumb('mula', 'pic'), text);
-      c.append(top, bar, next, gift);
-      this.trade.push(() => {
-        lv.textContent = `${tk('lv_' + T.level)} · ${Math.floor(S.friend)}`; fill.style.width = `${S.friend}%`;
-        next.textContent = T.level < 3 ? `${TRADE.levels[T.level]}: ${tk('perk_' + (T.level + 1))}` : tk('perk_3');
-        gift.lastElementChild!.textContent = S.giftIn > 0 ? `${t('gift')} ${clock(S.giftIn)}` : `${t('gift')}: ${TRADE.gift.cost.pao} ${tk('r_pao').toLowerCase()}`; gift.disabled = T.giftError() !== null;
-      });
-      this.cards.append(c);
-    }
-    const grid = el('div', 'dealgrid');
-    for (const d of DEALS) {
-      if ((d.era ?? 0) > this.game.era) continue;
-      const c = el('div', 'deal small'), text = el('div'), row = el('div', 'swap'), st = line(), bar = el('span', 'track'), fill = el('span', 'fill');
-      const go = act('', UI.arrow, 'send', d.id), again = act('', UI.again, 'repeat', d.id, 'rep');
-      again.title = t('repeat'); again.setAttribute('aria-label', t('repeat'));
-      bar.append(fill); text.append(el('b', '', tk('deal_' + d.id)), row, st);
-      c.append(text, go, again, bar);
-      let level = -1, was = '';
-      this.trade.push(() => {
-        if (level !== T.level) { level = T.level; row.replaceChildren(this.costRow(d.give, 'io'), icon(UI.arrow), this.costRow(T.gain(d), 'io')); }
-        const q = S.trips.find(o => o.deal === d.id), e = T.sendError(), r = Object.keys(d.give)[0] as Resource, need = d.give[r]!, loading = !!q && !q.ready;
-        st.textContent = !q ? (e === 'noMarket' ? t('needMarket') : e === 'away' ? t('mulesAway') : t('tripTime', { m: TRADE.seconds / 60 })) : loading ? t('tripLoad', { n: q.load[r] ?? 0, of: need }) : `${t(q.t < 0.5 ? 'going' : 'coming')} ${clock((1 - q.t) * TRADE.seconds)}`;
-        fill.style.width = `${!q ? 0 : loading ? (100 * (q.load[r] ?? 0)) / need : q.t * 100}%`;
-        const label = loading ? t('tripCancel') : t('send');
-        if (label !== was) { was = label; go.title = label; go.setAttribute('aria-label', label); go.firstElementChild!.innerHTML = loading ? UI.close : UI.arrow; }
-        go.disabled = q ? !loading : e !== null; again.classList.toggle('on', S.repeat === d.id); again.disabled = e === 'noMarket';
-      });
-      grid.append(c);
-    }
-    this.cards.append(grid);
-    {
-      const c = el('div', 'deal truce'), st = line(), price = el('span', 'cost'), go = act(t('negotiate'), UI.flag, 'truce');
-      c.append(el('b', '', t('truce')), price, st, go);
-      let cost = -1;
-      this.trade.push(() => {
-        if (cost !== T.truceCost) { cost = T.truceCost; price.replaceChildren(this.costRow({ moeda: cost })); }
-        const e = T.truceError();
-        st.textContent = e === 'truce' ? t('truceLeft', { t: clock(S.truce) }) : e === 'raid' ? t('truceRaid') : t('truceWhat', { m: TRADE.truce.seconds / 60 }); go.disabled = e !== null;
-      });
-      this.cards.append(c);
-    }
-    for (const f of this.trade) f();
+  /** Abre um dos painéis de baixo, ou fecha o que estiver aberto (null). */
+  go(p: Place | null) {
+    if (p) this.rail.unlock(p);
+    if (p && !wide()) { if (this.selected !== null) this.select(null); if (this.mapOn) { this.mapOn = false; this.map?.show(false); this.mapBtn.classList.remove('on'); } }
+    this.at = p; this.troopKey = ''; this.tip.classList.add('hidden');
+    this.troops.classList.toggle('hidden', p !== 'tropa'); this.dock.classList.toggle('hidden', !p || p === 'tropa'); this.dock.dataset.at = p ?? '';
+    this.root.classList.toggle('panel', !!p); this.root.classList.toggle('deep', !!p && p !== 'construir');
+    this.rail.mark(p);
+    if (p === 'tropa') this.renderTroops(); else if (p) this.renderDock();
+    this.place();
+    if (p) this.update();
   }
-  /** Abre o menu nos vizinhos. */
-  openTrade() { this.openTab('vizinhos'); }
-  private openTab(tab: string) { this.tab = TABS.findIndex(([id]) => id === tab); this.renderDock(); this.toggleMenu(true); this.cards.scrollLeft = 0; this.dock.querySelectorAll('[data-tab]')[this.tab]?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }
-
-  // ---------- A raia: Castela e as atalaias ----------
-
-  /** De onde vem a próxima incursão, em poucas palavras. */
-  private nextRaid() {
-    const n = this.game.war.next, C = this.game.castile!;
-    return n.kind === 'post' ? t('nextPost', { o: place(n.post!), n: n.strength }) : t(n.kind === 'siege' ? 'nextSiege' : 'nextRaid', { o: tk('lane_' + C.lane), n: n.strength });
+  /** O painel fica ao meio, mas chega-se para a esquerda se tapasse o mapa pequeno e os botões da câmara. */
+  private place() {
+    const p = this.at === 'tropa' ? this.troops : this.dock;
+    if (!this.at || !wide()) { p.style.left = p.style.maxWidth = ''; return; }
+    const side = this.mapOn ? 284 : 68;
+    p.style.maxWidth = `${innerWidth - side - 12}px`;
+    p.style.left = `${Math.max(12, Math.min((innerWidth - p.offsetWidth) / 2, innerWidth - side - p.offsetWidth))}px`;
   }
-
-  private renderRaia() {
-    const C = this.game.castile!, S = this.game.s;
-    {
-      // Castela: o que vem aí e como vão as vilas dela.
-      const c = el('div', 'deal castile'), next = el('small', 'st'), clk = el('b', 'n'), head = el('div', 'top2'), list = el('div', 'towns');
-      head.append(el('b', '', t('castile')), clk);
-      c.append(head, next, list);
-      const rows = C.sites.villages.map(v => { const r = el('button', 'vrow'), n = el('b'), bar = el('span', 'track'), fill = el('span', 'fill'), hit = icon(UI.swords); bar.append(fill); r.append(el('span', 'who', v.name), bar, n, hit); r.onclick = () => (C.s.posts.some(p => p.id === v.id) ? this.postSheet(v.id) : this.cb.onPost('see', v.id)); list.append(r); return { v, r, n, fill, hit }; });
-      this.trade.push(() => {
-        const w = this.game.war, truce = S.trade.truce > 0;
-        clk.textContent = w.arrives !== null ? '' : clock(w.next.seconds); next.textContent = `${this.nextRaid()}${truce ? `. ${t('truceNow')}` : ''}`;
-        for (const { v, r, n, fill, hit } of rows) {
-          const size = C.s.villages.find(q => q.id === v.id)!.size, town = C.s.posts.find(p => p.id === v.id), ours = town?.side === 'nossa';
-          n.textContent = ours ? t('townOurs') : String(size); fill.style.width = `${(100 * size) / RAIA.sizeMax}%`; hit.classList.toggle('hidden', !town || ours);
-          r.classList.toggle('watched', C.watched(v.lane)); r.classList.toggle('ours', ours); r.title = town ? '' : t(C.watched(v.lane) ? 'villageWatched' : 'villageGrows');
-        }
-      });
-      this.cards.append(c);
-    }
-    const grid = el('div', 'dealgrid posts');
-    // As de fora em cima e as de dentro em baixo: cada coluna é um caminho para Castela.
-    for (const p of [...C.sites.posts].sort((a, b) => Number(b.far) - Number(a.far) || a.lane - b.lane)) {
-      const c = el('div', 'deal small post'), text = el('button', 'who2'), name = el('b'), st = el('small', 'st'), dot = el('i', 'dot');
-      const go = button('', '…', () => this.postSheet(p.id), UI.flag);
-      c.dataset.post = p.id;
-      name.append(dot, el('span', '', place(p.id))); text.append(name, st); text.title = t('seeMap'); text.onclick = () => this.cb.onPost('see', p.id);
-      c.append(text, go);
-      let was = '';
-      this.trade.push(() => {
-        const q = C.post(p.id), ours = C.s.bands.find(b => b.ours && !b.back && b.post === p.id), hit = C.s.bands.find(b => !b.ours && b.post === p.id && q.side === 'nossa');
-        dot.style.background = SIDE_COLOR[q.side]; c.classList.toggle('danger', !!hit);
-        st.textContent = C.fightAt(p.id) ? t('rsFight') : hit ? t('postHit', { n: hit.men }) : ours ? t('postGoing', { n: ours.men }) : q.side === 'livre' ? t('postFree') : t('postOurs', { n: q.men, d: C.defence(q) });
-        const act = q.side === 'livre' ? 'occupy' : q.side === 'deles' ? 'attack' : 'manage';
-        if (act !== was) { was = act; go.lastElementChild!.textContent = t(act); go.firstElementChild!.innerHTML = act === 'attack' ? UI.swords : act === 'occupy' ? UI.flag : UI.people; go.className = act === 'attack' ? 'hit' : ''; }
-        go.disabled = !!ours;
-      });
-      grid.append(c);
-    }
-    this.cards.append(grid);
-    for (const f of this.trade) f();
-  }
-
-  /** Abre o menu na raia; com uma atalaia, também a janela para lhe mandar homens. */
-  openRaia(id?: string) {
-    this.openTab('raia');
-    const c = id ? this.cards.querySelector<HTMLElement>(`[data-post="${id}"]`) : null;
-    if (c) { c.scrollIntoView({ inline: 'center', block: 'nearest' }); c.classList.add('pulse'); }
-    if (c || (id && this.game.castile!.s.posts.some(p => p.id === id))) this.postSheet(id!);
-  }
-
-  /** Quantos homens mandar a uma atalaia, o que custa e o que se ganha. */
-  private postSheet(id: string) {
-    const C = this.game.castile!, p = C.post(id), side = p.side, max = C.room(id), e = C.sendError(id), site = C.site(id);
-    const head = el('div', 'head'); head.append(el('h2', '', place(id)), button('icon', '', () => this.closeModal(), UI.close, t('close')));
-    const v = { n: p.men, d: C.defence(p) }, guns = C.train(id), kids: Node[] = [head];
-    if (p.town) kids.push(el('p', '', side === 'nossa' ? t('townMine', v) : `${t('townFoe', v)}${guns ? ` ${t('townGuns', { n: guns, f: guns * RAIA.town.gun })}` : ''}`), el('p', 'hint', t('townGives', { m: C.reach(id), s: RAIA.town.toll })));
-    else kids.push(el('p', '', side === 'nossa' ? t('postMine', { ...v, of: RAIA.men }) : side === 'deles' ? t('postFoe', v) : t('postWhat')), el('p', 'hint', t('postGives', { m: C.reach(id), s: Math.round(RAIA.toll / this.game.charters.times('toll')) }) + (site.far ? ` ${t('postFar', { v: C.sites.villages.find(v => v.lane === site.lane)!.name })}` : '')));
-    if (max > 0 && (!e || e === 'cost')) {
-      const range = el('input'), men = el('b', 'big'), odds = el('b'), bar = el('span', 'track'), fill = el('span', 'fill'), left = el('p', 'hint'), row = el('label', 'row');
-      range.type = 'range'; range.min = '1'; range.max = String(max); range.value = String(side === 'deles' ? max : Math.min(max, side === 'livre' ? 2 : 1)); range.setAttribute('aria-label', t('soldiers'));
-      bar.append(fill); row.append(el('span', '', t('soldiers')), range, men);
-      const go = button('primary big', t(side === 'livre' ? 'occupy' : side === 'deles' ? 'attack' : 'reinforce'), () => { const n = +range.value; this.closeModal(); this.cb.onPost('send', id, n); this.update(); }, side === 'deles' ? UI.swords : UI.flag);
-      const draw = () => {
-        const n = +range.value, k = C.odds(n, id);
-        men.textContent = `${n}/${max}`; fill.style.width = `${k * 100}%`; fill.style.background = k > 0.65 ? 'var(--green)' : k > 0.3 ? 'var(--gold)' : 'var(--red)';
-        odds.textContent = t(k >= 0.95 ? 'odds4' : k > 0.65 ? 'odds3' : k > 0.3 ? 'odds2' : k > 0 ? 'odds1' : 'odds0');
-        left.textContent = `${t('attackLeft', { n: Math.floor(this.game.s.soldiers) - n })} ${t('postTime', { t: clock(C.travel(id)) })}`;
-      };
-      range.oninput = draw; draw();
-      kids.push(row);
-      if (side === 'deles') { kids.push(bar, odds); if (this.game.s.trade.truce > 0) kids.push(el('p', 'bad', t('postTruce'))); }
-      kids.push(left);
-      if (C.needsTower(id)) { const c = el('p', 'costline'); c.append(t('postTower'), this.costRow(RAIA.cost)); c.querySelectorAll<HTMLElement>('.c').forEach(q => q.classList.toggle('lack', this.game.s.stock[q.dataset.r as Resource] < Number(q.dataset.n))); kids.push(c); go.disabled = e === 'cost'; }
-      kids.push(go);
-    } else if (e) kids.push(el('p', 'bad', tk('pe_' + e)));
-    const more = el('div', 'acts');
-    more.append(button('ghost', t('seeMap'), () => { this.closeModal(); this.cb.onPost('see', id); }, UI.home));
-    if (side === 'nossa' && !p.town) more.append(button('ghost', t('recall'), () => { this.closeModal(); this.cb.onPost('recall', id); this.update(); }, UI.people));
-    this.open('settings', ...kids, more);
-  }
+  openTrade(get?: Resource) { if (get) this.barter.want(get); this.go('trocas'); }
+  /** Abre a fronteira; com o nome de uma torre, a janela dela. */
+  openRaia(id?: string) { this.go('fronteira'); if (id && this.game.castile!.s.posts.some(p => p.id === id)) this.border!.sheet(id); }
+  showMission() { this.mission.show(); }
+  /** A vila caiu. */
+  fallen(on: FallHooks) { this.go(null); this.mission.fallen(on); }
+  /** O ecrã com uma etiqueta em cada coisa. */
+  help() { this.closeModal(); this.helper.toggle(); }
 
   // ---------- Rivais: a sala, até oito jogadores ----------
 
@@ -591,7 +494,7 @@ export class Hud {
 
   /** Abre o menu nos rivais, no cartão de um deles. */
   openRivals(seat?: number) {
-    this.openTab('rivais');
+    this.go('rivais');
     const c = seat === undefined ? null : this.cards.querySelector<HTMLElement>(`[data-seat="${seat}"]`);
     if (c) { c.scrollIntoView({ inline: 'center', block: 'nearest' }); c.classList.add('pulse'); }
   }
@@ -604,7 +507,7 @@ export class Hud {
     this.rivalKey = this.rivalState;
     const act = (label: string, svg: string | undefined, what: RivalAct, id: string, a?: number, cls = '') => button(cls, label, () => { this.cb.onRival(what, id, a); this.update(); }, svg);
     const title = (id: string) => { const e = el('b', 'rname'), f = this.face(id); if (f) { const i = icon(f); i.classList.add('face'); i.style.setProperty('--c', SEATS[who(id)?.seat ?? 0].color); e.append(i); } else e.append(this.dot(who(id)?.seat ?? -1)); e.append(el('span', '', R.name(id))); return e; };
-    const live = (e: HTMLElement, f: () => string) => { this.trade.push(() => { e.textContent = f(); }); return e; };
+    const live = (e: HTMLElement, f: () => string) => { this.lives.push(() => { e.textContent = f(); }); return e; };
     // Propostas à espera de resposta: primeiro e a dourado.
     for (const id of Object.keys(S.asks)) {
       const c = el('div', 'deal ask'), row = el('div', 'two');
@@ -616,7 +519,7 @@ export class Hud {
       const c = el('div', 'deal ask'), row = el('div', 'two'), swap = el('div', 'swap'), yes = act(t('accept'), UI.check, 'yes', o.from, o.n);
       swap.append(this.costRow({ [o.want[0]]: o.want[1] }, 'io'), icon(UI.arrow), this.costRow({ [o.give[0]]: o.give[1] }, 'io'));
       row.append(yes, act(t('refuse'), undefined, 'no', o.from, o.n));
-      this.trade.push(() => { yes.disabled = this.game.s.stock[o.want[0]] < o.want[1]; });
+      this.lives.push(() => { yes.disabled = this.game.s.stock[o.want[0]] < o.want[1]; });
       c.append(title(o.from), swap, live(el('small', 'st'), () => clock(o.left)), row);
       this.cards.append(c);
     }
@@ -630,7 +533,7 @@ export class Hud {
       acts.append(attack, peace, swap, see);
       const name = title(id), cups = el('span', 'cups'); name.append(this.table ? cups : el('small', '', landName(p.seat, p.land)), ...(this.table ? [] : [cups]));
       c.append(name, row, st, acts);
-      this.trade.push(() => {
+      this.lives.push(() => {
         const q = who(id) ?? p, party = S.parties.find(o => o.to === id), march = S.marches.find(o => o.from === id), e = R.attackError(id);
         const tag = String(q.held); if (cups.dataset.k !== tag) { cups.dataset.k = tag; cups.replaceChildren(...this.cups(q.held).childNodes); }
         pts.textContent = String(q.points); men.textContent = String(q.people); def.textContent = String(q.defence);
@@ -641,7 +544,7 @@ export class Hud {
       });
       this.cards.append(c);
     }
-    for (const f of this.trade) f();
+    for (const f of this.lives) f();
   }
 
   /** Quantos homens mandar, e o que se arrisca. */
@@ -688,7 +591,8 @@ export class Hud {
   roomIntro() {
     const S = this.session!, steps = el('ol', 'steps');
     for (const k of ['rr1', 'rr2', 'rr3', 'rr4']) steps.append(el('li', '', tk(k)));
-    this.open(this.table ? 'intro waits' : 'intro', el('h1', '', landName(S.seat, S.land)), el('p', 'lead', this.table ? t(this.table.foes.length > 1 ? 'mesaLead' : 'mesaLead1', { m: Math.ceil(S.left / 60), n: this.table.foes.length }) : t('roomLead', { m: Math.ceil(S.left / 60) })), steps, this.controls(), button('primary big', t('start'), () => this.closeModal(), UI.flag));
+    const how = el('details'); how.append(el('summary', '', t('howTo')), this.controls());
+    this.open(this.table ? 'intro waits' : 'intro', el('h1', '', landName(S.seat, S.land)), el('p', 'lead', this.table ? t(this.table.foes.length > 1 ? 'mesaLead' : 'mesaLead1', { m: Math.ceil(S.left / 60), n: this.table.foes.length }) : t('roomLead', { m: Math.ceil(S.left / 60) })), steps, how, button('primary big', t('start'), () => this.closeModal(), UI.flag));
   }
   /** Fim da partida: quem ganhou e a classificação. */
   results() {
@@ -742,28 +646,22 @@ export class Hud {
     this.tip.style.bottom = `${innerHeight - r.top + 46}px`;
   }
 
-  /** Abre ou fecha o menu de construção. */
-  toggleMenu(open = this.dock.classList.contains('hidden')) {
-    if (!this.guided('build')) return;
-    this.dock.classList.toggle('hidden', !open);
-    this.fab.classList.toggle('hidden', open);
-    this.tip.classList.add('hidden');
-    if (open && !wide()) { this.select(null); this.closeTroops(); }
-    this.update();
-  }
+  /** Abre ou fecha o painel de construir. */
+  toggleMenu(on = this.at !== 'construir') { if (this.guided('build')) this.go(on ? 'construir' : null); }
 
   /** Vai ao separador deste edifício e faz o cartão piscar. */
   suggest(type: BuildingType) {
+    this.named.add(type);
     this.tab = TABS.findIndex(([, l]) => l.includes(type));
-    this.renderDock();
-    this.toggleMenu(true);
-    this.cards.querySelector(`[data-type=${type}]`)?.classList.add('pulse');
+    this.go('construir');
+    const card = this.cards.querySelector(`[data-type=${type}]`);
+    card?.classList.add('pulse'); card?.scrollIntoView({ inline: 'center', block: 'nearest' });
   }
 
   setSpeed(v: number) { this.speed = v; this.speedBtns.forEach((b, i) => b.classList.toggle('on', SPEEDS[i] === v)); }
 
   /** Etiqueta ao pé do rato: `bad` não dá, `poor` faltam materiais, `note` só informa. */
-  private why(as: 'bad' | 'poor' | 'good' | 'note' | null, ...what: (string | Node)[]) {
+  why(as: 'bad' | 'poor' | 'good' | 'note' | null, ...what: (string | Node)[]) {
     this.whyTip.classList.toggle('hidden', !as);
     if (!as) return;
     this.whyTip.className = `why-tip ${as}${this.pointing ? '' : ' off'}`;
@@ -814,26 +712,23 @@ export class Hud {
     if (err) this.why('bad', tk('oe_' + err)); else this.why(!v.onWay ? 'poor' : k! < 2 ? 'bad' : k! > 2 ? 'good' : 'poor', el('b', '', words.join(' · ')), ...(v.onWay ? [el('span', 'sum', sum)] : []));
   }
 
-  /** Barra da ferramenta de estradas ou de muralhas: fazer ou apagar, e o que se está a desenhar. */
-  toolBar(what: Tool, mode: 'make' | 'erase', err?: string | null, note?: string) {
-    const touch = matchMedia('(pointer: coarse)').matches, wall = what === 'muralha', key = `${what}${mode}`;
+  /** Barra da ferramenta de estradas: fazer ou apagar, e o que se está a desenhar. */
+  roadBar(mode: 'make' | 'erase', err?: string | null) {
+    const touch = matchMedia('(pointer: coarse)').matches, key = `rua${mode}`;
     this.root.classList.add('building');
     this.placeBar.classList.remove('hidden');
     this.tip.classList.add('hidden');
-    const text = err ? tk('e_' + err) : note ?? (wall ? mode === 'erase' ? t('wallErase') : this.game.walls.inner.size ? t('wallShut', { n: this.game.walls.sheltered }) : t(touch ? 'wallHintTouch' : 'wallHint')
-      : mode === 'erase' ? t('eraseHint') : t(touch ? 'roadHintTouch' : 'roadHint'));
+    const text = err ? tk('e_' + err) : mode === 'erase' ? t('eraseHint') : t(touch ? 'roadHintTouch' : 'roadHint');
     if (this.placeBar.dataset.tool !== key || !this.placeBar.querySelector('.seg')) {
       this.placeBar.dataset.tool = key;
-      const box = el('div', 'text'); box.append(el('h3', '', t(wall ? 'wall' : 'road')), el('p'));
+      const box = el('div', 'text'); box.append(el('h3', '', t('road')), el('p'));
       const seg = el('div', 'seg');
-      for (const [m, svg, name] of [['make', wall ? UI.wall : UI.road, 'roadMake'], ['erase', UI.trash, 'roadErase']] as const) seg.append(button(m === mode ? 'on' : '', t(name), () => { if (m !== mode) this.cb.onTool(what, m); }, svg));
-      this.placeBar.replaceChildren(thumb(wall ? 'muralha' : 'estrada', 'pic'), box, seg);
-      if (wall && mode === 'make') this.placeBar.append(button('ghost', t(!this.session || SEATS[this.session.seat].id === 'marvao' ? 'wallTrace' : 'wallTrace2'), () => this.cb.onTrace(), UI.flag));
-      this.placeBar.append(button('ghost', t('done'), () => this.cb.onCancel(), UI.check));
+      for (const [m, svg, name] of [['make', UI.road, 'roadMake'], ['erase', UI.trash, 'roadErase']] as const) seg.append(button(m === mode ? 'on' : '', t(name), () => { if (m !== mode) this.cb.onTool('rua', m); }, svg));
+      this.placeBar.replaceChildren(thumb('estrada', 'pic'), box, seg, button('ghost', t('done'), () => this.cb.onCancel(), UI.check));
     }
     const p = this.placeBar.querySelector('p')!;
     p.className = err ? 'bad' : ''; p.textContent = text;
-    if (err) this.why('bad', hasText('x_' + err) ? tk('x_' + err, { b: '' }) : text); else if (note) this.why('note', note.split('.')[0]); else this.why(null);
+    if (err) this.why('bad', hasText('x_' + err) ? tk('x_' + err, { b: '' }) : text); else this.why(null);
   }
 
   /** Nome do edifício; nas obras por fases, com a fase que vem a seguir. */
@@ -848,6 +743,28 @@ export class Hud {
     return k.kind === 'build' ? tk('b_' + k.type) : k.kind === 'stock' ? tk('r_' + k.res) : k.kind === 'settlers' ? t('settlers') : k.kind === 'soldiers' ? t('soldiers') : k.kind === 'walled' ? t('walled')
       : k.kind === 'trips' ? t('trips') : k.kind === 'friend' ? t('friendship') : k.kind === 'helped' ? t('helped') : k.kind === 'posts' ? t('posts') : k.kind === 'villages' ? t('villages') : k.kind === 'era' ? tk('eraGo_' + ERAS[k.n].id) : k.kind === 'guns' ? t('guns') : k.kind === 'post' ? t('holdPost', { o: place(k.id) }) : k.kind === 'sieges' ? t('sieges') : k.kind === 'fed' || k.kind === 'boons' || k.kind === 'captains' ? tk('tk_' + k.kind) : k.kind === 'lines' ? t('lines') : k.kind === 'charter' ? t('charters') : k.kind === 'corps' ? corpsName(k.corps, this.game.era) : t('raidsRepelled');
   }
+
+  /** Onde se trata de uma tarefa (null: não há botão que ajude). */
+  private taskGo(k: Task): (() => void) | null {
+    const type = k.kind === 'build' ? k.type : k.kind === 'settlers' ? 'casa' : k.kind === 'soldiers' ? 'quartel' : k.kind === 'guns' ? 'fundicao' : null;
+    if (type) return () => this.suggest(type);
+    switch (k.kind) {
+      case 'stock': return () => this.goods.show(k.res);
+      case 'trips': case 'friend': case 'helped': return () => this.openTrade();
+      case 'era': return () => this.eraSheet();
+      case 'posts': case 'villages': return () => this.openRaia();
+      case 'post': return () => this.openRaia(k.id);
+      case 'charter': return () => this.court?.ask();
+      case 'corps': return () => this.cb.onFix({ kind: 'drill', corps: k.corps });
+      case 'fed': return () => { const b = this.game.s.buildings.find(q => q.built >= 1 && this.game.meals.serves(q) && !q.meal); if (b) this.cb.onFix({ kind: 'look', id: b.id }); };
+      case 'boons': return () => (this.game.pride.due ? this.fame?.show() : this.suggest('fonte'));
+      case 'captains': return () => this.openCaptains();
+      case 'walled': return () => this.cb.onTool('muralha', 'make');
+      case 'raids': case 'sieges': case 'lines': return () => this.mission.show();
+    }
+    return null;
+  }
+  private pathGo(id: string) { if (id !== 'guerra') this.openTrade(); else if (this.game.castile) this.openRaia(); else this.suggest('quartel'); }
 
   private renderGoals() {
     const goals = this.game.goals, i = this.game.s.goal, g = goals[i];
@@ -871,20 +788,9 @@ export class Hud {
       const mark = el('i', 'mark'); if (done) mark.innerHTML = UI.check;
       const bar = el('span', 'track'), fill = el('span', 'fill'); fill.style.width = `${(100 * prog[j]) / k.n}%`; bar.append(fill);
       row.append(mark, el('span', 'what', this.taskLabel(k)), el('b', '', `${prog[j]}/${k.n}`), bar);
-      const type = k.kind === 'build' ? k.type : k.kind === 'settlers' ? 'casa' : k.kind === 'soldiers' ? 'quartel' : null;
-      if (type && !done) { row.classList.add('go'); row.title = t('showMe'); row.onclick = () => this.suggest(type); }
-      if (k.kind === 'trips' && !done) { row.classList.add('go'); row.onclick = () => this.openTrade(); }
-      if (k.kind === 'era' && !done) { row.classList.add('go'); row.onclick = () => this.eraSheet(); if (soon !== undefined) fill.style.width = `${soon * 100}%`; }
-      if (k.kind === 'guns' && !done) { row.classList.add('go'); row.onclick = () => this.suggest('fundicao'); }
-      if ((k.kind === 'posts' || k.kind === 'villages') && !done) { row.classList.add('go'); row.onclick = () => this.openRaia(); }
-      if (k.kind === 'post' && !done) { row.classList.add('go'); row.onclick = () => this.openRaia(k.id); }
-      if (k.kind === 'friend' || k.kind === 'helped') { if (!done) { row.classList.add('go'); row.onclick = () => this.openTrade(); } }
-      if (k.kind === 'charter' && !done) { row.classList.add('go'); row.onclick = () => this.court?.ask(); }
-      if (k.kind === 'corps' && !done) { row.classList.add('go'); row.onclick = () => this.cb.onFix({ kind: 'drill', corps: k.corps }); }
-      if (k.kind === 'fed' && !done) { row.classList.add('go'); row.onclick = () => { const b = this.game.s.buildings.find(q => q.built >= 1 && this.game.meals.serves(q) && !q.meal); if (b) this.cb.onFix({ kind: 'look', id: b.id }); }; }
-      if (k.kind === 'boons' && !done) { row.classList.add('go'); row.onclick = () => (this.game.pride.due ? this.fame?.show() : this.suggest('fonte')); }
-      if (k.kind === 'captains' && !done) { row.classList.add('go'); row.onclick = () => this.openCaptains(); }
-      if (k.kind === 'walled' && !done) { row.classList.add('go'); row.onclick = () => this.cb.onTool('muralha', 'make'); }
+      const go = !done && this.taskGo(k);
+      if (go) { row.classList.add('go'); row.title = t('showMe'); row.onclick = go; }
+      if (k.kind === 'era' && !done && soon !== undefined) fill.style.width = `${soon * 100}%`;
       body.append(row);
     });
     // Três maneiras de acabar: basta uma.
@@ -895,12 +801,13 @@ export class Hud {
         text.append(el('b', '', tk('path_' + p.id)), el('small', '', p.tasks.map(k => `${this.taskLabel(k)} ${taskProgress(k, this.game)}/${k.n}`).join(' · ')));
         const bar = el('span', 'track'), fill = el('span', 'fill'); fill.style.width = `${(100 * p.tasks.reduce((n, k) => n + taskProgress(k, this.game) / k.n, 0)) / p.tasks.length}%`; bar.append(fill);
         text.append(bar); row.append(icon({ guerra: UI.swords, comercio: UI.again, diplomacia: UI.hands }[p.id]), text);
-        row.onclick = () => (p.id !== 'guerra' ? this.openTrade() : p.tasks.some(k => k.kind === 'villages') ? this.openRaia() : this.suggest('quartel'));
+        row.onclick = () => this.pathGo(p.id);
         body.append(row);
       }
     }
     const rw = Object.keys(g.reward ?? {}).length ? this.costRow(g.reward!, 'reward') : null;
     if (rw) { rw.prepend(t('reward')); body.append(rw); }
+    body.append(button('msee', t('msSee'), () => (this.session ? this.scores() : this.mission.show()), UI.arrow));
     this.goals.append(body);
   }
 
@@ -1031,7 +938,7 @@ export class Hud {
     this.selected = id;
     this.infoFor = '';
     this.info.classList.toggle('hidden', id === null);
-    if (id !== null && !wide()) { this.dock.classList.add('hidden'); this.fab.classList.remove('hidden'); this.closeTroops(); }
+    if (id !== null && !wide()) this.go(null);
     this.update();
   }
 
@@ -1196,13 +1103,10 @@ export class Hud {
   // ---------- Ordens à tropa ----------
 
   /** Abre (ou fecha) o painel da tropa. */
-  openTroops(on = this.troops.classList.contains('hidden')) {
-    this.troops.classList.toggle('hidden', !on); this.troopBtn.classList.toggle('on', on); this.troopKey = '';
-    if (on && !wide()) { this.select(null); this.dock.classList.add('hidden'); this.fab.classList.remove('hidden'); }
-    if (on) this.renderTroops();
-  }
-  closeTroops() { if (!this.troopsOpen) return false; this.openTroops(false); return true; }
-  get troopsOpen() { return !this.troops.classList.contains('hidden'); }
+  openTroops(on = !this.troopsOpen) { this.go(on ? 'tropa' : null); }
+  /** Fecha o painel que estiver aberto; em ecrãs grandes volta o de construir. Diz se havia algum. */
+  closeTroops() { if (!this.at || this.at === 'construir') return false; this.go(wide() && this.guided('build') ? 'construir' : null); return true; }
+  get troopsOpen() { return this.at === 'tropa'; }
 
   /** O que a tropa está a fazer agora. */
   private get duty() {
@@ -1214,18 +1118,19 @@ export class Hud {
   }
   private renderTroops() {
     const g = this.game, { war, s } = g, duty = this.duty, coming = war.foes.find(r => !r.fight && !r.siege?.on), siege = war.besieged, broken = !!war.skirmish || !!(war.camp?.siege!.sortie && war.camp.fight);
-    const eh = war.orderError('hold'), ea = war.orderError('attack'), key = [duty, !!coming, siege, broken, war.canRetreat, eh, ea, this.captains.key, g.era].join();
+    const eh = war.orderError('hold'), ea = war.orderError('attack'), calm = ea === 'none' && !s.orders && !siege, how = stronger(g), key = [calm, JSON.stringify(how), g.garrison, duty, !!coming, siege, broken, war.canRetreat, eh, ea, this.captains.key, g.era].join();
     if (key !== this.troopKey) {
       this.troopKey = key; this.troopLive = [];
-      const close = button('icon', '', () => this.closeTroops(), UI.close, t('close')), tabs = this.captains.tabs(this.troopLive);
+      const top = lead('tropa', () => this.closeTroops()), tabs = this.captains.tabs(this.troopLive);
       if (this.captains.who !== 0) {
-        this.troops.replaceChildren(...(tabs ? [tabs] : []), ...this.captains.panel(this.orderRow, m => this.corpsRow(m), this.troopLive, close));
+        this.troops.replaceChildren(top, ...(tabs ? [tabs] : []), ...this.captains.panel(this.orderRow, m => this.corpsRow(m), this.troopLive, el('span')));
         for (const f of this.troopLive) f();
+        this.place();
         return;
       }
-      const head = el('div', 'head'), text = el('div'), men = el('small');
-      text.append(el('h3', '', tk('now_' + duty)), men); head.append(icon(RES_ICON.soldado, 'ic big'), text, close);
-      this.troopLive.push(() => { men.textContent = t('nMen', { n: Math.floor(s.soldiers) }); });
+      const head = el('div', 'head'), text = el('div'), men = el('small'), left = el('div', 'col'), right = el('div', 'col');
+      text.append(el('h3', '', tk('now_' + duty)), men); head.append(icon(RES_ICON.soldado, 'ic big'), text);
+      this.troopLive.push(() => { men.textContent = `${t('nMen', { n: Math.floor(s.soldiers) })} · ${t('trRoom', { n: Math.floor(g.ranks), of: g.garrison })}`; });
       const row = (name: 'orBreak' | 'orBack' | 'orGuard' | 'orMove' | 'orHold' | 'orSortie' | 'orAttack', svg: string, act: OrderAct, err: OrderError | null, odds?: () => { force: number; foe: number } | null, on = false) =>
         this.orderRow({ name: tk(name), note: tk(name + 'Note'), svg, go: () => this.cb.onOrder(act), off: err && tk('oe_' + err), odds, on });
       const list: HTMLElement[] = [];
@@ -1234,8 +1139,14 @@ export class Hud {
         if (!siege) list.push(row(s.orders?.mode === 'hold' ? 'orMove' : 'orHold', UI.flag, 'hold', eh));
         if (siege) list.push(row('orSortie', UI.swords, 'attack', ea, () => ({ force: this.game.war.sortieForce, foe: this.game.war.camp?.strength ?? 0 })));
         else list.push(row('orAttack', UI.swords, 'attack', ea, () => this.game.war.advance));
-      } else { const f = { kind: 'build', type: 'quartel' } as const; list.push(...(g.count('quartel', false) ? [] : [this.fixButton(f)])); }
-      this.troops.replaceChildren(...(tabs ? [tabs] : []), head, this.corpsBox(), ...list);
+      }
+      // Sem ninguém à vista não há nada a mandar: as ordens ficam recolhidas.
+      const train = el('div', 'train'); train.append(el('b', '', t('trTrain')), el('p', '', reason(how)), ...(how.fix ? [this.fixButton(how.fix)] : []));
+      left.append(head, this.corpsBox());
+      if (calm) { const other = el('details'); other.append(el('summary', '', t('trMore')), ...list); right.append(...(duty === 'none' ? [] : [el('p', 'calm', t('trCalm'))]), train, ...(list.length ? [other] : [])); } else right.append(...list, train);
+      const cols = el('div', 'cols'); cols.append(left, right);
+      this.troops.replaceChildren(top, ...(tabs ? [tabs] : []), cols);
+      this.place();
     }
     for (const f of this.troopLive) f();
   }
@@ -1269,13 +1180,13 @@ export class Hud {
   }
 
   /** Fecha a janela aberta; diz se havia alguma. */
-  closeModal(): boolean { const m = this.modal; m?.remove(); this.modal = null; return !!m; }
+  closeModal(): boolean { const m = this.modal; this.mission.live = null; m?.remove(); this.modal = null; return !!m; }
   get modalOpen() { return !!this.modal; }
   /** Janelas que pedem uma resposta (começo, época nova, fim): o jogo só anda depois do botão. */
   get asking() { return !!this.modal?.querySelector('.intro'); }
   /** Janela que se lê com calma: o jogo espera que se feche. */
   get waiting() { return !!this.modal?.querySelector('.pausa, .waits'); }
-  get busy() { return this.selected !== null || this.troopsOpen; }
+  get busy() { return this.selected !== null || (!!this.at && this.at !== 'construir'); }
 
   open(cls: string, ...kids: (Node | string)[]) {
     this.closeModal();
@@ -1288,7 +1199,7 @@ export class Hud {
 
   private controls() {
     const c = el('div', 'controls'), touch = matchMedia('(pointer: coarse)').matches;
-    for (const k of touch ? ['tPan', 'tZoom', 'tTap', 'tRoad'] : ['cPan', 'cZoom', 'cRot', 'cKeys', 'cEdge', 'cTurn', 'cRoad', 'cFight', 'cBell', 'cTroop', ...(this.pick ? ['cPick', 'cSend'] : []), 'cUndo', 'cMap']) { const [a, b] = tk(k).split('|'), r = el('div'); r.append(el('b', '', a), el('span', '', b)); c.append(r); }
+    for (const k of touch ? ['tPan', 'tZoom', 'tTap', 'tRoad'] : ['cPan', 'cZoom', 'cRot', 'cKeys', 'cEdge', 'cTurn', 'cRoad', 'cFight', 'cBell', 'cTroop', ...(this.pick ? ['cPick', 'cSend'] : []), 'cUndo', 'cMap', 'cHelp']) { const [a, b] = tk(k).split('|'), r = el('div'); r.append(el('b', '', a), el('span', '', b)); c.append(r); }
     return c;
   }
 
@@ -1301,7 +1212,7 @@ export class Hud {
     const how = el('details'); how.append(el('summary', '', t('howTo')), list(['intro1', 'intro2', 'intro3', ...(this.game.lastEra && !c ? ['intro4'] : [])].filter(k => !own.includes(k))), this.controls());
     const go = (guide: boolean) => () => { this.closeModal(); start(guide); }, acts = el('div', 'acts2');
     acts.append(button('primary big', t(seen ? 'start' : 'guideStart'), go(!seen), UI.flag), button('ghost', t(seen ? 'guideAgain' : 'guideKnow'), go(seen)));
-    this.open('intro opening', ...(c ? [el('small', 'over', `${t('chapterN', { n: c.n })} · ${c.year}`)] : []), el('h1', '', c ? tk('title') : 'Raia'), el('p', 'lead', t('introLead')), ...own.map(k => el('p', '', tk(k))), ...gift, acts, how);
+    this.open('intro opening', ...(c ? [el('small', 'over', `${t('chapterN', { n: c.n })} · ${c.year}`)] : []), el('h1', '', c ? tk('title') : 'Raia'), el('p', 'lead', t('introLead')), ...own.map(k => el('p', '', tk(k))), ...gift, this.mission.brief(), acts, how);
   }
 
   victory(after: () => void) {
@@ -1339,8 +1250,9 @@ export class Hud {
     const ng = button('ghost danger', t(this.campaign ? 'chapterAgain' : 'newGame'), () => { if (armed(ng, t('newGameConfirm'))) this.cb.onNewGame(); });
     const keys = el('details'); keys.append(el('summary', '', t('controls')), this.controls());
     const head = el('div', 'head'); head.append(el('h2', '', t('menu')), button('icon', '', () => this.closeModal(), UI.close, t('close')));
+    const know = el('div', 'acts2'); know.append(...(room ? [] : [button('ghost', t('msOpen'), () => this.mission.show(), UI.flag)]), button('ghost', t('hpTitle'), () => this.help(), UI.help));
     this.open('settings pausa', head,
-      button('primary big', t('keepPlaying'), () => this.closeModal(), UI.play), out, ...(chapters ? [chapters] : []), ...(room || this.guide ? [] : [button('ghost', t('guideAgain'), () => { this.closeModal(); this.cb.onGuide(); }, UI.book)]), el('h3', '', t('settings')),
+      button('primary big', t('keepPlaying'), () => this.closeModal(), UI.play), know, out, ...(chapters ? [chapters] : []), ...(room || this.guide ? [] : [button('ghost', t('guideAgain'), () => { this.closeModal(); this.cb.onGuide(); }, UI.book)]), el('h3', '', t('settings')),
       seg(t('language'), [['pt', 'Português'], ['en', 'English']], getLang(), v => { setLang(v as 'pt' | 'en'); this.renderAll(); this.openMenu(); }),
       seg(t('quality'), [['auto', t('auto')], ['high', t('high')], ['low', t('low')]], this.settings.quality, v => this.settings.setQuality(v as Quality)),
       ...(this.session ? [] : [levelRow(level(), v => { setLevel(v); this.game.s.level = v; this.update(); })]),
@@ -1379,10 +1291,11 @@ export class Hud {
     this.raidChip.classList.toggle('now', g.war.foes.length > 0 || !!hit || !!s.rivals?.marches.length);
     this.raidChip.classList.toggle('low', !g.war.foes.length && next.seconds < 90 && next.strength > next.defence);
     if (camp && g.war.wallLeft < camp.siege!.left) this.raid.textContent += ` · ${t('siegeWall', { t: clock(g.war.wallLeft) })}`;
-    if (g.castile) this.raidChip.title = `${t('tipRaid')}. ${this.nextRaid()}`;
-    const last = g.history.last, men = Math.floor(g.ranks);
+    const last = g.history.last;
     this.undoBtn.disabled = !last; this.undoBtn.title = last ? t('undoWhat', { x: this.stepName(last) }) : t('undoNone');
-    this.troopBtn.lastElementChild!.textContent = String(men); this.troopBtn.classList.toggle('away', !!s.orders || g.bands.away.length > 0); this.troopBtn.classList.toggle('none', men < 1);
+    this.troops.classList.toggle('away', !!s.orders || g.bands.away.length > 0);
+    this.gritChip.classList.toggle('hidden', !g.grit.on);
+    if (g.grit.on) { const v = Math.ceil(g.grit.value); if (this.grit.textContent !== String(v)) this.grit.textContent = String(v); this.gritChip.classList.toggle('low', v < GRIT.low); this.gritChip.classList.toggle('mid', v < 100 && v >= GRIT.low); }
     if (this.troopsOpen) this.renderTroops();
     this.map?.root.classList.toggle('alert', g.war.foes.length > 0);
     this.renderAge();
@@ -1402,12 +1315,21 @@ export class Hud {
     });
     const wall = !!goal?.tasks.some(k => k.kind === 'walled' && taskProgress(k, g) < k.n), wc = this.cards.querySelector('[data-tool=muralha]');
     if (wc) { wc.classList.toggle('want', wall); wc.querySelector('.badge')!.textContent = g.walls.at.size ? `${Math.round((100 * g.walls.built.size) / g.walls.at.size)}%` : ''; }
-    this.dock.querySelectorAll<HTMLElement>('[data-tab]').forEach((b, i) => b.classList.toggle('want', TABS[i][1].some(q => wanted.has(q)) || (wall && TABS[i][0] === 'defesa') || (TABS[i][0] === 'rivais' && !!s.rivals && (s.rivals.offers.length > 0 || Object.keys(s.rivals.asks).length > 0)) || (TABS[i][0] === 'raia' && (!!hit || !!goal?.tasks.some(k => (k.kind === 'posts' || k.kind === 'post' || k.kind === 'villages') && taskProgress(k, g) < k.n))) || (TABS[i][0] === 'vizinhos' && (!!s.trade.ask || !!goal?.tasks.some(k => (k.kind === 'trips' || k.kind === 'friend') && taskProgress(k, g) < k.n)))));
+    this.dock.querySelectorAll<HTMLElement>('[data-tab]').forEach(b => { const id = b.dataset.tab!; b.classList.toggle('want', !!TABS.find(([q]) => q === id)?.[1].some(q => wanted.has(q)) || (wall && id === 'muralhas')); });
+    // Os botões de baixo: o que se pode abrir, e onde há que fazer.
+    const has = (...kinds: Task['kind'][]) => this.guided('goals') && !!goal?.tasks.some(k => kinds.includes(k.kind) && taskProgress(k, g) < k.n), R = s.rivals, guiding = this.root.classList.contains('guiding');
+    this.rail.badge('construir', '', this.at !== 'construir' && (wanted.size > 0 || wall));
+    this.rail.badge('trocas', '', !!s.trade.ask || has('trips', 'friend', 'helped')); this.rail.badge('tropa', String(Math.floor(g.ranks)), g.war.foes.length > 0); this.rail.badge('fronteira', '', !!hit || has('posts', 'post', 'villages'));
+    this.rail.badge('rivais', '', !!R && (R.offers.length > 0 || Object.keys(R.asks).length > 0));
+    this.rail.update(guiding || this.modalOpen || g.war.foes.length > 0 || this.root.classList.contains('building'));
+    this.tags.classList.toggle('quiet', !!g.castile && !this.rail.has('fronteira'));
+    this.mission.live?.();
+    if (this.at === 'construir' && this.dockKey !== this.listKey) { this.renderDock(); this.update(); return; }
     if (this.selected !== null) this.renderInfo();
     // Pedido novo (ou acabado): o separador dos vizinhos muda de cartões.
-    if (TABS[this.tab][0] === 'vizinhos' && this.asked !== this.askKey) this.renderDock();
-    if (this.session) { this.renderBoard(); if (TABS[this.tab][0] === 'rivais' && this.rivalKey !== this.rivalState) this.renderDock(); }
-    if (!this.dock.classList.contains('hidden')) for (const f of this.trade) f();
+    if ((this.at === 'trocas') && this.asked !== this.askKey) this.renderDock();
+    if (this.session) { this.renderBoard(); if (this.at === 'rivais' && this.rivalKey !== this.rivalState) this.renderDock(); }
+    if (!this.dock.classList.contains('hidden')) for (const f of this.lives) f();
   }
 }
 

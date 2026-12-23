@@ -8,11 +8,14 @@ Estado: **passo 3 — Marvão e a campanha pela raia** (em curso). Por cima do p
 - cadeias de produção (trigo → farinha → pão; cortiça → moeda; madeira → armas) com colonos a levar os bens pelas estradas
 - população que cresce com casas e pão, e passa fome sem ele
 - pressão de Castela: medidor de ameaça e incursões vindas de nascente; a tropa sai do quartel, forma à porta da muralha ou à frente do alvo e a luta vê-se homem a homem
-- muralhas desenhadas à mão na grelha, como as estradas (ou o traçado verdadeiro de Marvão com um botão); só protegem quando dão a volta
-- avisos com a causa e um botão que resolve
-- vizinhos: récuas de mulas pela estrada de Castelo de Vide, amizade, pedidos de ajuda, aliados na luta e tréguas compradas a Castela
+- muralhas desenhadas antes de as fazer: a ferramenta abre com um retângulo à volta da vila, em transparente, e puxam-se os lados pelas setas, traça-se a direito ou usa-se o traçado antigo; diz se fecha, quem fica dentro, as portas e a pedra. Durante a obra pode-se cancelar o resto ou apagar com a pedra toda de volta. As torres ficam nos cantos e longe umas das outras
+- avisos com a causa e um botão que resolve; clicar num recurso mostra a cadeia que o faz, quanto se faz e gasta por minuto e o que falta para haver mais
+- quatro botões em baixo, que aparecem quando fazem falta: Construir, Trocas, Tropa e Fronteira; cada painel diz na primeira linha para que serve, e o botão `?` põe uma etiqueta em cada coisa do ecrã
+- uma missão clara: a janela «A tua missão» diz o que fazer agora, o que vale o próximo ataque contra a nossa defesa, como se ganha e como se perde
+- perde-se a sós: a vila tem 100 de Resistência, que desce em cada assalto perdido e com a fome, e sobe em paz; a zero, a vila cai. Os ataques crescem com o tempo e, de quatro em quatro, vem a hoste. Quem cai pode voltar uns minutos atrás
+- vizinhos: récuas de mulas pela estrada de Castelo de Vide, que trocam qualquer recurso por qualquer outro, amizade, pedidos de ajuda, aliados na luta e tréguas compradas a Castela
 - três maneiras de ganhar, à escolha: pelas armas, pela moeda ou pela palavra
-- Castela com vida própria: três vilas que crescem, seis atalaias no meio da raia para ocupar, guarnecer e tomar, e cercos à vila com acampamento, surtida e fome
+- Castela com vida própria: três vilas que crescem, seis torres da fronteira para ocupar, guarnecer e tomar, duas em cada caminho por onde Castela vem, e cercos à vila com acampamento, surtida e fome
 - três épocas a sós: Idade Média, século XVI (lagar, misericórdia, casa da pólvora, arcabuzes) e século XVII (fundição, baluartes em estrela, canhões, mosquetes e piques); os cercos passam a trazer canhões que abrem brecha na muralha, e as vilas de Castela podem ser tomadas
 - uma campanha de quatro capítulos, cada um no relevo verdadeiro da sua terra: Marvão (1226), Castelo de Vide (1492), Campo Maior (1640) e Elvas (1658), com objetivos, vizinhos e vilas de Castela próprios; Elvas tem o aqueduto da Amoreira e o forte de Santa Luzia, e acaba nas Linhas de Elvas. Podem jogar-se por qualquer ordem, e cada um ganho deixa materiais aos outros
 - castelo e casario próprios em cada terra: a planta, a torre de menagem, os cubelos, o tom da pedra e as casas de Castelo de Vide, Campo Maior e Elvas são diferentes dos de Marvão
@@ -34,7 +37,7 @@ Estado: **passo 3 — Marvão e a campanha pela raia** (em curso). Por cima do p
 - qualidade que se ajusta sozinha ao aparelho (ou à mão, nas definições)
 - território com fronteira, colocação com fantasma (verde/vermelho), menu tátil, pausa e velocidades, gravação automática no dispositivo
 
-Atalhos de teclado: `B` construir, `Espaço` pausa, `Enter` confirmar, `Esc` cancelar ou, sem nada na mão, abrir o menu (continuar, menu inicial, definições), `F` ver a luta, `T` ordens à tropa, `N` tocar ou calar o sino, `M` minimizar ou abrir o mapa pequeno, `C` (ou `Shift` a arrastar) escolher soldados com o rato e botão direito para os mandar, `Ctrl+Z` desfazer, `R` rodar o edifício. Com um edifício na mão, arrastar move o mapa e um clique constrói; com uma estrada ou muralha, desenha-se com o botão esquerdo e move-se o mapa com o direito. Encostar o rato à borda do ecrã também anda com o mapa.
+Atalhos de teclado: `B` construir, `Espaço` pausa, `Enter` confirmar, `Esc` cancelar ou, sem nada na mão, abrir o menu (continuar, menu inicial, definições), `F` ver a luta, `T` tropa, `H` o que é cada coisa, `N` tocar ou calar o sino, `M` minimizar ou abrir o mapa pequeno, `C` (ou `Shift` a arrastar) escolher soldados com o rato e botão direito para os mandar, `Ctrl+Z` desfazer, `R` rodar o edifício. Com um edifício na mão, arrastar move o mapa e um clique constrói; com uma estrada ou muralha, desenha-se com o botão esquerdo e move-se o mapa com o direito. Encostar o rato à borda do ecrã também anda com o mapa.
 
 ## Correr
 
@@ -57,8 +60,11 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade; `?cap=vide` (ou `m
 | `src/sim/levels.ts`, `src/level.ts`, `src/game/level-row.ts` | Os três níveis: a força de Castela, o ritmo da ameaça e os materiais do começo; o nível escolhido (é do jogador, vale para todas as partidas a sós) e o seletor dos menus |
 | `src/castles.ts` | As plantas dos castelos de cada terra (peças do Blender, em metros a partir do centro), o tom da pedra, as torres das portas e o casario próprio |
 | `src/game/siege.ts`, `src/game/debris.ts` | O cerco desenhado: quartéis, trincheiras, bateria, o socorro a romper as linhas, o acampamento abandonado a arder; pedras a voar e colunas de fumo |
+| `src/sim/grit.ts` | A Resistência da vila (o que a gasta, o que a devolve, quando cai) e o aperto de Castela a sós: a força que cresce com os minutos e a hoste |
+| `src/sim/walls.ts`, `src/game/wallplan.ts`, `src/game/ramparts.ts` | Muralhas livres: troços na grelha, portas onde uma rua atravessa a direito, o que fica lá dentro, a obra pedra a pedra e o traçado histórico; onde ficam as torres, retângulos que se encostam ao sítio bom, o que uma muralha por fazer vai ser; a ferramenta de a desenhar; e a muralha transparente |
+| `src/sim/flows.ts`, `src/game/goods.ts` | De onde vem cada recurso, quanto se faz e se gasta, e o passo que dá mais; e a folha que o mostra |
+| `src/game/rail.ts`, `src/game/barter.ts`, `src/game/border.ts`, `src/game/challenge.ts`, `src/game/mission.ts`, `src/game/helper.ts` | Os botões de baixo e os painéis: trocas, fronteira e janela de cada torre, o próximo ataque contra a nossa defesa, a missão e o fim, e o ecrã explicado |
 | `src/sim/goals.ts` | Os objetivos da partida, por ordem: das primeiras oficinas ao castelo e às muralhas, com três caminhos para o fim: armas, moeda ou palavra (os testes jogam uma partida inteira por cada um) |
-| `src/sim/walls.ts` | Muralhas livres: troços na grelha, portas onde uma rua atravessa a direito, o que fica lá dentro, a obra pedra a pedra e o traçado histórico |
 | `src/sim/war.ts` | Incursões, cercos e tropa: caminho à volta das muralhas até ao alvo ou à porta, acampamento, surtida, luta com baixas ao longo do tempo, brecha na porta |
 | `src/sim/guide.ts`, `src/game/guide.ts`, `src/guide.ts` | O guia dos primeiros minutos: os passos e quando estão feitos (sem ecrã, os testes seguem-nos); o cartão, o anel e a seta; e onde o jogador ia, guardado no aparelho |
 | `src/sim/seasons.ts` | As estações: três minutos cada, e quanto mudam o ritmo das oficinas, a chegada de gente, o pão e a pressa de Castela |

@@ -13,6 +13,7 @@ import { Walls } from './walls';
 import { Trade, TRADE, freshTrade, type TradeState } from './trade';
 import { RULES, type Level, type Rules } from './levels';
 import { HAVOC, Havoc, type HavocEvent } from './havoc';
+import { Grit, type Blame, type GritEvent } from './grit';
 import { War, type Army, type Orders, type Raid } from './war';
 import { Bands, type Band, type BandEvent } from './bands';
 import { History } from './undo';
@@ -72,6 +73,7 @@ export type GameEvent =
   | { kind: 'recruited'; soldiers: number; corps: Corps }
   | { kind: 'goal'; index: number }
   | { kind: 'victory' }
+  | GritEvent
   | { kind: 'hunger' }
   | { kind: 'siegeIncoming'; raidId: number; strength: number }
   | { kind: 'siege' | 'storm'; strength: number }
@@ -111,6 +113,8 @@ export interface Ground {
   start?: Start; // com que gente e materiais se começa
   growth?: number; // multiplica o tempo entre chegadas de colonos
   season?: number; // estação em que se começa (0 = primavera)
+  /** A sós: Castela aperta cada vez mais e a vila pode cair (Resistência). */
+  peril?: boolean;
   happenings?: boolean; // de vez em quando alguém bate à porta da Câmara, com uma escolha para fazer (só a sós)
   charters?: boolean; // em cada época el-rei concede um privilégio, à escolha entre três (só a sós)
   land?: string; // que terra é (há acontecimentos que são só de umas)
@@ -163,6 +167,9 @@ export interface GameState {
   raidSpawn: Vec2;
   goal: number;           // objetivo em curso (índice em GOALS)
   won: boolean;
+  grit?: number;          // Resistência da vila, 0 a 100 (sem isto, inteira)
+  fallen?: Blame;         // a vila caiu, e porquê: acabou a partida
+  starving?: boolean;     // o pão acabou
   last?: { in: number; raid?: number; won?: boolean }; // o grande cerco: segundos até aparecer, qual é, e se já o vencemos
   path?: string;          // o caminho por que se ganhou (guerra, comercio, diplomacia)
 }
@@ -202,6 +209,7 @@ export class Game {
   readonly war: War;
   readonly bands: Bands;
   readonly havoc: Havoc;
+  readonly grit: Grit;
   readonly trade: Trade;
   readonly happenings: Happenings;
   readonly charters: Charters;
@@ -246,6 +254,7 @@ export class Game {
     this.war = new War(this, new Rng(this.s.seed + Math.floor(this.s.time)));
     this.bands = new Bands(this);
     this.havoc = new Havoc(this);
+    this.grit = new Grit(this);
     this.trade = new Trade(this, new Rng(this.s.seed + 77 + Math.floor(this.s.time)));
     this.happenings = new Happenings(this, new Rng(this.s.seed + 211 + Math.floor(this.s.time)));
     if (ground.raia) { this.s.castile ??= freshCastile(ground.raia, this.s.time); this.castile = new Castile(this, ground.raia, new Rng(this.s.seed + 131 + Math.floor(this.s.time))); this.castile.newEra(); }
@@ -916,6 +925,7 @@ export class Game {
 
   step(dt: number) {
     const s = this.s;
+    if (s.fallen) return; // a vila caiu: acabou
     const was = this.season.index;
     s.time += dt;
     if (this.season.index !== was) this.events.push({ kind: 'season', index: this.season.index });
@@ -930,6 +940,7 @@ export class Game {
     if (this.castile) { this.s.raidSpawn = this.castile.origin(); this.castile.step(dt); }
     this.war.step(dt);
     this.havoc.step(dt);
+    this.grit.step(dt);
     this.trade.step(dt);
     this.happenings.step(dt);
     if (this.charters.on) this.charters.step();
@@ -1100,6 +1111,7 @@ export class Game {
       s.hungerTimer -= period;
       if (s.stock.pao > 0) s.stock.pao--; else hungry = true;
     }
+    if (hungry) s.starving = true; else if (s.stock.pao > 0) s.starving = undefined;
     if (hungry) {
       this.events.push({ kind: 'hunger' });
       if (s.settlers > 2) s.settlers--;

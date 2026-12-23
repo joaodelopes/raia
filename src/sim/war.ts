@@ -3,6 +3,7 @@ import { BALANCE, BUILDINGS, FIELD, POWDER, type Resource, type Stock } from './
 import { RAIA } from './castile';
 import { SEASONS } from './seasons';
 import { HAVOC, amount, coming } from './havoc';
+import { PRESS } from './grit';
 import { levyMix, type Mix } from './corps';
 import { heads, inFight, type BandOrders, type Part } from './bands';
 import { CELL, HUB, cellOf, findPath, keyOf, type Cell } from './grid';
@@ -36,6 +37,8 @@ export interface Raid {
   siege?: { on: boolean; left: number; wear: number; sortie?: boolean; guns?: number; batter?: number; duel?: number; relief?: Relief };
   /** Entram por uma brecha que os canhões abriram: até ao fim da luta ninguém a tapa. */
   breach?: boolean;
+  /** A hoste: de tantas em tantas incursões vem uma muito maior. */
+  host?: boolean;
   /** Já saquearam e vão-se embora carregados com isto, para lá da fronteira (`border`). */
   booty?: Partial<Stock>; border?: Vec2;
 }
@@ -71,26 +74,30 @@ export class War {
   private seen = -1;
   constructor(private game: Game, private rng: Rng) {}
 
-  private get threatRate() { return (BALANCE.threatPerMinute + BALANCE.threatPerWealth * Math.min(BALANCE.threatWealthMax, this.game.wealth)) * this.game.rules.pace * SEASONS[this.game.season.index].threat * this.game.charters.times('threat') / 60; }
+  private get threatRate() { return (BALANCE.threatPerMinute + BALANCE.threatPerWealth * Math.min(BALANCE.threatWealthMax, this.game.wealth)) * this.game.rules.pace * (this.game.grit.on ? this.game.rules.tempo : 1) * SEASONS[this.game.season.index].threat * this.game.charters.times('threat') / 60; }
   /** Atrasa a próxima incursão estes segundos (ou adianta-a). */
   delay(seconds: number) { this.game.s.threat = Math.min(BALANCE.raidAt * 0.92, this.game.s.threat - seconds * this.threatRate); }
   /** Segundos de paz no começo. */
-  private get grace() { return BALANCE.firstRaidGrace / this.game.rules.pace; }
+  private get grace() { return (BALANCE.firstRaidGrace / this.game.rules.pace) * (this.game.grit.on ? this.game.rules.rest : 1); }
+  /** Homens a mais que Castela já junta, por a partida ir adiantada. */
+  get swell() { return this.game.grit.on ? Math.max(0, this.game.s.time / 60 - PRESS.from) * this.game.rules.rise : 0; }
+  /** A próxima é a hoste? */
+  get host() { return this.game.grit.on && this.game.s.raidCount % PRESS.host.every === PRESS.host.every - 1; }
   /** Homens (ou canhões) que Castela traz, conforme a dificuldade. */
   private levy(n: number) { return Math.max(1, Math.round(n * this.game.rules.foe)); }
   /** A próxima incursão: segundos até lá (ao ritmo atual), a força que trará, o que vem fazer e a defesa que vai encontrar. */
-  get next(): { seconds: number; strength: number; kind: 'raid' | 'siege' | 'post'; post?: string; defence: number; mix: Mix } {
+  get next(): { seconds: number; strength: number; kind: 'raid' | 'siege' | 'post'; post?: string; defence: number; mix: Mix; host?: boolean } {
     const s = this.game.s, C = this.game.castile, f = this.finale;
     if (f && s.last) return { seconds: Math.max(0, s.last.in), strength: f.men, kind: this.game.walls.shelters(this.game.hall.lot) ? 'siege' : 'raid', defence: this.defence, mix: this.omen };
-    const post = C?.barrier(), siege = !post && this.willSiege;
+    const host = this.host, post = host ? undefined : C?.barrier(), siege = !post && this.willSiege, more = this.swell, part = post && this.game.grit.on ? PRESS.post : 1;
     return {
       seconds: Math.max(0, this.grace - s.time, s.trade.truce) + (BALANCE.raidAt - s.threat) / this.threatRate,
-      strength: this.levy(this.strength + (siege ? RAIA.siege.extra : 0)),
+      strength: this.levy((this.strength + (siege ? RAIA.siege.extra : 0) + more) * part * (host ? PRESS.host.k : 1)), host,
       kind: post ? 'post' : siege ? 'siege' : 'raid', post: post?.id, defence: post ? C!.defence(post) : this.defence, mix: this.omen
     };
   }
   /** De que gente será a próxima incursão: os espias sabem-no de antemão. */
-  get omen(): Mix { const s = this.game.s; return levyMix(s.salt ?? 0, s.raidCount, !!this.finale || (!this.game.castile?.barrier() && this.willSiege)); }
+  get omen(): Mix { const s = this.game.s; return levyMix(s.salt ?? 0, s.raidCount, !!this.finale || ((this.host || !this.game.castile?.barrier()) && this.willSiege)); }
   private get strength() { return this.game.castile?.strength() ?? BALANCE.raidBase + BALANCE.raidGrowth * this.game.s.raidCount; }
   /** Com a vila bem fechada não vale a pena vir às casas: cercam-na, vez sim, vez não. */
   private get willSiege() {
@@ -390,9 +397,9 @@ export class War {
   }
 
   spawn() {
-    const s = this.game.s, C = this.game.castile, { kind, strength, mix } = this.next;
+    const s = this.game.s, C = this.game.castile, { kind, strength, mix, host } = this.next;
     if (kind === 'post' && C!.raid(strength)) { s.raidCount++; return; }
-    const raid: Raid = { id: s.nextId++, x: s.raidSpawn.x, z: s.raidSpawn.z, home: { ...s.raidSpawn }, targetId: this.target.id, strength, mix };
+    const raid: Raid = { id: s.nextId++, x: s.raidSpawn.x, z: s.raidSpawn.z, home: { ...s.raidSpawn }, targetId: this.target.id, strength, mix, ...(host ? { host } : {}) };
     if (kind === 'siege') { raid.siege = { on: false, left: RAIA.siege.seconds, wear: 0, guns: this.game.era >= 2 ? this.levy(Math.min(RAIA.siege.gunsMax, RAIA.siege.guns + Math.floor(C!.s.sieges / 2))) : 0 }; C!.s.sieges++; }
     s.raidCount++;
     s.raids.push(raid);
@@ -624,9 +631,10 @@ export class War {
     const s = this.game.s, f = r.fight!, t = this.at(r.targetId) ?? this.game.hall;
     if (f.win && !r.gate) this.game.havoc.scorch(t, r);
     if (r.from && this.game.rivals) { if (!f.win) this.sack(r, t); this.game.rivals.settle(r); return; }
-    if (f.win) { s.raidsSurvived++; if (s.last?.raid === r.id) s.last.won = true; this.game.events.push({ kind: 'raidRepelled', strength: r.strength, lost: f.fallen }); return; }
+    if (f.win) { s.raidsSurvived++; this.game.grit.won(); if (s.last?.raid === r.id) s.last.won = true; this.game.events.push({ kind: 'raidRepelled', strength: r.strength, lost: f.fallen }); return; }
     const hit = this.sack(r, t), booty = this.game.havoc.plunder(hit, r.strength);
     this.game.events.push({ kind: 'raidWon', targetType: r.gate ? 'muralha' : t.type, lost: f.fallen, strength: r.strength, defence: Math.floor(f.defence) });
+    this.game.grit.hit(r, f.defence);
     if (amount(booty)) this.makeOff(r, booty);
   }
   /** Entraram: deitam fogo ao que lá está e caem em cima de quem não fugiu. Por uma porta arrombada, é o edifício mais perto dela que paga. */

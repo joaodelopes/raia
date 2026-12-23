@@ -149,7 +149,7 @@ export class Castile {
   sendError(id: string): PostError | null {
     const p = this.post(id);
     if (this.game.war.besieged) return 'siege';
-    if (this.s.bands.some(b => b.ours && !b.back)) return 'out';
+    if (this.s.bands.some(b => b.ours && !b.back && b.post === id)) return 'out';
     if (p.side === 'nossa' && p.men >= RAIA.men) return 'full';
     if (this.game.s.soldiers < 1) return 'men';
     // Para chegar a uma vila é preciso ter a atalaia que lhe guarda o caminho, e canhões para as muralhas.
@@ -171,14 +171,16 @@ export class Castile {
     this.s.bands.push({ id: g.s.nextId++, ours: true, men, guns: guns || undefined, post: id, x: from.x, z: from.z, path: [...path, beside(to, path[path.length - 1] ?? from)] });
     return null;
   }
-  /** Chama a guarnição a casa; a atalaia fica livre, com a torre de pé. */
-  recall(id: string) {
-    const p = this.post(id);
-    if (p.side !== 'nossa' || p.town || this.fightAt(id)) return; // uma vila tomada não se abandona
-    const men = p.men;
-    p.side = 'livre'; p.men = 0;
-    if (men) this.home(id, men);
+  /** Quantos se podem chamar a casa: numa atalaia, todos (e fica livre, com a torre de pé); numa vila tomada fica sempre alguém. */
+  spare(id: string) { const p = this.post(id); return p.side !== 'nossa' || this.fightAt(id) ? 0 : Math.max(0, p.men - (p.town ? 1 : 0)); }
+  /** Chama homens a casa; devolve quantos vêm. */
+  recall(id: string, n = Infinity): number {
+    const p = this.post(id), men = Math.min(this.spare(id), Math.floor(n));
+    if (men < 1) return 0;
+    p.men -= men; if (!p.men) p.side = 'livre';
+    this.home(id, men);
     this.game.touch();
+    return men;
   }
   fightAt(id: string) { return this.s.bands.find(b => b.post === id && b.fight); }
   private home(id: string, men: number, guns = 0) { const { x, z } = this.site(id); this.s.bands.push({ id: this.game.s.nextId++, ours: true, back: true, men, guns: guns || undefined, post: id, x, z, path: this.game.war.way({ x, z }) }); }

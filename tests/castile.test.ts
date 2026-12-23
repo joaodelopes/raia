@@ -55,7 +55,8 @@ describe('atalaias', () => {
     expect(C.send('sever', 3)).toBeNull();
     expect(g.s.stock.pedra).toBe(stone - RAIA.cost.pedra!);
     expect(g.s.soldiers).toBe(7);
-    expect(C.send('portagem', 2)).toBe('out');
+    expect(C.send('sever', 2)).toBe('out'); // já lá vai gente
+    expect(C.sendError('portagem')).toBe(null); // para outra torre pode ir outra
     expect(until(g, 400, () => C.post('sever').side === 'nossa')).toBe(true);
     expect(g.inTerritory(at.x, at.z)).toBe(true);
     const coin = g.s.stock.moeda;

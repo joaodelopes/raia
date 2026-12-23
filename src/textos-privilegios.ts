@@ -22,7 +22,7 @@ export const pt = {
   k_fortificacao: 'Aula de Fortificação', kh_fortificacao: 'Em 1647, D. João IV criou em Lisboa uma aula para formar engenheiros militares. A raia era a obra mais urgente.',
   k_franca: 'Aliança com a França', kh_franca: 'Em 1641, Portugal e França assinaram uma aliança contra Castela. Vieram oficiais e engenheiros lutar no Alentejo.',
 
-  kx_mules: 'Mais uma récua na estrada', kx_gain: 'Cada récua traz {n}', kx_friend: 'Amizade {n}', kx_gift: 'Presentes e ajudas valem {n}', kx_truce: 'Tréguas a metade do preço', kx_toll: 'Portagens das atalaias {n}',
+  kx_mules: 'Mais uma récua na estrada', kx_gain: 'Cada récua traz {n}', kx_friend: 'Amizade {n}', kx_gift: 'Presentes e ajudas valem {n}', kx_truce: 'Tréguas a metade do preço', kx_toll: 'Portagens das torres {n}',
   kx_militia: 'Cada {n} colonos valem 1 de defesa', kx_paid: 'Os recrutas não custam moeda', kx_walls: 'A mesma pedra faz o dobro da muralha', kx_rampart: '{n} de defesa com a muralha fechada', kx_guns: '{n} de defesa por canhão',
   kx_allies: '{n} homens acodem a cada incursão', kx_train: 'Treino {n} mais rápido', kx_riders: 'Qualquer quartel treina cavaleiros',
 
@@ -32,7 +32,7 @@ export const pt = {
   g_via0_diplomacia: 'Receber bem', gh_via0_diplomacia: 'Faz o paço, onde se recebe quem vem de fora, e chega aos 35 de amizade com Castelo de Vide.',
   g_merce: 'Uma mercê de D. Manuel', gh_merce: 'Século novo, privilégio novo. Podes seguir o mesmo caminho ou mudar de rumo.',
   g_via1_comercio: 'A alfândega da raia', gh_via1_comercio: 'Tudo o que passa a raia passa por ti. Manda 6 récuas ao todo e junta 45 moedas.',
-  g_via1_guerra: 'O povo em armas', gh_via1_guerra: 'Com as ordenanças, toda a gente ajuda a defender a vila. Toma 2 atalaias e junta 10 soldados.',
+  g_via1_guerra: 'O povo em armas', gh_via1_guerra: 'Com as ordenanças, toda a gente ajuda a defender a vila. Toma 2 torres da fronteira e junta 10 soldados.',
   g_via1_diplomacia: 'Amigos dos dois lados', gh_via1_diplomacia: 'Chega aos 60 de amizade e responde a um pedido de ajuda de Castelo de Vide.',
   g_cortes: 'O pedido às Cortes', gh_cortes: 'Portugal está em guerra e el-rei precisa de ti. Pede o último privilégio.',
   charters: 'Privilégios', men_lanca: 'Homens de lança', men_besta: 'Homens de tiro', men_cavalo: 'Cavaleiros',
@@ -62,7 +62,7 @@ export const en: Record<keyof typeof pt, string> = {
   k_fortificacao: 'School of Fortification', kh_fortificacao: 'In 1647, King João IV founded a school in Lisbon to train military engineers. The border was the most urgent job.',
   k_franca: 'Alliance with France', kh_franca: 'In 1641, Portugal and France signed an alliance against Castile. Officers and engineers came to fight in the Alentejo.',
 
-  kx_mules: 'One more mule train on the road', kx_gain: 'Each mule train brings {n}', kx_friend: 'Friendship {n}', kx_gift: 'Gifts and help count {n}', kx_truce: 'Truces at half the price', kx_toll: 'Watchtower tolls {n}',
+  kx_mules: 'One more mule train on the road', kx_gain: 'Each mule train brings {n}', kx_friend: 'Friendship {n}', kx_gift: 'Gifts and help count {n}', kx_truce: 'Truces at half the price', kx_toll: 'Border tower tolls {n}',
   kx_militia: 'Every {n} settlers give 1 defence', kx_paid: 'Recruits cost no coins', kx_walls: 'The same stone builds twice the wall', kx_rampart: '{n} defence with a closed wall', kx_guns: '{n} defence per cannon',
   kx_allies: '{n} men come to help in every raid', kx_train: 'Training {n} faster', kx_riders: 'Any barracks can train knights',
 
@@ -72,7 +72,7 @@ export const en: Record<keyof typeof pt, string> = {
   g_via0_diplomacia: 'A warm welcome', gh_via0_diplomacia: 'Build the manor, where guests are received, and reach 35 friendship with Castelo de Vide.',
   g_merce: 'A favour from King Manuel', gh_merce: 'New century, new privilege. You can stay on the same path or change course.',
   g_via1_comercio: 'Customs house of the border', gh_via1_comercio: 'Everything that crosses the border goes through you. Send 6 mule trains in total and gather 45 coins.',
-  g_via1_guerra: 'The people in arms', gh_via1_guerra: 'With the militia, everyone helps defend the town. Take 2 watchtowers and gather 10 soldiers.',
+  g_via1_guerra: 'The people in arms', gh_via1_guerra: 'With the militia, everyone helps defend the town. Take 2 border towers and gather 10 soldiers.',
   g_via1_diplomacia: 'Friends on both sides', gh_via1_diplomacia: 'Reach 60 friendship and answer one call for help from Castelo de Vide.',
   g_cortes: 'A petition to the Cortes', gh_cortes: 'Portugal is at war and the king needs you. Ask for the last privilege.',
   charters: 'Privileges', men_lanca: 'Spearmen', men_besta: 'Shooters', men_cavalo: 'Knights',

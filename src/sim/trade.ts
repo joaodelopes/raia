@@ -9,12 +9,30 @@ export const DEALS: Deal[] = [
   { id: 'pao', give: { pao: 12 }, get: { moeda: 14 } },
   { id: 'pedra', give: { moeda: 10 }, get: { pedra: 14 } },
   { id: 'madeira', give: { moeda: 8 }, get: { madeira: 16 } },
-  { id: 'fornada', give: { moeda: 10 }, get: { pao: 18 } },
+  { id: 'fornada', give: { moeda: 15 }, get: { pao: 12 } },
   { id: 'armas', give: { moeda: 14 }, get: { armas: 6 } },
   { id: 'azeite', give: { azeite: 8 }, get: { moeda: 22 }, era: 1 },
   { id: 'polvora', give: { moeda: 12 }, get: { polvora: 8 }, era: 1 },
   { id: 'canhao', give: { moeda: 28 }, get: { canhao: 2 }, era: 2 }
 ];
+
+/**
+ * Quanto vale cada coisa em Castelo de Vide, em moedas por unidade. Com isto troca-se tudo por tudo; eles ficam com uma
+ * parte, por isso não se ganha nada em andar com a mesma coisa para trás e para diante.
+ */
+export const WORTH: Record<Resource, number> = { madeira: 0.5, pedra: 0.7, cereal: 0.5, farinha: 0.7, pao: 0.95, queijo: 1.5, enchidos: 1.7, vinho: 1.8, cortica: 1.8, azeite: 2.5, moeda: 1, armas: 2.3, polvora: 1.5, canhao: 14 };
+/** O que uma récua carrega, em valor, e a parte que nos devolvem. */
+const LOAD = { worth: 13, keep: 0.8, most: 30 };
+/** De que época é cada coisa. */
+export const FROM_ERA: Partial<Record<Resource, number>> = { azeite: 1, polvora: 1, canhao: 2 };
+
+/** A troca de um bem por outro: as mais pedidas têm preço próprio, as outras saem da tabela. */
+export function barter(give: Resource, get: Resource): Deal {
+  const known = DEALS.find(d => d.give[give] && d.get[get]);
+  if (known) return known;
+  const worth = Math.max(LOAD.worth, WORTH[get] / LOAD.keep), n = Math.max(1, Math.min(LOAD.most, Math.ceil(worth / WORTH[give])));
+  return { id: `${give}>${get}`, give: { [give]: n }, get: { [get]: Math.max(1, Math.floor((n * WORTH[give] * LOAD.keep) / WORTH[get])) } };
+}
 
 /** Tudo o que é afinação do comércio e da diplomacia. */
 export const TRADE = {
@@ -60,7 +78,9 @@ export class Trade {
   get allies() { return (this.level >= 2 ? TRADE.allies : 0) + this.game.charters.sum('allies'); }
   /** Cada mercado põe uma récua na estrada; com ele, também cada estalagem e a feira franca. */
   get mules() { const n = this.game.count('mercado'); return n && n + this.game.count('estalagem') + this.game.charters.sum('mules'); }
-  deal(id: string) { return DEALS.find(d => d.id === id)!; }
+  deal(id: string): Deal { const [a, b] = id.split('>') as Resource[]; return b ? barter(a, b) : DEALS.find(d => d.id === id)!; }
+  /** O que se pode trocar nesta época. */
+  get goods(): Resource[] { return RESOURCES.filter(r => (FROM_ERA[r] ?? 0) <= this.game.era); }
   /** O que a troca traz com a amizade de agora. */
   gain(d: Deal): Partial<Stock> { const k = (this.level < 1 ? 1 : TRADE.bonus) * this.game.charters.times('gain'); return k === 1 ? d.get : Object.fromEntries(Object.entries(d.get).map(([r, n]) => [r, Math.round(n! * k)])); }
   /** Amizade de cada presente e de cada pedido atendido. */

@@ -1,59 +1,50 @@
 import {
   Scene, Color3, Color4, Vector3, HemisphericLight, DirectionalLight, CascadedShadowGenerator, ShadowGenerator,
   DefaultRenderingPipeline, Frustum, ImageProcessingConfiguration, Matrix, Camera, Mesh, MeshBuilder, StandardMaterial, DynamicTexture,
-  Texture, AbstractMesh, ColorCurves, VertexData, SSAO2RenderingPipeline, ArcRotateCamera, Constants, Effect, PostProcess
+  Texture, AbstractMesh, ColorCurves, VertexData, SSAO2RenderingPipeline, ArcRotateCamera, Constants, Effect, PostProcess, SmartArray
 } from '@babylonjs/core';
 
 /** Raio máximo (px a 720p) do desfoque ao longe no efeito miniatura (?dof= para afinar). */
 const MINIATURE = Number(new URLSearchParams(location.search).get('dof')) || 6;
 
-/** Desfoque por profundidade só para lá do alvo: disco de 24 amostras, sem puxar cor dos objetos nítidos. */
-const MINIATURE_FS = `
-precision highp float;
-varying vec2 vUV;
-uniform sampler2D textureSampler;
-uniform sampler2D depthSampler;
-uniform vec2 texelSize;
-uniform float focus;
-uniform float strength;
-float depthAt(vec2 uv) { float d = texture2D(depthSampler, uv).r; return d < 1.0 ? 1e5 : d; }
-float cocAt(float d) { return clamp((d - focus * 1.2) / (focus * 2.2), 0.0, 1.0); }
-void main(void) {
-  vec4 c = texture2D(textureSampler, vUV);
-  float coc = cocAt(depthAt(vUV));
-  if (coc < 0.02) { gl_FragColor = c; return; }
-  vec3 acc = c.rgb; float ws = 1.0;
-  for (int i = 0; i < 24; i++) {
-    float r = sqrt((float(i) + 0.5) / 24.0);
-    float a = float(i) * 2.39996;
-    vec2 uv = vUV + vec2(cos(a), sin(a)) * r * coc * strength * texelSize;
-    float w = max(0.05, cocAt(depthAt(uv)));
-    acc += texture2D(textureSampler, uv).rgb * w; ws += w;
-  }
-  gl_FragColor = vec4(acc / ws, c.a);
-}`;
 /**
- * Contorno a tinta, como num desenho animado: onde a profundidade salta (silhueta de casas, árvores,
- * gente contra o chão) escurece a orla num castanho quente. Usa 1/z, que é linear nos planos, para o
- * chão em rasante não ganhar riscos. Desvanece ao longe.
+ * Acabamento, numa só passagem (cada uma a mais copia o ecrã inteiro):
+ * - contorno a tinta, como num desenho animado: onde a profundidade salta (silhueta de casas, árvores, gente contra o chão)
+ *   escurece a orla num castanho quente. Usa 1/z, que é linear nos planos, para o chão em rasante não ganhar riscos;
+ * - desfoque por profundidade só para lá do alvo: disco de 16 amostras, sem puxar cor dos objetos nítidos.
  */
-const OUTLINE_FS = `
+const FINISH_FS = `
 precision highp float;
 varying vec2 vUV;
 uniform sampler2D textureSampler;
 uniform sampler2D depthSampler;
 uniform vec2 texelSize;
 uniform float width;
+uniform float focus;
+uniform float strength;
 float wAt(vec2 uv) { float d = texture2D(depthSampler, uv).r; return d < 1.0 ? 1e-5 : 1.0 / d; }
+float cocOf(float w) { return clamp((1.0 / w - focus * 1.2) / (focus * 2.2), 0.0, 1.0); }
 void main(void) {
   vec4 c = texture2D(textureSampler, vUV);
-  float w0 = wAt(vUV);
-  vec2 o = texelSize * width;
-  float lap = (wAt(vUV - vec2(o.x, 0.0)) + wAt(vUV + vec2(o.x, 0.0)) + wAt(vUV - vec2(0.0, o.y)) + wAt(vUV + vec2(0.0, o.y)) - 4.0 * w0) / w0;
-  float e = smoothstep(0.05, 0.25, -lap) + smoothstep(0.12, 0.6, lap) * 0.35;
-  e = min(e, 1.0) * (1.0 - smoothstep(320.0, 1100.0, 1.0 / w0));
-  vec3 ink = c.rgb * vec3(0.3, 0.22, 0.17);
-  gl_FragColor = vec4(mix(c.rgb, ink, e * 0.8), c.a);
+  float w0 = wAt(vUV), coc = strength > 0.0 ? cocOf(w0) : 0.0;
+  if (coc >= 0.02) {
+    vec3 acc = c.rgb; float ws = 1.0;
+    for (int i = 0; i < 16; i++) {
+      float r = sqrt((float(i) + 0.5) / 16.0), a = float(i) * 2.39996;
+      vec2 uv = vUV + vec2(cos(a), sin(a)) * r * coc * strength * texelSize;
+      float w = max(0.05, cocOf(wAt(uv)));
+      acc += texture2D(textureSampler, uv).rgb * w; ws += w;
+    }
+    c.rgb = acc / ws;
+  }
+  float ink = (1.0 - smoothstep(320.0, 1100.0, 1.0 / w0)) * (1.0 - coc);
+  if (ink > 0.01) {
+    vec2 o = texelSize * width;
+    float lap = (wAt(vUV - vec2(o.x, 0.0)) + wAt(vUV + vec2(o.x, 0.0)) + wAt(vUV - vec2(0.0, o.y)) + wAt(vUV + vec2(0.0, o.y)) - 4.0 * w0) / w0;
+    float e = min(smoothstep(0.05, 0.25, -lap) + smoothstep(0.12, 0.6, lap) * 0.35, 1.0) * ink;
+    c.rgb = mix(c.rgb, c.rgb * vec3(0.3, 0.22, 0.17), e * 0.8);
+  }
+  gl_FragColor = c;
 }`;
 import { hash2 } from './noise';
 import { blend, onSeason } from './season-look';
@@ -71,6 +62,8 @@ export interface Look {
   removeCaster(m: AbstractMesh): void;
   addReceiver(m: AbstractMesh): void;
   attachCamera(camera: Camera): void;
+  /** Tira pormenor à imagem quando o aparelho não acompanha: 0 = tudo, 3 = o mais leve sem mudar de qualidade. */
+  ease(level: number): void;
 }
 
 /** Malhas com esta máscara só entram nas sombras: a câmara não as desenha. */
@@ -100,6 +93,19 @@ function cullCasters(csm: CascadedShadowGenerator, sun: DirectionalLight, scene:
       }
       list.push(m);
     }
+    return list;
+  };
+}
+
+/**
+ * O mapa tem milhares de malhas (cada espécie de árvore em cada quadrícula, cada muro), quase todas escondidas. O Babylon
+ * fazia contas a todas em cada imagem; assim só vê as que alguém mandou mostrar.
+ */
+export function onlyShown(scene: Scene) {
+  const list = new SmartArray<AbstractMesh>(1024);
+  scene.getActiveMeshCandidates = () => {
+    list.reset();
+    for (const m of scene.meshes) if (m.isVisible) list.push(m);
     return list;
   };
 }
@@ -179,8 +185,10 @@ export function setupLook(scene: Scene, high: boolean): Look {
     shadows = csm;
   }
 
+  let ease = (_level: number) => {};
   return {
     onShadows,
+    ease: level => ease(level),
     sun,
     shadows,
     addCaster(m) { shadows?.addShadowCaster(m, false); },
@@ -210,22 +218,25 @@ export function setupLook(scene: Scene, high: boolean): Look {
       // frente, desfocado ao longe, no alto do ecrã. A focagem acompanha a distância ao alvo.
       // A profundidade já sai do desenho da cena (é a que a oclusão usa): não se desenha tudo outra vez para a ter.
       const pre = scene.prePassRenderer!, depth = () => pre.getRenderTarget().textures[pre.getIndex(Constants.PREPASS_DEPTH_TEXTURE_TYPE)];
-      Effect.ShadersStore.contornoFragmentShader = OUTLINE_FS;
-      const ol = new PostProcess('contorno', 'contorno', ['texelSize', 'width'], ['depthSampler'], 1.0, camera);
-      ol.onApply = eff => {
-        eff.setTexture('depthSampler', depth());
-        eff.setFloat2('texelSize', 1 / ol.width, 1 / ol.height);
-        eff.setFloat('width', Math.max(1, ol.height / 900));
-      };
-      Effect.ShadersStore.miniaturaFragmentShader = MINIATURE_FS;
-      const pp = new PostProcess('miniatura', 'miniatura', ['texelSize', 'focus', 'strength'], ['depthSampler'], 1.0, camera);
+      Effect.ShadersStore.acabamentoFragmentShader = FINISH_FS;
+      const pp = new PostProcess('acabamento', 'acabamento', ['texelSize', 'width', 'focus', 'strength'], ['depthSampler'], 1.0, camera);
+      let blur = true;
       pp.onApply = eff => {
         const t = (camera as ArcRotateCamera).target;
         eff.setTexture('depthSampler', depth());
         eff.setFloat2('texelSize', 1 / pp.width, 1 / pp.height);
+        eff.setFloat('width', Math.max(1, pp.height / 900));
         eff.setFloat('focus', t ? Vector3.Distance(camera.position, t) : 300);
-        eff.setFloat('strength', MINIATURE * pp.height / 720);
+        eff.setFloat('strength', blur ? MINIATURE * pp.height / 720 : 0);
       };
+      ease = level => {
+        blur = level < 2;
+        ao.samples = level < 1 ? 12 : 6; ao.expensiveBlur = level < 2;
+        pipe.bloomEnabled = level < 3;
+        const map = shadows?.getShadowMap();
+        if (map) map.refreshRate = level < 1 ? 2 : 3;
+      };
+      ease(0);
     }
   };
 }

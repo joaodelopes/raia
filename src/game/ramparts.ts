@@ -1,11 +1,11 @@
-import type { Mesh, Scene } from '@babylonjs/core';
+import { Color3, StandardMaterial, type Mesh, type Scene } from '@babylonjs/core';
 import type { Flags, FlagSpot } from '../flags';
 import type { Look } from '../look';
 import { FORT, kitRef, type HouseInstance, type HouseKit, type KitPool } from '../models';
 import { hash2 } from '../noise';
 import type { Game } from '../sim/game';
 import { CELL, SIDES, cellOf, keyOf } from '../sim/grid';
-import { wallLinks } from '../sim/walls';
+import { towers, wallLinks } from '../sim/walls';
 import { STYLES, type TownStyle } from '../castles';
 import type { Vegetation } from '../vegetation';
 import type { Debris, Plumes } from './debris';
@@ -14,20 +14,26 @@ import type { Puffs } from './pops';
 type P = { x: number; z: number };
 /** Altura (m) que cada quadrado sobe do chão e a do adarve. */
 const RISE = 15, WALK = 6.8;
-/** Um cubelo de tantos em tantos quadrados, nas retas compridas. */
-const EVERY = 6;
+/** O que ainda não está feito vê-se em transparente: a obra marcada, e a que se está a desenhar (dá a volta, ainda não dá, ou não cabe). */
+const SKETCH = { later: [new Color3(0.86, 0.93, 1), 0.2], good: [new Color3(0.42, 1, 0.34), 0.5], open: [new Color3(1, 0.8, 0.25), 0.5], bad: [new Color3(1, 0.25, 0.14), 0.55] } as const;
+export type Sketch = Exclude<keyof typeof SKETCH, 'later'>;
+/** Uma muralha: os quadrados, onde leva torres e o que fica lá dentro. */
+interface Line { at: ReadonlySet<number>; towers: ReadonlySet<number>; inner: ReadonlySet<number> }
 /** Um pano a cair: segundos até bater no chão, e até o fumo da brecha se desfazer. */
 const FALL = 1.15, SMOULDER = 45;
 
 /**
  * As muralhas do jogador, feitas com os módulos do Blender: um pano entre cada dois quadrados, cubelos nos
- * cantos e de espaço a espaço, e uma porta entre duas torres onde passa uma rua. O quadrado em obra sobe
+ * cantos e nas retas muito compridas, e uma porta entre duas torres onde passa uma rua. O quadrado em obra sobe
  * do chão; os que faltam mostram os alicerces. Debaixo de fogo os panos vão ficando sem ameias e, quando a
  * brecha se abre, tombam para fora e deixam um monte de pedra até serem refeitos.
  */
 export class Ramparts {
   private done?: KitPool;
   private work?: KitPool;
+  /** O que está marcado para fazer e o que se está a desenhar, em transparente. */
+  private later?: KitPool; private sketch?: KitPool; private sketchMat?: StandardMaterial; private sketchKey = '';
+  private line: Line = { at: new Set(), towers: new Set(), inner: new Set() };
   private seen = '';
   private flagKey = '';
   private lower?: () => void;
@@ -51,11 +57,35 @@ export class Ramparts {
     this.done = fort.pool('muralha', scene);
     this.work = fort.pool('muralha_obra', scene);
     if (fx) {
+      this.later = this.glass(fort.pool('muralha_marcada', scene), 'later', scene);
+      this.sketch = this.glass(fort.pool('muralha_desenho', scene), 'good', scene);
       this.fall = fort.pool('muralha_queda', scene);
       const k = kitRef.edif?.index('escombros') ?? -1;
       if (k >= 0) this.rubble = kitRef.edif!.pool('escombros', scene, [k]);
     }
     for (const m of this.meshes) { look.addCaster(m); look.addReceiver(m); }
+  }
+
+  /** Pinta estas peças com um vidro de uma só cor: vê-se a forma e o que está por trás. */
+  private glass(pool: KitPool, as: keyof typeof SKETCH, scene: Scene): KitPool {
+    const m = new StandardMaterial(`vidro_${as}`, scene), [color, alpha] = SKETCH[as];
+    m.diffuseColor = color.scale(0.55); m.emissiveColor = color.scale(0.5); m.specularColor = Color3.Black(); m.alpha = alpha; m.needDepthPrePass = true;
+    for (const q of pool.meshes) q.material = m;
+    if (as !== 'later') this.sketchMat = m;
+    return pool;
+  }
+  /** Mostra em transparente a muralha que estes quadrados vão ser (sem nada: tira-a). `bad`: os que não cabem ficam de fora. */
+  draw(cells: number[] | null, as: Sketch = 'good', inner?: ReadonlySet<number>) {
+    if (!this.sketch || !this.sketchMat) return;
+    const [color, alpha] = SKETCH[as], key = cells ? `${as}${this.game.version}:${cells.join()}` : '';
+    if (key === this.sketchKey) return;
+    this.sketchKey = key;
+    if (!cells) { this.sketch.set([]); return; }
+    this.sketchMat.diffuseColor = color.scale(0.55); this.sketchMat.emissiveColor = color.scale(0.5); this.sketchMat.alpha = alpha;
+    const was = this.line, { at } = this.game.walls, all = new Set([...at, ...cells]), mine = new Set(cells.filter(k => !at.has(k)));
+    this.line = { at: all, towers: towers(all, this.game.streets), inner: inner ?? was.inner };
+    this.sketch.set([...mine].flatMap(k => this.modules(k, n => at.has(n) || (mine.has(n) && n < k))));
+    this.line = was;
   }
 
   get meshes(): Mesh[] { return [this.done, this.work, this.fall, this.rubble].flatMap(p => p?.meshes ?? []); }
@@ -88,7 +118,7 @@ export class Ramparts {
 
   /** Lado de fora de um troço: o que não está protegido; enquanto a muralha está aberta, o que fica longe da Câmara. */
   private outward(a: P, b: P): [number, number] {
-    const G = this.game.grid, inner = this.game.walls.inner, l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const G = this.game.grid, { inner } = this.line, l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
     const nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l, mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
     const side = (s: number) => inner.has(keyOf(...G.cellAt(mx + nx * s * CELL * 0.8, mz + nz * s * CELL * 0.8)));
     const p = side(1), q = side(-1), h = this.game.hall;
@@ -124,7 +154,7 @@ export class Ramparts {
 
   /** O que fica no meio do quadrado: porta, torre de porta, cubelo ou nada. */
   private post(i: number, j: number): HouseInstance[] {
-    const { at } = this.game.walls, { streets } = this.game, k = keyOf(i, j), c = this.mid(k), links = wallLinks(at, i, j);
+    const { at } = this.line, { streets } = this.game, k = keyOf(i, j), c = this.mid(k), links = wallLinks(at, i, j);
     const gate = (a: number, b: number) => at.has(keyOf(a, b)) && streets.has(keyOf(a, b));
     if (gate(i, j) && links.length) {
       const q = this.game.grid.center(i + links[0][0], j + links[0][1]);
@@ -132,21 +162,12 @@ export class Ramparts {
     }
     const door = links.find(([a, b]) => gate(i + a, j + b));
     if (door) return [this.piece(this.gate, c, this.turn(c, this.game.grid.center(i + door[0], j + door[1])), 3, 1, this.gate === FORT.cubelo ? 1.15 : 1)];
-    const bend = (a: number, b: number) => { const l = wallLinks(at, a, b); return l.length !== 2 || l[0][0] + l[1][0] !== 0 || l[0][1] + l[1][1] !== 0; };
-    if (bend(i, j)) {
-      // Numa escada de cantos seguidos basta um cubelo sim, outro não.
-      const crowd = links.length === 2 && links.some(([a, b]) => bend(i + a, j + b) || gate(i + a, j + b));
-      return crowd && (i + j) % 2 ? [] : [this.piece(FORT.cubelo, c, 0, 3)];
-    }
-    const [a, b] = links[0], run = a ? i : j;
-    if (run % EVERY) return [];
-    for (const s of [-2, -1, 1, 2]) if (bend(i + a * s, j + b * s) || gate(i + a * s, j + b * s)) return [];
-    return [this.piece(FORT.cubelo, c, 0, 3)];
+    return this.line.towers.has(k) ? [this.piece(FORT.cubelo, c, 0, 3)] : [];
   }
 
   /** Tudo o que pertence a um quadrado: o seu meio e os panos até aos vizinhos de `other`. */
   private modules(k: number, other: (n: number) => boolean, sy = 1): HouseInstance[] {
-    const { at } = this.game.walls, { streets } = this.game, [i, j] = cellOf(k), c = this.mid(k), cut = (q: number) => (streets.has(q) ? 3 : 0);
+    const { at } = this.line, { streets } = this.game, [i, j] = cellOf(k), c = this.mid(k), cut = (q: number) => (streets.has(q) ? 3 : 0);
     const out = sy === 1 ? this.post(i, j) : [];
     for (const [a, b] of wallLinks(at, i, j)) { const n = keyOf(i + a, j + b); if (other(n)) out.push(...this.span(c, this.mid(n), cut(k), cut(n), sy)); }
     for (const [a, b] of this.castleSides(i, j)) out.push(...this.span(c, this.game.grid.center(i + a, j + b), cut(k), 0, sy));
@@ -157,6 +178,8 @@ export class Ramparts {
     const { built } = this.game.walls, { wallQueue } = this.game.s, list: HouseInstance[] = [];
     const was = this.cells, down = [...was.keys()].filter(k => !built.has(k) && wallQueue.includes(k));
     this.cells = new Map();
+    const { at, inner } = this.game.walls;
+    this.line = { at, towers: towers(at, this.game.streets), inner };
     for (const k of built) {
       const mine = this.modules(k, n => n < k && built.has(n));
       this.cells.set(k, mine);
@@ -169,6 +192,7 @@ export class Ramparts {
     // Alicerces do que falta fazer.
     const queue = new Set(wallQueue);
     this.foot = wallQueue.slice(1).flatMap(k => this.modules(k, n => built.has(n) || (queue.has(n) && n < k), 0.13));
+    this.later?.set(wallQueue.slice(1).flatMap(k => this.modules(k, n => built.has(n) || (queue.has(n) && n < k))));
     this.rising = wallQueue.length ? this.modules(wallQueue[0], n => built.has(n)) : [];
     this.hoist(list);
     if (down.length) this.collapse(down, down.flatMap(k => was.get(k)!));

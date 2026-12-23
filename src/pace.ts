@@ -1,3 +1,6 @@
+/** Mais píxeis do que isto (um ecrã de 2300 por 1300) não se notam a esta distância, e pesam muito numa placa de portátil. */
+export const PIXELS = 3_000_000;
+
 /**
  * Ajuste automático da imagem: de poucos em poucos segundos recebe as imagens por segundo e escolhe a nitidez.
  * Só decide (sem Babylon), para se poder testar; quem aplica é o main.ts.
@@ -8,7 +11,7 @@ export class Pacer {
   /** Medições seguidas abaixo de 24 imagens por segundo sem nada que tirar: só o modo leve ajuda. */
   slow = 0;
   /** Tirar píxeis não resolve: o travão é outro. */
-  private stuck = false;
+  stuck = false;
   private bad = 0; private good = 0; private wait = 0;
   /** Imagens por segundo antes do último degrau, para ver se valeu a pena. */
   private before = 0;

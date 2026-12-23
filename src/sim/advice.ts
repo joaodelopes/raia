@@ -6,6 +6,7 @@ import { ERAS } from './eras';
 import { answerTo, mainOf, type Corps } from './corps';
 import { amount } from './havoc';
 import { TREATS } from './meals';
+import { GRIT } from './grit';
 
 /** O que se pode fazer com um toque para resolver um aviso. */
 export type Fix =
@@ -14,7 +15,8 @@ export type Fix =
   | { kind: 'wall' }
   | { kind: 'raid' }
   | { kind: 'relief' }
-  | { kind: 'trade' }
+  | { kind: 'trade'; /** O que se quer trazer. */ get?: Resource }
+  | { kind: 'mission' }
   | { kind: 'rivals' }
   | { kind: 'raia'; id?: string }
   | { kind: 'sortie' }
@@ -173,6 +175,8 @@ export function advise(g: Game): Advice[] {
   }
   if (s.stock.pao < 1) out.push({ id: 'hunger', bad: true, ...bread(g) });
   else if (s.stock.pao < 5) { const c = bread(g); if (c.why !== 'breadWay' && c.why !== 'soldiersEat') out.push({ id: 'bread', bad: true, ...c }); }
+  // A vila está por um fio.
+  if (g.grit.on && g.grit.value < GRIT.low && !raid) out.push({ id: 'grit', title: { n: Math.ceil(g.grit.value) }, bad: true, why: s.stock.pao < 1 ? 'gritBread' : 'gritLow', fix: { kind: 'mission' } });
   const next = war.next;
   if (next.kind === 'post' && next.seconds < 150 && next.defence * 0.75 < next.strength) out.push({ id: 'weakPost', title: { o: next.post, n: next.strength, d: next.defence }, bad: true, why: C!.sendError(next.post!) ? 'noReinforce' : 'reinforce', fix: { kind: 'raia', id: next.post } });
   else if (!raid && !march && next.kind !== 'post' && next.seconds < 150 && war.defence * 0.75 < next.strength) {

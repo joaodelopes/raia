@@ -165,7 +165,7 @@ export class Frontier extends Towns {
   private side(id: string): Side { return this.C.s.posts.find(p => p.id === id)?.side ?? 'deles'; }
 
   private names(): Label[] {
-    const C = this.C, r = this.c.rig.cam.radius, far = r > 330, out: Label[] = [];
+    const C = this.C, r = this.c.rig.cam.radius, far = r > 480, out: Label[] = [];
     for (const p of C.sites.posts) {
       const q = C.post(p.id), hit = C.assault?.band.post === p.id;
       if (!far && !hit && !this.near(p, 420)) continue; // ao pé da vila, os nomes do horizonte só atrapalhavam

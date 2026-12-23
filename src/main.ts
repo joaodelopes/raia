@@ -1,5 +1,5 @@
 import { Color3, Engine, MeshBuilder, Plane, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
-import { setupLook } from './look';
+import { onlyShown, setupLook, type Look } from './look';
 import { createTerrainMaterial } from './terrainMaterial';
 import { buildStreets, onStreet } from './streets';
 import { Roads } from './roads';
@@ -14,7 +14,7 @@ import { HouseKit, TreeKit, kitRef } from './models';
 import { skins } from './skins';
 import { RtsCamera } from './camera';
 import { applyI18n, landName, setChapter, setTown, t } from './i18n';
-import { Pacer } from './pace';
+import { Pacer, PIXELS } from './pace';
 import { registerSW } from 'virtual:pwa-register';
 import { store } from './store';
 import { startGame } from './game/play';
@@ -36,12 +36,15 @@ const $ = (id: string) => document.getElementById(id)!;
 async function main() {
   applyI18n();
   const canvas = document.getElementById('game') as HTMLCanvasElement;
-  const engine = new Engine(canvas, quality === 'high', { stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('shot') }, true);
-  const crisp = quality === 'high' ? 1 / Math.min(devicePixelRatio, 1.5) : 1.25;
-  engine.setHardwareScalingLevel(crisp);
+  // Sem a suavização do próprio ecrã: em qualidade alta quem a faz é o acabamento, e as duas juntas custavam o dobro.
+  const engine = new Engine(canvas, false, { stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('shot') }, true);
+  /** Nitidez de partida: a do ecrã, mas num ecrã enorme não se desenham mais píxeis do que os que se notam. */
+  const crisp = () => (quality === 'high' ? Math.max(1 / Math.min(devicePixelRatio, 1.5), Math.sqrt((innerWidth * innerHeight) / PIXELS)) : 1.25);
+  engine.setHardwareScalingLevel(crisp());
 
   const scene = new Scene(engine);
   scene.skipPointerMovePicking = true;
+  onlyShown(scene);
   const high = quality === 'high';
   const look = setupLook(scene, high);
   setBuilderQuality(high);
@@ -156,28 +159,35 @@ async function main() {
   $('loading').remove();
 
   engine.runRenderLoop(() => scene.render());
-  if (auto && !params.has('shot')) keepPace(engine, crisp, () => {
+  if (auto && !params.has('shot')) keepPace(engine, look, crisp, () => {
     if (hud.modalOpen) return false; // não tapa a abertura nem os resultados: fica para depois
     if (high) hud.message(t('slowGame'), () => { store.set('raia.leve', '1'); again(back); }, [t('slowGo'), t('slowStay')]);
     return true;
   });
-  addEventListener('resize', () => engine.resize());
+  addEventListener('resize', () => { engine.setHardwareScalingLevel(crisp() * pixels); engine.resize(); });
   (window as unknown as { raia: unknown }).raia = { skins, kit: { MeshBuilder, StandardMaterial, Color3, Plane }, engine, scene, cam, rig, terrain, veg, towns, roads };
 
   // Na sala não se descarrega o jogo inteiro para jogar sem rede, nem se muda de versão a meio de uma partida.
   if (!choice.room || choice.room.table) registerSW({ immediate: true, onOfflineReady() { const el = $('offline'); el.hidden = false; setTimeout(() => (el.hidden = true), 4000); } });
 }
 
+/** Quanto se tira à nitidez em cada degrau, e onde se está. */
+const STEPS = [1, 1.15, 1.35, 1.6];
+let pixels = 1;
 /** Mede as imagens por segundo de 3 em 3 segundos e tira ou devolve nitidez. `giveUp` chama-se se nem assim chegar, até dizer que tratou do caso. */
-function keepPace(engine: Engine, crisp: number, giveUp: () => boolean) {
-  const steps = [1, 1.2, 1.45, 1.75], pacer = new Pacer(steps.length);
+function keepPace(engine: Engine, look: Look, crisp: () => number, giveUp: () => boolean) {
+  const pacer = new Pacer(STEPS.length);
   let frames = 0, since = performance.now() + 5000, told = false; // os primeiros segundos ainda são de carregar
   engine.onEndFrameObservable.add(() => {
     const now = performance.now();
     if (document.hidden || now < since) { frames = 0; if (document.hidden) since = now + 1500; return; }
     frames++;
     if (now - since < 3000) return;
-    if (pacer.feed((frames * 1000) / (now - since))) engine.setHardwareScalingLevel(crisp * steps[pacer.level]);
+    if (pacer.feed((frames * 1000) / (now - since))) {
+      pixels = STEPS[pacer.level];
+      engine.setHardwareScalingLevel(crisp() * pixels);
+      look.ease(pacer.stuck ? 1 : pacer.level);
+    }
     if (pacer.slow >= 3 && !told) told = giveUp();
     frames = 0; since = now;
   });

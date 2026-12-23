@@ -8,7 +8,7 @@ export type Step =
   | { kind: 'upgrade'; id: number; paid: Partial<Stock> }
   | { kind: 'demolish'; b: Building; back: Partial<Stock> }
   | { kind: 'pave'; cells: number[] } | { kind: 'unpave'; cells: number[] } | { kind: 'wall'; cells: number[] }
-  | { kind: 'unwall'; done: number[]; queue: number[] };
+  | { kind: 'unwall'; done: number[]; queue: number[]; back?: number };
 
 /**
  * As últimas obras, da mais antiga para a mais nova. Serve para emendar enganos: durante uns minutos volta tudo ao que
@@ -96,10 +96,12 @@ export class History {
     else if (q.kind === 'wall') {
       // As pedras dos quadrados já feitos voltam ao armazém.
       const done = new Set(s.walls), n = q.cells.filter(k => done.has(k)).length;
-      g.walls.remove(q.cells);
+      g.walls.remove(q.cells, true);
       s.stock.pedra += Math.round(n / this.game.walls.perStone);
     } else {
       const ok = (k: number) => g.cellError('muralha', k) === null && !g.walls.at.has(k);
+      if ((q.back ?? 0) > s.stock.pedra) return false; // a pedra que voltou já se gastou
+      s.stock.pedra -= q.back ?? 0;
       s.walls.push(...q.done.filter(ok)); s.wallQueue.push(...q.queue.filter(ok));
     }
     return true;
