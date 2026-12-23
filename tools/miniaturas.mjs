@@ -70,9 +70,9 @@ const pics = await page.evaluate(async only => {
     const all = [m, ...m.getChildMeshes()];
     for (const q of all) q.layerMask = MASK;
     const { lo, hi } = frame(all, 0, 1, 1, 0);
-    const base = cake((lo.x + hi.x) / 2, (lo.z + hi.z) / 2, (hi.x - lo.x) * 0.62, (hi.z - lo.z) * 0.66);
+    const base = cake((lo.x + hi.x) / 2, (lo.z + hi.z) / 2, (hi.x - lo.x) * (type === 'cruzeiro' ? 0.76 : type === 'jardim' ? 0.74 : 0.62), (hi.z - lo.z) * (type === 'cruzeiro' ? 0.8 : type === 'jardim' ? 0.78 : 0.66));
     scene.clipPlane = new Plane(0, -1, 0, -2.3);
-    frame([...all, ...base], type === 'igreja' ? -0.6 : type === 'moinho' ? -1.2 : -1.05, 1.12, type === 'quinta' ? 1.3 : type === 'torre' || type === 'igreja' ? 1 : 1.18, -2.3);
+    frame([...all, ...base], type === 'igreja' ? -0.6 : type === 'moinho' ? -1.2 : -1.05, 1.12, type === 'quinta' ? 1.3 : type === 'jardim' ? 1.1 : ['torre', 'igreja', 'cruzeiro', 'pelourinho'].includes(type) ? 1 : 1.18, -2.3);
     const gain = type === 'torre' || type === 'igreja' ? 1.3 : 1; // (as de pedra escura, mais claras)
     paint(1 / gain);
     out[type] = await cutout(gain);

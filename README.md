@@ -21,6 +21,12 @@ Estado: **passo 3 — Marvão e a campanha pela raia** (em curso). Por cima do p
 - mapa pequeno ao canto, com o relevo, a vila, as atalaias, as vilas de Castela e quem vem a caminho; carregar leva a câmara para lá, e um botão troca entre a vila e a raia toda; o traço minimiza-o e fica uma etiqueta «Mapa» para o voltar a abrir (a escolha fica guardada)
 - a época, o século e o ano sempre à vista, ao cimo à esquerda; carregar mostra as épocas da partida e o que falta para a seguinte
 - ataques com consequências: uma luta perdida deixa o edifício a arder e em três fases de estragos (chamuscado, muito estragado, em ruínas), cada uma a render menos, até ser reparado por uma parte do que custou; os castelhanos carregam o saque numa carroça e, apanhados antes da fronteira, devolve-se tudo; o sino chama o povo para dentro, e quem fica de fora pode morrer. No fácil não morre ninguém nem cai nenhum edifício
+- vilas rivais do computador, sem internet: de uma a sete, com feitios diferentes (Dona Urraca ataca cedo, Mestre Gil vive do mercado, Dona Briolanja quer a vila mais bonita…), três níveis, pausa e velocidades, e partida que se guarda e continua. Jogam com as mesmas regras de toda a gente
+- quatro troféus que se disputam nas partidas com rivais (maior exército, arca mais cheia, mais gente, vila mais bonita): valem 6 pontos cada, são de quem tem mais e perdem-se quando outro passa à frente por uma décima parte. Ganha quem chegar aos 120 pontos e os aguentar 2 minutos
+- merenda para as oficinas: com pão trabalham 1,5 vezes mais depressa, com petiscos (queijo, enchidos ou vinho, da queijaria, do fumeiro e da adega) duas vezes; escolhe-se oficina a oficina, e o pão da gente nunca se gasta nisso
+- prestígio: fonte, pelourinho, cruzeiro, jardim, igreja e castelo tornam a vila mais bonita (o segundo igual conta metade), e em cada degrau escolhe-se uma de nove benfeitorias que ficam para sempre
+- capitães: dois (três com a Capitania), cada um com a sua habilidade e a sua parte da tropa, que esperam num sítio, vão ao encontro do inimigo ou voltam, enquanto o resto guarda a vila
+- só em computadores com rato: escolher soldados com uma caixa ou um clique e mandá-los com o botão direito
 - desfazer a última obra com os materiais todos de volta (até 2 minutos de jogo depois) e mudar um edifício de sítio (metade da obra faz-se outra vez)
 - ordens à tropa: guardar a vila, esperar pelo inimigo num sítio à escolha, avançar já ou recuar a meio da luta; em campo aberto contam os homens, a altura do terreno e as torres ali perto, e a muralha não ajuda
 - edifícios que evoluem em três níveis: a casa pobre passa a casa caiada e depois a solar (4, 6 e 9 pessoas), as oficinas ganham anexos e trabalham mais depressa, o quartel leva mais soldados e a torre vê mais longe
@@ -28,7 +34,7 @@ Estado: **passo 3 — Marvão e a campanha pela raia** (em curso). Por cima do p
 - qualidade que se ajusta sozinha ao aparelho (ou à mão, nas definições)
 - território com fronteira, colocação com fantasma (verde/vermelho), menu tátil, pausa e velocidades, gravação automática no dispositivo
 
-Atalhos de teclado: `B` construir, `Espaço` pausa, `Enter` confirmar, `Esc` cancelar ou, sem nada na mão, abrir o menu (continuar, menu inicial, definições), `F` ver a luta, `T` ordens à tropa, `N` tocar ou calar o sino, `M` minimizar ou abrir o mapa pequeno, `Ctrl+Z` desfazer, `R` rodar o edifício. Com um edifício na mão, arrastar move o mapa e um clique constrói; com uma estrada ou muralha, desenha-se com o botão esquerdo e move-se o mapa com o direito. Encostar o rato à borda do ecrã também anda com o mapa.
+Atalhos de teclado: `B` construir, `Espaço` pausa, `Enter` confirmar, `Esc` cancelar ou, sem nada na mão, abrir o menu (continuar, menu inicial, definições), `F` ver a luta, `T` ordens à tropa, `N` tocar ou calar o sino, `M` minimizar ou abrir o mapa pequeno, `C` (ou `Shift` a arrastar) escolher soldados com o rato e botão direito para os mandar, `Ctrl+Z` desfazer, `R` rodar o edifício. Com um edifício na mão, arrastar move o mapa e um clique constrói; com uma estrada ou muralha, desenha-se com o botão esquerdo e move-se o mapa com o direito. Encostar o rato à borda do ecrã também anda com o mapa.
 
 ## Correr
 
@@ -61,6 +67,9 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade; `?cap=vide` (ou `m
 | `src/sim/charters.ts`, `src/game/court.ts`, `src/textos-privilegios.ts` | Os privilégios de el-rei: nove, um à escolha de três em cada época (comércio, guerra ou diplomacia), o que cada um dá e o edifício que cada caminho abre (estalagem, comenda, paço); o cartão, a janela da escolha e os textos em PT e EN. Só a sós: na sala de rivais não há |
 | `src/sim/corps.ts` | Os três tipos de tropa e quem vence quem (lança, cavalo, besta), quanto vale cada um na muralha e em campo aberto, quanto custa treiná-los e de que gente é feita cada incursão |
 | `src/skins.ts`, `src/game/arrivals.ts` | As imagens dos modelos chegam quando fazem falta: antes de abrir só as do que está perto da Câmara, as outras uma a uma enquanto se joga, por época; se a rede falhar o modelo fica com uma cor lisa e tenta-se outra vez |
+| `src/sim/meals.ts`, `src/sim/pride.ts`, `src/sim/bands.ts` | A merenda das oficinas, o prestígio com os degraus e as benfeitorias, e os capitães com as companhias que andam fora da vila |
+| `src/game/prestige.ts`, `src/game/captains.ts`, `src/game/command.ts`, `src/textos-vila.ts` | A janela do prestígio, o painel dos capitães, os soldados mandados com o rato (só com rato) e os textos |
+| `src/sim/score.ts`, `src/sim/brain.ts`, `src/net/table.ts`, `src/textos-rivais.ts` | Os pontos e os troféus; quem joga pelas vilas do computador (feitios e níveis); a mesa que junta as vilas numa partida sem rede; os textos |
 | `src/sim/havoc.ts`, `src/textos-ataque.ts` | O que um ataque deixa: os estragos por fases, o fogo, a reparação e o que custa, o saque que se leva e se recupera, o sino, e quem não chega a tempo; todos os números estão em `HAVOC` |
 | `src/char-look.ts` | O aspeto queimado dos edifícios: fuligem, buracos nos telhados e o escuro lá dentro, por cima das mesmas imagens |
 | `src/season-look.ts`, `src/game/weather.ts` | As estações na paisagem: cor da erva, folhas que douram e caem, flor na primavera, neve nos telhados das terras altas; e o que anda no ar (pétalas, folhas, neve, chuva) |
@@ -131,9 +140,9 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade; `?cap=vide` (ou `m
 
 ## Sala de rivais
 
-Até 8 jogadores, cada um com a sua vila no mesmo mapa e com o nome que lhe quiser dar (sem nome, fica a letra do sítio: "Vila A" a "Vila H"; os nomes verdadeiros dos sítios não aparecem). Cada aparelho corre a sua própria vila e só publica um resumo (menos de 1 KB, uma vez por segundo) e os recados para os outros; nada do jogo fica guardado fora dos aparelhos. O relógio é comum, por isso não há pausa nem velocidades. Quem chega a meio recebe materiais e proteção; quem recarrega a página volta à sua vila.
+Até 8 jogadores, cada um com a sua vila no mesmo mapa e com o nome que lhe quiser dar (sem nome, fica a letra do sítio: "Vila A" a "Vila H"; os nomes verdadeiros dos sítios não aparecem). Cada aparelho corre a sua própria vila e só publica um resumo (menos de 1 KB, uma vez por segundo) e os recados para os outros; nada do jogo fica guardado fora dos aparelhos. O relógio é comum, por isso não há pausa nem velocidades. Os troféus e os 120 pontos aguentados 2 minutos valem aqui também. Quem chega a meio recebe materiais e proteção; quem recarrega a página volta à sua vila.
 
-A sala existe em dois sítios: no link do Claude (capacidade `room`, só para quem foi convidado e tem a sessão iniciada) e no servidor próprio, em baixo. O jogo escolhe sozinho. Para experimentar no computador, abrir duas janelas com `?sala=local&eu=jogadora1` e `?sala=local&eu=jogadorb2` (ligam-se por BroadcastChannel). `?lugar=escusa` (ou outro `id` de `src/sim/seats.ts`) abre um dos sítios a sós.
+A sala existe em dois sítios: no link do Claude (capacidade `room`, só para quem foi convidado e tem a sessão iniciada) e no servidor próprio, em baixo. O jogo escolhe sozinho. As partidas contra o computador usam as mesmas regras e as mesmas mensagens, mas dentro do aparelho (`src/net/table.ts`). Para experimentar no computador, abrir duas janelas com `?sala=local&eu=jogadora1` e `?sala=local&eu=jogadorb2` (ligam-se por BroadcastChannel). `?lugar=escusa` (ou outro `id` de `src/sim/seats.ts`) abre um dos sítios a sós.
 
 ## Servidor próprio
 

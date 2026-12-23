@@ -39,6 +39,9 @@ export const SPOTS: Partial<Record<BuildingType, Spot[]>> = {
     S(-1.6, 1.0, 0, 0, 'mulher', undefined, 'idle', OCHRE)
   ],
   lagar: [S(1.9, -5.5, 1.9, -4.6, 'obreiro', 'braco_pa', 'push', GREEN), S(-4.2, -5.6, -5.0, -4.6, 'mulher', undefined, 'idle', PURPLE)],
+  queijaria: [S(3.5, -1.5, 3.5, -0.2, 'obreiro', 'braco_pa', 'push', WHITE), S(-1.0, -4.6, -3.4, -3.4, 'mulher', undefined, 'idle', BLUE)],
+  fumeiro: [S(-3.4, 0.2, -3.4, 1.6, 'obreiro', 'braco_pa', 'push', BROWN), S(3.4, -3.9, 3.4, -2.7, 'mulher', undefined, 'idle', RED)],
+  adega: [S(4.4, -2.0, 4.4, -0.4, 'obreiro', 'braco_pa', 'push', PURPLE), S(-0.6, -3.6, -0.6, -1.8, 'mulher', undefined, 'idle', OCHRE)],
   misericordia: [S(4.2, -5.4, 4.2, -8, 'mulher', undefined, 'idle', WHITE), S(-4.4, -7.2, -7.6, -6, 'obreiro', 'braco', 'idle', BROWN)],
   polvorista: [S(6.9, -2.0, 6.4, -0.9, 'obreiro', 'braco_pa', 'push', BROWN), S(-1.0, -5.0, 0.3, -4.6, 'obreiro', 'braco_enxada', 'dig', OCHRE)],
   fundicao: [S(-3.1, -3.2, -2.0, -2.8, 'obreiro', 'braco_pa', 'push', RED), S(2.3, -0.8, 2.3, 0.4, 'obreiro', 'braco_martelo', 'hammer', BROWN, { fx: 'faiscas', fy: 1.0 })],

@@ -1,11 +1,13 @@
 import { CORPS, headcount, type Mix } from './corps';
 import { RESOURCES, type Resource, type Stock } from './data';
 import type { Game, Vec2 } from './game';
+import { TROPHIES, TROPHY, feats, type TrophyId } from './score';
 import type { Raid } from './war';
 
 /** Tudo o que é afinação da sala de rivais. */
 export const RIVAL = {
-  points: 100,                  // ganha quem chegar primeiro
+  points: 120,                  // ganha quem lá chegar…
+  hold: 120,                    // … e se aguentar com eles estes segundos, que os troféus ainda se podem perder
   peace: 480,                   // segundos sem ataques entre jogadores no começo
   shield: 240,                  // e depois de uma vila ser atacada
   force: 1.3,                   // quem ataca escolhe os melhores: 10 homens valem 13
@@ -19,7 +21,12 @@ export const RIVAL = {
 /** O que se sabe de cada rival (vem da sala). */
 export interface RivalInfo extends Vec2 { id: string; seat: number; name: string; here: boolean; shield: number }
 /** A ligação da simulação à sala: quem são os outros e como se lhes manda um recado. */
-export interface RivalLink { rival(id: string): RivalInfo | undefined; send(to: string, msg: Msg): boolean }
+export interface RivalLink {
+  rival(id: string): RivalInfo | undefined; send(to: string, msg: Msg): boolean;
+  /** O que cada vila que está na sala tem de cada coisa que dá troféu, e os que são dela. */
+  claims?(): Claim[]; seat?: number;
+}
+export interface Claim { id: string; seat: number; feats: number[]; held: number }
 
 export type Load = [Resource, number];
 /** Recados entre jogadores: ataque e resultado, tréguas propostas e aceites, troca proposta e resposta. */
@@ -44,6 +51,8 @@ export interface RivalsState {
   asks: Record<string, number>;      // tréguas que me propuseram
   offers: Offer[];                   // trocas que me propuseram
   sent: { id: number; to: string; give: Load; want: Load; left: number }[];
+  /** Troféus que são meus, um bit por cada um. */
+  held?: number;
 }
 export const freshRivals = (shield = RIVAL.peace): RivalsState => ({ shield, parties: [], marches: [], wins: 0, holds: 0, losses: 0, deals: 0, truces: {}, asked: {}, asks: {}, offers: [], sent: [] });
 
@@ -54,6 +63,7 @@ export type RivalEvent =
   | { kind: 'duel'; to: string; result: 0 | 1 | 2; men: number; lost: number; loot: Load[] }
   | { kind: 'partyBack'; to: string; men: number }
   | { kind: 'peaceAsk' | 'peaceOn' | 'swapAsk' | 'swapOn' | 'swapOff'; from: string }
+  | { kind: 'trophy'; id: TrophyId; got: boolean; from?: string }
   | { kind: 'shieldOver' };
 
 export type RivalError = 'men' | 'shield' | 'peace' | 'gone' | 'party' | 'cost' | 'wait' | 'line';
@@ -229,8 +239,22 @@ export class Rivals {
     }
   }
 
+  /** Quem tem mais de cada coisa: tira-se um troféu a outro com uma décima parte a mais, para não andar cá e lá. */
+  private contest() {
+    const mine = feats(this.game), seat = this.link.seat ?? 0, others = this.link.claims?.() ?? [], s = this.s;
+    TROPHIES.forEach(({ id, least }, k) => {
+      const bit = 1 << k, v = mine[k], have = !!((s.held ?? 0) & bit), owner = others.find(o => o.held & bit);
+      const more = (o: Claim) => o.feats[k] > v || (o.feats[k] === v && o.seat < seat); // está à minha frente
+      if (have ? v >= least && !(owner && more(owner)) : v < least || others.some(o => (o === owner ? v < Math.max(o.feats[k] + 1, o.feats[k] * TROPHY.ahead) : more(o)))) return;
+      s.held = (s.held ?? 0) ^ bit;
+      this.game.events.push({ kind: 'trophy', id, got: !have, from: owner?.id });
+    });
+  }
+  private sinceContest = 0;
+
   step(dt: number) {
     const s = this.s, g = this.game;
+    if ((this.sinceContest += dt) >= 1) { this.sinceContest = 0; this.contest(); }
     if (s.shield > 0 && (s.shield = Math.max(0, s.shield - dt)) === 0) g.events.push({ kind: 'shieldOver' });
     for (const l of [s.truces, s.asked, s.asks]) for (const k of Object.keys(l)) if ((l[k] -= dt) <= 0) delete l[k];
     s.offers = s.offers.filter(o => (o.left -= dt) > 0);

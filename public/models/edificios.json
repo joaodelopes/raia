@@ -478,5 +478,50 @@
   "i": 81,
   "name": "cavaleiro_m_c",
   "tris": 1630
+ },
+ {
+  "i": 82,
+  "name": "queijaria",
+  "tris": 3794,
+  "smoke": [
+   -0.6,
+   7.441,
+   2.3
+  ]
+ },
+ {
+  "i": 83,
+  "name": "fumeiro",
+  "tris": 3486,
+  "smoke": [
+   0.7,
+   7.2,
+   -1.15
+  ]
+ },
+ {
+  "i": 84,
+  "name": "adega",
+  "tris": 3506
+ },
+ {
+  "i": 85,
+  "name": "fonte",
+  "tris": 2176
+ },
+ {
+  "i": 86,
+  "name": "pelourinho",
+  "tris": 3168
+ },
+ {
+  "i": 87,
+  "name": "cruzeiro",
+  "tris": 1892
+ },
+ {
+  "i": 88,
+  "name": "jardim",
+  "tris": 7742
  }
 ]

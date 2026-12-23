@@ -4,7 +4,7 @@ import { cellOf, keyOf, type Grid } from '../sim/grid';
 
 /**
  * A planta de uma vila em poucas letras, para caber num recado (a sala leva 4 KB por jogador): cada edifício são
- * 6 letras e cada troço direito de rua ou de muralha são 5. Tudo em base 64.
+ * 7 letras (duas para o tipo e o lado, duas para cada coordenada, uma para a obra) e cada troço direito de rua ou de muralha são 5. Tudo em base 64.
  */
 const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const TYPES = Object.keys(BUILDINGS).filter(t => !BUILDINGS[t as BuildingType].stages && !BUILDINGS[t as BuildingType].era && !BUILDINGS[t as BuildingType].charter) as BuildingType[];
@@ -33,7 +33,7 @@ export interface Town { stages: number; rising: number; buildings: Pick<Building
 export function encodeTown(g: Game): string {
   const s = g.s, castle = s.buildings.filter(b => b.type === 'castelo'), up = castle.filter(b => b.built >= 1).length;
   const list = s.buildings.filter(b => b.lot && b.type !== 'camara' && TYPES.includes(b.type)).slice(0, LIMIT.buildings);
-  const body = list.map(b => put(TYPES.indexOf(b.type) * 4 + b.lot![2], 1) + put(b.lot![0] + 2048, 2) + put(b.lot![1] + 2048, 2) + put(work(b), 1)).join('');
+  const body = list.map(b => put(TYPES.indexOf(b.type) * 4 + b.lot![2], 2) + put(b.lot![0] + 2048, 2) + put(b.lot![1] + 2048, 2) + put(work(b), 1)).join('');
   const rising = castle.length > up ? Math.round(castle[castle.length - 1].built * 62) + 1 : 0;
   return [put(up, 1) + put(rising, 1) + body, runs(g.streets), runs(s.walls), runs(s.wallQueue)].join('.');
 }
@@ -54,8 +54,8 @@ export function decodeTown(text: unknown): Town | null {
     return out;
   };
   const head = parts[0], buildings: Town['buildings'] = [];
-  for (let k = 2; k + 6 <= head.length && buildings.length < LIMIT.buildings; k += 6) {
-    const t = at(head, k, 1), i = at(head, k + 1, 2) - 2048, j = at(head, k + 3, 2) - 2048, b = at(head, k + 5, 1), type = TYPES[Math.floor(t / 4)];
+  for (let k = 2; k + 7 <= head.length && buildings.length < LIMIT.buildings; k += 7) {
+    const t = at(head, k, 2), i = at(head, k + 2, 2) - 2048, j = at(head, k + 4, 2) - 2048, b = at(head, k + 6, 1), type = TYPES[Math.floor(t / 4)];
     if (!type || type === 'camara' || Number.isNaN(i + j + b)) continue;
     buildings.push({ type, lot: [i, j, t % 4], built: b > 60 ? 1 : b / 61, level: b > 60 && b < 63 ? 64 - b : undefined });
   }

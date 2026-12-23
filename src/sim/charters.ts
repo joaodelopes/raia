@@ -21,6 +21,14 @@ export interface CharterRules {
   allies?: number;      // homens que acodem a cada incursão, sejamos ou não amigos de Castelo de Vide
   train?: number;       // × pressa dos quartéis
   riders?: boolean;     // qualquer quartel treina cavaleiros
+  // Das benfeitorias (pride.ts):
+  carry?: number;       // × pressa de quem carrega
+  build?: number;       // × pressa das obras
+  bread?: number;       // × pão que a gente come
+  upgrade?: number;     // × preço das melhorias dos edifícios
+  meal?: number;        // × tempo que a merenda dura
+  hire?: number;        // × soldo de um capitão
+  captains?: number;    // capitães a mais
 }
 export interface Charter extends CharterRules { id: string; era: number; path: PathId; year: number }
 
@@ -81,9 +89,11 @@ export class Charters {
     return null;
   }
 
-  sum(key: 'mules' | 'rampart' | 'guns' | 'allies') { return this.mine.reduce((n, c) => n + (c[key] ?? 0), 0); }
-  times(key: 'gain' | 'gift' | 'truce' | 'threat' | 'growth' | 'toll' | 'walls' | 'train') { return this.mine.reduce((n, c) => n * (c[key] ?? 1), 1); }
-  work(type: BuildingType) { return this.mine.reduce((n, c) => n * (c.work?.[type] ?? 1), 1); }
+  /** Tudo o que muda as regras da vila: os privilégios d'el-rei e as benfeitorias que o prestígio trouxe. */
+  private get rules(): CharterRules[] { const { mine } = this, more = this.game.pride?.mine; return more?.length ? [...mine, ...more] : mine; }
+  sum(key: 'mules' | 'rampart' | 'guns' | 'allies' | 'captains') { return this.rules.reduce((n, c) => n + (c[key] ?? 0), 0); }
+  times(key: 'gain' | 'gift' | 'truce' | 'threat' | 'growth' | 'toll' | 'walls' | 'train' | 'carry' | 'build' | 'bread' | 'upgrade' | 'meal' | 'hire') { return this.rules.reduce((n, c) => n * (c[key] ?? 1), 1); }
+  work(type: BuildingType) { return this.rules.reduce((n, c) => n * (c.work?.[type] ?? 1), 1); }
   any(key: 'riders' | 'paid') { return this.mine.some(c => c[key]); }
   /** Defesa que os colonos dão quando se juntam à tropa. */
   get militia() { return this.mine.reduce((n, c) => n + (c.militia ? Math.floor(this.game.s.settlers / c.militia) : 0), 0); }

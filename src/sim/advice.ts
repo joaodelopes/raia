@@ -5,6 +5,7 @@ import { RIVAL } from './rivals';
 import { ERAS } from './eras';
 import { answerTo, mainOf, type Corps } from './corps';
 import { amount } from './havoc';
+import { TREATS } from './meals';
 
 /** O que se pode fazer com um toque para resolver um aviso. */
 export type Fix =
@@ -22,6 +23,10 @@ export type Fix =
   | { kind: 'orders' }
   | { kind: 'bell' }
   | { kind: 'chase' }
+  | { kind: 'pride' }
+  | { kind: 'scores' }
+  | { kind: 'captain' }
+  | { kind: 'meal'; id: number }
   | { kind: 'mend'; /** Só este (sem isto, todos os que se puderem pagar). */ id?: number }
   | { kind: 'drill'; corps: Corps; id?: number };
 export type Vars = { b?: BuildingType; c?: BuildingType; r?: Resource; n?: number; d?: number; p?: string; o?: string; e?: string; /** Tipo de tropa e época (besta_0). */ k?: string };
@@ -34,7 +39,7 @@ const TYPES = Object.keys(BUILDINGS) as BuildingType[];
 /** Quem produz cada recurso. */
 export const maker = (r: Resource) => TYPES.find(t => BUILDINGS[t].outputs?.[r])!;
 
-const full = (g: Game) => g.s.settlers + g.s.soldiers >= g.housing;
+const full = (g: Game) => g.s.settlers + g.ranks >= g.housing;
 
 /** Fazer mais um destes: se faltar material, aponta para quem o produz. */
 function make(g: Game, type: BuildingType, why = 'none', depth = 0): Cause {
@@ -66,7 +71,7 @@ export function stuck(g: Game, b: Building, depth = 0): Cause | null {
   }
   if (b.working || !inputs || depth > 4 || g.plenty(b.type)) return null;
   if (def.recruits) {
-    if (g.s.soldiers >= g.garrison) return { ...make(g, 'quartel'), why: 'garrison' };
+    if (g.ranks >= g.garrison) return { ...make(g, 'quartel'), why: 'garrison' };
     if (g.idle <= 0) return full(g) ? { ...make(g, 'casa'), why: 'noRecruit' } : { why: 'coming', vars: v };
   }
   const r = (Object.keys(inputs) as Resource[]).find(q => g.s.stock[q] < inputs[q]!);
@@ -110,7 +115,7 @@ export function stronger(g: Game): Cause {
   if (g.canPlace('castelo', 0, 0) === null) return { why: 'castle', fix: { kind: 'build', type: 'castelo' } };
   const camp = g.s.buildings.find(b => b.type === 'quartel');
   if (!camp) return { ...make(g, 'quartel'), why: 'barracks' };
-  if (g.s.soldiers < g.garrison) return stuck(g, camp) ?? { why: 'training', fix: { kind: 'look', id: camp.id } };
+  if (g.ranks < g.garrison) return stuck(g, camp) ?? { why: 'training', fix: { kind: 'look', id: camp.id } };
   if (g.allows('baluarte') && g.walls.inner.size && g.guns >= g.count('baluarte', false) * BUILDINGS.baluarte.guns!) { const b = make(g, 'baluarte'); if (b.why === 'none') return { ...b, why: 'bastion' }; }
   const t = make(g, 'torre');
   return t.why === 'none' ? { ...t, why: 'tower' } : t;
@@ -119,7 +124,7 @@ export function stronger(g: Game): Cause {
 /** A vila está cercada: abrir as portas e lutar, ou esperar que desistam. */
 function siege(g: Game): Advice {
   const w = g.war, camp = w.camp!, q = camp.siege!, bread = g.s.stock.pao, left = q.left / (g.trade.allies ? RAIA.siege.helped : 1);
-  const need = Math.ceil((left / 60) * BALANCE.breadPerSettlerPerMinute * (g.s.settlers + g.s.soldiers + g.castile!.away)), title = { n: camp.strength, d: w.sortieForce };
+  const need = Math.ceil((left / 60) * BALANCE.breadPerSettlerPerMinute * (g.s.settlers + g.ranks + g.castile!.away)), title = { n: camp.strength, d: w.sortieForce };
   if (camp.fight || q.sortie) return { id: 'siege', title, bad: true, why: 'sortieNow', fix: { kind: 'raid' } };
   // Com canhões a bater na muralha, esperar só serve se ela durar mais do que eles.
   const falls = w.wallLeft < left;
@@ -176,7 +181,7 @@ export function advise(g: Game): Advice[] {
     out.push({ id: 'weak', title: { n: next.strength, d: Math.floor(war.defence) }, bad: true, ...(peace ? { why: 'truce', vars: { n: g.trade.truceCost }, fix: { kind: 'truce' } as Fix } : stronger(g)) });
   }
   // Já se sabe de que gente é a próxima: se ninguém está a treinar quem lhe faz frente, ainda se vai a tempo.
-  else if (!raid && !march && next.kind !== 'post' && next.seconds < 200 && s.soldiers >= 3 && s.soldiers < g.garrison) {
+  else if (!raid && !march && next.kind !== 'post' && next.seconds < 200 && s.soldiers >= 3 && g.ranks < g.garrison) {
     const k = answerTo(next.mix), camps = s.buildings.filter(b => b.built >= 1 && BUILDINGS[b.type].recruits && b.type !== 'castelo'), camp = camps.find(b => g.drills(b, k));
     if (camp && !camps.some(b => g.drill(b) === k) && g.corps[k] < 0.35 * s.soldiers) out.push({ id: 'counter', title: { k: `${mainOf(next.mix)}_${g.era}` }, bad: false, why: 'counter', vars: { k: `${k}_${g.era}` }, fix: { kind: 'drill', corps: k, id: camp.id } });
   }
@@ -184,6 +189,7 @@ export function advise(g: Game): Advice[] {
   const R = s.rivals, offer = R?.offers[0], peace = R && Object.keys(R.asks)[0];
   if (offer) out.push({ id: 'swap', title: { p: g.rivals!.name(offer.from) }, bad: false, why: 'swap', fix: { kind: 'rivals' } });
   if (peace) out.push({ id: 'peace', title: { p: g.rivals!.name(peace) }, bad: false, why: 'peace', vars: { n: RIVAL.truce / 60 }, fix: { kind: 'rivals' } });
+  if (g.pride.due) out.push({ id: 'boon', bad: false, why: 'boon', fix: { kind: 'pride' } });
   if (g.advanceError() === null) out.push({ id: 'era', title: { e: ERAS[g.era + 1].id }, bad: false, why: 'era', fix: { kind: 'era' } });
   else if (!raid && !out.some(a => a.id === 'weak' || a.id === 'weakPost')) { const dry = powder(g); if (dry) out.push({ id: 'dry', bad: true, ...dry }); }
   const ask = s.trade.ask;
@@ -202,6 +208,13 @@ export function advise(g: Game): Advice[] {
   }
   // Uma casa melhor aloja mais gente no mesmo lote: diz-se uma vez, até se fazer a primeira.
   if (!out.length && s.goal > 1 && !s.buildings.some(b => b.type === 'casa' && (b.level || b.up !== undefined))) { const b = s.buildings.find(q => q.type === 'casa' && g.upgradeError(q) === null); if (b) out.push({ id: 'improve', bad: false, why: 'improve', fix: { kind: 'improve', id: b.id } }); }
+  // Petiscos no armazém e ninguém a merendar: que os ganhe a oficina que mais trabalha.
+  if (!out.length && !s.buildings.some(b => b.meal === 'petisco') && TREATS.some(r => s.stock[r] >= 4)) {
+    const b = s.buildings.filter(q => q.built >= 1 && q.working && g.meals.serves(q) && !TREATS.some(r => BUILDINGS[q.type].outputs![r])).sort((x, y) => (y.level ?? 1) - (x.level ?? 1))[0];
+    if (b) out.push({ id: 'meal', bad: false, why: 'meal', vars: { b: b.type }, fix: { kind: 'meal', id: b.id } });
+  }
+  // Já se pode ter um capitão, e a vila ainda não tem nenhum.
+  if (!out.length && s.goal > 6 && !g.bands.captains.length && g.ranks >= 4 && g.bands.hireError() === null && s.stock.moeda >= g.bands.cost.moeda! + 8) out.push({ id: 'captain', bad: false, why: 'captain', vars: { n: g.bands.cost.moeda }, fix: { kind: 'captain' } });
   if (g.walls.waiting) out.push({ id: 'wallStone', bad: false, ...(supply(g, 'pedra') ?? { why: 'stoneWay' }) });
   else if (g.walls.at.size && !s.wallQueue.length && !g.walls.inner.size) out.push({ id: 'wallOpen', bad: false, why: 'wallOpen', fix: { kind: 'wall' } });
   // Um aviso por problema: não vale a pena dizer duas vezes a mesma solução.

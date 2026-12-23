@@ -227,6 +227,9 @@ export const ANNEXES: Partial<Record<BuildingType, [[string, number, number, num
   lagar: [['telheiro', -5, 9.4, 0], ['armazem', 5, 9.8, 0]],
   polvorista: [['telheiro', -5.2, 10.6, 0], ['armazem', 5, 10.6, 0]],
   fundicao: [['telheiro', -5, 10, 0], ['armazem', 5.2, 10.8, 0]],
+  queijaria: [['telheiro', -4.8, 9.4, 0], ['latada', 4.8, 9.6, 0]],
+  fumeiro: [['telheiro', -5, 9.2, 0], ['armazem', 5, 9.8, 0]],
+  adega: [['armazem', -4.8, 9.8, 0], ['telheiro', 5, 9.4, 0]],
   torre: [['torre_galeria', 0, 0, 0], ['torre_telhado', 0, 0, 0]]
 };
 /** Anexos que assentam no próprio edifício, e não no chão. */

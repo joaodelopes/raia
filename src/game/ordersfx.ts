@@ -3,6 +3,7 @@ import type { Flags } from '../flags';
 import { FIELD } from '../sim/data';
 import type { Vec2 } from '../sim/game';
 import type { Survey } from '../sim/war';
+import { BANNER } from './troops';
 import type { GameView } from './view';
 
 type RGB = [number, number, number];
@@ -31,7 +32,7 @@ function smooth(path: Vec2[], slack = 9): Vec2[] {
  */
 export class OrdersFx {
   private mat: StandardMaterial;
-  private flag: ReturnType<Flags['standard']>; private ghost: ReturnType<Flags['standard']>;
+  private flags: ReturnType<Flags['standard']>[]; private ghost: ReturnType<Flags['standard']>;
   private strips = new Map<string, { mesh: Mesh; key: string }>();
   /** O sítio para onde se está a apontar. */
   private aim: { at: Vec2; color: RGB } | null = null;
@@ -41,7 +42,7 @@ export class OrdersFx {
     const m = this.mat = new StandardMaterial('ordens', scene);
     m.disableLighting = true; m.emissiveColor = Color3.White(); m.specularColor = Color3.Black(); m.backFaceCulling = false; m.zOffset = -8; m.disableDepthWrite = true; m.fogEnabled = false;
     m.transparencyMode = Material.MATERIAL_ALPHABLEND;
-    this.flag = flags.standard(false); this.ghost = flags.standard(false);
+    this.flags = Array.from({ length: 4 }, () => flags.standard(false)); this.ghost = flags.standard(false);
   }
 
   /** A escolher o sítio: por onde vêm (sem nada, acabou a escolha). */
@@ -51,10 +52,12 @@ export class OrdersFx {
 
   /** Em cada frame. `radius`: a distância da câmara, para o estandarte se ver de longe. */
   sync(radius: number) {
-    const { view } = this, o = view.game.s.orders, big = Math.max(1.5, Math.min(6, radius / 75)), at = o?.mode === 'hold' ? o : null, wide = radius < 260 ? 1.1 : radius < 600 ? 2.4 : 5, a = this.aim;
+    const { view } = this, big = Math.max(1.5, Math.min(6, radius / 75)), wide = radius < 260 ? 1.1 : radius < 600 ? 2.4 : 5, a = this.aim;
     const put = (f: ReturnType<Flags['standard']>, p: Vec2 | null) => f(p?.x ?? 0, p ? view.ground(p.x, p.z) : 0, p?.z ?? 0, p ? big : 0);
-    put(this.flag, at); put(this.ghost, a?.at ?? null);
-    this.strip('posto', at && `${at.x},${at.z},${wide}`, () => this.ring(at!, BLUE, wide * 0.8, 0.7));
+    // Onde está à espera a guarnição e cada companhia, com a cor do seu capitão.
+    const { s, bands } = view.game, posts = [{ o: s.orders, color: BLUE }, ...bands.away.map(b => ({ o: b.orders, color: BANNER[b.who ?? 'soltos'] }))].flatMap(q => (q.o?.mode === 'hold' ? [{ at: { x: q.o.x, z: q.o.z }, color: q.color }] : []));
+    this.flags.forEach((f, i) => put(f, posts[i]?.at ?? null)); put(this.ghost, a?.at ?? null);
+    for (let i = 0; i < Math.max(this.flags.length, posts.length); i++) { const p = posts[i]; this.strip(`posto${i}`, p ? `${p.at.x},${p.at.z},${wide},${p.color}` : null, () => this.ring(p.at, p.color, wide * 0.8, 0.7)); }
     this.strip('mira', a && `${a.at.x.toFixed(0)},${a.at.z.toFixed(0)},${a.color},${wide}`, () => this.ring(a!.at, a!.color, wide, 0.95));
     this.strip('caminho', this.route && `${this.route.length},${this.route[0]?.x.toFixed(0)},${wide}`, () => this.dashes(this.route!, wide * 1.3));
   }
@@ -67,7 +70,7 @@ export class OrdersFx {
     if (key === null) return;
     const { pos, col, idx } = make(), mesh = new Mesh(`ordens_${name}`, this.scene), v = new VertexData();
     v.positions = pos; v.colors = col; v.indices = idx; v.normals = pos.map((_, k) => (k % 3 === 1 ? 1 : 0)); v.applyToMesh(mesh);
-    mesh.hasVertexAlpha = true; mesh.material = this.mat; mesh.isPickable = false; mesh.renderingGroupId = name === 'posto' ? 0 : 1;
+    mesh.hasVertexAlpha = true; mesh.material = this.mat; mesh.isPickable = false; mesh.renderingGroupId = name.startsWith('posto') ? 0 : 1;
     this.strips.set(name, { mesh, key });
   }
   private ring(c: Vec2, color: RGB, w: number, alpha: number) {

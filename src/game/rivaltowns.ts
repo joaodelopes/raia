@@ -23,6 +23,9 @@ export class RivalTowns extends Towns {
     return this.mirror(seat, new Game(h, h, { slope: () => 0, inBounds: () => true, castle: (x, z) => castleDistance(home, x, z) < 3 }), home);
   }
 
+  /** A terra de um rival, já escolhida no relevo (o computador precisa dela antes de haver o que mostrar). */
+  settle(seat: number) { return (this.mirrors.get(seat) ?? this.open(seat)).home!; }
+
   /** Refaz uma vila a partir da planta que o dono mandou. */
   private draw(seat: number, m: Mirror, t: Town | null) {
     const g = m.game, town = t ?? { stages: 0, rising: 0, buildings: [], streets: [], walls: [], queue: [] };

@@ -347,7 +347,8 @@ export class GameView {
   }
 
   /** Figuras exageradas ao longe (para se verem) e quase à escala ao perto. */
-  private figScale = FIG_SCALE;
+  /** Tamanho com que se desenha a gente (cresce ao longe, para se ver). */
+  figScale = FIG_SCALE;
 
   private dtFig = 0;
 

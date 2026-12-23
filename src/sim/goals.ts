@@ -11,16 +11,17 @@ export type Task =
   | { kind: 'stock'; res: Resource; n: number }
   | { kind: 'post'; id: string; n: number }
   | { kind: 'corps'; corps: Corps; n: number }
-  | { kind: 'settlers' | 'soldiers' | 'raids' | 'walled' | 'trips' | 'friend' | 'helped' | 'posts' | 'villages' | 'era' | 'guns' | 'sieges' | 'lines' | 'charter'; n: number };
+  | { kind: 'settlers' | 'soldiers' | 'raids' | 'walled' | 'trips' | 'friend' | 'helped' | 'posts' | 'villages' | 'era' | 'guns' | 'sieges' | 'lines' | 'charter' | 'fed' | 'boons' | 'captains'; n: number };
 
 /** Uma maneira de chegar ao fim: pelas armas, pela moeda ou pela palavra. */
 export interface Path { id: PathId; tasks: Task[] }
 /**
  * `paths`: além das tarefas, basta cumprir um destes caminhos. `solo`: só a sós com Castela, não na sala.
  * `charter`: só nas partidas com privilégios. `via`: as tarefas são as do caminho que se escolheu nessa época.
+ * `since`: apareceu nesta versão do jogo (quem tem um jogo gravado de antes não volta atrás por causa dele).
  * `finale`: enquanto for o objetivo em curso, vem o grande cerco com que o capítulo acaba (Ground.finale).
  */
-export interface Goal { id: string; tasks: Task[]; paths?: Path[]; reward?: Partial<Stock>; solo?: boolean; finale?: boolean; charter?: boolean; via?: { era: number; tasks: Record<PathId, Task[]> } }
+export interface Goal { id: string; tasks: Task[]; paths?: Path[]; reward?: Partial<Stock>; solo?: boolean; finale?: boolean; charter?: boolean; since?: number; via?: { era: number; tasks: Record<PathId, Task[]> } }
 
 const toEra = (n: number): Task[] => [...ERAS[n].need, { kind: 'era', n }];
 
@@ -39,8 +40,11 @@ export const GOALS: Goal[] = [
     guerra: [{ kind: 'build', type: 'comenda', n: 1 }, { kind: 'corps', corps: 'cavalo', n: 2 }],
     diplomacia: [{ kind: 'build', type: 'paco', n: 1 }, { kind: 'friend', n: 35 }]
   } } },
+  { id: 'merenda', since: 9, tasks: [{ kind: 'fed', n: 2 }], reward: { queijo: 4, enchidos: 4, vinho: 4 } },
   { id: 'castelo', tasks: [{ kind: 'build', type: 'castelo', n: 3 }], reward: { pedra: 15 } },
+  { id: 'bonita', since: 9, tasks: [{ kind: 'boons', n: 1 }], reward: { madeira: 10 } },
   { id: 'muralhas', tasks: [{ kind: 'walled', n: 6 }], reward: { moeda: 20 } },
+  { id: 'capitao', since: 9, tasks: [{ kind: 'captains', n: 1 }], reward: { armas: 4 } },
   // Século XVI
   { id: 'foral', solo: true, tasks: toEra(1), reward: { madeira: 12 } },
   { id: 'merce', solo: true, charter: true, tasks: [{ kind: 'charter', n: 2 }], reward: { moeda: 8 } },
@@ -63,7 +67,7 @@ export const GOALS: Goal[] = [
 ];
 
 /** Os objetivos de Marvão antes de haver privilégios, para se saber onde ia um jogo gravado nessa altura. */
-export const GOALS_V7 = GOALS.filter(g => !g.charter).map(g => g.id);
+export const GOALS_V7 = GOALS.filter(g => !g.charter && !g.since).map(g => g.id);
 /** Os objetivos à medida dos privilégios escolhidos (`path`: o caminho que se seguiu em cada época). */
 export const follow = (list: Goal[], path: (era: number) => PathId | undefined): Goal[] =>
   list.map(g => { const p = g.via && path(g.via.era); return p ? { ...g, id: `${g.id}_${p}`, tasks: g.via!.tasks[p] } : g; });
@@ -71,10 +75,11 @@ export const follow = (list: Goal[], path: (era: number) => PathId | undefined):
 /** Quanto já se fez de uma tarefa (sem passar do pedido). */
 export function taskProgress(t: Task, g: Game): number {
   const v = t.kind === 'build' ? g.count(t.type) : t.kind === 'stock' ? Math.floor(g.s.stock[t.res])
-    : t.kind === 'settlers' ? g.s.settlers : t.kind === 'walled' ? g.walls.sheltered : t.kind === 'soldiers' ? g.s.soldiers + (g.castile?.away ?? 0)
+    : t.kind === 'settlers' ? g.s.settlers : t.kind === 'walled' ? g.walls.sheltered : t.kind === 'soldiers' ? g.ranks + (g.castile?.away ?? 0)
     : t.kind === 'posts' ? g.castile?.held('nossa').length ?? 0 : t.kind === 'villages' ? g.castile?.conquered.length ?? 0
     : t.kind === 'post' ? Number(g.castile?.held('nossa').some(p => p.id === t.id) ?? false)
     : t.kind === 'charter' ? g.charters.mine.length : t.kind === 'corps' ? g.enlisted(t.corps)
+    : t.kind === 'fed' ? g.s.buildings.filter(b => b.fed).length : t.kind === 'boons' ? g.pride.mine.length : t.kind === 'captains' ? g.bands.captains.length
     : t.kind === 'era' ? g.era : t.kind === 'guns' ? g.guns : t.kind === 'sieges' ? g.castile?.s.held ?? 0 : t.kind === 'lines' ? Number(!!g.s.last?.won)
     : t.kind === 'trips' ? g.s.trade.done : t.kind === 'friend' ? Math.floor(g.s.trade.friend) : t.kind === 'helped' ? g.s.trade.helped : g.s.raidsSurvived;
   return Math.min(t.n, v);

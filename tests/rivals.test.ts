@@ -322,5 +322,5 @@ it('oito jogadores jogam uma partida inteira', () => {
   expect(SCORE_CAP.vila + SCORE_CAP.armas).toBeLessThan(RIVAL.points);
   // Na sala não há a vitória a solo, nem as atalaias de Castela, nem as épocas.
   expect(all[0].g.goals).toEqual(GOALS.filter(q => !q.solo));
-  expect(all[0].g.goals.at(-1)!.id).toBe('muralhas');
+  expect(all[0].g.goals.at(-1)!.id).toBe('capitao');
 }, 240000);

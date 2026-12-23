@@ -57,7 +57,7 @@ export const HAPPENINGS: Happening[] = [
   // Todo o ano
   { id: 'contrabando', choices: [{ stock: { moeda: 5 } }, { needs: { men: 2 }, stock: { armas: 3 }, friend: 4 }, { stock: { moeda: 12 }, clock: -60, then: 'fiscal' }] },
   { id: 'fiscal', chained: true, choices: [{ cost: { moeda: 8 } }, { luck: { p: 0.5, good: {}, bad: { stock: { moeda: -14 }, friend: -5 } } }, { friend: -6 }] },
-  { id: 'familias', when: g => g.housing - g.s.settlers - g.s.soldiers >= 3, choices: [{ cost: { pao: 6 }, settlers: 3, clock: -45, then: 'gratidao' }, { cost: { pao: 3 }, friend: 4 }, { friend: -4 }] },
+  { id: 'familias', when: g => g.housing - g.s.settlers - g.ranks >= 3, choices: [{ cost: { pao: 6 }, settlers: 3, clock: -45, then: 'gratidao' }, { cost: { pao: 3 }, friend: 4 }, { friend: -4 }] },
   { id: 'gratidao', chained: true, choices: [{ stock: { armas: 5 } }, { stock: { moeda: 10 } }] },
   { id: 'casamento', seasons: [SPRING, SUMMER, AUTUMN], choices: [{ cost: { pao: 8, moeda: 3 }, truce: 150 }, { cost: { pao: 2 }, clock: 60 }, { friend: -3 }] },
   { id: 'almoxarife', when: g => g.s.time > 800, choices: [{ cost: { moeda: 12 }, stock: { armas: 4, pedra: 8 } }, { cost: { pao: 12 }, clock: 75 }, { luck: { p: 0.5, good: {}, bad: { stock: { moeda: -15 } } } }] },

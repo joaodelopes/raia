@@ -9,26 +9,29 @@ export interface Player {
   land: string;
   here: boolean; playing: boolean;
   points: number; people: number; soldiers: number; defence: number; shield: number; fighting: boolean;
+  /** O que tem de cada coisa que dá troféu, os troféus que são dela, e há quanto tempo está com os pontos da vitória (instante da partida, 0 = não está). */
+  feats: number[]; held: number; top: number;
   town: string;
   /** Quando deu sinal pela última vez (relógio local, ms). */
   seen: number;
 }
 export interface Finish { id: string; name: string; seat: number; points: number; at: number; time: boolean }
 /** O que a minha vila mostra aos outros. */
-export interface Show { points: number; people: number; soldiers: number; defence: number; shield: number; fighting: boolean; town: string }
+export interface Show { feats: number[]; held: number; points: number; people: number; soldiers: number; defence: number; shield: number; fighting: boolean; town: string }
 /** O que fica gravado para se poder voltar à mesma partida depois de fechar a página. */
 export interface Ticket {
   match: string; minutes: number; elapsed: number; at: number; seat: number; claim: number; seq: number;
-  out: [number, string, Msg][]; acks: Record<string, number>; fin: Finish | null;
+  out: [number, string, Msg][]; acks: Record<string, number>; fin: Finish | null; top?: number;
 }
 
 interface Wire {
   id: string; b: number; n: string; l: string; s: number; c: number; ok: number; st: number; m: string; d: number; e: number;
-  p: number; g: number; a: number; df: number; sh: number; u: number; t: string; r: number;
+  p: number; g: number; a: number; df: number; sh: number; u: number; t: string; r: number; k: number[]; tr: number; h: number;
   ak: Record<string, number>; o: [number, string, Msg][]; f: Finish | null;
 }
 
-const VERSION = 1;
+/** Muda sempre que o que se mostra deixa de se perceber nas versões antigas: quem tem outra não se vê. */
+const VERSION = 2;
 /** Um lugar fica guardado este tempo (ms) para quem saiu a meio. */
 const KEEP = 10 * 60e3;
 const num = (v: unknown, lo = 0, hi = 1e9) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo);
@@ -49,6 +52,7 @@ function read(d: Readonly<Data>): Wire | null {
   return {
     id: d.id, b: num(d.b, 0, 1e14), n: cleanName(d.n) || '?', l: cleanName(d.l, LAND_MAX), s: Math.floor(num(d.s, -1, SEATS_MAX - 1)), c: num(d.c, 0, 1e14), ok: num(d.ok, 0, 1), st: num(d.st, 0, 1), m: text(d.m, 24), d: num(d.d, 5, 240), e: num(d.e, 0, 1e6),
     p: Math.floor(num(d.p, 0, 999)), g: Math.floor(num(d.g, 0, 9999)), a: Math.floor(num(d.a, 0, 9999)), df: Math.floor(num(d.df, 0, 9999)), sh: num(d.sh, 0, 3600), u: num(d.u, 0, 1), t: text(d.t, 4000), r: num(d.r, 0, 255),
+    k: (Array.isArray(d.k) ? d.k : []).slice(0, 8).map(n => Math.floor(num(n, 0, 99999))), tr: num(d.tr, 0, 255), h: num(d.h, 0, 1e6),
     ak: acks, o: Array.isArray(d.o) ? (d.o.filter(q => Array.isArray(q) && typeof q[0] === 'number' && typeof q[1] === 'string' && q[2] && typeof q[2] === 'object').slice(0, 24) as Wire['o']) : [], f: finish(d.f)
   };
 }
@@ -65,6 +69,8 @@ export class Session {
   land: string;
   match = ''; minutes = 45;
   fin: Finish | null = null;
+  /** Instante em que cheguei aos pontos da vitória (0 = não os tenho). */
+  top = 0;
   /** Aberta noutro separador: esta fica parada. */
   replaced = false;
   /** Outra partida que já está a decorrer (vista da entrada). */
@@ -121,18 +127,18 @@ export class Session {
   enter() { const r = this.running; if (r && this.seat >= 0 && !this.playing) this.begin(r.match, r.minutes, r.elapsed); }
   private begin(match: string, minutes: number, elapsed: number) {
     this.match = match; this.minutes = minutes; this.base = elapsed; this.since = this.now();
-    this.seq = 0; this.out = []; this.acks = {}; this.fin = null; this.running = null; this.sure = 1;
+    this.seq = 0; this.out = []; this.acks = {}; this.fin = null; this.top = 0; this.running = null; this.sure = 1;
     for (const p of [...this.players.values()]) if (!p.here) this.players.delete(p.id);
     this.publish(true);
     this.onStart?.();
   }
 
   /** Bilhete para voltar a esta partida. */
-  ticket(): Ticket { return { match: this.match, minutes: this.minutes, elapsed: this.elapsed, at: this.now(), seat: this.seat, claim: this.claim, seq: this.seq, out: this.out, acks: this.acks, fin: this.fin }; }
+  ticket(): Ticket { return { match: this.match, minutes: this.minutes, elapsed: this.elapsed, at: this.now(), seat: this.seat, claim: this.claim, seq: this.seq, out: this.out, acks: this.acks, fin: this.fin, top: this.top }; }
   /** Volta à partida gravada. O tempo que passou lá fora também conta. */
   resume(t: Ticket) {
     this.match = t.match; this.minutes = t.minutes; this.base = t.elapsed + Math.max(0, this.now() - t.at) / 1000; this.since = this.now();
-    this.seat = t.seat; this.claim = t.claim; this.sure = 1; this.seq = t.seq; this.out = t.out; this.acks = t.acks; this.fin = t.fin; this.running = null;
+    this.seat = t.seat; this.claim = t.claim; this.sure = 1; this.seq = t.seq; this.out = t.out; this.acks = t.acks; this.fin = t.fin; this.top = t.top ?? 0; this.running = null;
     this.publish(true);
     this.onStart?.();
   }
@@ -147,8 +153,19 @@ export class Session {
     this.publish(true);
     return true;
   }
-  /** Cheguei aos pontos: a partida é minha, se ninguém lá chegou antes. */
-  win(points: number) { this.end({ id: this.id, name: this.name, seat: this.seat, points, at: Math.floor(this.elapsed), time: false }); }
+  /** Tenho estes pontos: a partida é minha quando aguentar `hold` segundos com os `goal`. Quem os perde começa outra vez a contar. */
+  reach(points: number, goal: number, hold: number) {
+    if (this.fin) return;
+    const top = points < goal ? 0 : this.top || Math.max(1, Math.floor(this.elapsed));
+    if (top !== this.top) { this.top = top; this.publish(true); }
+    if (top && this.elapsed - top >= hold) this.win(points);
+  }
+  /** Quem está mais perto de ganhar por já ter os pontos, e desde quando. */
+  get leader(): { id: string; name: string; seat: number; top: number; me: boolean } | null {
+    const l = [{ id: this.id, name: this.name, seat: this.seat, top: this.top, me: true }, ...[...this.players.values()].filter(p => p.playing && p.here && p.seat >= 0).map(p => ({ id: p.id, name: p.name, seat: p.seat, top: p.top, me: false }))].filter(p => p.top > 0);
+    return l.length ? l.reduce((a, b) => (b.top < a.top ? b : a)) : null;
+  }
+  private win(points: number) { this.end({ id: this.id, name: this.name, seat: this.seat, points, at: Math.floor(this.elapsed), time: false }); }
   private end(f: Finish) {
     const a = this.fin;
     // Todos ficam com o mesmo vencedor: o que acabou primeiro e, no mesmo segundo, o que tem mais pontos.
@@ -192,7 +209,7 @@ export class Session {
       const playing = !!w.st && !done && (!this.playing || w.m === this.match);
       if (!done) kept |= w.r;
       const old = this.players.get(id);
-      const p: Player = { id, name: w.n, land: w.l, seat: done ? -1 : w.s, here: true, playing, points: w.p, people: w.g, soldiers: w.a, defence: w.df, shield: w.sh, fighting: !!w.u, town: w.t || (old?.town ?? ''), seen: now };
+      const p: Player = { id, name: w.n, land: w.l, seat: done ? -1 : w.s, here: true, playing, points: w.p, people: w.g, soldiers: w.a, defence: w.df, shield: w.sh, fighting: !!w.u, feats: w.k, held: w.tr, top: w.h, town: w.t || (old?.town ?? ''), seen: now };
       if (old) Object.assign(old, p); else this.players.set(id, p);
       // Dois no mesmo lugar: fica quem já joga, depois quem já o tinha, depois quem chegou primeiro.
       if (this.seat >= 0 && w.s === this.seat && !done && !(this.playing && w.st && w.m !== this.match)) {
@@ -224,7 +241,7 @@ export class Session {
     const s = this.playing ? this.show?.() : undefined, away = [...this.players.values()].reduce((n, p) => n | (!p.here && p.playing && p.seat >= 0 ? 1 << p.seat : 0), 0);
     const w: Data = {
       v: VERSION, id: this.id, b: this.boot, n: this.name, l: this.land, s: this.seat, c: this.claim, ok: this.sure, st: this.playing ? 1 : 0, m: this.match, d: this.minutes, e: Math.floor(this.elapsed / 2) * 2,
-      p: s?.points ?? 0, g: s?.people ?? 0, a: s?.soldiers ?? 0, df: s?.defence ?? 0, sh: Math.ceil((s?.shield ?? 0) / 5) * 5, u: s?.fighting ? 1 : 0, r: away, ak: this.acks, o: this.out, f: this.fin, t: s?.town ?? ''
+      p: s?.points ?? 0, g: s?.people ?? 0, a: s?.soldiers ?? 0, df: s?.defence ?? 0, sh: Math.ceil((s?.shield ?? 0) / 5) * 5, u: s?.fighting ? 1 : 0, r: away, ak: this.acks, o: this.out, f: this.fin, t: s?.town ?? '', k: s?.feats ?? [], tr: s?.held ?? 0, h: this.top
     };
     // A sala leva 4 KB por jogador: se a planta não couber, os outros ficam com a última que viram.
     if (JSON.stringify(w).length > 3900) delete w.t;

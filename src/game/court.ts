@@ -1,6 +1,6 @@
 import type { BuildingType } from '../sim/data';
 import { BUILDINGS } from '../sim/data';
-import { CHARTERS, PATH_BUILDING, type Charter } from '../sim/charters';
+import { CHARTERS, PATH_BUILDING, type Charter, type CharterRules } from '../sim/charters';
 import type { Game } from '../sim/game';
 import { getLang, t, tk } from '../i18n';
 import { button, el, icon } from './dom';
@@ -13,8 +13,8 @@ const PATH_ICON = { comercio: RES_ICON.moeda, guerra: UI.swords, diplomacia: UI.
 const pct = (k: number) => `${k > 1 ? '+' : '−'}${Math.round(Math.abs(k - 1) * 100)}%`;
 const times = (k: number) => `×${k.toLocaleString(getLang())}`;
 
-/** O que um privilégio dá, em etiquetas: saem das regras, por isso batem sempre certo com o jogo. */
-export function perks(c: Charter): HTMLElement[] {
+/** O que um privilégio (ou uma benfeitoria) dá, em etiquetas: saem das regras, por isso batem sempre certo com o jogo. */
+export function perks(c: CharterRules & { friend?: number }): HTMLElement[] {
   const out: HTMLElement[] = [], add = (svg: string, text: string) => out.push(chip(svg, text, true));
   if (c.mules) add(UI.again, t('kx_mules'));
   if (c.gain) add(RES_ICON.moeda, t('kx_gain', { n: pct(c.gain) }));
@@ -33,6 +33,13 @@ export function perks(c: Charter): HTMLElement[] {
   if (c.threat) add(UI.swords, t('sx_threat', { n: pct(c.threat) }));
   if (c.growth) add(UI.people, t('sx_growth', { n: pct(1 / c.growth) }));
   if (c.allies) add(RES_ICON.soldado, t('kx_allies', { n: c.allies }));
+  if (c.carry) add(UI.people, t('kx_carry', { n: pct(c.carry) }));
+  if (c.build) add(UI.hammer, t('kx_build', { n: pct(c.build) }));
+  if (c.bread) add(RES_ICON.pao, t('kx_bread', { n: pct(c.bread) }));
+  if (c.upgrade) add(UI.up, t('kx_upgrade', { n: pct(c.upgrade) }));
+  if (c.meal) add(UI.meal, t('kx_meal', { n: pct(c.meal) }));
+  if (c.hire) add(UI.helm, t('kx_hire'));
+  if (c.captains) add(UI.helm, t('kx_captains'));
   return out;
 }
 

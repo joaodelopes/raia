@@ -54,6 +54,10 @@ export function playthrough(g: Game, path: PathId, limit: number): { log: string
     if (path !== 'guerra' && !drill) for (const b of g.s.buildings) if (b.type === 'quartel') b.paused = g.s.soldiers >= 8;
     if (path !== 'guerra' && goal.paths && g.s.stock.moeda > 120) T.makeTruce();
     if (open('era')) g.advance();
+    // As novidades: merenda para as oficinas, uma benfeitoria sempre que o prestígio a traz, e um capitão.
+    if (open('fed')) for (const b of g.s.buildings.filter(q => q.working && g.meals.serves(q)).slice(0, 3)) g.meals.set(b.id, 'pao');
+    if (g.pride.due) g.pride.choose(g.pride.options[0].id);
+    if (open('captains')) g.bands.hire(g.bands.free[0].id);
     // Sem moeda não há soldados: quem fica sem ela tira cortiça e põe um mercado a vendê-la.
     if (drill && g.s.stock.moeda < (open('corps') ? 5 : 2)) for (const type of ['corticeiro', 'mercado'] as const) if (!g.count(type, false)) put(type);
     // Uma vila de Castela: primeiro a atalaia de fora desse caminho, depois a tropa com os canhões.
@@ -86,6 +90,7 @@ export function playthrough(g: Game, path: PathId, limit: number): { log: string
       else if (lack === 'pedra' && g.count('pedreira') < 3 && g.idle > 0) put('pedreira');
       else if (lack === 'madeira' && g.count('lenhador') < 2 && g.idle > 0) put('lenhador');
       else if (lack === 'moeda' && !g.count('mercado')) put(g.count('corticeiro') ? 'mercado' : 'corticeiro');
+    } else if (open('boons') && !g.pride.due) { const type = (['fonte', 'pelourinho', 'cruzeiro', 'jardim'] as const).find(q => g.pride.next(q) > 1 && g.affordable(BUILDINGS[q].cost)); if (type) put(type); else if (!g.count('mercado')) put(g.count('corticeiro') ? 'mercado' : 'corticeiro');
     } else if ((open('guns') || open('villages')) && !g.count('fundicao', false)) { if (!put('fundicao') && g.s.stock.madeira < 6 && g.count('lenhador') < 3) put('lenhador'); } else if (open('walled')) {
       if (g.walls.at.size) continue;
       const l = g.s.buildings.filter(b => b.lot).map(b => b.lot!), I = l.map(q => q[0]), J = l.map(q => q[1]);

@@ -21,6 +21,7 @@ const SHAPES: Record<string, Shape> = {
   padaria: { cx: -2.4, cz: 0.4, flare: 0.034, from: 3.7, grow: 1.35 },
   armeiro: { cx: 1.4, cz: 0.8, flare: 0.034, from: 3.8, grow: 1.35 },
   quartel: { cx: 0, cz: 2.2, flare: 0.024, from: 6.3, grow: 1.35 },
+  queijaria: { cx: -2.6, cz: 1.4, flare: 0.034, from: 3.6, grow: 1.35 }, fumeiro: { cx: 2.6, cz: 1.6, flare: 0.034, from: 3.5, grow: 1.35 }, adega: { cx: -2.4, cz: 2.3, flare: 0.03, from: 4.2, grow: 1.35 },
   igreja: { flare: 0.006, from: 12, grow: 1.1 },
   moinho: { flare: 0.012, from: 10, grow: 1.45 },
   lagar: { cx: -3.2, cz: 1.6, flare: 0.034, from: 3.6, grow: 1.35 },

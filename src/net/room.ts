@@ -1,7 +1,7 @@
 import type { Game } from '../sim/game';
 import type { Resource, Stock } from '../sim/data';
 import { RIVAL, Rivals, type RivalInfo } from '../sim/rivals';
-import { scoreOf } from '../sim/score';
+import { TROPHIES, feats, scoreOf } from '../sim/score';
 import type { Session } from './session';
 import { encodeTown } from './snapshot';
 
@@ -16,7 +16,8 @@ export function join(game: Game, session: Session, seats: P[], fresh: boolean): 
     return p && p.playing && p.seat >= 0 ? { id, seat: p.seat, name: p.name, here: p.here, shield: p.here ? p.shield : 1, x: seats[p.seat].x, z: seats[p.seat].z } : undefined;
   };
   const late = session.elapsed;
-  const R = new Rivals(game, { rival, send: (to, m) => session.send(to, m) }, Math.max(RIVAL.shield, RIVAL.peace - late));
+  const claims = () => [...session.players.values()].filter(p => p.playing && p.here && p.seat >= 0).map(({ id, seat, feats: f, held }) => ({ id, seat, feats: TROPHIES.map((_, k) => f[k] ?? 0), held }));
+  const R = new Rivals(game, { rival, claims, seat: session.seat, send: (to, m) => session.send(to, m) }, Math.max(RIVAL.shield, RIVAL.peace - late));
   game.rivals = R;
   if (fresh && late > 60) for (const r of Object.keys(LATE) as Resource[]) game.s.stock[r] += Math.round(LATE[r]! * Math.min(20, late / 60));
   session.onMessage = (from, m) => R.receive(from, m);
@@ -25,7 +26,7 @@ export function join(game: Game, session: Session, seats: P[], fresh: boolean): 
     // A planta muda devagar: faz-se de novo só de dois em dois segundos de jogo.
     if (game.s.time - at > 2 || game.s.time < at) { town = encodeTown(game); at = game.s.time; }
     const s = game.s;
-    return { points: scoreOf(game).total, people: s.settlers + s.soldiers + R.marching, soldiers: s.soldiers, defence: Math.floor(game.war.guard), shield: R.s.shield, fighting: s.raids.some(r => r.fight), town };
+    return { points: scoreOf(game).total, people: s.settlers + game.ranks + R.marching, soldiers: s.soldiers, defence: Math.floor(game.war.guard), shield: R.s.shield, fighting: s.raids.some(r => r.fight), feats: feats(game), held: R.s.held ?? 0, town };
   };
   return R;
 }

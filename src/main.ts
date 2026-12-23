@@ -144,7 +144,7 @@ async function main() {
     }
   });
 
-  const back = choice.room ? 'sala' : chapter ? `cap:${chapter.id}` as const : 'solo';
+  const back = choice.room?.table ? 'mesa' : choice.room ? 'sala' : chapter ? `cap:${chapter.id}` as const : 'solo';
   const hud = startGame(scene, rig, terrain, mine, towns.slice(1), look, roads, veg, fort, {
     quality: auto ? 'auto' : quality, high,
     setQuality(q) { store.set('raia.q', q); store.remove('raia.leve'); again(back); },
@@ -165,7 +165,7 @@ async function main() {
   (window as unknown as { raia: unknown }).raia = { skins, kit: { MeshBuilder, StandardMaterial, Color3, Plane }, engine, scene, cam, rig, terrain, veg, towns, roads };
 
   // Na sala não se descarrega o jogo inteiro para jogar sem rede, nem se muda de versão a meio de uma partida.
-  if (!choice.room) registerSW({ immediate: true, onOfflineReady() { const el = $('offline'); el.hidden = false; setTimeout(() => (el.hidden = true), 4000); } });
+  if (!choice.room || choice.room.table) registerSW({ immediate: true, onOfflineReady() { const el = $('offline'); el.hidden = false; setTimeout(() => (el.hidden = true), 4000); } });
 }
 
 /** Mede as imagens por segundo de 3 em 3 segundos e tira ou devolve nitidez. `giveUp` chama-se se nem assim chegar, até dizer que tratou do caso. */

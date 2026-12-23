@@ -1,6 +1,6 @@
 // Dados do jogo: recursos e edifícios da fatia de Marvão. Tudo o que é "afinação" vive aqui.
 
-export const RESOURCES = ['madeira', 'pedra', 'cereal', 'farinha', 'pao', 'cortica', 'azeite', 'moeda', 'armas', 'polvora', 'canhao'] as const;
+export const RESOURCES = ['madeira', 'pedra', 'cereal', 'farinha', 'pao', 'queijo', 'enchidos', 'vinho', 'cortica', 'azeite', 'moeda', 'armas', 'polvora', 'canhao'] as const;
 export type Resource = typeof RESOURCES[number];
 export type Stock = Record<Resource, number>;
 
@@ -8,7 +8,9 @@ export type BuildingType =
   | 'camara' | 'castelo' | 'igreja' | 'casa' | 'lenhador' | 'pedreira' | 'quinta' | 'moinho' | 'padaria'
   | 'corticeiro' | 'mercado' | 'armeiro' | 'quartel' | 'torre'
   | 'lagar' | 'misericordia' | 'polvorista' | 'fundicao' | 'baluarte'
-  | 'estalagem' | 'comenda' | 'paco';
+  | 'estalagem' | 'comenda' | 'paco'
+  | 'queijaria' | 'fumeiro' | 'adega'
+  | 'fonte' | 'pelourinho' | 'cruzeiro' | 'jardim';
 
 export interface BuildingDef {
   cost: Partial<Stock>;
@@ -33,6 +35,7 @@ export interface BuildingDef {
   charter?: 'comercio' | 'guerra' | 'diplomacia'; // só depois de um privilégio deste caminho
   heals?: number;               // parte das baixas que sobra quando há onde tratar os feridos
   guns?: number;                // canhões que leva (baluarte); não precisa de rua: encosta-se à muralha por fora
+  beauty?: number;              // prestígio que dá à vila (o segundo igual já só dá metade)
 }
 
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
@@ -48,12 +51,12 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   armeiro:    { cost: { madeira: 3, pedra: 3 }, buildTime: 30, workers: 1, inputs: { madeira: 2 }, outputs: { armas: 1 }, cycle: 20, footprint: 8, lot: [3, 3, -0.2, 4.6], buildable: true },
   quartel:    { cost: { madeira: 5, pedra: 6 }, buildTime: 40, workers: 0, inputs: { pao: 1, armas: 1, moeda: 2 }, cycle: 15, recruits: 8, footprint: 12, lot: [5, 3, 5, 2.7], buildable: true },
   torre:      { cost: { madeira: 2, pedra: 6 }, buildTime: 35, workers: 1, territory: 320, defence: 2, footprint: 6, lot: [3, 3, 0.7, 4], buildable: true },
-  igreja:     { cost: { madeira: 6, pedra: 10, moeda: 10 }, buildTime: 60, workers: 0, growth: 0.6, footprint: 15, lot: [5, 5, 0.1, 0.6], turn: 1, buildable: true },
+  igreja:     { cost: { madeira: 6, pedra: 10, moeda: 10 }, buildTime: 60, workers: 0, growth: 0.6, beauty: 5, footprint: 15, lot: [5, 5, 0.1, 0.6], turn: 1, buildable: true },
   // Torre de menagem: vê-se longe, alarga o território; cerca: abriga mais tropa; torres e cisterna: água para mais gente.
   castelo:    { cost: { madeira: 6, pedra: 14 }, buildTime: 50, workers: 0, defence: 4, footprint: 40, stages: 3, perks: [{ territory: 850 }, { recruits: 6 }, { housing: 10 }], buildable: true },
   // Século XVI
   lagar:        { cost: { madeira: 4, pedra: 4 }, buildTime: 30, workers: 1, outputs: { azeite: 1 }, cycle: 15, footprint: 9, lot: [3, 3, 0.3, 2.4], era: 1, buildable: true },
-  misericordia: { cost: { madeira: 6, pedra: 10, moeda: 12 }, buildTime: 50, workers: 0, heals: 0.5, footprint: 12, lot: [5, 3, -1.1, 3.6], era: 1, buildable: true },
+  misericordia: { cost: { madeira: 6, pedra: 10, moeda: 12 }, buildTime: 50, workers: 0, heals: 0.5, beauty: 3, footprint: 12, lot: [5, 3, -1.1, 3.6], era: 1, buildable: true },
   polvorista:   { cost: { madeira: 4, pedra: 6, moeda: 6 }, buildTime: 35, workers: 1, inputs: { madeira: 1, moeda: 1 }, outputs: { polvora: 2 }, cycle: 20, footprint: 8, lot: [3, 3, 0.1, 3.3], era: 1, buildable: true },
   // Século XVII
   fundicao:     { cost: { madeira: 6, pedra: 10, moeda: 12 }, buildTime: 45, workers: 1, inputs: { madeira: 3, pedra: 2, moeda: 4 }, outputs: { canhao: 1 }, cycle: 45, footprint: 10, lot: [3, 3, 0.4, 3.7], era: 2, buildable: true },
@@ -61,7 +64,16 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   // Dos privilégios: um por cada caminho. A estalagem põe mais uma récua na estrada, a comenda treina cavaleiros, e do paço cuida-se da amizade.
   estalagem:    { cost: { madeira: 6, pedra: 5 }, buildTime: 35, workers: 1, inputs: { pao: 1 }, outputs: { moeda: 2 }, cycle: 24, footprint: 11, lot: [5, 3, 0.7, 3.6], charter: 'comercio', buildable: true },
   comenda:      { cost: { madeira: 6, pedra: 12 }, buildTime: 45, workers: 0, inputs: { pao: 1, armas: 1, moeda: 2 }, cycle: 15, recruits: 6, defence: 3, footprint: 13, lot: [5, 3, 5, 5], charter: 'guerra', buildable: true },
-  paco:         { cost: { madeira: 8, pedra: 12, moeda: 8 }, buildTime: 50, workers: 0, housing: 8, growth: 0.85, footprint: 13, lot: [5, 3, 0, 4], charter: 'diplomacia', buildable: true }
+  paco:         { cost: { madeira: 8, pedra: 12, moeda: 8 }, buildTime: 50, workers: 0, housing: 8, growth: 0.85, beauty: 4, footprint: 13, lot: [5, 3, 0, 4], charter: 'diplomacia', buildable: true },
+  // Petiscos: cada um tem a sua estação, e servem para a merenda das oficinas.
+  queijaria:    { cost: { madeira: 4, pedra: 3 }, buildTime: 25, workers: 1, outputs: { queijo: 1 }, cycle: 22, footprint: 9, lot: [3, 3, 0, 1.6], beauty: 2, buildable: true },
+  fumeiro:      { cost: { madeira: 3, pedra: 4 }, buildTime: 25, workers: 1, inputs: { madeira: 1 }, outputs: { enchidos: 2 }, cycle: 38, footprint: 9, lot: [3, 3, 0, 1.2], beauty: 2, buildable: true },
+  adega:        { cost: { madeira: 5, pedra: 4 }, buildTime: 30, workers: 1, outputs: { vinho: 1 }, cycle: 22, footprint: 9, lot: [3, 3, 0, 1.6], beauty: 2, buildable: true },
+  // Enfeites: não trabalham nem alojam ninguém, mas dão gosto de ver.
+  fonte:        { cost: { pedra: 8, moeda: 5 }, buildTime: 25, workers: 0, footprint: 4, lot: [1, 1, 0, 0], beauty: 4, buildable: true },
+  pelourinho:   { cost: { pedra: 6, moeda: 4 }, buildTime: 25, workers: 0, footprint: 4, lot: [1, 1, 0, 0], beauty: 3, buildable: true },
+  cruzeiro:     { cost: { pedra: 5, moeda: 2 }, buildTime: 20, workers: 0, footprint: 4, lot: [1, 1, 0, 0], beauty: 2, buildable: true },
+  jardim:       { cost: { madeira: 5, pedra: 6, moeda: 8 }, buildTime: 35, workers: 0, footprint: 9, lot: [3, 3, 0, 0], beauty: 6, buildable: true }
 };
 
 /** Obras de melhorar um edifício: o que custam, quanto demoram e o que ele passa a ter (o que não vier aqui fica igual). */
@@ -73,7 +85,7 @@ const SHOP: [Upgrade, Upgrade] = [
 /** O segundo e o terceiro nível de cada edifício. */
 export const LEVELS: Partial<Record<BuildingType, [Upgrade, Upgrade]>> = {
   casa: [{ cost: { madeira: 2, pedra: 3 }, seconds: 20, housing: 6 }, { cost: { madeira: 4, pedra: 7, moeda: 4 }, seconds: 35, housing: 9 }],
-  lenhador: SHOP, pedreira: SHOP, quinta: SHOP, moinho: SHOP, padaria: SHOP, corticeiro: SHOP, mercado: SHOP, armeiro: SHOP, lagar: SHOP, polvorista: SHOP, fundicao: SHOP,
+  lenhador: SHOP, pedreira: SHOP, quinta: SHOP, moinho: SHOP, padaria: SHOP, corticeiro: SHOP, mercado: SHOP, armeiro: SHOP, lagar: SHOP, polvorista: SHOP, fundicao: SHOP, queijaria: SHOP, fumeiro: SHOP, adega: SHOP,
   quartel: [{ cost: { madeira: 5, pedra: 8, moeda: 4 }, seconds: 30, recruits: 12, speed: 1.3 }, { cost: { madeira: 8, pedra: 14, moeda: 10 }, seconds: 45, recruits: 16, speed: 1.6 }],
   torre: [{ cost: { madeira: 2, pedra: 7 }, seconds: 30, defence: 3, territory: 370 }, { cost: { madeira: 4, pedra: 12, moeda: 5 }, seconds: 45, defence: 5, territory: 420 }]
 };
@@ -118,7 +130,7 @@ export const BALANCE = {
 export const COURT = { seconds: 40, most: 60 };
 
 /** Com isto guardado, quem o faz descansa: assim as armas não comem a madeira toda. */
-export const ENOUGH: Partial<Stock> = { armas: 16, polvora: 40, canhao: 6 };
+export const ENOUGH: Partial<Stock> = { armas: 16, polvora: 40, canhao: 6, queijo: 24, enchidos: 24, vinho: 24 };
 
 /** Pólvora e canhões. */
 export const POWDER = {

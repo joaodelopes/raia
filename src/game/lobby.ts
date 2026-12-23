@@ -1,6 +1,8 @@
 import { clock, landName, applyI18n, getLang, setLang, t, type Key } from '../i18n';
 import { openRoom, type NoRoom } from '../net/channel';
 import { LAND_MAX, Session, cleanName, type Ticket } from '../net/session';
+import { Table, type TableSave } from '../net/table';
+import { LORDS } from '../sim/brain';
 import type { GameState } from '../sim/game';
 import { SEATS, seatLetter } from '../sim/seats';
 import { CHAPTERS, chapterOf, inherited, type ChapterId } from '../sim/chapters';
@@ -12,6 +14,7 @@ import { store } from '../store';
 import type { Terrain } from '../terrain';
 import { RES_ICON, UI } from './icons';
 import { levelRow } from './level-row';
+import { LORD_MEDAL } from './medals';
 import { Relief } from './relief';
 
 const params = new URLSearchParams(location.search);
@@ -24,13 +27,16 @@ const me = (() => {
 const own = (key: string) => (params.has('eu') ? `${key}.${me}` : key);
 export const ROOM_KEY = own('raia.sala.v1');
 const NAME_KEY = own('raia.nome'), LAND_KEY = own('raia.terra');
-/** Ao recarregar a página de propósito, salta-se a abertura: 'solo' e 'cap:<id>' seguem para o jogo, 'sala' volta à partida, 'campanha' abre a escolha de capítulo. */
-export const again = (where: 'solo' | 'sala' | 'campanha' | `cap:${ChapterId}` | null) => { if (where) store.set('raia.volta', where); location.reload(); };
+/** Ao recarregar a página de propósito, salta-se a abertura: 'solo' e 'cap:<id>' seguem para o jogo, 'sala' e 'mesa' voltam à partida (na sala ou contra o computador), 'campanha' abre a escolha de capítulo. */
+export const again = (where: 'solo' | 'sala' | 'campanha' | 'mesa' | `cap:${ChapterId}` | null) => { if (where) store.set('raia.volta', where); location.reload(); };
 export const SOLO_KEYS = ['raia.save.v3', 'raia.save.v2'];
 /** `gap`: segundos de partida que esta vila não viveu (entrou a meio ou esteve fora). */
+/** Partida contra vilas do computador. */
+export const TABLE_KEY = 'raia.mesa.v1';
+export interface TableGame { table: TableSave; gap: number; game: GameState }
 export interface RoomSave { ticket: Ticket; gap: number; game: GameState }
-/** O que se vai jogar: a sós em Marvão, um capítulo da campanha, ou na sala, num dos oito lugares. */
-export interface Choice { seat: number; chapter?: ChapterId; room?: { session: Session; saved?: GameState; gap?: number } }
+/** O que se vai jogar: a sós em Marvão, um capítulo da campanha, ou na sala, num dos oito lugares (com `table`, a sala é só deste aparelho). */
+export interface Choice { seat: number; chapter?: ChapterId; room?: { session: Session; table?: Table; saved?: GameState; gap?: number } }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text?: string) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const button = (cls: string, label: string, svg: string | null, onclick: () => void, note?: string) => {
@@ -56,6 +62,14 @@ function unfinished(): RoomSave | null {
   return null;
 }
 
+/** Partida contra o computador que ficou a meio. */
+function pausedTable(): TableGame | null {
+  try { const s = JSON.parse(store.get(TABLE_KEY) ?? 'null') as TableGame | null; if (s && !s.table.me.fin) return s; } catch { /* gravação estragada */ }
+  return null;
+}
+/** Os sítios dos rivais: os mais perto do meu, para se verem uns aos outros. */
+const nearest = (seat: number) => SEATS.map((q, k) => ({ k, d: Math.hypot(q.x - SEATS[seat].x, q.z - SEATS[seat].z) })).filter(q => q.k !== seat).sort((a, b) => a.d - b.d).map(q => q.k);
+
 /** Ecrã de abertura: jogar a sós ou entrar na sala. O mundo só se constrói depois, no sítio escolhido. */
 export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
   const cap = chapterOf(params.get('cap') ?? '');
@@ -78,6 +92,7 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
       if (back) acts.append(button('primary big', t('roomBack'), UI.again, () => connect(back), t('roomLeft', { t: clock(back.ticket.minutes * 60 - back.ticket.elapsed - (Date.now() - back.ticket.at) / 1000) })));
       acts.append(button(back ? 'ghost big' : 'primary big', solo ? t('soloGo') : t('solo'), UI.flag, () => { clearInterval(beat); session?.close(); go({ seat: 0 }); }, t('soloNote')));
       acts.append(button('ghost big', t('campaign'), UI.crown, () => campaign(), t('campaignNote')));
+      acts.append(button('ghost big', t('mesa'), UI.swords, () => mesa(), t(pausedTable() ? 'mesaBack' : 'mesaNote')));
       acts.append(button('ghost big', t('room'), UI.people, () => connect(), t('roomNote')));
       const lang = el('div', 'seg');
       for (const [l, name] of [['pt', 'Português'], ['en', 'English']] as const) lang.append(button(l === getLang() ? 'on' : '', name, null, () => { setLang(l); applyI18n(); front(); }));
@@ -102,6 +117,22 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
       if (back) { s.resume(back.ticket); go({ seat: back.ticket.seat, room: { session: s, saved: back.game, gap: back.gap } }); return; }
       s.onStart = () => go({ seat: s.seat, room: { session: s } });
       lobby(s);
+    };
+
+    /** Pinta o mapa em relevo e espeta nele os oito lugares e Castelo de Vide. */
+    const pinMap = (map: HTMLElement, pins: HTMLElement[]) => {
+      void terrain.then(T => {
+        const pts = [...SEATS, T.lonLatToWorld(-7.4565, 39.417)], pad = 900;
+        const x0 = Math.min(...pts.map(p => p.x)) - pad, x1 = Math.max(...pts.map(p => p.x)) + pad, z0 = Math.min(...pts.map(p => p.z)) - pad, z1 = Math.max(...pts.map(p => p.z)) + pad;
+        map.style.aspectRatio = `${x1 - x0} / ${z1 - z0}`;
+        map.prepend(new Relief(T, x0, x1, z0, z1, 560).paint().canvas);
+        const put = (e: HTMLElement, p: { x: number; z: number }) => {
+          const x = (100 * (p.x - x0)) / (x1 - x0);
+          e.classList.toggle('west', x < 14); e.classList.toggle('east', x > 86); e.style.left = `${x}%`; e.style.top = `${(100 * (z1 - p.z)) / (z1 - z0)}%`;
+        };
+        pins.forEach((e, k) => put(e, pts[k]));
+        const cv = el('span', 'pin town'); cv.append(el('i'), el('span', '', 'Castelo de Vide')); put(cv, pts[8]); map.append(cv);
+      });
     };
 
     const lobby = (s: Session) => {
@@ -132,18 +163,7 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
       let lost = false;
       const pick = (k: number) => { lost = false; if (s.seat === k) s.sit(-1); else s.sit(k); draw(); };
       s.onSeatLost = () => { lost = true; draw(); };
-      void terrain.then(T => {
-        const pts = [...SEATS, T.lonLatToWorld(-7.4565, 39.417)], pad = 900;
-        const x0 = Math.min(...pts.map(p => p.x)) - pad, x1 = Math.max(...pts.map(p => p.x)) + pad, z0 = Math.min(...pts.map(p => p.z)) - pad, z1 = Math.max(...pts.map(p => p.z)) + pad;
-        map.style.aspectRatio = `${x1 - x0} / ${z1 - z0}`;
-        map.prepend(new Relief(T, x0, x1, z0, z1, 560).paint().canvas);
-        const put = (e: HTMLElement, p: { x: number; z: number }) => {
-          const x = (100 * (p.x - x0)) / (x1 - x0);
-          e.classList.toggle('west', x < 14); e.classList.toggle('east', x > 86); e.style.left = `${x}%`; e.style.top = `${(100 * (z1 - p.z)) / (z1 - z0)}%`;
-        };
-        pins.forEach((e, k) => put(e, pts[k]));
-        const cv = el('span', 'pin town'); cv.append(el('i'), el('span', '', 'Castelo de Vide')); put(cv, pts[8]); map.append(cv);
-      });
+      pinMap(map, pins);
 
       let seen = '';
       const draw = () => {
@@ -172,6 +192,56 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
       };
       draw();
       const timer = window.setInterval(() => { if (!root.isConnected) clearInterval(timer); else draw(); }, 250);
+    };
+
+    const sit = (s: TableGame) => { const table = new Table(s.table.setup, s.table); go({ seat: s.table.setup.seat, room: { session: table.session, table, saved: s.game, gap: s.gap } }); };
+    /** Contra o computador: o meu sítio, os rivais, o tempo e a dificuldade. */
+    const mesa = () => {
+      const old = pausedTable(), last = JSON.parse(store.get('raia.mesa.gosto') ?? 'null') as { seat: number; minutes: number; foes: string[] } | null;
+      let seat = SEATS[last?.seat ?? 0] ? last?.seat ?? 0 : 0, minutes = last?.minutes ?? 45;
+      const foes = new Set((last?.foes ?? ['urraca', 'gil', 'briolanja']).filter(id => LORDS.some(l => l.id === id)));
+      const box = el('div', 'lobby mesa'), map = el('div', 'map'), side = el('div', 'side'), head = el('div', 'head'), hint = el('p', 'hint'), seg = el('div', 'seg'), dur = el('div', 'row'), list = el('div', 'lords');
+      head.append(el('h2', '', t('mesa')), el('small'), button('ghost', t('back'), null, () => front()));
+      const mine = LORDS.map(l => {
+        const b = el('button', 'lord'), face = el('i', 'ic'), text = el('span');
+        face.innerHTML = LORD_MEDAL[l.id]; text.append(el('b', '', t(`ld_${l.id}` as Key)), el('small', '', t(`lx_${l.id}` as Key))); b.append(face, text);
+        b.onclick = () => { if (!foes.delete(l.id)) foes.add(l.id); draw(); };
+        list.append(b);
+        return b;
+      });
+      const durs = [30, 45, 60].map(m => { const b = button('', `${m} min`, null, () => { minutes = m; draw(); }); seg.append(b); return b; });
+      dur.append(el('span', '', t('duration')), seg);
+      const pins = SEATS.map((q, k) => { const b = el('button', 'pin'); b.append(el('i', '', seatLetter(k)), el('span')); b.style.setProperty('--c', q.color); b.onclick = () => { seat = k; draw(); }; map.append(b); return b; });
+      pinMap(map, pins);
+      const start = button('primary big', t('mesaGo'), UI.flag, () => {
+        if (old && !start.dataset.sure) { start.dataset.sure = '1'; start.lastElementChild!.textContent = t('sure'); hint.textContent = t('mesaLeft'); hint.classList.add('bad'); return; }
+        const near = nearest(seat), names = LORDS.filter(l => foes.has(l.id));
+        store.remove(TABLE_KEY); store.set('raia.mesa.gosto', JSON.stringify({ seat, minutes, foes: [...foes] }));
+        const table = new Table({ seat, name: store.get(NAME_KEY) || t('someone'), land: store.get(LAND_KEY) ?? '', minutes, level: level(), foes: names.map((l, k) => ({ lord: l.id, seat: near[k], name: t(`ld_${l.id}` as Key) })) });
+        go({ seat, room: { session: table.session, table } });
+      });
+      const resume = old && button('primary big', t('mesaBack'), UI.again, () => sit(old), t('roomLeft', { t: clock(old.table.me.minutes * 60 - old.table.me.elapsed) }));
+      if (old) start.classList.replace('primary', 'ghost');
+      const rules = el('div', 'rules'), diff = levelRow(level(), v => { setLevel(v); draw(); });
+      rules.append(el('h3', '', t('mesaWho')), list);
+      const how = el('ul', 'hows'); for (const k of ['rr1', 'rr2', 'rr3', 'rr4'] as Key[]) how.append(el('li', '', t(k)));
+      const top = el('div', 'top2'); top.append(head, ...(resume ? [resume] : []));
+      side.append(hint, dur, diff, start, how);
+      box.append(top, map, side, rules);
+      root.replaceChildren(box);
+      const draw = () => {
+        const near = nearest(seat), names = LORDS.filter(l => foes.has(l.id));
+        LORDS.forEach((l, k) => { const at = names.indexOf(l), on = at >= 0; mine[k].classList.toggle('on', on); mine[k].setAttribute('aria-pressed', String(on)); mine[k].style.setProperty('--c', on ? SEATS[near[at]].color : 'transparent'); });
+        SEATS.forEach((_, k) => {
+          const at = near.indexOf(k), who = k === seat ? null : names[at];
+          pins[k].classList.toggle('mine', k === seat); pins[k].classList.toggle('taken', !!who);
+          pins[k].lastElementChild!.textContent = k === seat ? store.get(NAME_KEY) || t('you') : who ? t(`ld_${who.id}` as Key) : '';
+        });
+        durs.forEach((b, k) => b.classList.toggle('on', [30, 45, 60][k] === minutes));
+        diff.querySelector('small')!.textContent = t(`mh_${level()}`);
+        start.disabled = !foes.size; hint.classList.toggle('bad', !foes.size); hint.textContent = t(foes.size ? 'mesaPick' : 'mesaNone');
+      };
+      draw();
     };
 
     /** O mapa da raia com as quatro terras; ao lado, a história da que está escolhida. */
@@ -219,6 +289,7 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
     };
 
     // Vindo da própria sala: volta à partida que ficou a meio ou, se já acabou, à escolha de lugar para outra.
-    if (jump === 'sala') void connect(unfinished() ?? undefined); else if (jump === 'campanha') campaign(); else front();
+    const seated = jump === 'mesa' ? pausedTable() : null;
+    if (seated) sit(seated); else if (jump === 'mesa') mesa(); else if (jump === 'sala') void connect(unfinished() ?? undefined); else if (jump === 'campanha') campaign(); else front();
   });
 }
