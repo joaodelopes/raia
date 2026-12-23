@@ -33,7 +33,8 @@ const SHAPES: Record<string, Shape> = {
   casa_pobre: { flare: 0.036, from: 3, grow: 1.35 }, casa_colmo: { flare: 0.036, from: 2.8, grow: 1.25 },
   solar: { flare: 0.02, from: 6.9, grow: 1.25 }, solar_torre: { cx: -2, flare: 0.012, from: 10.6, grow: 1.35 },
   telheiro: { flare: 0.02, from: 2.5, grow: 1.35 }, armazem: { flare: 0.036, from: 3.3, grow: 1.35 },
-  pombal: { flare: 0.02, from: 3.9, grow: 1.35 }, cavalarica: { flare: 0.02, from: 2.8, grow: 1.3 }
+  pombal: { flare: 0.02, from: 3.9, grow: 1.35 }, cavalarica: { flare: 0.02, from: 2.8, grow: 1.3 },
+  estalagem: { cx: -4.2, cz: 2.3, flare: 0.026, from: 6.2, grow: 1.35 }, comenda: { cx: -6.8, cz: 2, flare: 0.012, from: 11.6, grow: 1.25 }, paco: { cx: -2, flare: 0.014, from: 7.6, grow: 1.25 }
 };
 const FORTS: Record<string, Shape> = {
   pano: { from: 6.8, grow: 1.35 }, porta: { from: 6.8, grow: 1.35 },

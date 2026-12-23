@@ -6,11 +6,12 @@ import * as luta from './textos-luta';
 import * as ordens from './textos-ordens';
 import * as guia from './textos-guia';
 import * as acontecimentos from './textos-acontecimentos';
+import * as privilegios from './textos-privilegios';
 export type Lang = 'pt' | 'en';
 
 const dict = {
   pt: {
-    ...epocas.pt, ...campanha.pt, ...luta.pt, ...ordens.pt, ...guia.pt, ...acontecimentos.pt,
+    ...epocas.pt, ...campanha.pt, ...luta.pt, ...ordens.pt, ...guia.pt, ...acontecimentos.pt, ...privilegios.pt,
     loading: 'A carregar o relevo…',
     quality: 'Qualidade', volFx: 'Sons', volMusic: 'Música', auto: 'Automática', slowGame: 'O jogo está a custar a este aparelho. Na qualidade leve fica mais rápido, sem sombras. A partida continua onde está.', slowGo: 'Passar a leve', slowStay: 'Ficar assim', high: 'Alta', low: 'Baixa',
     trees: 'árvores', offlineReady: 'Pronto para jogar offline',
@@ -32,7 +33,7 @@ const dict = {
     e_territory: 'Fora do território. Uma torre de vigia ou a torre de menagem alargam-no', e_slope: 'A pique demais. Procura os quadrados brancos', e_overlap: 'Em cima de outro edifício. Afasta-te um pouco', e_reserved: 'Sítio guardado para o castelo. Constrói mais abaixo', e_wall: 'Em cima da muralha. As ruas só a passam a direito', e_complete: 'Já está tudo construído', e_busy: 'Espera que a fase em obra acabe', e_cost: 'Faltam materiais', e_bounds: 'Fora do mapa', e_blocked: 'Em cima da estrada real ou do rio. Chega-te para o lado', e_road: 'Em cima de uma rua. Encosta-te a ela', e_noway: 'Não há caminho daqui até à Câmara. Abre uma estrada ou escolhe outro sítio', e_inUse: 'Não dá: deixava um edifício sem caminho para a Câmara', e_fixed: 'Esta rua é de sempre e não se apaga',
     road: 'Estrada', roadMake: 'Fazer', roadErase: 'Apagar', done: 'Pronto', free: 'Grátis', turn: 'Rodar', noRoad: 'Não dá para passar por aqui',
     roadHint: 'Arrasta para desenhar. Com o botão direito moves o mapa', roadHintTouch: 'Arrasta com um dedo; dois movem o mapa', eraseHint: 'Clica ou arrasta por cima de uma estrada',
-    wall: 'Muralha', wallPrice: '1 por 14 m', wallHint: 'Arrasta à volta da vila. Com o botão direito moves o mapa', wallHintTouch: 'Arrasta com um dedo; dois movem o mapa', wallErase: 'Clica ou arrasta por cima da muralha', e_wallRoad: 'A muralha só passa uma rua a direito, longe das esquinas',
+    wall: 'Muralha', wallPrice: '1 por {n} m', wallHint: 'Arrasta à volta da vila. Com o botão direito moves o mapa', wallHintTouch: 'Arrasta com um dedo; dois movem o mapa', wallErase: 'Clica ou arrasta por cima da muralha', e_wallRoad: 'A muralha só passa uma rua a direito, longe das esquinas',
     wallCost: '{m} m de muralha, {n} de pedra. A obra vai gastando a que houver', wallShut: 'Fechada: {n} edifícios protegidos', wallTrace: 'Traçado antigo', wallTraced: 'Traçado de Marvão marcado: {m} m, {n} de pedra', wallDone: 'O traçado antigo já está completo', ev_walled: 'Muralha fechada! Edifícios lá dentro: {n}', walled: 'Edifícios dentro das muralhas',
     st_building: 'Em obra', st_working: 'A trabalhar', st_waiting: 'À espera de matéria-prima', st_noWorker: 'Sem colono livre', st_idle: 'Pronto', st_paused: 'Trabalho parado', st_full: 'Quartel cheio',
     ev_raid: 'Incursão castelhana a caminho! Força: {n}', ev_repelled: 'Incursão repelida! Soldados perdidos: {n}.',
@@ -110,7 +111,7 @@ const dict = {
     win_guerra: 'Marvão está de pé!', win_comercio: 'Marvão, terra de mercadores!', win_diplomacia: 'Marvão, terra de amigos!', winText: 'Em {m} minutos ergueste o castelo e as muralhas, juntaste {c} colonos e repeliste {r} incursões.', keepPlaying: 'Continuar a jogar'
   },
   en: {
-    ...epocas.en, ...campanha.en, ...luta.en, ...ordens.en, ...guia.en, ...acontecimentos.en,
+    ...epocas.en, ...campanha.en, ...luta.en, ...ordens.en, ...guia.en, ...acontecimentos.en, ...privilegios.en,
     loading: 'Loading terrain…',
     quality: 'Quality', volFx: 'Sounds', volMusic: 'Music', auto: 'Automatic', slowGame: 'This device is struggling with the game. Light quality runs faster, without shadows. Your match carries on where it is.', slowGo: 'Switch to light', slowStay: 'Stay like this', high: 'High', low: 'Low',
     trees: 'trees', offlineReady: 'Ready to play offline',
@@ -132,7 +133,7 @@ const dict = {
     e_territory: 'Outside your territory. A watchtower or the castle keep extends it', e_slope: 'Too steep. Look for the white squares', e_overlap: 'On top of another building. Move away a little', e_reserved: 'Kept free for the castle. Build further down', e_wall: 'On top of the wall. Streets only cross it straight', e_complete: 'Already finished', e_busy: 'Wait for the current stage to finish', e_cost: 'Not enough materials', e_bounds: 'Off the map', e_blocked: 'On the royal road or the river. Move to the side', e_road: 'On a street. Build next to it', e_noway: 'No way from here to the town hall. Open a road or pick another spot', e_inUse: 'Not possible: a building would lose its way to the town hall', e_fixed: 'This street was always here and stays',
     road: 'Road', roadMake: 'Build', roadErase: 'Remove', done: 'Done', free: 'Free', turn: 'Rotate', noRoad: 'There is no way through here',
     roadHint: 'Drag to draw. The right button moves the map', roadHintTouch: 'Drag with one finger; two move the map', eraseHint: 'Click or drag over a road',
-    wall: 'Wall', wallPrice: '1 per 14 m', wallHint: 'Drag around the town. The right button moves the map', wallHintTouch: 'Drag with one finger; two move the map', wallErase: 'Click or drag over the wall', e_wallRoad: 'The wall only crosses a street straight, away from corners',
+    wall: 'Wall', wallPrice: '1 per {n} m', wallHint: 'Drag around the town. The right button moves the map', wallHintTouch: 'Drag with one finger; two move the map', wallErase: 'Click or drag over the wall', e_wallRoad: 'The wall only crosses a street straight, away from corners',
     wallCost: '{m} m of wall, {n} stone. Work goes on as stone comes in', wallShut: 'Closed: {n} buildings protected', wallTrace: 'Old line', wallTraced: 'Marvão line marked: {m} m, {n} stone', wallDone: 'The old line is already complete', ev_walled: 'The wall is closed! Buildings inside: {n}', walled: 'Buildings inside the walls',
     st_building: 'Under construction', st_working: 'Working', st_waiting: 'Waiting for materials', st_noWorker: 'No free settler', st_idle: 'Ready', st_paused: 'Work stopped', st_full: 'Barracks full',
     ev_raid: 'Castilian raid incoming! Strength: {n}', ev_repelled: 'Raid repelled! Soldiers lost: {n}.',

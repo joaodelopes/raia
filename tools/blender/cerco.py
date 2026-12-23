@@ -183,6 +183,7 @@ def install(edif):
             box_rot(G, (x, y, z), (s * 1.35, s, s * 0.8), GRANITE if k % 3 == 0 else ROCK, RUBBLE[k % 4], rx=r2.uniform(-0.6, 0.6), ry=r2.uniform(-0.6, 0.6), rz=r2.uniform(0, 3.1))
         return G
 
+    edif.update(horse=horse)
     men = dict(ext=0.06, ray=0.18, float=True, ao_samples=16)
     thing = dict(wobble=0.0, lean=0.0, bevel=0.02, ao_samples=16)
     return [

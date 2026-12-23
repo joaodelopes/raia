@@ -7,7 +7,8 @@ export type Stock = Record<Resource, number>;
 export type BuildingType =
   | 'camara' | 'castelo' | 'igreja' | 'casa' | 'lenhador' | 'pedreira' | 'quinta' | 'moinho' | 'padaria'
   | 'corticeiro' | 'mercado' | 'armeiro' | 'quartel' | 'torre'
-  | 'lagar' | 'misericordia' | 'polvorista' | 'fundicao' | 'baluarte';
+  | 'lagar' | 'misericordia' | 'polvorista' | 'fundicao' | 'baluarte'
+  | 'estalagem' | 'comenda' | 'paco';
 
 export interface BuildingDef {
   cost: Partial<Stock>;
@@ -29,6 +30,7 @@ export interface BuildingDef {
   perks?: Partial<Pick<BuildingDef, 'territory' | 'recruits' | 'housing'>>[]; // o que cada fase traz, além da defesa
   growth?: number;              // multiplica o tempo entre chegadas de colonos (igreja)
   era?: number;                 // só se pode fazer a partir desta época (1 = século XVI, 2 = século XVII)
+  charter?: 'comercio' | 'guerra' | 'diplomacia'; // só depois de um privilégio deste caminho
   heals?: number;               // parte das baixas que sobra quando há onde tratar os feridos
   guns?: number;                // canhões que leva (baluarte); não precisa de rua: encosta-se à muralha por fora
 }
@@ -55,7 +57,11 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   polvorista:   { cost: { madeira: 4, pedra: 6, moeda: 6 }, buildTime: 35, workers: 1, inputs: { madeira: 1, moeda: 1 }, outputs: { polvora: 2 }, cycle: 20, footprint: 8, lot: [3, 3, 0.1, 3.3], era: 1, buildable: true },
   // Século XVII
   fundicao:     { cost: { madeira: 6, pedra: 10, moeda: 12 }, buildTime: 45, workers: 1, inputs: { madeira: 3, pedra: 2, moeda: 4 }, outputs: { canhao: 1 }, cycle: 45, footprint: 10, lot: [3, 3, 0.4, 3.7], era: 2, buildable: true },
-  baluarte:     { cost: { madeira: 3, pedra: 16 }, buildTime: 50, workers: 0, defence: 2, guns: 2, footprint: 18, era: 2, buildable: true }
+  baluarte:     { cost: { madeira: 3, pedra: 16 }, buildTime: 50, workers: 0, defence: 2, guns: 2, footprint: 18, era: 2, buildable: true },
+  // Dos privilégios: um por cada caminho. A estalagem põe mais uma récua na estrada, a comenda treina cavaleiros, e do paço cuida-se da amizade.
+  estalagem:    { cost: { madeira: 6, pedra: 5 }, buildTime: 35, workers: 1, inputs: { pao: 1 }, outputs: { moeda: 2 }, cycle: 24, footprint: 11, lot: [5, 3, 0.7, 3.6], charter: 'comercio', buildable: true },
+  comenda:      { cost: { madeira: 6, pedra: 12 }, buildTime: 45, workers: 0, inputs: { pao: 1, armas: 1, moeda: 2 }, cycle: 15, recruits: 6, defence: 3, footprint: 13, lot: [5, 3, 5, 5], charter: 'guerra', buildable: true },
+  paco:         { cost: { madeira: 8, pedra: 12, moeda: 8 }, buildTime: 50, workers: 0, housing: 8, growth: 0.85, footprint: 13, lot: [5, 3, 0, 4], charter: 'diplomacia', buildable: true }
 };
 
 /** Obras de melhorar um edifício: o que custam, quanto demoram e o que ele passa a ter (o que não vier aqui fica igual). */
@@ -107,6 +113,9 @@ export const BALANCE = {
   soldierSpeed: 7,
   firstRaidGrace: 300              // segundos sem incursões no início
 };
+
+/** Um paço onde receber quem vem de Castelo de Vide: segundos por cada ponto de amizade, e até onde ela sobe sozinha. */
+export const COURT = { seconds: 40, most: 60 };
 
 /** Com isto guardado, quem o faz descansa: assim as armas não comem a madeira toda. */
 export const ENOUGH: Partial<Stock> = { armas: 16, polvora: 40, canhao: 6 };

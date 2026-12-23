@@ -12,11 +12,14 @@ import { Birds, Butterflies } from './birds';
 import { Flags } from '../flags';
 import { SEASONS } from '../sim/seasons';
 import { Door } from './door';
+import { Court } from './court';
+import { AHEAD, arrivals, partsOf } from './arrivals';
 import { seen, showSeason } from '../season-look';
 import { Weather } from './weather';
-import { EVENT_MEDAL, SEASON_MEDAL } from './medals';
-import { Hud, levelName, type HudSettings, type OrderAct, type Tool, reason } from './hud';
+import { CHARTER_MEDAL, EVENT_MEDAL, SEASON_MEDAL } from './medals';
+import { Hud, corpsName, levelName, type HudSettings, type OrderAct, type Tool, reason } from './hud';
 import { stronger, type Fix } from '../sim/advice';
+import { mainOf, type Corps, type Mix } from '../sim/corps';
 import { TRADE } from '../sim/trade';
 import { Sound } from '../audio/sound';
 import { Soundscape } from './soundscape';
@@ -27,6 +30,7 @@ import { castleDistance, wallDistance, type Settlement } from '../settlement';
 import { CELL, keyOf, lotCells, type Cell, type Lot } from '../sim/grid';
 import type { Look } from '../look';
 import type { HouseKit } from '../models';
+import { skins } from '../skins';
 import type { Rivers } from '../rivers';
 import type { Roads } from '../roads';
 import type { Vegetation } from '../vegetation';
@@ -89,7 +93,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     streets: roads.streets,
     raia: room ? undefined : sites, // a sós, há Castela do outro lado…
     eras: room ? undefined : chapter?.eras ?? { from: 0, to: 2 }, // … e o tempo passa da Idade Média ao século XVII
-    level: room ? undefined : chosen(), goals: chapter?.goals, growth: chapter?.growth, season: chapter?.season, happenings: !room, land: chapter?.id ?? 'marvao', finale: chapter?.finale,
+    level: room ? undefined : chosen(), goals: chapter?.goals, growth: chapter?.growth, season: chapter?.season, happenings: !room, charters: !room, land: chapter?.id ?? 'marvao', finale: chapter?.finale,
     // Os capítulos já ganhos ajudam os outros a começar.
     start: chapter && { ...chapter.start, stock: sum(chapter.start?.stock ?? START_STOCK, gift) },
     site: (_type: BuildingType, k: number) => vila.stages[k] ?? vila.hall
@@ -98,6 +102,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   if (!room) try { const raw = store.get(SAVE_KEY) ?? (OLD_KEY && store.get(OLD_KEY)); if (raw) saved = JSON.parse(raw); } catch { /* gravação estragada: começa de novo */ }
   if (ground.raia) namePlaces(ground.raia.villages);
   const game = new Game(vila.hall, raidSpawn, ground, saved), session = room?.session;
+  if (!saved) game.s.salt = Math.floor(Math.random() * 1e6); // de que gente são as incursões muda de partida para partida
   if (!session) game.s.level = chosen(); // quem mudou de dificuldade entre duas sessões joga já com a nova
   const rivals = session && join(game, session, SEATS, !saved);
   const flags = new Flags(scene, look, towns.flatMap(s => s.flags));
@@ -165,6 +170,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     if (kind) zone.show(kind, cam.target.x, cam.target.z, 90 + cam.radius * 0.75);
   };
   const startPlacing = (type: BuildingType) => {
+    void skins.need(partsOf(type, game.era).slice(0, 2));
     stopPlacing();
     hud.select(null);
     placingType = type;
@@ -226,8 +232,8 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
       const T = game.trade, q = T.s.trips.find(o => o.deal === id && !o.ready);
       if (what === 'send') { if (q) T.unload(q.id); else T.send(id!); }
       else if (what === 'repeat') T.s.repeat = T.s.repeat === id ? null : id!;
-      else if (what === 'gift') { if (!T.gift()) hud.toast(t('ev_gift', { n: TRADE.gift.friend }), 'good'); }
-      else if (what === 'help') { if (!T.help()) hud.toast(t('ev_help', { n: TRADE.ask.friend }), 'good'); }
+      else if (what === 'gift') { if (!T.gift()) hud.toast(t('ev_gift', { n: T.giftFriend }), 'good'); }
+      else if (what === 'help') { if (!T.help()) hud.toast(t('ev_help', { n: T.askFriend }), 'good'); }
       else truce();
       save();
     },
@@ -278,6 +284,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
       if (e) hud.toast(tk('ue_' + e), 'bad'); else if (b) sound.play('pousar', b.x, b.z);
       save();
     },
+    onDrill(id, k) { drill(id, k); },
     onOrder: what => order(what),
     onMap: () => hud.toggleMap(),
     onGuide: () => { stopPlacing(); hud.select(null); startGuide(0, true); },
@@ -345,6 +352,12 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     else if (f.kind === 'truce') { truce(); hud.update(); }
     else if (f.kind === 'era') hud.eraSheet();
     else if (f.kind === 'orders') hud.openTroops(true);
+    else if (f.kind === 'drill') {
+      // Muda já o quartel indicado; sem ele, mostra onde se treina este tipo, ou o que falta construir.
+      const camp = f.id === undefined ? game.s.buildings.find(q => BUILDINGS[q.type].cycle && BUILDINGS[q.type].recruits && game.drills(q, f.corps)) ?? game.s.buildings.find(q => q.type === 'quartel') : undefined;
+      if (f.id !== undefined) { drill(f.id, f.corps); hud.update(); }
+      else if (camp) { hud.select(camp.id); rig.flyTo(new Vector3(camp.x, terrain.heightAt(camp.x, camp.z), camp.z), 90); } else hud.suggest(game.charters.has('guerra') ? 'comenda' : 'quartel');
+    }
     else {
       const b = game.s.buildings.find(q => q.id === f.id);
       if (!b) return;
@@ -354,6 +367,8 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
       save(); hud.update();
     }
   };
+  /** Passa a treinar outro tipo de soldado num quartel. */
+  const drill = (id: number, k: Corps) => { game.setDrill(id, k); hud.toast(t('ev_drill', { c: corpsName(k, game.era).toLowerCase() }), 'good'); save(); };
   /** Pausa enquanto uma janela pede atenção; depois volta à velocidade que estava. */
   const setSpeed = (v: number) => { speed = v; hud.setSpeed(v); };
 
@@ -597,16 +612,19 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     if (e.key === 't' || e.key === 'T') { if (posting) stopPlacing(); hud.openTroops(); }
     if (e.key === 'm' || e.key === 'M') hud.toggleMap();
     if (e.key === 'e' || e.key === 'E') door.ask();
+    if (e.key === 'p' || e.key === 'P') court.ask();
     if (e.key === 'f' || e.key === 'F') goSee(alarm.top ?? alarm.hots[0]);
   });
 
   const door = new Door(game, hud, scene, (x, z) => terrain.heightAt(x, z));
-  if (!session) hud.addDoor(door);
+  const court = new Court(game, hud, id => { if (!game.charters.choose(id)) save(); });
+  if (!session) hud.addDoor(door, court);
   // A paisagem segue o calendário. Neva na serra; quanto mais baixa a terra, menos (em Elvas e Campo Maior, chove).
   const weather = new Weather(scene, settings.high), hallY = terrain.heightAt(vila.hall.x, vila.hall.z), cold = Math.max(0.1, Math.min(1, (hallY - 330) / 330));
   seen.low = hallY - 60; seen.high = hallY + 170;
   const showYear = () => { const q = game.season; showSeason(q.index, q.turn, cold); };
   showYear();
+  const most = (m: Mix) => corpsName(mainOf(m), game.era).toLowerCase();
   const name = (type: BuildingType) => tk('b_' + type), post = place, goods = (l: Load[]) => l.map(([r, n]) => `${n} ${tk('r_' + r).toLowerCase()}`).join(', ');
   const scape = new Soundscape(sound, game, view, view.animals, cam);
   /** Muda a época: bandeiras, tropa, e uma janela que conta o que aconteceu (com o relógio parado). */
@@ -618,7 +636,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
         case 'raidIncoming': {
           // Por onde passam, deixam fumo: vê-se ao longe, do lado da raia.
           const r = game.s.raids.find(q => q.id === e.raidId); if (r) battle.burn(r.x, r.z);
-          hud.toast(t('ev_raid', { n: e.strength }), 'bad', hud.remedy('raid')); break;
+          hud.toast(r?.mix ? t('ev_raidAs', { n: e.strength, c: most(r.mix) }) : t('ev_raid', { n: e.strength }), 'bad', hud.remedy('raid')); break;
         }
         case 'raidFight': case 'reliefFight':
           // O painel de batalha já o anuncia; o tempo abranda para se ver, e a primeira luta de todas mostra-se sozinha.
@@ -667,7 +685,9 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
         case 'truceOver': hud.toast(t('ev_truceOver'), 'bad'); break;
         case 'walled': hud.toast(t('ev_walled', { n: e.n }), 'gold'); break;
         case 'built': if (!guide) hud.toast(t('ev_built', { b: name(e.type) }), 'good'); break;
-        case 'recruited': hud.toast(t('ev_recruit', { n: e.soldiers })); break;
+        case 'recruited': hud.toast(t('ev_recruitAs', { c: corpsName(e.corps, game.era, true), n: e.soldiers })); break;
+        case 'charterDue': court.update(); hud.toast(t('kDue'), 'gold', undefined, CHARTER_MEDAL[game.charters.options(e.era)[0].id]); break;
+        case 'charter': court.update(); hud.charter(); hud.toast(court.news(e.id), 'gold', undefined, CHARTER_MEDAL[e.id]); sound.play('pousar', vila.hall.x, vila.hall.z); view.troops.cheer(3); break;
         case 'goal': if (hud.guided('goals')) hud.toast(t('ev_goal', { g: tk('g_' + game.goals[e.index].id) }), 'gold'); break;
         case 'victory': if (chapter) { markWon(chapter.id, game.s.time / 60); markLevel(chapter.id, game.s.level ?? 'normal'); } save(); setSpeed(0); hud.victory(() => setSpeed(1)); break;
         case 'march': hud.toast(t('ev_march', { p: rivals!.name(e.from), n: e.men, t: clock(e.seconds) }), 'bad', stronger(game)); break;
@@ -707,8 +727,17 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   }, 500);
 
   let hudTimer = 0, saveTimer = 0;
+  // As imagens do que ainda não se vê chegam enquanto se joga: as desta época e, passado um bocado, as da seguinte.
+  let since = 0, age = game.era, asked = -1;
+  const dress = (dt: number) => {
+    if (age !== game.era) { age = game.era; since = 0; }
+    since += dt;
+    const era = Math.min(2, age + Number(since > AHEAD));
+    if (since > 1.5 && asked !== era) skins.later(arrivals(asked = era, skins.names()));
+  };
   scene.onBeforeRenderObservable.add(() => {
     const dt = Math.min(0.25, scene.getEngine().getDeltaTime() / 1000), pace = hud.waiting && !session ? 0 : speed;
+    dress(dt);
     if (session) advance(40);
     else { acc += dt * pace; for (let n = 0; acc >= STEP && n < 40; n++) { game.step(STEP); acc -= STEP; } }
     view.sync(dt * (pace ? 1 : 0));
@@ -725,7 +754,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     butterflies.sync(dt * (pace ? 1 : 0), cam.target, cam.radius);
     birds.sync(dt * (pace ? 1 : 0), Math.max(1, Math.min(2, cam.radius / 260)));
     const tick = (hudTimer += dt) > 0.25;
-    if (tick) { hudTimer = 0; hud.update(); game.happenings.quiet = !!guide; handleEvents(); door.update(); showYear(); if (!hud.modalOpen) guide?.update(0.25); }
+    if (tick) { hudTimer = 0; hud.update(); game.happenings.quiet = game.charters.quiet = !!guide; handleEvents(); door.update(); court.update(); showYear(); if (!hud.modalOpen) guide?.update(0.25); }
     guide?.sync(); door.sync();
     syncFights(dt, !!pace, tick);
     if ((saveTimer += dt) > (session ? 6 : 20)) { saveTimer = 0; save(); }
@@ -756,6 +785,6 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   else if (chapter && game.s.won) { setSpeed(0); hud.victory(() => setSpeed(1)); } // voltou a um capítulo já ganho
 
   // Atalho para testes e depuração.
-  (window as unknown as { raiaGame: unknown }).raiaGame = { get guide() { return guide; }, door, flags, session, rivals, rivalTowns, frontier, see, sound, game, view, hud, zone, setSpeed, startPlacing, startMove, startPost, movePost, confirmPost, order, undo, mini, alarm, startTool, drawTrace, fix, moveGhost, turnGhost, build, focus: (x: number, z: number) => cam.target.copyFrom(new Vector3(x, terrain.heightAt(x, z), z)) };
+  (window as unknown as { raiaGame: unknown }).raiaGame = { get guide() { return guide; }, door, court, flags, session, rivals, rivalTowns, frontier, see, sound, game, view, hud, zone, setSpeed, startPlacing, startMove, startPost, movePost, confirmPost, order, undo, mini, alarm, startTool, drawTrace, fix, moveGhost, turnGhost, build, focus: (x: number, z: number) => cam.target.copyFrom(new Vector3(x, terrain.heightAt(x, z), z)) };
   return hud;
 }

@@ -2,6 +2,7 @@ import { Matrix, Scene, Vector3 } from '@babylonjs/core';
 import type { Game, Vec2 } from '../sim/game';
 import { upright } from '../sim/castile';
 import { standing, type Raid } from '../sim/war';
+import { mainOf } from '../sim/corps';
 import { clock, place, t, tk } from '../i18n';
 import { UI } from './icons';
 
@@ -36,7 +37,7 @@ export function hotspots(game: Game, rival: (id: string) => string): Hot[] {
       const mid = f.relief ? r.siege!.relief!.at : at;
       out.push({ ...at, x: mid.x, z: mid.z, kind: 'fight', flee: !f.relief && (!!f.field || !!r.siege?.sortie), title: f.relief ? t('hotRelief') : f.field ? t('hotField') : r.siege ? t('hotSortie') : r.gate ? t('hotWall') : t('hotFight', { b: name(r.targetId) }), ours, push: lean(f.defence, r.strength, f.win, k) });
     } else if (r.siege?.on) out.push({ ...at, kind: 'siege', title: t('hotSiege'), text: t('hotLeft', { t: clock(r.siege.left) }) });
-    else { const eta = war.eta(r); out.push({ ...at, kind: 'march', title: who, text: t('hotAt', { t: clock(eta), b: r.gate ? t('hotGate') : name(r.targetId) }), more: r.from ? undefined : t('hotForce', { n: r.strength, d: war.defence }), eta }); }
+    else { const eta = war.eta(r); out.push({ ...at, kind: 'march', title: who, text: t('hotAt', { t: clock(eta), b: r.gate ? t('hotGate') : name(r.targetId) }), more: r.from ? undefined : `${t('hotForce', { n: r.strength, d: Math.floor(war.defence) })}${r.mix ? `. ${t('hotMostly', { c: tk(`co_${mainOf(r.mix)}_${game.era}`).toLowerCase() })}` : ''}`, eta }); }
   }
   for (const b of C?.s.bands ?? []) {
     const p = C!.post(b.post), at = C!.site(b.post), o = place(b.post);

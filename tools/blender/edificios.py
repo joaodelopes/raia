@@ -1669,7 +1669,8 @@ MODELS = []   # (nome, função, tamanho da textura, opções)
 # edifícios com cal e telha que levam o pormenor pintado (reboco estalado, musgo nas telhas)
 DETAILED = {'igreja', 'cisterna', 'lenhador', 'pedreira', 'quinta', 'moinho', 'padaria', 'corticeiro', 'mercado', 'armeiro', 'quartel', 'torre', 'poco', 'camara',
             'lagar', 'misericordia', 'polvorista', 'fundicao', 'guarita',
-            'casa_pobre', 'casa_colmo', 'solar', 'solar_torre', 'telheiro', 'armazem', 'pombal', 'cavalarica', 'torre_telhado'}
+            'casa_pobre', 'casa_colmo', 'solar', 'solar_torre', 'telheiro', 'armazem', 'pombal', 'cavalarica', 'torre_telhado',
+            'estalagem', 'comenda', 'paco'}
 
 
 def make(name, fn, size, o):
@@ -1780,10 +1781,11 @@ MODELS += [
 ]
 
 # épocas seguintes (sempre no fim da lista: o jogo guarda os modelos pelo número)
-import epocas, cerco, niveis
+import epocas, cerco, niveis, privilegios
 MODELS += epocas.install(globals())
 MODELS += cerco.install(globals())
 MODELS += niveis.install(globals())
+MODELS += privilegios.install(globals())
 
 if __name__ == '__main__':
     main()

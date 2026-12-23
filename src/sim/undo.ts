@@ -1,4 +1,4 @@
-import { UNDO, WALL, type Resource, type Stock } from './data';
+import { UNDO, type Resource, type Stock } from './data';
 import type { Building, Detour, Game } from './game';
 
 /** Uma obra do jogador, com o que é preciso para voltar atrás. */
@@ -97,7 +97,7 @@ export class History {
       // As pedras dos quadrados já feitos voltam ao armazém.
       const done = new Set(s.walls), n = q.cells.filter(k => done.has(k)).length;
       g.walls.remove(q.cells);
-      s.stock.pedra += Math.round(n / WALL.perStone);
+      s.stock.pedra += Math.round(n / this.game.walls.perStone);
     } else {
       const ok = (k: number) => g.cellError('muralha', k) === null && !g.walls.at.has(k);
       s.walls.push(...q.done.filter(ok)); s.wallQueue.push(...q.queue.filter(ok));

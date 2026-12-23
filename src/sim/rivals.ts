@@ -1,3 +1,4 @@
+import { CORPS, headcount, type Mix } from './corps';
 import { RESOURCES, type Resource, type Stock } from './data';
 import type { Game, Vec2 } from './game';
 import type { Raid } from './war';
@@ -23,16 +24,16 @@ export interface RivalLink { rival(id: string): RivalInfo | undefined; send(to: 
 export type Load = [Resource, number];
 /** Recados entre jogadores: ataque e resultado, tréguas propostas e aceites, troca proposta e resposta. */
 export type Msg =
-  | { k: 'ataque'; n: number; m: number; w: number }
+  | { k: 'ataque'; n: number; m: number; w: number; t?: number[] } // t: quantos de cada tipo de tropa
   | { k: 'fim'; n: number; m: number; w: 0 | 1 | 2; l: Load[] }   // w: 0 perdeu, 1 ganhou, 2 nem lutou
   | { k: 'paz' } | { k: 'sim' }
   | { k: 'troca'; n: number; g: Load; q: Load }
   | { k: 'aceito'; n: number } | { k: 'nao'; n: number };
 
 /** Tropa minha fora da vila. */
-export interface Party { id: number; to: string; men: number; stage: 'out' | 'fight' | 'back'; left: number; way: number; loot: Load[]; alone: number }
+export interface Party { id: number; to: string; men: number; stage: 'out' | 'fight' | 'back'; left: number; way: number; loot: Load[]; alone: number; /** Quantos vão de cada tipo. */ team?: Mix }
 /** Tropa de um rival a caminho daqui. */
-export interface March { n: number; from: string; men: number; left: number }
+export interface March { n: number; from: string; men: number; left: number; mix?: Mix }
 export interface Offer { n: number; from: string; give: Load; want: Load; left: number }
 export interface RivalsState {
   shield: number;
@@ -59,6 +60,12 @@ export type RivalError = 'men' | 'shield' | 'peace' | 'gone' | 'party' | 'cost' 
 
 const isRes = (r: unknown): r is Resource => RESOURCES.includes(r as Resource);
 const int = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.floor(v))) : lo);
+/** A tropa que aí vem, em partes; quem joga com uma versão antiga não diz, e conta como um pouco de cada. */
+const mixOf = (t: unknown): Mix | undefined => {
+  if (!Array.isArray(t) || t.length !== CORPS.length) return;
+  const l = t.map(n => int(n, 0, 120)), all = l.reduce((a, b) => a + b, 0);
+  return all ? { lanca: l[0] / all, besta: l[1] / all, cavalo: l[2] / all } : undefined;
+};
 const load = (l: unknown): Load | null => (Array.isArray(l) && isRes(l[0]) && int(l[1], 0, 200) > 0 ? [l[0], int(l[1], 0, 200)] : null);
 
 /**
@@ -97,12 +104,20 @@ export class Rivals {
     const e = this.attackError(id), s = this.game.s;
     if (e) return e;
     men = Math.max(1, Math.min(s.soldiers, Math.floor(men)));
-    const way = this.travel(id), n = s.nextId++;
-    if (!this.link.send(id, { k: 'ataque', n, m: men, w: way })) return 'line';
+    const way = this.travel(id), n = s.nextId++, team = headcount(this.game.corps, men);
+    if (!this.link.send(id, { k: 'ataque', n, m: men, w: way, t: CORPS.map(k => team[k]) })) return 'line';
     s.soldiers -= men;
     this.s.shield = 0;
-    this.s.parties.push({ id: n, to: id, men, stage: 'out', left: way, way, loot: [], alone: 0 });
+    this.s.parties.push({ id: n, to: id, men, stage: 'out', left: way, way, loot: [], alone: 0, team });
     return null;
+  }
+  /** Besteiros e cavaleiros que andam fora, contra os outros. */
+  get team() { return this.s.parties.reduce((n, p) => ({ besta: n.besta + (p.team?.besta ?? 0), cavalo: n.cavalo + (p.team?.cavalo ?? 0) }), { besta: 0, cavalo: 0 }); }
+  /** Ficam só estes homens: as baixas repartem-se por todos os tipos. */
+  private shrink(p: Party, men: number) {
+    const was = p.team, now = was && headcount(was, men), c = this.game.s.corps;
+    if (was && now && c) for (const k of ['besta', 'cavalo'] as const) c[k] = Math.max(0, c[k] - (was[k] - now[k]));
+    p.team = now; p.men = men;
   }
   /** A tropa volta para casa, pelo mesmo caminho. */
   private home(p: Party) { p.stage = 'back'; p.left = p.way; }
@@ -182,7 +197,7 @@ export class Rivals {
       const n = int(m.n, 0, 1e9), men = int(m.m, 0, 120), w = int(m.w, 10, 400);
       if (!men || s.marches.some(q => q.from === from)) return;
       if (s.truces[from] > 0 || s.shield > 0) { this.link.send(from, { k: 'fim', n, m: men, w: 2, l: [] }); return; }
-      s.marches.push({ n, from, men, left: w });
+      s.marches.push({ n, from, men, left: w, mix: mixOf(m.t) });
       g.events.push({ kind: 'march', from, men, seconds: w });
     } else if (m.k === 'fim') {
       const p = s.parties.find(q => q.id === m.n && q.to === from);
@@ -191,7 +206,7 @@ export class Rivals {
       p.loot = (Array.isArray(m.l) ? m.l : []).slice(0, RESOURCES.length).map(load).filter(l => l !== null);
       g.events.push({ kind: 'duel', to: from, result, men, lost: p.men - men, loot: p.loot });
       if (result === 1) s.wins++;
-      p.men = men;
+      this.shrink(p, men);
       if (men) this.home(p); else s.parties = s.parties.filter(q => q !== p);
     } else if (m.k === 'paz') {
       if (s.asked[from] > 0) { delete s.asked[from]; this.calm(from); this.link.send(from, { k: 'sim' }); } // os dois quiseram ao mesmo tempo
@@ -225,7 +240,7 @@ export class Rivals {
       if ((m.left -= dt) > 0) continue;
       s.marches = s.marches.filter(q => q !== m);
       const r = this.link.rival(m.from), h = g.hall, a = r ? Math.atan2(r.z - h.z, r.x - h.x) : 0;
-      g.war.assault({ x: h.x + Math.cos(a) * RIVAL.reach, z: h.z + Math.sin(a) * RIVAL.reach }, this.force(m.men), { from: m.from, party: m.n, men: m.men, seat: r?.seat ?? 0 });
+      g.war.assault({ x: h.x + Math.cos(a) * RIVAL.reach, z: h.z + Math.sin(a) * RIVAL.reach }, this.force(m.men), { from: m.from, party: m.n, men: m.men, seat: r?.seat ?? 0, mix: m.mix });
     }
     for (const p of [...s.parties]) {
       p.left -= dt;

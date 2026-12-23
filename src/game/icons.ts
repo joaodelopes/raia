@@ -1,3 +1,4 @@
+import type { Corps } from '../sim/corps';
 import type { Resource } from '../sim/data';
 
 const svg = (body: string) => `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" width="24" height="24">${body}</svg>`;
@@ -18,6 +19,13 @@ export const RES_ICON: Record<Resource | 'soldado', string> = {
   polvora: svg('<path d="M5 6.5c-1.6 3.5-1.6 8.5 0 12.5h14c1.6-4 1.6-9 0-12.5Z" fill="#a4502a"/><path d="M15.5 6.5c1.4 4 1.4 9 0 12.5H19c1.6-4 1.6-9 0-12.5Z" fill="#7d3819"/><path d="M4.3 9.2h15.4M4.3 16.2h15.4" stroke="#3a3f47" stroke-width="1.9"/><ellipse cx="12" cy="6.5" rx="7" ry="2.5" fill="#d98a55"/><ellipse cx="12" cy="6.4" rx="5" ry="1.6" fill="#23262b"/><path d="M12 6c0-2.5 2-3 3.5-4" stroke="#e8d9b0" stroke-width="1.3" fill="none" stroke-linecap="round"/><circle cx="16" cy="1.9" r="1.5" fill="#ffb02e"/>'),
   canhao: svg('<path d="M3 9.5 17.5 5l3 .3 1 3.2-2.3 1.8L6 15.5c-2.5.6-4.5-4.5-3-6Z" fill="#d79a3c"/><path d="m4.3 14.6 14.9-4.3 2.3-1.8-.5-1.6L4 12.5Z" fill="#a86f1f"/><path d="M8 13.5 3 20" stroke="#7a4320" stroke-width="2.6" stroke-linecap="round"/><circle cx="11" cy="16.5" r="4.7" fill="#5b3216"/><circle cx="11" cy="16.5" r="3" fill="#c98a55"/><path d="M11 12.5v8M7 16.5h8" stroke="#5b3216" stroke-width="1.3"/><circle cx="11" cy="16.5" r="1.2" fill="#3a3f47"/>'),
   soldado: svg('<path d="M12 2.5 20 5v6.5c0 5-3.5 8.3-8 10-4.5-1.7-8-5-8-10V5Z" fill="#2f63c4"/><path d="M12 2.5 20 5v6.5c0 5-3.5 8.3-8 10Z" fill="#234fa3"/><path d="M12 6v11M7.5 10h9" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>')
+};
+
+/** Os três tipos de tropa: a lança, a besta (depois, a arma de fogo) e o cavalo. */
+export const CORPS_ICON: Record<Corps, string> = {
+  lanca: svg('<path d="M4 20.500 16.500 8" stroke="#b9793f" stroke-width="2.400" stroke-linecap="round"/><path d="M20.800 3.200 19.600 10l-2.300-1.300L14 5.800Z" fill="#dfe6ec"/><path d="M20.800 3.200 14 5.800l3.300 2.900Z" fill="#a9b6c2"/><path d="m13.300 8.200 3 3-2.600 1.500-1.900-1.900Z" fill="#e24b34"/>'),
+  besta: svg('<path d="M4.500 19.500 17 7" stroke="#b9793f" stroke-width="3" stroke-linecap="round"/><path d="M9 3.800c5-.6 10.700 5 11.300 11.200" stroke="#8fa0ad" stroke-width="2.600" stroke-linecap="round" fill="none"/><path d="M9 3.800 10.700 13.300 20.300 15" stroke="#f6e7c4" stroke-width="1.100" fill="none" stroke-linejoin="round"/><path d="m21.500 2.500-1.300 4.200-2.900-2.900Z" fill="#ffc93c"/><path d="m11 13 8-8" stroke="#ffc93c" stroke-width="1.500"/>'),
+  cavalo: svg('<path d="M6.500 21c-.6-5 .3-9.500 3.400-12.800L9.700 3.500l3.500 2.300c4 .4 6.300 3.200 7.600 7.600.4 1.500-.8 2.700-2.300 2.400l-3.300-.8c-1.300-.3-1.700.6-1.300 1.700.6 1.500 1.200 2.700 1.100 4.300Z" fill="#c98a52"/><path d="M6.500 21c-.6-5 .3-9.500 3.400-12.800L9.700 3.500l1.700 1.100c-3.300 4-4 9.500-2.600 16.400Z" fill="#6e4326"/><circle cx="14.600" cy="9.600" r="1" fill="#2b1a10"/><path d="m15.500 15.100 4.800-3.200" stroke="#7c2a1c" stroke-width="1.300"/>')
 };
 
 /** Símbolos da interface (herdam a cor do texto). */

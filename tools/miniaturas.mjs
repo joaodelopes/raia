@@ -10,6 +10,7 @@ const page = await browser.newPage({ viewport: { width: 600, height: 408 } });
 page.on('pageerror', e => console.log(e.message));
 await page.goto(`${process.env.JOGO ?? 'http://localhost:4173'}/?shot=1&q=high&novo=1`);
 await page.waitForFunction(() => window.raia?.veg.count > 0 && window.raiaGame, null, { timeout: 100000 });
+await page.evaluate(() => window.raia.skins.need(window.raia.skins.names())); // (as imagens dos modelos só vêm quando fazem falta)
 const only = process.argv.slice(2); // sem nomes, grava todas
 const pics = await page.evaluate(async only => {
   const { engine, scene, cam, towns } = window.raia, { view } = window.raiaGame, MASK = 0x10000000;

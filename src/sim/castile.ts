@@ -261,7 +261,7 @@ export class Castile {
     for (const p of s.posts) {
       if (p.side === 'livre') continue;
       p.up = Math.min(1, p.up + dt / RAIA.raise);
-      if (p.side === 'nossa' && (p.toll += dt) >= (p.town ? RAIA.town.toll : RAIA.toll)) { p.toll = 0; g.s.stock.moeda++; }
+      if (p.side === 'nossa' && (p.toll += dt * g.charters.times('toll')) >= (p.town ? RAIA.town.toll : RAIA.toll)) { p.toll = 0; g.s.stock.moeda++; }
       if (p.side === 'deles' && (p.watch += dt * g.rules.pace) >= RAIA.watchEvery) { p.watch = 0; const size = this.village(this.site(p.id).lane)?.size ?? 1; if (p.men < 2 + (p.town ? size : Math.floor(size / 2))) p.men++; }
     }
     // Com tréguas, Castela não ocupa mais terra.

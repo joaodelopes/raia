@@ -3,6 +3,7 @@ import type { RGB } from './builder';
 import { loadBinary } from './assets';
 import { caricature, shapeOf, warpPoint } from './caricature';
 import { LEAF_KIND, LeafSeasonPlugin, SnowPlugin } from './season-look';
+import { skins } from './skins';
 
 /**
  * Modelos feitos no Blender (tools/blender): malha leve com a cor, a sombra (oclusão) e o relevo
@@ -80,6 +81,9 @@ export interface HouseInstance { variant: number; x: number; y: number; z: numbe
 /** Kits carregados no arranque (os modelos do jogo vão buscá-los aqui): casas e edifícios. */
 export const kitRef: { kit?: HouseKit; edif?: HouseKit } = {};
 
+/** Os modelos que se veem em qualquer partida mal ela abre: as imagens destes pedem-se logo. */
+const FIRST = ['camara', 'colono', 'carga', 'esteva', 'penedo', 'marco'];
+
 /** Índices dos módulos em fortes.json. */
 export const FORT = { pano: 0, cubelo: 1, torre: 2, menagem: 3, porta: 4 } as const;
 
@@ -103,24 +107,19 @@ export class HouseKit {
     const res = await fetch(`${base}models/${set}.json`);
     if (!res.ok) throw new Error(`${set}.json: ${res.status}`);
     const info = (await res.json() as HouseVariant[]).filter(v => !v.name || this.index(v.name) < 0);
-    const geos = await Promise.all(info.map(v => loadBin(`${base}models/${prefix}_${v.i}.bin`)));
     const mats = info.map(v => {
-      const m = new StandardMaterial(`${prefix}_${v.i}`, scene);
-      const t = new Texture(`${base}models/${prefix}_${v.i}${high ? '' : '_s'}.webp`, scene);
-      t.anisotropicFilteringLevel = high ? 8 : 4;
-      m.diffuseTexture = t;
+      const m = new StandardMaterial(`${prefix}_${v.i}`, scene), file = `${base}models/${prefix}_${v.i}`;
+      // As imagens chegam quando fazem falta (skins.ts).
+      skins.add(m, v.name ?? m.name, `${file}${high ? '' : '_s'}.webp`, high ? `${file}_n.jpg` : undefined, high ? 8 : 4);
       m.specularColor = new Color3(0.05, 0.05, 0.05);
-      if (high) {
-        m.bumpTexture = new Texture(`${base}models/${prefix}_${v.i}_n.jpg`, scene);
-        m.bumpTexture.level = 1.0;
-        // Mapa de normais do Blender (convenção OpenGL) numa cena de mão esquerda.
-        m.invertNormalMapX = true;
-        m.invertNormalMapY = true;
-      }
+      // Mapa de normais do Blender (convenção OpenGL) numa cena de mão esquerda.
+      m.invertNormalMapX = m.invertNormalMapY = high;
       new TintMaskPlugin(m);
       new SnowPlugin(m);
       return m;
     });
+    void skins.need(FIRST);
+    const geos = await Promise.all(info.map(v => loadBin(`${base}models/${prefix}_${v.i}.bin`)));
     info.forEach((v, i) => {
       v.storeys = v.h > 5.2 ? 2 : 1;
       // Proporções de desenho animado; o fumo e as velas do moinho acompanham.

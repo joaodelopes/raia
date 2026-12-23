@@ -57,8 +57,11 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade; `?cap=vide` (ou `m
 | `src/sim/seasons.ts` | As estações: três minutos cada, e quanto mudam o ritmo das oficinas, a chegada de gente, o pão e a pressa de Castela |
 | `src/sim/happenings.ts`, `src/textos-acontecimentos.ts` | Os acontecimentos da raia: quando batem à porta, o que se pode escolher, o que custa e o que fica a valer durante um tempo; os textos em PT e EN |
 | `src/game/door.ts`, `src/game/medals.ts` | O acontecimento no ecrã: o cartão, o sinal por cima da Câmara, a janela com a história e as escolhas; e os medalhões desenhados à mão |
+| `src/sim/charters.ts`, `src/game/court.ts`, `src/textos-privilegios.ts` | Os privilégios de el-rei: nove, um à escolha de três em cada época (comércio, guerra ou diplomacia), o que cada um dá e o edifício que cada caminho abre (estalagem, comenda, paço); o cartão, a janela da escolha e os textos em PT e EN. Só a sós: na sala de rivais não há |
+| `src/sim/corps.ts` | Os três tipos de tropa e quem vence quem (lança, cavalo, besta), quanto vale cada um na muralha e em campo aberto, quanto custa treiná-los e de que gente é feita cada incursão |
+| `src/skins.ts`, `src/game/arrivals.ts` | As imagens dos modelos chegam quando fazem falta: antes de abrir só as do que está perto da Câmara, as outras uma a uma enquanto se joga, por época; se a rede falhar o modelo fica com uma cor lisa e tenta-se outra vez |
 | `src/season-look.ts`, `src/game/weather.ts` | As estações na paisagem: cor da erva, folhas que douram e caem, flor na primavera, neve nos telhados das terras altas; e o que anda no ar (pétalas, folhas, neve, chuva) |
-| `src/game/troops.ts` | As colunas de tropa: quantos homens se desenham por cada um que conta, o capitão a cavalo, os pendões, o pó e o povo que acode com forquilhas |
+| `src/game/troops.ts` | As colunas de tropa: quantos homens se desenham por cada um que conta, o boneco de cada tipo em cada época, os lugares de cada um (lanças à frente, atiradores atrás ou nas torres, cavalos nas alas), o capitão a cavalo, os pendões, o pó e o povo que acode com forquilhas |
 | `src/sim/undo.ts` | As últimas obras e como se desfaz cada uma: construir, mudar, melhorar, demolir, estradas e muralhas |
 | `src/game/minimap.ts`, `src/game/relief.ts` | O mapa pequeno e o relevo pintado visto de cima (que serve também à sala de espera) |
 | `src/game/ordersfx.ts` | As ordens vistas no chão: o estandarte onde a tropa espera, o círculo até onde sai ao caminho e as setas por onde o inimigo vem |
@@ -108,7 +111,7 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade; `?cap=vide` (ou `m
 | `src/architecture.ts` | Casa alentejana (cunhais, cimalha, telhado com beirado e cumeeira, janelas com portadas, chaminé), versão leve para longe |
 | `src/rivers.ts` | Sever e ribeiras: leito escavado no relevo, água com reflexo do céu e ondas, freixos nas margens |
 | `src/clutter.ts` | Tufos de erva e flores do campo junto à câmara (qualidade alta) |
-| `src/models.ts` | Carrega os modelos do Blender: casas e edifícios (instâncias com a cor da barra por casa), módulos das muralhas e do castelo, e árvores (casca e cachos de folhas recortados) |
+| `src/models.ts` | Carrega as malhas dos modelos do Blender (as imagens vêm por `src/skins.ts`): casas e edifícios (instâncias com a cor da barra por casa), módulos das muralhas e do castelo, e árvores (casca e cachos de folhas recortados) |
 | `src/camera.ts` | Câmara de estratégia com controlos próprios: arrastar agarra o chão, a roda aproxima do ponteiro, o botão direito roda e inclina, dois dedos fazem tudo ao mesmo tempo, WASD/QE no teclado |
 | `src/i18n.ts` | Português e inglês |
 | `public/data/terrain.*` | Recorte do relevo (gerado por `tools/dem.py`) |
@@ -148,7 +151,7 @@ docker build -t raia . && docker run -d --restart unless-stopped -p 8080:8080 -e
 
 À frente tem de haver HTTPS (o alojamento costuma tratar disso; num servidor teu, o Caddy faz `reverse_proxy localhost:8080`). Por HTTP também se joga, mas sem instalação nem modo sem internet.
 
-Medido com 8 vilas completas a jogar: menos de 1% de um processador, cerca de 150 MB de memória e menos de 1 KB por segundo para cada jogador. O que pesa é a primeira descarga: 8 MB em qualidade baixa e 31 MB em alta; depois fica no browser. No aparelho de cada um, sete vilas rivais acrescentam cerca de 10% de triângulos à cena.
+Medido com 8 vilas completas a jogar: menos de 1% de um processador, cerca de 150 MB de memória e menos de 1 KB por segundo para cada jogador. O que pesa é a primeira descarga: 7 MB em qualidade baixa e 15 MB em alta até o jogo abrir, e o resto das imagens enquanto se joga; depois fica no browser. No aparelho de cada um, sete vilas rivais acrescentam cerca de 10% de triângulos à cena.
 
 ## Jogar num link
 

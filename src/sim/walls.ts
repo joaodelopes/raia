@@ -150,7 +150,9 @@ export class Walls {
     return true;
   }
   /** Pedras que custam estes quadrados. */
-  cost(cells: number[]) { return Math.ceil(cells.filter(k => !this.at.has(k)).length / WALL.perStone); }
+  cost(cells: number[]) { return Math.ceil(cells.filter(k => !this.at.has(k)).length / this.perStone); }
+  /** Quadrados que uma pedra faz. */
+  get perStone() { return WALL.perStone * this.game.charters.times('walls'); }
   /** Está à espera de pedra para continuar? */
   get waiting() { const s = this.game.s; return s.wallQueue.length > 0 && s.wallWork <= 0 && s.wallStone <= 0 && s.stock.pedra <= WALL.reserve; }
 
@@ -159,10 +161,10 @@ export class Walls {
     const s = this.game.s;
     if (!s.wallQueue.length || s.raids.some(r => r.breach)) return; // com o inimigo na brecha não se trabalha
     if (s.wallWork <= 0) {
-      if (s.wallStone <= 0) { if (s.stock.pedra <= WALL.reserve) return; s.stock.pedra--; s.wallStone = WALL.perStone; }
+      if (s.wallStone <= 0) { if (s.stock.pedra <= WALL.reserve) return; s.stock.pedra--; s.wallStone = this.perStone; }
       s.wallStone--;
     }
-    s.wallWork += dt / WALL.seconds;
+    s.wallWork += (dt / WALL.seconds) * this.game.charters.times('walls');
     if (s.wallWork < 1) return;
     s.wallWork = 0;
     s.walls.push(s.wallQueue.shift()!);

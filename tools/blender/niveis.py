@@ -362,6 +362,7 @@ def install(edif):
         for s in (-1, 1): face_out(G, [(0.05, s * 0.03, Z + 5.5), (0.05, s * 0.03, Z + 4.2), (2.3, s * 0.03 + 0.15, Z + 4.9)], (0, s, 0), CLOTH, (0.12, 0.28, 0.72))
         return G
 
+    edif.update(hip=hip, quoins=quoins, arms=arms, iron_balcony=iron_balcony)  # também servem ao que vem dos privilégios
     shed = dict(ext=0.12, ray=0.4, ao_samples=24)
     return [
         ('casa_pobre', casa_pobre, 1024, dict(ext=0.18)),

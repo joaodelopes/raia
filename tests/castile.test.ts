@@ -189,7 +189,7 @@ describe('gravações', () => {
     const g = newGame(), old = JSON.parse(g.serialize());
     delete old.castile; Object.assign(old, { version: 5, time: 2000, goal: 7 });
     const h = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, land, old);
-    expect(GOALS[h.s.goal].id).toBe('muralhas');
+    expect(GOALS.filter(q => !q.charter)[h.s.goal].id).toBe('muralhas');
     expect(h.castile!.village(0)!.size).toBe(5);
     expect(h.castile!.held('livre').length).toBe(6);
   });

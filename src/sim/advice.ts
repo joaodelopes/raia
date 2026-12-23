@@ -3,6 +3,7 @@ import { BALANCE, BUILDINGS, type BuildingType, type Resource } from './data';
 import { RAIA } from './castile';
 import { RIVAL } from './rivals';
 import { ERAS } from './eras';
+import { answerTo, mainOf, type Corps } from './corps';
 
 /** O que se pode fazer com um toque para resolver um aviso. */
 export type Fix =
@@ -17,8 +18,9 @@ export type Fix =
   | { kind: 'sortie' }
   | { kind: 'era' }
   | { kind: 'truce' }
-  | { kind: 'orders' };
-export type Vars = { b?: BuildingType; c?: BuildingType; r?: Resource; n?: number; d?: number; p?: string; o?: string; e?: string };
+  | { kind: 'orders' }
+  | { kind: 'drill'; corps: Corps; id?: number };
+export type Vars = { b?: BuildingType; c?: BuildingType; r?: Resource; n?: number; d?: number; p?: string; o?: string; e?: string; /** Tipo de tropa e época (besta_0). */ k?: string };
 /** Porque é que uma coisa não anda, e como se resolve. Os textos estão em i18n (w_<why>). */
 export interface Cause { why: string; vars?: Vars; fix?: Fix }
 /** Um aviso: o problema (a_<id>), a causa e a solução (`also`: outra saída). */
@@ -45,7 +47,7 @@ function make(g: Game, type: BuildingType, why = 'none', depth = 0): Cause {
 
 /** Porque é que este edifício não está a trabalhar (null se estiver tudo bem). */
 export function stuck(g: Game, b: Building, depth = 0): Cause | null {
-  const def = BUILDINGS[b.type], v = { b: b.type };
+  const def = BUILDINGS[b.type], inputs = g.inputs(b), v = { b: b.type };
   if (b.built < 1) return { why: 'building', vars: v, fix: { kind: 'look', id: b.id } };
   if (g.cutOff(b)) return { why: 'siege', vars: v, fix: { kind: 'raid' } };
   if (b.paused && !b.working) return { why: 'paused', vars: v, fix: { kind: 'resume', id: b.id } };
@@ -55,12 +57,12 @@ export function stuck(g: Game, b: Building, depth = 0): Cause | null {
     if (g.s.stock.pao < 1) return { why: 'noBread', vars: v, fix: g.spare(b) ? { kind: 'move', id: b.id } : undefined };
     return { why: 'coming', vars: v, fix: g.spare(b) ? { kind: 'move', id: b.id } : undefined };
   }
-  if (b.working || !def.inputs || depth > 4 || g.plenty(b.type)) return null;
+  if (b.working || !inputs || depth > 4 || g.plenty(b.type)) return null;
   if (def.recruits) {
     if (g.s.soldiers >= g.garrison) return { ...make(g, 'quartel'), why: 'garrison' };
     if (g.idle <= 0) return full(g) ? { ...make(g, 'casa'), why: 'noRecruit' } : { why: 'coming', vars: v };
   }
-  const r = (Object.keys(def.inputs) as Resource[]).find(q => g.s.stock[q] < def.inputs![q]!);
+  const r = (Object.keys(inputs) as Resource[]).find(q => g.s.stock[q] < inputs[q]!);
   return r ? supply(g, r, depth + 1) ?? { why: 'onWay', vars: { b: b.type, r } } : null;
 }
 
@@ -142,6 +144,11 @@ export function advise(g: Game): Advice[] {
     const peace = next.seconds < 100 && g.trade.truceError() === null;
     out.push({ id: 'weak', title: { n: next.strength, d: Math.floor(war.defence) }, bad: true, ...(peace ? { why: 'truce', vars: { n: g.trade.truceCost }, fix: { kind: 'truce' } as Fix } : stronger(g)) });
   }
+  // Já se sabe de que gente é a próxima: se ninguém está a treinar quem lhe faz frente, ainda se vai a tempo.
+  else if (!raid && !march && next.kind !== 'post' && next.seconds < 200 && s.soldiers >= 3 && s.soldiers < g.garrison) {
+    const k = answerTo(next.mix), camps = s.buildings.filter(b => b.built >= 1 && BUILDINGS[b.type].recruits && b.type !== 'castelo'), camp = camps.find(b => g.drills(b, k));
+    if (camp && !camps.some(b => g.drill(b) === k) && g.corps[k] < 0.35 * s.soldiers) out.push({ id: 'counter', title: { k: `${mainOf(next.mix)}_${g.era}` }, bad: false, why: 'counter', vars: { k: `${k}_${g.era}` }, fix: { kind: 'drill', corps: k, id: camp.id } });
+  }
   // Na sala: propostas dos outros jogadores à espera de resposta.
   const R = s.rivals, offer = R?.offers[0], peace = R && Object.keys(R.asks)[0];
   if (offer) out.push({ id: 'swap', title: { p: g.rivals!.name(offer.from) }, bad: false, why: 'swap', fix: { kind: 'rivals' } });
@@ -154,11 +161,11 @@ export function advise(g: Game): Advice[] {
   for (const r of ['madeira', 'pedra'] as const) if (s.stock[r] < 3 && !g.count(maker(r), false)) out.push({ id: 'none', title: { r }, bad: true, ...make(g, maker(r)) });
   for (const b of s.buildings) {
     if (b.built < 1 || b.paused || out.length > 3) continue;
-    const def = BUILDINGS[b.type], c = stuck(g, b);
+    const def = BUILDINGS[b.type], inputs = g.inputs(b), c = stuck(g, b);
     if (!c || c.why === 'garrison' || c.why === 'onWay') continue;
     if (b.workers < def.workers) out.push({ id: 'worker', title: { b: b.type }, bad: false, ...c });
-    else if (def.inputs && c.why !== 'building') {
-      const r = (Object.keys(def.inputs) as Resource[]).find(q => s.stock[q] < def.inputs![q]!);
+    else if (inputs && c.why !== 'building') {
+      const r = (Object.keys(inputs) as Resource[]).find(q => s.stock[q] < inputs[q]!);
       if (r) out.push({ id: 'starved', title: { b: b.type, r }, bad: false, ...c });
     }
   }

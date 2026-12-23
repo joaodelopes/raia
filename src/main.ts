@@ -11,6 +11,7 @@ import { GroundClutter } from './clutter';
 import { Vegetation } from './vegetation';
 import { buildSettlement } from './settlement';
 import { HouseKit, TreeKit, kitRef } from './models';
+import { skins } from './skins';
 import { RtsCamera } from './camera';
 import { applyI18n, landName, setChapter, setTown, t } from './i18n';
 import { Pacer } from './pace';
@@ -149,6 +150,9 @@ async function main() {
     setQuality(q) { store.set('raia.q', q); store.remove('raia.leve'); again(back); },
     stats: () => `${engine.getFps().toFixed(0)} fps · ${veg.count.toLocaleString()}`
   }, choice.room && { ...choice.room, full }, { chapter, castile, canal: canal?.near });
+  // Um primeiro frame para pôr tudo no mapa (a vegetação entra a seguir a ele), e só se abre com o que está à vista já vestido.
+  scene.render();
+  await Promise.race([skins.around(scene, cam.target, 900), new Promise(ok => setTimeout(ok, 15000))]);
   $('loading').remove();
 
   engine.runRenderLoop(() => scene.render());
@@ -158,7 +162,7 @@ async function main() {
     return true;
   });
   addEventListener('resize', () => engine.resize());
-  (window as unknown as { raia: unknown }).raia = { kit: { MeshBuilder, StandardMaterial, Color3, Plane }, engine, scene, cam, rig, terrain, veg, towns, roads };
+  (window as unknown as { raia: unknown }).raia = { skins, kit: { MeshBuilder, StandardMaterial, Color3, Plane }, engine, scene, cam, rig, terrain, veg, towns, roads };
 
   // Na sala não se descarrega o jogo inteiro para jogar sem rede, nem se muda de versão a meio de uma partida.
   if (!choice.room) registerSW({ immediate: true, onOfflineReady() { const el = $('offline'); el.hidden = false; setTimeout(() => (el.hidden = true), 4000); } });

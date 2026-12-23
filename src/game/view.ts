@@ -517,10 +517,11 @@ export class GameView {
     this.caravans.sync(this.dtFig, this.figScale);
 
     // Em casa, a tropa forma ao lado do quartel; enquanto não há, ao lado da Câmara.
-    const c = s.buildings.find(b => b.type === 'quartel' && b.built >= 1) ?? this.game.hall;
+    const c = s.buildings.find(b => b.type === 'quartel' && b.built >= 1) ?? s.buildings.find(b => b.type === 'comenda' && b.built >= 1) ?? this.game.hall;
     const yard = this.bounds.get(c.type)!, cr = Math.cos(c.rot), sr = Math.sin(c.rot);
-    this.troops.sync(this.figScale, i => {
-      const lx = yard.cx + yard.hx + 3 + Math.floor(i / 5) * 2.6, lz = yard.cz - yard.hz + 2 + (i % 5) * 2.6;
+    this.troops.sync(this.figScale, (i, after) => {
+      const side = yard.cx + yard.hx + 3, front = yard.cz - yard.hz + 2;
+      const lx = after === undefined ? side + Math.floor(i / 5) * 2.6 : side + Math.ceil(after / 5) * 2.6 + 0.6 + Math.floor(i / 3) * 3.2, lz = after === undefined ? front + (i % 5) * 2.6 : front + 0.6 + (i % 3) * 4.6;
       return { x: c.x + lx * cr + lz * sr, z: c.z - lx * sr + lz * cr, yaw: c.rot + Math.PI };
     });
   }

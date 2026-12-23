@@ -1,4 +1,4 @@
-import { RESOURCES, type Resource, type Stock } from './data';
+import { COURT, RESOURCES, type Resource, type Stock } from './data';
 import type { Game } from './game';
 import type { Rng } from '../noise';
 
@@ -57,13 +57,16 @@ export class Trade {
 
   /** 0 = conhecidos, 1 = bons vizinhos, 2 = aliados, 3 = irmãos. */
   get level() { return TRADE.levels.filter(n => this.s.friend >= n).length; }
-  get allies() { return this.level >= 2 ? TRADE.allies : 0; }
-  /** Cada mercado põe uma récua na estrada. */
-  get mules() { return this.game.count('mercado'); }
+  get allies() { return (this.level >= 2 ? TRADE.allies : 0) + this.game.charters.sum('allies'); }
+  /** Cada mercado põe uma récua na estrada; com ele, também cada estalagem e a feira franca. */
+  get mules() { const n = this.game.count('mercado'); return n && n + this.game.count('estalagem') + this.game.charters.sum('mules'); }
   deal(id: string) { return DEALS.find(d => d.id === id)!; }
   /** O que a troca traz com a amizade de agora. */
-  gain(d: Deal): Partial<Stock> { return this.level < 1 ? d.get : Object.fromEntries(Object.entries(d.get).map(([r, n]) => [r, Math.round(n! * TRADE.bonus)])); }
-  get truceCost() { return TRADE.truce.cost + TRADE.truce.more * this.s.truces; }
+  gain(d: Deal): Partial<Stock> { const k = (this.level < 1 ? 1 : TRADE.bonus) * this.game.charters.times('gain'); return k === 1 ? d.get : Object.fromEntries(Object.entries(d.get).map(([r, n]) => [r, Math.round(n! * k)])); }
+  /** Amizade de cada presente e de cada pedido atendido. */
+  get giftFriend() { return Math.round(TRADE.gift.friend * this.game.charters.times('gift')); }
+  get askFriend() { return Math.round(TRADE.ask.friend * this.game.charters.times('gift')); }
+  get truceCost() { return Math.round((TRADE.truce.cost + TRADE.truce.more * this.s.truces) * this.game.charters.times('truce')); }
 
   sendError(): TradeError | null {
     if (!this.mules) return 'noMarket';
@@ -100,7 +103,7 @@ export class Trade {
     const e = this.giftError();
     if (e) return e;
     this.pay(TRADE.gift.cost); this.s.giftIn = TRADE.gift.every;
-    this.befriend(TRADE.gift.friend);
+    this.befriend(this.giftFriend);
     return null;
   }
 
@@ -111,7 +114,7 @@ export class Trade {
     if (e || !a) return e;
     this.game.s.stock[a.res] -= a.n;
     this.s.ask = null; this.s.helped++; this.nextAsk();
-    this.befriend(TRADE.ask.friend);
+    this.befriend(this.askFriend);
     return null;
   }
 
@@ -137,6 +140,8 @@ export class Trade {
     const s = this.s, g = this.game;
     s.giftIn = Math.max(0, s.giftIn - dt);
     if (s.truce > 0 && (s.truce = Math.max(0, s.truce - dt)) === 0) g.events.push({ kind: 'truceOver' });
+    const courts = g.count('paco');
+    if (courts && s.friend < COURT.most) this.befriend((dt * courts) / COURT.seconds);
     // Com a vila cercada ninguém sai, e quem vem espera ao longe.
     const shut = g.war.besieged;
     for (const q of s.trips) if (q.ready) q.t = shut ? Math.max(q.t, Math.min(0.92, q.t + dt / TRADE.seconds)) : q.t + dt / TRADE.seconds; else if (!shut) this.fill(q);
