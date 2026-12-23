@@ -5,7 +5,7 @@
 export const pt = {
   campaign: 'Campanha', campaignNote: 'Quatro terras da raia, de 1226 a 1659', campaignLead: 'Quatro terras, quatro séculos, a mesma raia. Podes começar por onde quiseres.',
   chapterN: 'Capítulo {n}', chapterStart: 'Começar', chapterGo: 'Continuar', chapterAgain: 'Começar de novo', chapterDone: 'Ganho em {m} min ({l})', chapterOpen: 'A meio', chapterWin: 'Para ganhar', chapterTime: 'Cerca de {m} minutos',
-  legacyGives: 'Ganhar este capítulo dá aos outros:', legacyHas: 'Já ganhaste para aqui:', chapterNext: 'Seguinte: {c}', campaignBack: 'Ver a campanha', campaignEnd: 'Ganhaste os quatro capítulos. A raia aguentou-se de pé.', leaveChapter: 'Sair para a campanha',
+  legacyGives: 'Ganhar este capítulo dá aos outros:', legacyHas: 'Já ganhaste para aqui:', chapterNext: 'Seguinte: {c}', campaignBack: 'Ver a campanha', campaignEnd: 'Ganhaste os quatro capítulos. A raia aguentou-se de pé.',
   sieges: 'Cercos aguentados', holdPost: 'Guarnecer: {o}', lines: 'Romper o cerco', aboutLegacy: 'Herança',
   g_oficios: 'Lenha, pedra e telhado', gh_oficios: 'Põe um lenhador e uma pedreira a trabalhar e faz duas casas.',
 
@@ -60,7 +60,7 @@ export const pt = {
 export const en: typeof pt = {
   campaign: 'Campaign', campaignNote: 'Four border towns, from 1226 to 1659', campaignLead: 'Four towns, four centuries, the same border. You can start wherever you like.',
   chapterN: 'Chapter {n}', chapterStart: 'Start', chapterGo: 'Continue', chapterAgain: 'Start again', chapterDone: 'Won in {m} min ({l})', chapterOpen: 'In progress', chapterWin: 'To win', chapterTime: 'About {m} minutes',
-  legacyGives: 'Winning this chapter gives the others:', legacyHas: 'Already earned for this one:', chapterNext: 'Next: {c}', campaignBack: 'See the campaign', campaignEnd: 'You won all four chapters. The border held.', leaveChapter: 'Leave to the campaign',
+  legacyGives: 'Winning this chapter gives the others:', legacyHas: 'Already earned for this one:', chapterNext: 'Next: {c}', campaignBack: 'See the campaign', campaignEnd: 'You won all four chapters. The border held.',
   sieges: 'Sieges held', holdPost: 'Garrison: {o}', lines: 'Break the siege', aboutLegacy: 'Legacy',
   g_oficios: 'Timber, stone and a roof', gh_oficios: 'Put a woodcutter and a quarry to work and build two houses.',
 

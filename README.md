@@ -21,7 +21,7 @@ Estado: **passo 3 — Marvão e a campanha pela raia** (em curso). Por cima do p
 - qualidade que se ajusta sozinha ao aparelho (ou à mão, nas definições)
 - território com fronteira, colocação com fantasma (verde/vermelho), menu tátil, pausa e velocidades, gravação automática no dispositivo
 
-Atalhos de teclado: `B` construir, `Espaço` pausa, `Enter` confirmar, `Esc` cancelar.
+Atalhos de teclado: `B` construir, `Espaço` pausa, `Enter` confirmar, `Esc` cancelar ou, sem nada na mão, abrir o menu (continuar, menu inicial, definições).
 
 ## Correr
 

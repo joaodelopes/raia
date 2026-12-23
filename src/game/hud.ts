@@ -25,6 +25,7 @@ export interface HudCallbacks {
   onPause(id: number): void;
   onSpeed(speed: number): void;
   onNewGame(): void;
+  onTitle(): void;
   onTool(what: Tool, mode: 'make' | 'erase'): void;
   onTrace(): void;
   onFix(fix: Fix): void;
@@ -173,7 +174,7 @@ export class Hud {
     const defence = el('span', 'chip'); defence.title = t('tipDefence'); defence.append(icon(UI.shield), this.def);
     this.raidChip.replaceChildren(icon(UI.swords), this.raid); this.raidChip.title = t('tipRaid');
     this.raidChip.onclick = () => this.cb.onRaid();
-    side.append(people, defence, this.raidChip, button('icon', '', () => this.openSettings(), UI.gear, t('settings')));
+    side.append(people, defence, this.raidChip, button('icon', '', () => this.openMenu(), UI.menu, t('menu')));
     top.append(bar, side);
 
     // Velocidade (em baixo à esquerda) e câmara (em baixo à direita).
@@ -869,6 +870,10 @@ export class Hud {
   /** Fecha a janela aberta; diz se havia alguma. */
   closeModal(): boolean { const m = this.modal; m?.remove(); this.modal = null; return !!m; }
   get modalOpen() { return !!this.modal; }
+  /** Janelas que pedem uma resposta (começo, época nova, fim): o jogo só anda depois do botão. */
+  get asking() { return !!this.modal?.querySelector('.intro'); }
+  get menuOpen() { return !!this.modal?.querySelector('.pausa'); }
+  get busy() { return this.selected !== null; }
 
   private open(cls: string, ...kids: (Node | string)[]) {
     this.closeModal();
@@ -905,10 +910,11 @@ export class Hud {
       return;
     }
     this.open('intro', el('h1', '', tk('win_' + (s.path ?? 'guerra'))), el('p', 'lead', t(this.game.lastEra ? 'winEras' : 'winText', { m: Math.round(s.time / 60), c: s.settlers, r: s.raidsSurvived })),
-      button('primary big', t('keepPlaying'), () => { this.closeModal(); after(); }, UI.play), button('ghost', t('newGame'), () => this.cb.onNewGame()));
+      button('primary big', t('keepPlaying'), () => { this.closeModal(); after(); }, UI.play), button('ghost', t('titleBack'), () => this.cb.onTitle(), UI.home), button('ghost', t('newGame'), () => this.cb.onNewGame()));
   }
 
-  private openSettings() {
+  /** O menu da partida: continuar, sair para o menu inicial e as definições. A sós, o jogo para enquanto está aberto. */
+  openMenu() {
     const seg = (label: string, opts: [string, string][], cur: string, set: (v: string) => void) => {
       const r = el('div', 'row'), s = el('div', 'seg');
       for (const [v, name] of opts) s.append(button(v === cur ? 'on' : '', name, () => { if (v !== cur) set(v); }));
@@ -922,15 +928,19 @@ export class Hud {
       r.append(el('span', '', t(what === 'fx' ? 'volFx' : 'volMusic')), i);
       return r;
     };
-    const leave = this.campaign && button('ghost', t('leaveChapter'), () => this.campaign!.go());
-    const ng = button('ghost danger', t(this.session ? 'roomExit' : this.campaign ? 'chapterAgain' : 'newGame'), () => { if (armed(ng, t(this.session ? 'sure' : 'newGameConfirm'))) this.cb.onNewGame(); });
-    const head = el('div', 'head'); head.append(el('h2', '', t('settings')), button('icon', '', () => this.closeModal(), UI.close, t('close')));
-    this.open('settings', head,
-      seg(t('language'), [['pt', 'Português'], ['en', 'English']], getLang(), v => { setLang(v as 'pt' | 'en'); this.renderAll(); this.openSettings(); }),
+    const room = !!this.session, big = (cls: string, label: string, note: string, act: () => void, svg: string) => { const b = button(cls + ' big', label, act, svg); b.lastElementChild!.append(el('small', '', note)); return b; };
+    const out = room ? big('ghost', t('roomExit'), t('roomExitNote'), () => this.cb.onTitle(), UI.home) : big('ghost', t('titleBack'), t('titleNote'), () => this.cb.onTitle(), UI.home);
+    const chapters = this.campaign && button('ghost', t('campaignBack'), () => this.campaign!.go(), UI.crown);
+    const ng = button('ghost danger', t(this.campaign ? 'chapterAgain' : 'newGame'), () => { if (armed(ng, t('newGameConfirm'))) this.cb.onNewGame(); });
+    const keys = el('details'); keys.append(el('summary', '', t('controls')), this.controls());
+    const head = el('div', 'head'); head.append(el('h2', '', t('menu')), button('icon', '', () => this.closeModal(), UI.close, t('close')));
+    this.open('settings pausa', head,
+      button('primary big', t('keepPlaying'), () => this.closeModal(), UI.play), out, ...(chapters ? [chapters] : []), el('h3', '', t('settings')),
+      seg(t('language'), [['pt', 'Português'], ['en', 'English']], getLang(), v => { setLang(v as 'pt' | 'en'); this.renderAll(); this.openMenu(); }),
       seg(t('quality'), [['auto', t('auto')], ['high', t('high')], ['low', t('low')]], this.settings.quality, v => this.settings.setQuality(v as Quality)),
       ...(this.session ? [] : [levelRow(level(), v => { setLevel(v); this.game.s.level = v; this.update(); })]),
       vol('fx'), vol('music'),
-      el('h3', '', t('controls')), this.controls(), ...(leave ? [leave] : []), ng, el('small', 'credits', `${t('credits')} · ${this.settings.stats()} ${t('trees')}`));
+      keys, ...(room ? [] : [ng]), el('small', 'credits', `${t('credits')} · ${this.settings.stats()} ${t('trees')}`));
   }
 
   // ---------- Atualização (4 vezes por segundo) ----------

@@ -191,12 +191,15 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     onDemolish(id) { game.demolish(id); save(); },
     onPause(id) { const b = game.s.buildings.find(q => q.id === id); if (b) b.paused = !b.paused; },
     onSpeed(v) { speed = v; },
-    onNewGame() {
-      if (!session) { over = true; store.remove(SAVE_KEY); if (OLD_KEY) store.remove(OLD_KEY); again(chapter ? `cap:${chapter.id}` : 'solo'); return; }
-      // Sair da sala: enquanto a partida durar, dá para voltar.
+    onTitle() {
       save(); over = true;
-      if (session.fin) store.remove(ROOM_KEY);
+      if (session?.fin) store.remove(ROOM_KEY);
       again(null);
+    },
+    onNewGame() {
+      if (session) { hud.cb.onTitle(); return; } // uma partida nova na sala começa-se na abertura
+      over = true; store.remove(SAVE_KEY); if (OLD_KEY) store.remove(OLD_KEY);
+      again(chapter ? `cap:${chapter.id}` : 'solo');
     },
     onRival(what, id, a) {
       const R = rivals!, q = session!.players.get(id);
@@ -411,7 +414,8 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     }
   });
   window.addEventListener('keydown', (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && !hud.closeModal()) { stopPlacing(); hud.select(null); }
+    // Esc larga o que se está a fazer; sem nada na mão, abre o menu.
+    if (e.key === 'Escape' && !hud.asking && !hud.closeModal()) { if (placingType || tool || hud.busy) { stopPlacing(); hud.select(null); } else hud.openMenu(); return; }
     if (hud.modalOpen) return;
     if (e.key === 'Enter' && placingType) hud.cb.onConfirm();
     if (e.key === ' ' && !session) { setSpeed(speed ? 0 : 1); e.preventDefault(); }
@@ -503,19 +507,19 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
 
   let hudTimer = 0, saveTimer = 0;
   scene.onBeforeRenderObservable.add(() => {
-    const dt = Math.min(0.25, scene.getEngine().getDeltaTime() / 1000);
+    const dt = Math.min(0.25, scene.getEngine().getDeltaTime() / 1000), pace = hud.menuOpen && !session ? 0 : speed;
     if (session) advance(40);
-    else { acc += dt * speed; for (let n = 0; acc >= STEP && n < 40; n++) { game.step(STEP); acc -= STEP; } }
-    view.sync(dt * (speed ? 1 : 0));
-    scape.sync(dt, dt * (speed ? 1 : 0));
+    else { acc += dt * pace; for (let n = 0; acc >= STEP && n < 40; n++) { game.step(STEP); acc -= STEP; } }
+    view.sync(dt * (pace ? 1 : 0));
+    scape.sync(dt, dt * (pace ? 1 : 0));
     rivalTowns?.sync(dt, scoreOf(game).total);
     frontier?.sync(dt);
     showGrid();
     const sc = Math.max(1.0, Math.min(2.2, cam.radius / 110));
-    townLife.sync(dt * (speed ? 1 : 0), sc, game.s.settlers);
-    flags.sync(dt * (speed ? 1 : 0));
-    butterflies.sync(dt * (speed ? 1 : 0), cam.target, cam.radius);
-    birds.sync(dt * (speed ? 1 : 0), Math.max(1, Math.min(2, cam.radius / 260)));
+    townLife.sync(dt * (pace ? 1 : 0), sc, game.s.settlers);
+    flags.sync(dt * (pace ? 1 : 0));
+    butterflies.sync(dt * (pace ? 1 : 0), cam.target, cam.radius);
+    birds.sync(dt * (pace ? 1 : 0), Math.max(1, Math.min(2, cam.radius / 260)));
     if ((hudTimer += dt) > 0.25) { hudTimer = 0; hud.update(); handleEvents(); }
     if ((saveTimer += dt) > (session ? 6 : 20)) { saveTimer = 0; save(); }
   });

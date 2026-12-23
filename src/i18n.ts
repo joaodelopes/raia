@@ -36,7 +36,7 @@ const dict = {
     ev_hunger: 'O povo passa fome: falta pão!', ev_recruit: 'Novo soldado ({n} no total)',
     tapToPlace: 'Toca no mapa para escolher o sítio', clickToPlace: 'Clica para construir. A tecla R roda', clickToPlaceFixed: 'Clica para construir', noSpot: 'Não há espaço livre por aqui', tapAgain: 'Toca outra vez, ou em Construir', missing: 'Falta', newGameConfirm: 'O jogo atual perde-se. Tens a certeza?', sure: 'Tens a certeza?',
     
-    stop: 'Parar', resume: 'Retomar', every: 'a cada {n} s', settings: 'Definições', language: 'Língua', controls: 'Controlos',
+    stop: 'Parar', resume: 'Retomar', every: 'a cada {n} s', settings: 'Definições', menu: 'Menu', titleBack: 'Menu inicial', titleNote: 'Jogar sozinho, campanha ou sala de rivais. A partida fica guardada.', roomExitNote: 'Volta ao menu inicial. Enquanto a partida durar, podes regressar.', language: 'Língua', controls: 'Controlos',
     zoomIn: 'Aproximar', zoomOut: 'Afastar', home: 'Ir para a Casa da Câmara', showMe: 'Mostrar no menu', seeMap: 'Ver no mapa',
     tab_vila: 'Vila', tab_comida: 'Comida', tab_comercio: 'Comércio', tab_defesa: 'Defesa', tab_vizinhos: 'Vizinhos',
     caravans: 'Récuas', send: 'Mandar', tripCancel: 'Desistir', repeat: 'Repetir sempre', going: 'A caminho', coming: 'De volta', tripLoad: 'A carregar {n} de {of}', tripTime: 'Ida e volta: {m} min', needMarket: 'Precisa de um mercado', mulesAway: 'As mulas estão fora',
@@ -136,7 +136,7 @@ const dict = {
     ev_hunger: 'The people are hungry: no bread!', ev_recruit: 'New soldier ({n} in total)',
     tapToPlace: 'Tap the map to choose a spot', clickToPlace: 'Click to build. R rotates', clickToPlaceFixed: 'Click to build', noSpot: 'No free space around here', tapAgain: 'Tap again, or press Build', missing: 'Missing', newGameConfirm: 'The current game will be lost. Are you sure?', sure: 'Are you sure?',
     
-    stop: 'Stop', resume: 'Resume', every: 'every {n} s', settings: 'Settings', language: 'Language', controls: 'Controls',
+    stop: 'Stop', resume: 'Resume', every: 'every {n} s', settings: 'Settings', menu: 'Menu', titleBack: 'Main menu', titleNote: 'Play alone, campaign or rivals room. Your game is saved.', roomExitNote: 'Goes to the main menu. You can come back while the match lasts.', language: 'Language', controls: 'Controls',
     zoomIn: 'Zoom in', zoomOut: 'Zoom out', home: 'Go to the town hall', showMe: 'Show in the menu', seeMap: 'See on the map',
     tab_vila: 'Town', tab_comida: 'Food', tab_comercio: 'Trade', tab_defesa: 'Defence', tab_vizinhos: 'Neighbours',
     caravans: 'Mule trains', send: 'Send', tripCancel: 'Cancel', repeat: 'Keep repeating', going: 'On the way', coming: 'Coming back', tripLoad: 'Loading {n} of {of}', tripTime: 'Round trip: {m} min', needMarket: 'Needs a market', mulesAway: 'The mules are away',
