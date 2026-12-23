@@ -14,7 +14,9 @@ const typing = (e: KeyboardEvent) => e.target instanceof HTMLElement && /^(INPUT
  * Câmara de estratégia com controlos próprios (os do Babylon rodavam a câmara com o botão esquerdo):
  * - arrastar com o botão esquerdo ou um dedo agarra o chão e puxa o mapa, com um pouco de balanço ao largar;
  * - botão direito ou do meio (ou Ctrl + esquerdo) roda e inclina; a roda aproxima do ponto debaixo do rato;
- * - dois dedos movem, aproximam e rodam ao mesmo tempo; WASD/setas movem, Q/E rodam, +/− aproximam.
+ * - dois dedos movem, aproximam e rodam ao mesmo tempo; WASD/setas movem, Q/E rodam, +/− aproximam;
+ * - com um edifício, uma estrada ou uma muralha na mão, o botão direito também puxa o mapa (o do meio continua a rodar),
+ *   e encostar o rato à borda do ecrã anda para esse lado.
  * A câmara nunca sai do mapa nem entra no chão.
  */
 export class RtsCamera {
@@ -32,6 +34,15 @@ export class RtsCamera {
   private cursor = 'grab';
   /** A desenhar no chão (estradas): o botão esquerdo ou um dedo deixam de puxar o mapa. */
   drawing = false;
+  /** Com alguma coisa na mão para pôr no mapa. */
+  holding = false;
+  /** O último toque ou clique acabou por mexer o mapa? (nesse caso não é um clique) */
+  dragged = false;
+  /** Rato por cima do mapa, e há quanto tempo está encostado à borda. */
+  private mouse: { x: number; y: number; map: boolean } | null = null;
+  private atEdge = 0;
+  /** Está agora alguém a puxar ou a rodar o mapa? */
+  get dragging() { return !!this.mode; }
   /** Há dois dedos no ecrã a mexer o mapa? */
   get pinching() { return this.fingers.size > 1; }
 
@@ -49,13 +60,14 @@ export class RtsCamera {
     canvas.style.cursor = this.cursor;
     canvas.addEventListener('contextmenu', e => e.preventDefault());
     canvas.addEventListener('pointerdown', e => this.down(e));
-    window.addEventListener('pointermove', e => this.move(e));
+    window.addEventListener('pointermove', e => { this.mouse = e.pointerType === 'mouse' ? { ...this.pos(e), map: e.target === canvas } : null; this.move(e); });
+    document.documentElement.addEventListener('pointerleave', () => { this.mouse = null; });
     window.addEventListener('pointerup', e => this.up(e));
     window.addEventListener('pointercancel', e => this.up(e));
     canvas.addEventListener('wheel', e => this.wheel(e), { passive: false });
     window.addEventListener('keydown', e => { if (!typing(e) && !e.ctrlKey && !e.metaKey && !e.altKey) this.keys.add(e.code); });
     window.addEventListener('keyup', e => this.keys.delete(e.code));
-    window.addEventListener('blur', () => { this.keys.clear(); this.fingers.clear(); this.mode = this.grab = null; });
+    window.addEventListener('blur', () => { this.keys.clear(); this.fingers.clear(); this.mode = this.grab = this.mouse = null; });
     scene.onBeforeRenderObservable.add(() => this.step(Math.min(0.1, scene.getEngine().getDeltaTime() / 1000)));
   }
 
@@ -88,6 +100,7 @@ export class RtsCamera {
     this.fingers.set(e.pointerId, { ...p, x0: p.x, y0: p.y, button: mouse && e.button === 0 && (e.ctrlKey || e.metaKey) ? 2 : e.button, mouse });
     this.vel.x = this.vel.z = 0;
     this.mode = this.grab = null;
+    this.dragged = false;
     if (this.fingers.size === 2) this.startPinch();
   }
 
@@ -105,7 +118,8 @@ export class RtsCamera {
     if (this.drawing && f.button === 0) return;
     if (!this.mode && this.fingers.size === 1 && Math.hypot(p.x - f.x0, p.y - f.y0) > (f.mouse ? 4 : 9)) {
       this.halt();
-      this.mode = f.button === 0 ? 'pan' : 'rotate';
+      this.mode = f.button === 0 || (this.holding && f.mouse && f.button === 2 && !e.ctrlKey && !e.metaKey) ? 'pan' : 'rotate';
+      this.dragged = true;
       if (this.mode === 'pan') this.grab = this.groundAt(p.x, p.y);
       this.canvas.style.cursor = 'grabbing';
     }
@@ -124,6 +138,7 @@ export class RtsCamera {
     const [a, b] = [...this.fingers.values()];
     this.halt();
     this.mode = 'pinch';
+    this.dragged = true;
     this.pinch = { d: Math.max(20, Math.hypot(b.x - a.x, b.y - a.y)), a: Math.atan2(b.y - a.y, b.x - a.x) };
     this.grab = this.groundAt((a.x + b.x) / 2, (a.y + b.y) / 2);
   }
@@ -193,6 +208,7 @@ export class RtsCamera {
       if (Math.abs(z.r - cam.radius) < z.r * 0.002) this.zoom = null;
     }
     this.stepKeys(dt);
+    this.stepEdge(dt);
 
     if (Math.abs(cam.radius - this.lastR) > this.lastR * 0.0005) cam.beta += (this.tiltFor(cam.radius) - cam.beta) * Math.min(1, dt * 7);
     this.lastR = cam.radius;
@@ -204,6 +220,24 @@ export class RtsCamera {
     if (p.y < T.heightAt(p.x, p.z) + Math.min(25, 6 + cam.radius * 0.1)) cam.beta = Math.max(cam.lowerBetaLimit!, cam.beta - dt * 1.2);
   }
 
+  /** Anda para o lado da borda a que o rato está encostado, mais depressa quanto mais perto dela. */
+  private stepEdge(dt: number) {
+    const m = this.mouse, W = this.canvas.clientWidth, H = this.canvas.clientHeight;
+    const push = (at: number, size: number) => { const w = m!.map ? 34 : 8, k = at < w ? at / w - 1 : at > size - w ? 1 - (size - at) / w : 0; return clamp(k, -1, 1); };
+    const right = this.holding && m && !this.mode && !this.fingers.size ? push(m.x, W) : 0, down = this.holding && m && !this.mode && !this.fingers.size ? push(m.y, H) : 0;
+    if (!right && !down) { this.atEdge = 0; return; }
+    if ((this.atEdge += dt) < 0.15) return; // passar pela borda não chega
+    this.fly = null;
+    this.slide(right, -down, this.cam.radius * 0.7 * dt);
+  }
+
+  /** Anda `v` metros: em frente = da câmara para o alvo; direita = perpendicular. */
+  private slide(right: number, fwd: number, v: number) {
+    const cam = this.cam, fx = -Math.cos(cam.alpha), fz = -Math.sin(cam.alpha);
+    cam.target.x += (fx * fwd + fz * right) * v;
+    cam.target.z += (fz * fwd - fx * right) * v;
+  }
+
   private stepKeys(dt: number) {
     if (!this.keys.size) return;
     const on = (...c: string[]) => (c.some(q => this.keys.has(q)) ? 1 : 0);
@@ -212,10 +246,7 @@ export class RtsCamera {
     if (!right && !fwd && !spin && !zoom) return;
     this.halt();
     const cam = this.cam, v = cam.radius * 0.85 * dt * (right && fwd ? Math.SQRT1_2 : 1);
-    // Em frente = da câmara para o alvo; direita = perpendicular.
-    const fx = -Math.cos(cam.alpha), fz = -Math.sin(cam.alpha);
-    cam.target.x += (fx * fwd + fz * right) * v;
-    cam.target.z += (fz * fwd - fx * right) * v;
+    this.slide(right, fwd, v);
     cam.alpha += spin * dt * 1.5;
     if (zoom) cam.radius = clamp(cam.radius * Math.exp(zoom * dt * 1.4), cam.lowerRadiusLimit!, cam.upperRadiusLimit!);
   }

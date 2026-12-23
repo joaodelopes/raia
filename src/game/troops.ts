@@ -411,7 +411,7 @@ export class Troops {
   seatOf?: (id: string) => number | undefined;
 
   /** Meio da luta e rumo dos castelhanos: contra a tropa, contra a porta ou contra o alvo. */
-  private face(r: Raid): { mid: P; yaw: number } {
+  face(r: Raid): { mid: P; yaw: number } {
     const g = this.game, t = g.s.buildings.find(b => b.id === r.targetId) ?? g.hall;
     if (r.gate && !(r.siege && r.fight)) { const c = g.grid.center(...r.gate); return { mid: c, yaw: Math.atan2(c.x - r.x, c.z - r.z) }; }
     const a = g.s.army && Math.hypot(g.s.army.x - r.x, g.s.army.z - r.z) < 40 ? g.s.army : t;

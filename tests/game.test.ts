@@ -113,6 +113,60 @@ describe('grelha e ruas', () => {
     expect(g.unpave(way)).toBeNull();
     expect(g.s.streets.length).toBe(0);
   });
+  it('o edifício fica no quadrado apontado, e só dá um passo para se encostar à rua', () => {
+    const g = rich();
+    for (const [x, z] of [[100, 40], [-150, 90], [61, -133]]) { const a = g.aim('casa', x, z), c = g.grid.center(a.lot.i, a.lot.j); expect(a.fault).toBeNull(); expect(Math.hypot(c.x - x, c.z - z)).toBeLessThan(CELL); }
+    g.pave(g.roadPlan([0, -4], [0, -30]).cells);
+    const near = g.aim('casa', 2.7 * CELL, -20 * CELL), l = near.lot; // a um passo da rua: encosta-se
+    expect([l.i, l.r]).toEqual([2, 1]);
+    expect(near.works!.add).toEqual([]);
+  });
+  it('uma rua do jogador dá a volta ao edifício, e nenhum fica sem caminho', () => {
+    const g = rich();
+    g.pave(g.roadPlan([0, -4], [0, -30]).cells);
+    const far = g.build(g.fit('casa', 2 * CELL, -28 * CELL, 1)) as Building, spot = g.fit('casa', 0, -15 * CELL, 1);
+    expect(g.cellError('casa', keyOf(0, -15))).toBe('road');
+    expect(g.check(spot)).toBeNull();
+    expect(typeof g.build(spot)).toBe('object');
+    expect(lotCells(spot).some(k => g.streets.has(k))).toBe(false);
+    expect(g.way(far.id)[0]).toBe(HUB);
+    // A rua à porta de alguém, e o largo da Câmara, não saem do sítio.
+    expect(g.check(g.fit('casa', 0, -28 * CELL, 1))).toBe('road');
+    expect(g.fault(g.fit('casa', 0, -28 * CELL, 1))).toMatchObject({ error: 'road', who: far.id });
+    expect(g.check(g.fit('casa', 0, -3 * CELL))).toBe('road');
+  });
+  it('diz o que estorva, e em que quadrados', () => {
+    const steep = (x: number) => (x > 20.5 * CELL ? 2.5 : 0), g = rich({ ...flat, slope: steep, trail: (_x: number, z: number) => Math.abs(z - 30 * CELL) < 4 });
+    const house = g.build(g.fit('casa', 10 * CELL, 10 * CELL)) as Building, a = g.aim('casa', 10 * CELL, 10 * CELL);
+    expect(a.works).toBeNull();
+    expect(a.fault).toMatchObject({ error: 'overlap', who: house.id });
+    expect(a.fault!.cells.length).toBe(9);
+    expect(g.fault(g.fit('casa', 20 * CELL, 0, 1))).toMatchObject({ error: 'slope', cells: [-1, 0, 1].map(j => keyOf(21, j)) });
+    expect(g.fault(g.fit('casa', 0, 30 * CELL))).toMatchObject({ error: 'trail' });
+    expect(g.fault(g.fit('casa', 13 * CELL, 10 * CELL, 1))).toMatchObject({ error: 'door', who: house.id });
+    expect(g.aim('casa', 3000, 0).fault!.error).toBe('territory');
+    g.s.stock.madeira = 0; // sem materiais o sítio continua a ser bom
+    expect(g.aim('casa', 90, 90).fault).toBeNull();
+  });
+  it('por mais que se construa ao acaso, há sempre caminho e ninguém pisa ninguém', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const g = rich(); let q = seed * 7919;
+      const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647;
+      for (let n = 0; n < 45; n++) {
+        for (const r of ['madeira', 'pedra', 'moeda'] as const) g.s.stock[r] = 500;
+        const a = rnd() * 6.283, d = 20 + rnd() * 110, t = types[Math.floor(rnd() * types.length)], w = g.aim(t, Math.cos(a) * d, Math.sin(a) * d);
+        if (rnd() < 0.2) g.pave(g.roadPlan(g.grid.cellAt(Math.cos(a) * d, Math.sin(a) * d), [Math.round(rnd() * 20 - 10), Math.round(rnd() * 20 - 10)]).cells);
+        else if (!w.fault) expect(typeof g.build(w.lot)).toBe('object'); else expect(g.check(w.lot) === null).toBe(false);
+        const used = new Set<number>();
+        for (const b of g.s.buildings) {
+          for (const k of lotCells(g.grid.lot(b.type, ...b.lot!))) { expect(used.has(k) || g.streets.has(k)).toBe(false); used.add(k); }
+          if (b.type !== 'camara') expect(g.way(b.id)[0]).toBe(HUB);
+        }
+        expect(new Set(g.s.streets).size).toBe(g.s.streets.length);
+      }
+      expect(g.s.buildings.length).toBeGreaterThan(18);
+    }
+  });
   it('uma estrada mais direta encurta o caminho', () => {
     const walled = { ...flat, reserved: (x: number, z: number) => Math.abs(x - 10 * CELL) < 2 && z > -15 * CELL && z < 10 * CELL };
     const g = rich(walled);
@@ -257,7 +311,7 @@ describe('pressão de Castela', () => {
     const c = g.hall;
     g.s.soldiers = 20;
     g.s.raids.push({ id: 1, x: 20, z: 0, targetId: c.id, strength: 5, path: [] });
-    run(g, 20);
+    run(g, 25);
     expect(g.drainEvents().some(e => e.kind === 'raidRepelled')).toBe(true);
 
     const h = newGame();
@@ -265,7 +319,7 @@ describe('pressão de Castela', () => {
     const lenhador = h.s.buildings.find(b => b.type === 'lenhador')!;
     h.s.soldiers = 0;
     h.s.raids.push({ id: 2, x: 130, z: 0, targetId: lenhador.id, strength: 30, path: [] });
-    run(h, 25);
+    run(h, 45);
     expect(h.s.buildings.some(b => b.type === 'lenhador')).toBe(false);
   });
 });

@@ -81,6 +81,19 @@ export class Flags {
     return () => { this.cloths = this.cloths.filter(c => !mine.includes(c.mesh)); for (const m of mine) { look.removeCaster(m); m.dispose(); } };
   }
 
+  /** Estandarte que anda com a tropa: um mastro com o pano, que se muda de sítio (tamanho 0: guardado). */
+  standard(castile: boolean): (x: number, y: number, z: number, size: number) => void {
+    const pole = MeshBuilder.CreateCylinder('mastro_tropa', { height: 5.2, diameterTop: 0.09, diameterBottom: 0.15, tessellation: 6 }, this.scene), mesh = cloth(this.scene, true);
+    pole.bakeTransformIntoVertices(Matrix.Translation(0, 2.6, 0));
+    pole.material = this.poleMat; mesh.material = this.mats[castile ? 'castile' : 'royal'];
+    mesh.parent = pole; mesh.position.y = 5.1; mesh.rotation.y = WIND;
+    for (const m of [pole, mesh]) { m.isPickable = false; this.look.addCaster(m); }
+    const base = new Float32Array(mesh.getVerticesData(VertexBuffer.PositionKind)!);
+    this.cloths.push({ mesh, base, pos: new Float32Array(base), nor: new Float32Array(base.length), idx: [...mesh.getIndices()!], phase: this.cloths.length });
+    pole.setEnabled(false);
+    return (x, y, z, size) => { pole.setEnabled(size > 0); if (size > 0) { pole.position.set(x, y, z); pole.scaling.setAll(size); } };
+  }
+
   /** Bandeiras de cada época: a antiga, a de D. Manuel (campo branco, coroa aberta) e a da Restauração (coroa fechada). */
   era(n: number) {
     if (n === this.age) return;
@@ -94,6 +107,7 @@ export class Flags {
   sync(dt: number) {
     this.time += dt;
     for (const c of this.cloths) {
+      if (!c.mesh.isEnabled()) continue;
       const t = this.time * 5.2 + c.phase, gust = 0.75 + 0.25 * Math.sin(this.time * 0.7 + c.phase);
       for (let i = 0; i < c.base.length; i += 3) {
         const x = c.base[i], y = c.base[i + 1], u = x / 3.4;

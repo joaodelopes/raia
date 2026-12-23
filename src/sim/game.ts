@@ -139,7 +139,13 @@ export const MAX_SLOPE = { building: 0.72, field: 0.5 };
 
 const maxSlope = (type: BuildingType) => MAX_SLOPE[type === 'quinta' ? 'field' : 'building'];
 
-export type PlaceError = 'era' | 'noWall' | 'noWallHere' | 'territory' | 'foreign' | 'slope' | 'overlap' | 'cost' | 'bounds' | 'blocked' | 'reserved' | 'complete' | 'busy' | 'road' | 'noway' | 'wall';
+export type PlaceError = 'era' | 'noWall' | 'noWallHere' | 'territory' | 'foreign' | 'slope' | 'overlap' | 'cost' | 'bounds' | 'blocked' | 'reserved' | 'complete' | 'busy' | 'road' | 'noway' | 'wall' | 'door' | 'trail';
+/** Porque é que não se pode construir num lote: o motivo, os quadrados que estorvam e, se for o caso, o edifício que lá está. */
+export interface Fault { error: PlaceError; cells: number[]; who?: number }
+/** Obras na rua para um edifício caber: os quadrados que saem do caminho e os que se fazem de novo. */
+export interface Detour { cut: number[]; add: number[] }
+/** O que acontece se o jogador construir onde está a apontar. */
+export interface Aim { lot: Lot; works: Detour | null; fault: Fault | null }
 interface Land { stop: 'bounds' | 'foreign' | 'blocked' | 'reserved' | null; trail: boolean; slope: number }
 
 /**
@@ -164,6 +170,8 @@ export class Game {
   private fixed: Set<number>;
   private occupied = new Map<number, number>();
   private dist = new Map<number, number>();
+  /** Quadrados de rua que não se mudam: em frente a cada porta. */
+  private doors = new Map<number, number>();
   private lands = new Map<number, Land>();
   private domains: { x: number; z: number; r: number }[] = [];
 
@@ -233,8 +241,13 @@ export class Game {
 
   /** Alguma coisa mudou no mapa: refaz o que se deduz do estado (chão ocupado, ruas, muralhas, território). */
   touch() {
-    this.occupied.clear();
-    for (const b of this.s.buildings) { const l = this.lotOf(b); if (l) for (const k of lotCells(l)) this.occupied.set(k, b.id); }
+    this.occupied.clear(); this.doors.clear();
+    for (const b of this.s.buildings) {
+      const l = this.lotOf(b);
+      if (!l) continue;
+      for (const k of lotCells(l)) this.occupied.set(k, b.id);
+      if (b.type !== 'baluarte') this.doors.set(keyOf(...l.door), b.id);
+    }
     this.streets = new Set([...this.fixed, ...this.s.streets]);
     this.dist = this.reach(this.streets);
     this.domains = [...this.s.buildings.flatMap(b => { const r = this.perk(b, 'territory'); return r ? [{ x: b.x, z: b.z, r }] : []; }), ...(this.castile?.land('nossa') ?? [])];
@@ -270,13 +283,13 @@ export class Game {
     if (this.occupied.has(k)) return 'overlap';
     const l = this.land(k), street = this.streets.has(k), wall = this.walls.at.has(k);
     // A muralha pode encostar-se ao castelo e subir qualquer encosta; por cima de uma rua, só a atravessá-la.
-    if (type === 'baluarte') return l.stop ?? (l.trail ? 'blocked' : null);
-    if (type === 'muralha') return l.stop && !(l.stop === 'reserved' && !this.ground.castle?.(x, z)) ? l.stop : l.trail && !street ? 'blocked' : null;
+    if (type === 'baluarte') return l.stop ?? (l.trail ? 'trail' : null);
+    if (type === 'muralha') return l.stop && !(l.stop === 'reserved' && !this.ground.castle?.(x, z)) ? l.stop : l.trail && !street ? 'trail' : null;
     if (l.stop) return street ? 'road' : l.stop;
     if (type === 'rua') return wall && !street && this.walls.crossing(k) < 0 ? 'wall' : null;
     if (wall) return 'wall';
     if (street) return 'road';
-    return l.trail ? 'blocked' : l.slope > maxSlope(type) ? 'slope' : null;
+    return l.trail ? 'trail' : l.slope > maxSlope(type) ? 'slope' : null;
   }
 
   /** Edifício dono do lote neste ponto. */
@@ -297,10 +310,16 @@ export class Game {
     }
     return this.check(this.fit(type, x, z, r));
   }
-  /** Pode-se construir neste lote? */
-  check(l: Lot): PlaceError | null { return (this.allows(l.type) ? this.lotError(l) : 'era') ?? (this.affordable(BUILDINGS[l.type].cost) ? null : 'cost'); }
+  /** Pode-se construir neste lote? (as ruas do jogador saem do caminho, se houver volta a dar) */
+  check(l: Lot): PlaceError | null {
+    const e = this.allows(l.type) ? this.lotError(l, true) : 'era';
+    if (e) return e;
+    if (l.type !== 'baluarte' && lotCells(l).some(k => this.streets.has(k)) && !this.detour(l)) return 'road';
+    return this.affordable(BUILDINGS[l.type].cost) ? null : 'cost';
+  }
 
-  private lotError(l: Lot): PlaceError | null {
+  /** `move`: as ruas que o jogador pode mudar não contam. */
+  private lotError(l: Lot, move = false): PlaceError | null {
     if (l.type === 'baluarte') {
       for (const k of l.cells!) { const e = this.cellError('baluarte', k); if (e) return e; if (this.streets.has(k)) return 'road'; }
       return null;
@@ -314,14 +333,58 @@ export class Game {
       if (this.walls.at.has(k)) return 'wall';
       const q = this.land(k);
       if (q.stop) return q.stop;
-      if (q.trail) return 'blocked';
-      if (this.streets.has(k)) return 'road';
+      if (q.trail) return 'trail';
+      if (this.streets.has(k) && !(move && this.movable(k))) return 'road';
       slope += q.slope;
     }
     if (slope / cells.length > maxSlope(l.type)) return 'slope';
-    for (const k of frontCells(l)) if (this.occupied.has(k)) return 'overlap'; // a porta não pode ficar tapada
-    if (this.walls.at.has(keyOf(...l.door))) return 'wall';
-    return this.land(keyOf(...l.door)).stop && !this.streets.has(keyOf(...l.door)) ? 'blocked' : null;
+    // Quem procura um sítio sozinho deixa livre toda a frente, para a rua lá chegar de certeza; o jogador só precisa da porta (o caminho vê-se em `detour`).
+    return this.shut(l) || (!move && frontCells(l).some(k => this.occupied.has(k))) ? 'door' : null;
+  }
+  /** A porta fica tapada? */
+  private shut(l: Lot) { const k = keyOf(...l.door); return this.occupied.has(k) || this.walls.at.has(k) || (!!this.land(k).stop && !this.streets.has(k)); }
+  /** Esta rua pode mudar de sítio? */
+  private movable(k: number) { return !this.fixed.has(k) && !this.doors.has(k); }
+
+  /** O que impede de construir neste lote, sem contar com os materiais: com os quadrados que estorvam, para se mostrarem. */
+  fault(l: Lot): Fault | null {
+    const error = this.lotError(l, true);
+    if (!error) return this.detour(l) ? null : { error: lotCells(l).some(k => this.streets.has(k)) ? 'road' : 'noway', cells: lotCells(l).filter(k => this.streets.has(k)) };
+    const all = lotCells(l), door = keyOf(...l.door);
+    if (error === 'territory') return { error, cells: all.filter(k => { const c = this.grid.center(...cellOf(k)); return !this.inTerritory(c.x, c.z); }) };
+    if (error === 'door') return { error, cells: [door], who: this.occupied.get(door) };
+    // Um lote pode ter vários estorvos: mostram-se todos, e o texto fala do primeiro.
+    const bad = all.filter(k => { const q = this.land(k); return this.occupied.has(k) || this.walls.at.has(k) || !!q.stop || q.trail || (this.streets.has(k) && !this.movable(k)); });
+    if (error === 'slope') { const steep = all.filter(k => this.land(k).slope > maxSlope(l.type)); return { error, cells: steep.length ? steep : all }; }
+    return { error, cells: bad, who: error === 'overlap' ? this.occupied.get(all.find(k => this.occupied.has(k))!) : error === 'road' ? this.doors.get(all.find(k => this.doors.has(k)) ?? -1) : undefined };
+  }
+
+  /**
+   * Para onde vai o edifício que o jogador tem na mão: o meio do lote fica no quadrado apontado. Só se chega um quadrado
+   * para o lado para encostar a porta a uma rua, alinhar a fachada com a do vizinho ou fugir de um estorvo. Se nem assim
+   * couber, fica onde está e diz porquê. `r`: rotação escolhida; `was`: a que se estava a ver (não muda sem razão).
+   */
+  aim(type: BuildingType, x: number, z: number, r?: number, was = 0): Aim {
+    const [ci, cj] = this.grid.cellAt(x, z), [px, pz] = this.grid.local(x, z), [w, d] = BUILDINGS[type].lot!;
+    const reach = CELL * (Math.min(w, d) > 3 ? 2.2 : 1.5), n = Math.ceil(reach / CELL), tries: { lot: Lot; s: number }[] = [];
+    for (let di = -n; di <= n; di++) for (let dj = -n; dj <= n; dj++) {
+      const i = ci + di, j = cj + dj, off = Math.hypot(i * CELL - px, j * CELL - pz);
+      if (off > reach) continue;
+      for (const q of r === undefined ? [0, 1, 2, 3] : [r]) {
+        const lot = this.grid.lot(type, i, j, q), [fi, fj] = SIDES[q];
+        if (this.lotError(lot, true)) continue;
+        const moved = lotCells(lot).some(k => this.streets.has(k));
+        tries.push({ lot, s: off - (this.dist.has(keyOf(...lot.door)) ? CELL * 0.6 : 0) - (this.aligned(lot) ? CELL * 0.3 : 0) + (moved ? CELL * 0.7 : 0) - (q === was ? 1.2 : 0) + (fi * i + fj * j > 0 ? 1.5 : 0) });
+      }
+    }
+    for (const { lot } of tries.sort((a, b) => a.s - b.s).slice(0, 10)) { const works = this.detour(lot); if (works) return { lot, works, fault: null }; }
+    const lot = this.fit(type, x, z, r ?? was);
+    return { lot, works: null, fault: this.fault(lot) ?? { error: 'noway', cells: [] } };
+  }
+  /** A fachada fica na mesma linha que a de um vizinho? */
+  private aligned(l: Lot) {
+    const [fi, fj] = SIDES[l.r], line = (o: Lot) => (fi ? o.i + fi * o.hi : o.j + fj * o.hj), side = (o: Lot) => (fi ? o.j : o.i);
+    return this.s.buildings.some(b => { if (!b.lot || b.lot[2] !== l.r || b.type === 'baluarte') return false; const o = this.grid.lot(b.type, ...b.lot); return line(o) === line(l) && Math.abs(side(o) - side(l)) <= 9; });
   }
 
   /**
@@ -367,13 +430,13 @@ export class Game {
   // ---------- Ruas ----------
 
   /** Peso de uma rua nova: aproveita as que há (e as portas), não atravessa lotes, nem corre colada a outra. */
-  private paving(avoid?: Set<number>) {
+  private paving(avoid?: Set<number>, streets = this.streets) {
     return (i: number, j: number) => {
       const k = keyOf(i, j);
-      if (this.streets.has(k)) return 0.35;
+      if (streets.has(k)) return 0.35;
       if (this.occupied.has(k) || avoid?.has(k) || this.land(k).stop) return Infinity;
       if (this.walls.at.has(k)) return this.walls.crossing(k) < 0 ? Infinity : 30; // só fura a muralha se a porta mais perto ficar longe
-      return SIDES.some(([a, b]) => this.streets.has(keyOf(i + a, j + b))) ? 3 : 1;
+      return SIDES.some(([a, b]) => streets.has(keyOf(i + a, j + b))) ? 3 : 1;
     };
   }
   /** Uma rua só passa a muralha a direito. */
@@ -383,13 +446,53 @@ export class Game {
   /** Rua que falta para a porta deste lote chegar à Câmara ([] se já lá chega, null se não há caminho). */
   link(l: Lot): number[] | null {
     if (l.type === 'baluarte') return []; // encosta-se à muralha
-    if (this.dist.has(keyOf(...l.door))) return [];
-    const o = { cost: this.paving(new Set(lotCells(l))), axis: (i: number, j: number) => this.axis(keyOf(i, j)), height: this.height, turn: 4, min: 0.35 };
-    const path = findPath(l.door, cellOf(HUB), { ...o, margin: 12 }) ?? findPath(l.door, cellOf(HUB), { ...o, margin: 60 });
+    return this.join(l.door, new Set(lotCells(l)), this.streets, this.dist);
+  }
+  /** Quadrados que faltam para ligar um ponto às ruas que vão dar à Câmara, sem pisar `avoid`. */
+  private join(from: Cell, avoid: Set<number>, streets: Set<number>, dist: Map<number, number>): number[] | null {
+    if (dist.has(keyOf(...from))) return [];
+    const o = { cost: this.paving(avoid, streets), axis: (i: number, j: number) => this.axis(keyOf(i, j)), height: this.height, turn: 4, min: 0.35 };
+    const path = findPath(from, cellOf(HUB), { ...o, margin: 12 }) ?? findPath(from, cellOf(HUB), { ...o, margin: 60 });
     if (!path) return null;
     const out: number[] = [];
-    for (const c of path) { const k = keyOf(...c); if (this.dist.has(k)) break; if (!this.streets.has(k)) out.push(k); }
+    for (const c of path) { const k = keyOf(...c); if (dist.has(k)) break; if (!streets.has(k)) out.push(k); }
     return out;
+  }
+
+  /**
+   * Obras na rua para este lote: a que falta até à porta e, se ele ficar em cima de uma rua, a volta que ela passa a dar.
+   * null se não houver por onde.
+   */
+  detour(l: Lot): Detour | null {
+    const own = new Set(lotCells(l)), cut = l.type === 'baluarte' ? [] : [...own].filter(k => this.streets.has(k));
+    if (!cut.length) { const add = this.link(l); return add && { cut, add }; }
+    if (!cut.every(k => this.movable(k))) return null;
+    const left = new Set([...this.streets].filter(k => !own.has(k))), add: number[] = [], door = keyOf(...l.door), around = (k: number) => { const [i, j] = cellOf(k); return SIDES.map(([a, b]) => keyOf(i + a, j + b)).filter(q => left.has(q)); };
+    let dist = this.reach(left);
+    const tie = (from: Cell) => { const p = this.join(from, own, left, dist); if (!p) return false; for (const k of p) { left.add(k); add.push(k); } dist = this.reach(left); return true; };
+    if (!tie(l.door)) return null;
+    const ends = new Set(cut.flatMap(around)), keep = (k: number) => k === door || this.fixed.has(k) || this.doors.has(k);
+    /** Rua a seguir a uma ponta, até ao primeiro cruzamento ou porta; `dead`: acabou sem lá chegar. */
+    const tail = (e: number) => {
+      const bits: number[] = [];
+      for (let k = e; ; ) {
+        const next = around(k).filter(q => !bits.includes(q));
+        if (keep(k) || next.length > 1) return { bits, dead: false };
+        bits.push(k);
+        if (!next.length) return { bits, dead: true };
+        k = next[0];
+      }
+    };
+    for (const e of ends) {
+      if (!left.has(e)) continue;
+      // Pontas que a obra deixou soltas: um bocadinho sem saída desaparece; o resto volta a ligar-se à Câmara.
+      const { bits, dead } = tail(e);
+      if (bits.length && bits.length <= 3 && (dead || dist.has(e))) { for (const k of bits) { left.delete(k); cut.push(k); } dist = this.reach(left); continue; }
+      if (!dist.has(e) && !tie(cellOf(e))) return null;
+    }
+    // Nenhum edifício pode ficar sem caminho.
+    for (const k of this.doors.keys()) if (this.dist.has(k) && !dist.has(k)) return null;
+    return { cut, add: [...new Set(add)].filter(k => left.has(k)) };
   }
 
   /** Rua da porta do castelo até às outras; é a única que entra na terra guardada à volta dele. */
@@ -490,8 +593,8 @@ export class Game {
   build(l: Lot): Building | PlaceError { return this.check(l) ?? this.start(l.type, l); }
 
   private start(type: BuildingType, lot: Lot | null): Building | PlaceError {
-    const def = BUILDINGS[type], road = lot && this.link(lot);
-    if (lot && !road) return 'noway';
+    const def = BUILDINGS[type], works = lot && this.detour(lot);
+    if (lot && !works) return 'noway';
     for (const r of Object.keys(def.cost) as Resource[]) this.s.stock[r] -= def.cost[r]!;
     const at = lot ?? this.ground.site?.(type, this.count(type, false)) ?? this.hall;
     const b: Building = { id: this.s.nextId++, type, x: at.x, z: at.z, rot: lot?.rot ?? 0, built: 0, progress: 0, working: false, workers: 0 };
@@ -499,7 +602,8 @@ export class Game {
     if (!lot) { this.s.streets.push(...this.castleStreet()); this.touch(); return b; }
     b.lot = [lot.i, lot.j, lot.r];
     if (def.guns) { b.cells = lot.cells; b.back = (lot as BastionLot).back; b.guns = 0; }
-    this.s.streets.push(...road!);
+    const cut = new Set(works!.cut);
+    this.s.streets = [...this.s.streets.filter(k => !cut.has(k)), ...works!.add];
     this.touch();
     // Os materiais saem do castelo às costas de um colono.
     this.dispatch(this.hall, b, undefined, 0);

@@ -10,7 +10,7 @@ import { GameView } from './view';
 import { TownLife } from './townlife';
 import { Birds, Butterflies } from './birds';
 import { Flags } from '../flags';
-import { Hud, type HudSettings, type Tool } from './hud';
+import { Hud, type HudSettings, type Tool, reason } from './hud';
 import { stronger, type Fix } from '../sim/advice';
 import { TRADE } from '../sim/trade';
 import { Sound } from '../audio/sound';
@@ -19,7 +19,7 @@ import type { RtsCamera } from '../camera';
 import { store } from '../store';
 import { clock, isTown, namePlaces, place, tk, t, type Key } from '../i18n';
 import { castleDistance, wallDistance, type Settlement } from '../settlement';
-import { CELL, keyOf, type Cell, type Lot } from '../sim/grid';
+import { CELL, keyOf, lotCells, type Cell, type Lot } from '../sim/grid';
 import type { Look } from '../look';
 import type { HouseKit } from '../models';
 import type { Roads } from '../roads';
@@ -31,6 +31,8 @@ import { scoreOf } from '../sim/score';
 import { SEATS } from '../sim/seats';
 import { ROOM_KEY, SOLO_KEYS, again, type RoomSave } from './lobby';
 import { RivalTowns, rgb } from './rivaltowns';
+import { Alarm, hotspots, type Hot } from './alarm';
+import { BattleFx } from './battlefx';
 import { Frontier } from './frontier';
 import type { TownScene } from './towns';
 import { MARVAO } from '../sim/castile';
@@ -104,6 +106,8 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   const birds = new Birds(scene, terrain, towns.map(s => s.summit));
 
   let speed = 1, acc = 0;
+  /** Velocidade a que se volta quando a luta acabar (0: não se mexeu nela). */
+  let fast = 0;
   let placingType: BuildingType | null = null;
   let ghost: Mesh | null = null;
   /** Lote onde se vai construir ('marcado' nas obras com sítio certo). */
@@ -133,7 +137,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   const stopPlacing = () => {
     if (ghost) view.disposeGhost(ghost);
     ghost = null; placingType = null; spot = null; aim = null; turned = null; shown = '';
-    tool = null; anchor = null; drawing = null; rig.drawing = false;
+    tool = null; anchor = null; drawing = null; rig.drawing = rig.holding = false;
     zone.hide(); view.showStage(null); hud.placing(null); rig.setCursor('grab');
   };
   /** A grelha acompanha a câmara enquanto se constrói. */
@@ -155,13 +159,15 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
       return;
     }
     if (!BUILDINGS[type].guns) { ghost = view.ghost(type); ghost.setEnabled(false); }
+    rig.holding = true;
     showGrid();
     rig.setCursor('crosshair');
     hud.placing(type, game.affordable(BUILDINGS[type].cost) ? undefined : 'cost');
   };
   /** Constrói onde está o fantasma; com `again` fica pronto para pôr outro igual. */
   const build = (again = false) => {
-    if (!placingType || !spot) return;
+    if (!placingType) return;
+    if (!spot) { hud.nudge(); return; } // o porquê já está ao pé do rato
     const type = placingType, keep = turned, r = spot === 'marcado' ? game.place(type, 0, 0) : game.build(spot);
     if (typeof r === 'string') { hud.toast(tk('e_' + r), 'bad'); return; }
     sound.play('pousar', r.x, r.z);
@@ -190,7 +196,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     onCancel: stopPlacing,
     onDemolish(id) { game.demolish(id); save(); },
     onPause(id) { const b = game.s.buildings.find(q => q.id === id); if (b) b.paused = !b.paused; },
-    onSpeed(v) { speed = v; },
+    onSpeed(v) { speed = v; fast = 0; },
     onTitle() {
       save(); over = true;
       if (session?.fin) store.remove(ROOM_KEY);
@@ -243,6 +249,25 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     view.troops.rival = seat => ({ x: SEATS[seat].x, z: SEATS[seat].z, color: rgb(SEATS[seat].color) });
     view.troops.seatOf = id => session.players.get(id)?.seat;
   }
+  /** As lutas à vista: painel, alfinetes no mapa, estandartes, pó e fogo. */
+  const goSee = (h?: Hot) => { if (h) rig.flyTo(new Vector3(h.x, terrain.heightAt(h.x, h.z), h.z), h.kind === 'fight' ? 95 : 200); };
+  const alarm = new Alarm(scene, hud.root, hud.toasts, (x, z) => terrain.heightAt(x, z), goSee), battle = new BattleFx(scene, view, flags);
+  /** O jogador tem as mãos livres? (a câmara só vai sozinha a um sítio se não lhe estragar nada) */
+  const idle = () => !placingType && !tool && !hud.modalOpen && !hud.busy;
+  /** Onde está o edifício que a última luta ameaçou. */
+  let struck: { x: number; z: number } | null = null;
+  const won = (text: string) => alarm.over(true, text);
+  /** Perdeu-se: o painel conta o que aconteceu e o aviso diz o que fazer. */
+  const beaten = (text: string) => { alarm.over(false, text); const how = stronger(game); if (how) hud.toast(reason(how), 'bad', { ...how, why: '' }); };
+  const syncFights = (dt: number, on: boolean, tick: boolean) => {
+    alarm.hots = hotspots(game, id => rivals?.name(id) ?? '');
+    for (const h of alarm.hots) if (h.raid?.fight && h.home) struck = game.s.buildings.find(b => b.id === h.raid!.targetId) ?? struck;
+    if (fast && !alarm.hots.some(h => h.home && h.kind === 'fight')) { if (speed === 1) setSpeed(fast); fast = 0; }
+    alarm.note = fast ? t('hotSlow') : '';
+    if (tick) alarm.update();
+    alarm.sync(dt);
+    battle.sync(dt, alarm.hots, on, cam.radius);
+  };
   const seeRaid = () => { const r = game.s.raids[0] ?? game.castile?.assault?.band; if (r) rig.flyTo(new Vector3(r.x, terrain.heightAt(r.x, r.z), r.z), r.fight ? 90 : 220); };
   /** O socorro a caminho ou, depois de chegar, a batalha nas linhas. */
   const seeRelief = () => { const R = game.war.camp?.siege?.relief; if (R) rig.flyTo(new Vector3(R.x, terrain.heightAt(R.x, R.z), R.z), 150); };
@@ -271,27 +296,30 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   /** Pausa enquanto uma janela pede atenção; depois volta à velocidade que estava. */
   const setSpeed = (v: number) => { speed = v; hud.setSpeed(v); };
 
-  /** Encaixa o fantasma no lote bom mais próximo do ponto apontado, e mostra a rua que se vai fazer até ele. */
+  /**
+   * Põe o fantasma onde se aponta. Se couber, mostra a rua que se vai fazer até ele; se não, pinta de vermelho só os
+   * quadrados que estorvam, diz porquê e marca o sítio bom mais perto.
+   */
   const moveGhost = (x: number, z: number, mouse: boolean) => {
     if (!placingType || BUILDINGS[placingType].stages) return;
     aim = { x, z, mouse };
-    const good = game.findSpot(placingType, x, z, 45, turned ?? undefined);
-    if (BUILDINGS[placingType].guns) { moveBastion(good as BastionLot | null, x, z, mouse); return; }
-    const lot = good ?? game.fit(placingType, x, z, turned ?? facing);
+    if (BUILDINGS[placingType].guns) { moveBastion(game.findSpot(placingType, x, z, 45) as BastionLot | null, x, z, mouse); return; }
     if (!ghost) return;
-    const key = [!!good, lot.i, lot.j, lot.r, mouse, game.version, game.affordable(BUILDINGS[placingType].cost)].join();
+    const { lot, works, fault } = game.aim(placingType, x, z, turned ?? undefined, facing), rich = game.affordable(BUILDINGS[placingType].cost);
+    const key = [!!works, lot.i, lot.j, lot.r, mouse, game.version, rich].join();
     if (key === shown) return;
     shown = key;
-    const road = good && game.link(good);
-    spot = road ? good : null;
+    spot = works ? lot : null;
     facing = lot.r;
     ghost.setEnabled(true);
     ghost.position.set(lot.x, view.seatBuilding(placingType, lot.x, lot.z, lot.rot), lot.z);
     ghost.rotation.y = lot.rot;
-    const err = !good ? 'none' : !road ? 'noway' : game.check(good);
-    zone.mark(road ?? [], err === null || err === 'cost');
-    view.setGhostValid(ghost, err === null);
-    hud.placing(placingType, err, mouse);
+    const own = lotCells(lot), y = ghost.position.y + 0.1, door = keyOf(...lot.door);
+    if (works) zone.paint([[own, rich ? 'good' : 'poor', y], [[...works.add, door], 'road']], true);
+    const near = works ? null : game.findSpot(placingType, x, z, 45, turned ?? undefined);
+    if (!works) zone.paint([[fault!.cells, 'bad', y], [own, 'dim', y], [near ? lotCells(near) : [], 'hint']], true);
+    view.tintGhost(ghost, !works ? 'bad' : rich ? 'good' : 'poor');
+    hud.placing(placingType, fault?.error ?? (rich ? null : 'cost'), mouse, game.s.buildings.find(q => q.id === fault?.who)?.type, !!near);
   };
   /** O baluarte encaixa-se na muralha: a forma é outra em cada sítio, por isso faz-se de novo quando muda de quadrado. */
   const moveBastion = (good: BastionLot | null, x: number, z: number, mouse: boolean) => {
@@ -316,7 +344,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   const startTool = (what: Tool, mode: 'make' | 'erase') => {
     stopPlacing();
     hud.select(null);
-    tool = { what, mode }; rig.drawing = true;
+    tool = { what, mode }; rig.drawing = rig.holding = true;
     showGrid();
     rig.setCursor('crosshair');
     hud.toolBar(what, mode);
@@ -378,8 +406,19 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
 
   let hoverAt = 0;
   const cellHere = (): Cell | null => { const p = pickGround(); return p && game.grid.cellAt(p.x, p.z); };
+  /** O mapa mexeu-se debaixo do rato parado: volta a apontar. */
+  let seenAt = '';
+  const reaim = () => {
+    if (!placingType && !tool) return;
+    const at = [cam.alpha, cam.radius, cam.target.x, cam.target.z].map(v => v.toFixed(2)).join();
+    if (at === seenAt) return;
+    seenAt = at;
+    if (rig.dragging || !hud.pointing) return;
+    if (tool) { const c = cellHere(); if (c) preview(c); } else if (aim?.mouse) { const p = pickGround(); if (p) moveGhost(p.x, p.z, true); }
+  };
   scene.onPointerObservable.add(info => {
     const ev = info.event as PointerEvent, mouse = ev.pointerType === 'mouse';
+    if (info.type === PointerEventTypes.POINTERTAP && rig.dragged) return; // foi um puxão no mapa, não um clique
     if (tool) {
       if (rig.pinching || ev.isPrimary === false) { // dois dedos: é para mexer o mapa
         if (drawing) { if (drawing.fresh) anchor = null; drawing = null; zone.mark([], true); }
@@ -421,6 +460,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     if (e.key === ' ' && !session) { setSpeed(speed ? 0 : 1); e.preventDefault(); }
     if (e.key === 'r' || e.key === 'R') turnGhost();
     if (e.key === 'b' || e.key === 'B') hud.toggleMenu();
+    if (e.key === 'f' || e.key === 'F') goSee(alarm.top ?? alarm.hots[0]);
   });
 
   const name = (type: BuildingType) => tk('b_' + type), post = place, goods = (l: Load[]) => l.map(([r, n]) => `${n} ${tk('r_' + r).toLowerCase()}`).join(', ');
@@ -432,11 +472,16 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
       scape.event(e);
       switch (e.kind) {
         case 'raidIncoming': hud.toast(t('ev_raid', { n: e.strength }), 'bad', hud.remedy('raid')); break;
-        case 'raidFight': hud.toast(t('ev_fight'), 'bad', { why: '', fix: { kind: 'raid' } }); break;
-        case 'raidRepelled': hud.toast(t('ev_repelled', { n: e.lost }), 'good'); view.troops.cheer(); break;
+        case 'raidFight': case 'reliefFight':
+          // O painel de batalha já o anuncia; o tempo abranda para se ver, e a primeira luta de todas mostra-se sozinha.
+          if (!session && speed > 1) { const was = speed; setSpeed(1); fast = was; }
+          if (idle() && (e.kind === 'reliefFight' || (!session && game.s.raidsSurvived === 0 && game.s.raidCount <= 1))) { if (e.kind === 'reliefFight') seeRelief(); else seeRaid(); }
+          break;
+        case 'raidRepelled': won(t('ev_repelled', { n: e.lost })); view.troops.cheer(); break;
         case 'raidWon': {
           const v = { n: e.strength, d: e.defence };
-          hud.toast(e.targetType === 'camara' ? t('ev_lostHall', v) : e.targetType === 'muralha' ? t('ev_breach', v) : t('ev_lost', { ...v, b: name(e.targetType) }), 'bad', stronger(game));
+          beaten(e.targetType === 'camara' ? t('ev_lostHall', v) : e.targetType === 'muralha' ? t('ev_breach', v) : t('ev_lost', { ...v, b: name(e.targetType) }));
+          if (struck && e.targetType !== 'muralha') battle.burn(struck.x, struck.z);
           break;
         }
         case 'trip': hud.toast(t('ev_trip', { x: Object.entries(e.get).map(([r, n]) => `${n} ${tk('r_' + r).toLowerCase()}`).join(', ') }), 'good'); break;
@@ -444,13 +489,12 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
         case 'ask': hud.toast(t('ev_ask', { n: e.n, r: tk('r_' + e.res).toLowerCase() }), 'info', { why: '', fix: { kind: 'trade' } }); break;
         case 'askGone': hud.toast(t('ev_askGone')); break;
         case 'siegeIncoming': hud.toast(t(e.raidId === game.s.last?.raid ? 'ev_lines' : 'ev_siegeComes', { n: e.strength }), 'bad', hud.remedy('raid')); break;
-        case 'siege': hud.toast(t('ev_siege'), 'bad', hud.remedy('siege')); seeRaid(); break;
+        case 'siege': hud.toast(t('ev_siege'), 'bad', hud.remedy('siege')); if (idle()) seeRaid(); break;
         case 'storm': hud.toast(t('ev_storm', { n: e.strength }), 'bad', { why: '', fix: { kind: 'raid' } }); break;
-        case 'siegeOver': hud.toast(t(e.relief ? 'ev_relief' : 'ev_siegeOver'), 'gold'); view.troops.cheer(e.relief ? 12 : 4); break;
+        case 'siegeOver': won(t(e.relief ? 'ev_relief' : 'ev_siegeOver')); view.troops.cheer(e.relief ? 12 : 4); break;
         case 'reliefComing': hud.toast(t('ev_reliefComes'), 'gold', { why: '', fix: { kind: 'relief' } }); break;
-        case 'reliefFight': hud.toast(t('ev_reliefFight'), 'gold', { why: '', fix: { kind: 'relief' } }); seeRelief(); break;
-        case 'sortieWon': hud.toast(t('ev_sortieWon', { n: e.lost, x: goods(Object.entries(e.get) as Load[]) }), 'gold'); view.troops.cheer(); break;
-        case 'sortieLost': hud.toast(t('ev_sortieLost', { n: e.lost, m: e.strength }), 'bad', stronger(game)); break;
+        case 'sortieWon': won(t('ev_sortieWon', { n: e.lost, x: goods(Object.entries(e.get) as Load[]) })); view.troops.cheer(); break;
+        case 'sortieLost': beaten(t('ev_sortieLost', { n: e.lost, m: e.strength })); break;
         case 'postOurs': hud.toast(t('ev_postOurs', { o: post(e.post), m: game.castile!.reach(e.post) }), 'gold'); break;
         case 'postJoin': hud.toast(t('ev_postJoin', { o: post(e.post), n: e.men }), 'good'); break;
         case 'postTheirs': hud.toast(t('ev_postTheirs', { o: post(e.post) }), 'bad', { why: '', fix: { kind: 'raia', id: e.post } }); break;
@@ -474,8 +518,8 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
         case 'goal': hud.toast(t('ev_goal', { g: tk('g_' + game.goals[e.index].id) }), 'gold'); break;
         case 'victory': if (chapter) { markWon(chapter.id, game.s.time / 60); markLevel(chapter.id, game.s.level ?? 'normal'); } save(); setSpeed(0); hud.victory(() => setSpeed(1)); break;
         case 'march': hud.toast(t('ev_march', { p: rivals!.name(e.from), n: e.men, t: clock(e.seconds) }), 'bad', stronger(game)); break;
-        case 'held': hud.toast(t('ev_held', { p: rivals!.name(e.from), n: e.lost }), 'good'); view.troops.cheer(); break;
-        case 'sacked': hud.toast(e.gate ? t('ev_sackGate', { p: rivals!.name(e.from) }) : t('ev_sacked', { p: rivals!.name(e.from), x: goods(e.loot) || t('nothing') }), 'bad', stronger(game)); break;
+        case 'held': won(t('ev_held', { p: rivals!.name(e.from), n: e.lost })); view.troops.cheer(); break;
+        case 'sacked': beaten(e.gate ? t('ev_sackGate', { p: rivals!.name(e.from) }) : t('ev_sacked', { p: rivals!.name(e.from), x: goods(e.loot) || t('nothing') })); break;
         case 'duel': hud.toast(t(e.result === 1 ? 'ev_won' : e.result ? 'ev_noFight' : 'ev_beaten', { p: rivals!.name(e.to), n: e.men, l: e.lost, x: goods(e.loot) || t('nothing') }), e.result === 1 ? 'gold' : e.result ? 'info' : 'bad'); break;
         case 'partyBack': hud.toast(t('ev_back', { n: e.men })); break;
         case 'peaceAsk': hud.toast(t('ev_peaceAsk', { p: rivals!.name(e.from) }), 'info', { why: '', fix: { kind: 'rivals' } }); break;
@@ -514,13 +558,15 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     scape.sync(dt, dt * (pace ? 1 : 0));
     rivalTowns?.sync(dt, scoreOf(game).total);
     frontier?.sync(dt);
-    showGrid();
+    showGrid(); reaim();
     const sc = Math.max(1.0, Math.min(2.2, cam.radius / 110));
     townLife.sync(dt * (pace ? 1 : 0), sc, game.s.settlers);
     flags.sync(dt * (pace ? 1 : 0));
     butterflies.sync(dt * (pace ? 1 : 0), cam.target, cam.radius);
     birds.sync(dt * (pace ? 1 : 0), Math.max(1, Math.min(2, cam.radius / 260)));
-    if ((hudTimer += dt) > 0.25) { hudTimer = 0; hud.update(); handleEvents(); }
+    const tick = (hudTimer += dt) > 0.25;
+    if (tick) { hudTimer = 0; hud.update(); handleEvents(); }
+    syncFights(dt, !!pace, tick);
     if ((saveTimer += dt) > (session ? 6 : 20)) { saveTimer = 0; save(); }
   });
   addEventListener('visibilitychange', () => { if (document.hidden) save(); });

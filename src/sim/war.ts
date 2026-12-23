@@ -35,6 +35,9 @@ export interface Raid {
 /** Tropa na rua: sai do quartel quando vem uma incursão e volta no fim. */
 export interface Army { x: number; z: number; path: Vec2[]; to: string }
 
+/** Segundos que dura uma luta com `n` homens: tempo para o jogador dar por ela e lá chegar com a câmara. */
+export const battleTime = (n: number) => Math.min(40, 16 + n * 0.8);
+
 /** Quantos castelhanos ainda estão de pé. */
 export const standing = (r: Raid) => (r.fight ? Math.max(r.fight.win ? 0 : 1, Math.ceil(r.strength * (1 - (r.fight.t / r.fight.dur) * (r.fight.win && !r.fight.relief ? 1 : 0.45)))) : r.strength);
 
@@ -87,7 +90,8 @@ export class War {
     if (post) far.push(post.seconds);
     return l.length || far.length ? Math.min(...l.map(r => this.eta(r)), ...far) : null;
   }
-  private eta(r: Raid) { if (!r.path) this.route(r); return lengthOf(r, r.path!) / BALANCE.raiderSpeed; }
+  /** Segundos até esta incursão chegar. */
+  eta(r: Raid) { if (!r.path) this.route(r); return lengthOf(r, r.path!) / BALANCE.raiderSpeed; }
 
   /** Quem vai ser atacado a seguir. */
   get target(): Building { return this.aim(this.game.s.raidSpawn); }
@@ -325,7 +329,7 @@ export class War {
   sortie() { const e = this.sortieError(); if (!e) this.camp!.siege!.sortie = true; return e; }
   private clash(r: Raid) {
     const s = this.game.s, force = this.sortieForce, win = force * (0.75 + this.rng.next() * 0.5) >= r.strength;
-    r.fight = { t: 0, dur: Math.min(18, 7 + r.strength * 0.6), win, lost: this.losses(r, win), fallen: 0, defence: force };
+    r.fight = { t: 0, dur: battleTime(r.strength), win, lost: this.losses(r, win), fallen: 0, defence: force };
     this.game.fire(s.soldiers);
     this.game.events.push({ kind: 'raidFight', raidId: r.id });
   }
@@ -352,7 +356,7 @@ export class War {
     const s = this.game.s, t = this.at(r.targetId) ?? this.game.hall;
     const defence = this.game.defence + (r.from ? 0 : this.game.trade.allies) + (r.gate ? WALL.defence : 0) + (t.type === 'camara' ? BUILDINGS.camara.defence! : 0);
     const win = defence * (0.75 + this.rng.next() * 0.5) >= r.strength;
-    r.fight = { t: 0, dur: Math.min(18, 7 + r.strength * 0.6), win, lost: this.losses(r, win), fallen: 0, defence };
+    r.fight = { t: 0, dur: battleTime(r.strength), win, lost: this.losses(r, win), fallen: 0, defence };
     this.game.fire(s.soldiers);
     this.game.events.push({ kind: 'raidFight', raidId: r.id });
   }

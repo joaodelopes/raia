@@ -21,7 +21,7 @@ Estado: **passo 3 — Marvão e a campanha pela raia** (em curso). Por cima do p
 - qualidade que se ajusta sozinha ao aparelho (ou à mão, nas definições)
 - território com fronteira, colocação com fantasma (verde/vermelho), menu tátil, pausa e velocidades, gravação automática no dispositivo
 
-Atalhos de teclado: `B` construir, `Espaço` pausa, `Enter` confirmar, `Esc` cancelar ou, sem nada na mão, abrir o menu (continuar, menu inicial, definições).
+Atalhos de teclado: `B` construir, `Espaço` pausa, `Enter` confirmar, `Esc` cancelar ou, sem nada na mão, abrir o menu (continuar, menu inicial, definições), `F` ver a luta, `R` rodar o edifício. Com um edifício na mão, arrastar move o mapa e um clique constrói; com uma estrada ou muralha, desenha-se com o botão esquerdo e move-se o mapa com o direito. Encostar o rato à borda do ecrã também anda com o mapa.
 
 ## Correr
 
@@ -68,7 +68,9 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade; `?cap=vide` (ou `m
 | `src/roads.ts` | Ruas e estradas: as da vila seguem a grelha; as estradas reais saem pelas portas e, fora do território, seguem o relevo |
 | `src/roadtiles.ts` | Desenho das ruas da grelha, um ladrilho por quadrado que se liga aos vizinhos (calçada ao pé da Câmara, terra batida mais longe) |
 | `src/game/pads.ts` | Obras na encosta: molda o terreno debaixo de cada edifício (terreiro a meia altura, muro baixo, taludes) e troca essas quadrículas por uma malha fina |
-| `src/game/zone.ts` | A grelha desenhada no chão enquanto se constrói: quadrados livres, guardados para o castelo ou no traçado antigo da muralha (amarelo) e onde não dá (vermelho), e a rua que se vai fazer |
+| `src/game/zone.ts` | A grelha desenhada no chão enquanto se constrói: quadrados livres, ocupados (azul), guardados para o castelo ou no traçado antigo da muralha (amarelo) e onde não dá (vermelho); por cima, o lote que se está a pôr, só com os quadrados que estorvam a vermelho, a rua que se vai fazer e o sítio bom mais perto |
+| `src/game/alarm.ts` | As lutas à vista: painel com os dois lados, alfinetes no mapa (com seta quando a luta está fora do ecrã) e a orla vermelha |
+| `src/game/battlefx.ts` | Estandartes dos dois lados, pó, estrelas de pancada, anel no chão e fogo no edifício atacado |
 | `src/game/workers.ts` | Trabalhadores animados à porta de cada edifício (lenhador a rachar lenha, pedreiros, ferreiro na bigorna, padeiro com a pá, recrutas no estafermo, vendedores e fregueses no mercado, sentinela na torre); corpo e braço com ferramenta que roda no ombro |
 | `src/game/townlife.ts`, `src/game/birds.ts`, `src/game/animals.ts` | Gente a passear nas ruas das vilas, cegonhas a planar sobre os montes, porcos, ovelhas e galinhas |
 | `src/game/sparks.ts` | Faíscas da bigorna, lascas de lenha e de cortiça, pó e lascas de pedra e torrões de terra, soltos a cada golpe dos trabalhadores |

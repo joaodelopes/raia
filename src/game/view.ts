@@ -91,7 +91,7 @@ export class GameView {
   private wheatMat?: StandardMaterial;
   private buf = { car: new Float32Array(16 * 1024), crg: new Float32Array(16 * 1024) };
 
-  constructor(private scene: Scene, private terrain: Terrain, private game: Game, private home: Settlement, private look: Look, private roads: Roads, flags: Flags, fort?: HouseKit, private veg?: Vegetation) {
+  constructor(private scene: Scene, private terrain: Terrain, readonly game: Game, private home: Settlement, private look: Look, private roads: Roads, flags: Flags, fort?: HouseKit, private veg?: Vegetation) {
     const puff = puffTexture(scene);
     this.smokeTex = puff;
     this.puffs = new Puffs(scene, puff);
@@ -248,36 +248,22 @@ export class GameView {
     this.look.addReceiver(tufts);
   }
 
-  /** Mostra um modelo-fantasma para colocar edifícios, com o lote da grelha por baixo. */
+  /** Modelo-fantasma para colocar edifícios, à frente do terreno e das árvores (o lote é a grelha que o pinta). */
   ghost(type: BuildingType): Mesh {
     const g = this.templates.get(type)!.clone(`fantasma_${type}`)!;
     g.makeGeometryUnique();
     g.setEnabled(true);
-    // Laje do tamanho do lote; tudo à frente do terreno e das árvores.
-    const [w, d, ox, oz] = BUILDINGS[type].lot!;
-    const slab = MeshBuilder.CreateBox('laje', { width: w * CELL - 0.6, depth: d * CELL - 0.6, height: 0.5 }, this.scene);
-    const mat = new StandardMaterial('laje', this.scene);
-    mat.disableLighting = true; mat.alpha = 0.6;
-    // (o lote mede-se com a frente para −z; na igreja o modelo está um quarto de volta rodado)
-    const turned = !!BUILDINGS[type].turn;
-    slab.position.set(turned ? -oz : ox, -0.25, turned ? ox : oz); if (turned) slab.rotation.y = Math.PI / 2;
-    slab.parent = g; slab.material = mat;
     for (const m of [g, ...g.getChildMeshes()] as Mesh[]) { m.isPickable = false; m.renderingGroupId = 1; m.renderOverlay = true; }
     return g;
   }
 
-  setGhostValid(g: Mesh, ok: boolean) {
-    const c = ok ? new Color3(0.45, 1, 0.3) : new Color3(1, 0.12, 0.06);
-    for (const m of [g, ...g.getChildMeshes()]) {
-      m.overlayColor = c; m.overlayAlpha = ok ? 0.12 : 0.5;
-      if (m.name === 'laje') (m.material as StandardMaterial).emissiveColor = c;
-    }
+  /** Verde: cabe aqui; amarelo: cabe, mas faltam materiais; vermelho: não cabe. */
+  tintGhost(g: Mesh, as: 'good' | 'poor' | 'bad') {
+    const c = as === 'good' ? new Color3(0.45, 1, 0.3) : as === 'poor' ? new Color3(1, 0.7, 0.1) : new Color3(1, 0.12, 0.06);
+    for (const m of [g, ...g.getChildMeshes()]) { m.overlayColor = c; m.overlayAlpha = as === 'good' ? 0.12 : as === 'poor' ? 0.4 : 0.5; }
   }
 
-  disposeGhost(g: Mesh) {
-    g.getChildMeshes().find(m => m.name === 'laje')?.material?.dispose(); // (o resto do material é o dos edifícios)
-    g.dispose();
-  }
+  disposeGhost(g: Mesh) { g.dispose(); }
 
   /** Altura do chão, contando com os terreiros dos edifícios. */
   ground(x: number, z: number) { return this.pads ? this.pads.groundAt(x, z) : this.terrain.heightAt(x, z); }

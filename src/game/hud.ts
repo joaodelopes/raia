@@ -1,7 +1,7 @@
 import { RESOURCES, BUILDINGS, BuildingType, Resource, Stock } from '../sim/data';
 import { Game, PlaceError } from '../sim/game';
 import { pathDone, taskProgress, type Task } from '../sim/goals';
-import { clock, hasOwn, isTown, landName, getLang, place, setLang, t, tk } from '../i18n';
+import { clock, hasOwn, hasText, isTown, landName, getLang, place, setLang, t, tk } from '../i18n';
 import { level, setLevel } from '../level';
 import { RES_ICON, UI } from './icons';
 import { levelRow } from './level-row';
@@ -127,12 +127,16 @@ export class Hud {
   private infoFor = '';
   private infoLive: { status: HTMLElement; bar: HTMLElement; pause?: HTMLButtonElement } | null = null;
   private placeBar = el('div', 'place glass hidden');
-  private toasts = el('div', 'toasts');
+  readonly toasts = el('div', 'toasts');
+  /** Porque é que não dá, ao pé do rato. */
+  private whyTip = el('div', 'why-tip hidden');
+  /** O rato está em cima do mapa (e não de um botão)? */
+  pointing = false;
   private speedBtns: HTMLButtonElement[] = [];
   private speed = 1;
   private selected: number | null = null;
   private modal: HTMLElement | null = null;
-  private root = el('div');
+  readonly root = el('div');
 
   /** Nomes por cima do mapa: as vilas dos jogadores, na sala, ou as atalaias e as vilas de Castela. */
   readonly tags = el('div', 'tags');
@@ -196,7 +200,8 @@ export class Hud {
     this.fab.classList.toggle('hidden', wide());
     this.left.replaceChildren(this.goals, this.advice);
     if (this.session) this.renderBoard();
-    this.root.append(top, this.left, this.info, this.session ? this.board : sp, cam, this.fab, this.dock, this.tip, this.placeBar, this.toasts);
+    this.root.append(top, this.left, this.info, this.session ? this.board : sp, cam, this.fab, this.dock, this.tip, this.placeBar, this.whyTip, this.toasts);
+    window.addEventListener('pointermove', e => { this.pointing = e.pointerType === 'mouse' && e.target instanceof HTMLCanvasElement; this.whyTip.style.transform = `translate(${Math.min(e.clientX + 20, innerWidth - this.whyTip.offsetWidth - 8)}px, ${Math.min(e.clientY + 22, innerHeight - 120)}px)`; this.whyTip.classList.toggle('off', !this.pointing); });
     this.setSpeed(this.speed);
     this.update();
   }
@@ -630,20 +635,36 @@ export class Hud {
 
   setSpeed(v: number) { this.speed = v; this.speedBtns.forEach((b, i) => b.classList.toggle('on', SPEEDS[i] === v)); }
 
-  /** Barra de colocação. Com rato basta clicar no mapa; com o dedo escolhe-se o sítio e confirma-se. */
-  placing(type: BuildingType | null, err?: PlaceError | 'none' | null, mouse = matchMedia('(hover: hover) and (pointer: fine)').matches) {
+  /** Etiqueta ao pé do rato: `bad` não dá, `poor` faltam materiais, `note` só informa. */
+  private why(as: 'bad' | 'poor' | 'note' | null, ...what: (string | Node)[]) {
+    this.whyTip.classList.toggle('hidden', !as);
+    if (!as) return;
+    this.whyTip.className = `why-tip ${as}${this.pointing ? '' : ' off'}`;
+    this.whyTip.replaceChildren(...what);
+  }
+  /** Clicou onde não dá: a etiqueta abana, para se ler. */
+  nudge() { for (const e of [this.whyTip, this.placeBar.querySelector('p')]) { e?.classList.remove('shake'); void (e as HTMLElement | null)?.offsetWidth; e?.classList.add('shake'); } }
+
+  /** Barra de colocação. Com rato basta clicar no mapa; com o dedo escolhe-se o sítio e confirma-se. `who`: o edifício que estorva; `near`: há um sítio bom ali perto, marcado a verde. */
+  placing(type: BuildingType | null, err?: PlaceError | 'none' | null, mouse = matchMedia('(hover: hover) and (pointer: fine)').matches, who?: BuildingType, near = false) {
     this.root.classList.toggle('building', !!type);
     this.placeBar.classList.toggle('hidden', !type);
     this.tip.classList.add('hidden');
+    this.why(null);
     if (!type) return;
     const def = BUILDINGS[type], lack = (Object.keys(def.cost) as Resource[]).filter(r => this.game.s.stock[r] < def.cost[r]!);
     const msg = el('p', err ? 'bad' : '');
     const phase = this.game.count(type, false) + 1;
+    const cause = !err || err === 'none' ? '' : err === 'road' && who ? t('x_roadOf', { b: tk('b_' + who) }) : hasText('x_' + err) ? tk('x_' + err, { b: who ? tk('b_' + who) : '' }) : tk('e_' + err);
+    if (mouse && err && err !== 'none' && !def.stages) {
+      if (err === 'cost') this.why('poor', t('x_cost'), ...lack.flatMap(r => [' ', String(Math.ceil(def.cost[r]! - this.game.s.stock[r])), icon(RES_ICON[r])]));
+      else this.why('bad', cause);
+    }
     if (err === 'cost') {
       msg.append(t('missing')); for (const r of lack) msg.append(' ', String(Math.ceil(def.cost[r]! - this.game.s.stock[r])), icon(RES_ICON[r]));
       // Se ninguém o produz, diz onde se arranja.
       const c = supply(this.game, lack[0]); if (c) msg.append('. ', c.why === 'none' || c.why === 'lack' ? t('from', { b: tk('b_' + maker(lack[0])) }) : reason(c));
-    } else msg.textContent = err === 'none' ? t(def.guns ? (this.game.walls.built.size ? 'e_noWallHere' : 'e_noWall') : 'noSpot') : err ? tk('e_' + err) : def.stages ? `${tk('cs_' + phase)}. ${tk('cp_' + phase)}.` : err === undefined && def.guns ? t('bastionHint') : mouse ? t(def.guns ? 'clickToPlaceFixed' : 'clickToPlace') : err === null ? t('tapAgain') : t('tapToPlace');
+    } else msg.textContent = near ? (mouse ? t('x_near') : `${cause}. ${t('x_near')}`) : err === 'none' ? t(def.guns ? (this.game.walls.built.size ? 'e_noWallHere' : 'e_noWall') : 'noSpot') : err ? tk('e_' + err) : def.stages ? `${tk('cs_' + phase)}. ${tk('cp_' + phase)}.` : err === undefined && def.guns ? t('bastionHint') : mouse ? t(def.guns ? 'clickToPlaceFixed' : 'clickToPlace') : err === null ? t('tapAgain') : t('tapToPlace');
     const text = el('div', 'text'); text.append(el('h3', '', this.label(type)), msg);
     const ok = button('primary', t('build'), () => this.cb.onConfirm(), UI.check); ok.disabled = err !== null;
     this.placeBar.replaceChildren(thumb(type, 'pic'), text);
@@ -671,6 +692,7 @@ export class Hud {
     }
     const p = this.placeBar.querySelector('p')!;
     p.className = err ? 'bad' : ''; p.textContent = text;
+    if (err) this.why('bad', hasText('x_' + err) ? tk('x_' + err, { b: '' }) : text); else if (note) this.why('note', note.split('.')[0]); else this.why(null);
   }
 
   /** Nome do edifício; nas obras por fases, com a fase que vem a seguir. */
@@ -864,7 +886,7 @@ export class Hud {
     this.toasts.prepend(e);
     setTimeout(() => e.classList.add('out'), stay);
     setTimeout(() => e.remove(), stay + 600);
-    while (this.toasts.children.length > 3) this.toasts.lastChild!.remove();
+    for (const old of [...this.toasts.querySelectorAll('.toast')].slice(3)) old.remove();
   }
 
   /** Fecha a janela aberta; diz se havia alguma. */
@@ -886,7 +908,7 @@ export class Hud {
 
   private controls() {
     const c = el('div', 'controls'), touch = matchMedia('(pointer: coarse)').matches;
-    for (const k of touch ? ['tPan', 'tZoom', 'tTap', 'tRoad'] : ['cPan', 'cZoom', 'cRot', 'cKeys', 'cTurn', 'cRoad']) { const [a, b] = tk(k).split('|'), r = el('div'); r.append(el('b', '', a), el('span', '', b)); c.append(r); }
+    for (const k of touch ? ['tPan', 'tZoom', 'tTap', 'tRoad'] : ['cPan', 'cZoom', 'cRot', 'cKeys', 'cEdge', 'cTurn', 'cRoad', 'cFight']) { const [a, b] = tk(k).split('|'), r = el('div'); r.append(el('b', '', a), el('span', '', b)); c.append(r); }
     return c;
   }
 

@@ -1,6 +1,7 @@
 import { BALANCE, POWDER, type Stock } from './data';
 import type { Game, Vec2 } from './game';
 import type { Rng } from '../noise';
+import { battleTime } from './war';
 
 /** Tudo o que é afinação de Castela e das atalaias da raia. */
 export const RAIA = {
@@ -213,7 +214,7 @@ export class Castile {
     if (p.side !== 'livre' && p.side !== side) {
       // Está lá o outro: luta-se. Quem defende tem a torre.
       const def = this.defence(p), att = b.ours ? this.force(b.men, b.guns) : b.men, win = def * (0.75 + this.rng.next() * 0.5) < att;
-      b.fight = { t: 0, dur: Math.min(18, 7 + (b.men + p.men) * 0.5), win, lostOut: win ? Math.min(b.men - 1, Math.floor(def / 3 / (b.ours ? g.arms : this.foe))) : Math.ceil(b.men * 0.65), lostIn: win ? Math.ceil(p.men * 0.6) : Math.min(p.men - 1, Math.floor(att / 3 / (b.ours ? this.foe : g.arms))) };
+      b.fight = { t: 0, dur: battleTime(b.men + p.men), win, lostOut: win ? Math.min(b.men - 1, Math.floor(def / 3 / (b.ours ? g.arms : this.foe))) : Math.ceil(b.men * 0.65), lostIn: win ? Math.ceil(p.men * 0.6) : Math.min(p.men - 1, Math.floor(att / 3 / (b.ours ? this.foe : g.arms))) };
       // Quem é nosso tem a Misericórdia à espera.
       if (b.ours) b.fight.lostOut = g.heal(b.fight.lostOut); else b.fight.lostIn = g.heal(b.fight.lostIn);
       g.fire(b.ours ? b.men : p.men);
