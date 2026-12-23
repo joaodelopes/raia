@@ -135,16 +135,18 @@ export class Walls {
   /** Marca estes quadrados para fazer; devolve quantos são novos. */
   add(cells: number[]): number {
     const fresh = [...new Set(cells)].filter(k => !this.at.has(k) && this.game.cellError('muralha', k) === null);
-    if (fresh.length) { this.game.s.wallQueue.push(...fresh); this.game.touch(); }
+    if (fresh.length) { this.game.s.wallQueue.push(...fresh); this.game.touch(); this.game.history.push({ kind: 'wall', cells: fresh }); }
     return fresh.length;
   }
   /** Deita abaixo (ou desmarca) estes quadrados. */
   remove(cells: number[]): boolean {
     const s = this.game.s, out = new Set(cells.filter(k => this.at.has(k)));
     if (!out.size) return false;
+    const done = s.walls.filter(k => out.has(k)), queue = s.wallQueue.filter(k => out.has(k));
     if (out.has(s.wallQueue[0])) s.wallWork = 0;
     s.walls = s.walls.filter(k => !out.has(k)); s.wallQueue = s.wallQueue.filter(k => !out.has(k));
     this.game.touch();
+    this.game.history.push({ kind: 'unwall', done, queue });
     return true;
   }
   /** Pedras que custam estes quadrados. */

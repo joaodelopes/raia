@@ -1,6 +1,6 @@
 import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial, VertexData } from '@babylonjs/core';
 import { RAIA } from '../sim/castile';
-import { BALANCE } from '../sim/data';
+import { BALANCE, FIELD } from '../sim/data';
 import type { Game } from '../sim/game';
 import { standing, type Raid, type Relief } from '../sim/war';
 import type { Look } from '../look';
@@ -328,13 +328,18 @@ export class Troops {
     for (const [men] of groups) for (let k = men.length - 1; k >= 0; k--) if (men[k].down >= FALL) men.splice(k, 1);
 
     // A nossa tropa: em casa forma no terreiro; na rua marcha; à porta da muralha divide-se entre as torres e o chão.
-    const n = Math.min(128, s.soldiers), help = s.raids.some(r => !r.from) ? this.game.trade.allies : 0, all = n + help, camp = s.raids.find(r => r.siege?.on && !r.fight && !r.siege.sortie), foe = s.raids.find(r => r.fight) ?? s.raids.find(near) ?? camp;
+    const n = Math.min(128, s.soldiers), help = s.raids.some(r => !r.from) ? this.game.trade.allies : 0, all = n + help, camp = s.raids.find(r => r.siege?.on && !r.fight && !r.siege.sortie), out = s.orders && army; // no campo, por ordem do jogador
+    const seenBy = (r?: Raid) => (r && out && Math.hypot(r.x - army.x, r.z - army.z) > FIELD.present ? undefined : r), foe = s.raids.find(r => r.fight?.field) ?? seenBy(s.raids.find(r => r.fight)) ?? s.raids.find(near) ?? seenBy(camp);
     let ours: Slot[], archers: Slot[] = [];
     const post = foe && army && !army.path.length;
     if (post) {
       const c = this.face(foe!), gate = foe!.gate && !(foe!.siege && foe!.fight), top = gate ? this.ramparts?.posts(...foe!.gate!) ?? [] : [];
       archers = top.slice(0, Math.ceil(all / 2)).map(p => ({ x: p.x, z: p.z, y: p.y - this.ground(p.x, p.z), yaw: c.yaw + Math.PI, bow: true }));
       ours = [...archers, ...this.lines(c.mid, c.yaw + Math.PI, all - archers.length, gap, gate ? 5 : 7, gate ? 4.5 : gap * 0.8)];
+    } else if (out && !army.path.length) {
+      // À espera no campo: em linhas viradas para o lado de onde eles vêm.
+      const r = s.raids[0], q = r ?? s.raidSpawn;
+      ours = this.lines(army, Math.atan2(q.x - army.x, q.z - army.z), all, gap, 7, 0);
     } else if (army) {
       const q = army.path[0], yaw = q ? Math.atan2(q.x - army.x, q.z - army.z) : this.soldiers[0]?.yaw ?? 0;
       ours = this.column(army, yaw, all, gap);

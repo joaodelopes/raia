@@ -19,6 +19,8 @@ export interface Hot extends Vec2 {
   /** Direção em que os castelhanos estão virados. */
   yaw?: number;
   raid?: Raid;
+  /** Dá para mandar a tropa recuar a meio. */
+  flee?: boolean;
 }
 
 /** Para que lado pende a luta: começa pela força de cada um e vai-se decidindo. */
@@ -30,9 +32,9 @@ export function hotspots(game: Game, rival: (id: string) => string): Hot[] {
   for (const r of s.raids) {
     const theirs = standing(r), who = r.from ? t('hotRival', { p: rival(r.from) }) : t('hotRaid'), at = { id: `r${r.id}`, x: r.x, z: r.z, home: true, raid: r, theirs };
     if (r.fight) {
-      const f = r.fight, k = f.t / f.dur, ours = f.relief ? Math.round(r.siege!.relief!.men * (1 - 0.14 * k)) + s.soldiers : s.soldiers + (r.from ? 0 : game.trade.allies);
+      const f = r.fight, k = f.t / f.dur, ours = f.relief ? Math.round(r.siege!.relief!.men * (1 - 0.14 * k)) + s.soldiers : (war.absent(r) && !f.field ? 0 : s.soldiers) + (r.from ? 0 : game.trade.allies);
       const mid = f.relief ? r.siege!.relief!.at : at;
-      out.push({ ...at, x: mid.x, z: mid.z, kind: 'fight', title: f.relief ? t('hotRelief') : r.siege ? t('hotSortie') : r.gate ? t('hotWall') : t('hotFight', { b: name(r.targetId) }), ours, push: lean(f.defence, r.strength, f.win, k) });
+      out.push({ ...at, x: mid.x, z: mid.z, kind: 'fight', flee: !f.relief && (!!f.field || !!r.siege?.sortie), title: f.relief ? t('hotRelief') : f.field ? t('hotField') : r.siege ? t('hotSortie') : r.gate ? t('hotWall') : t('hotFight', { b: name(r.targetId) }), ours, push: lean(f.defence, r.strength, f.win, k) });
     } else if (r.siege?.on) out.push({ ...at, kind: 'siege', title: t('hotSiege'), text: t('hotLeft', { t: clock(r.siege.left) }) });
     else { const eta = war.eta(r); out.push({ ...at, kind: 'march', title: who, text: t('hotAt', { t: clock(eta), b: r.gate ? t('hotGate') : name(r.targetId) }), eta }); }
   }
@@ -56,7 +58,8 @@ const SOON = 60;
  * de cada luta (encostado à borda do ecrã, com uma seta, quando ela está fora de vista) e o ecrã com a orla vermelha.
  */
 export class Alarm {
-  private panel = el('button', 'battle hidden') as HTMLButtonElement;
+  private panel = el('div', 'battle hidden');
+  private fleeBtn = el('button', 'go flee hidden') as HTMLButtonElement;
   private title = el('b'); private text = el('small'); private go = el('span', 'go');
   private ours = el('i', 'ours'); private theirs = el('i', 'theirs'); private bar = el('span', 'tug'); private fill = el('span');
   private pinBox = el('div', 'pins'); private siren = el('div', 'siren');
@@ -69,9 +72,11 @@ export class Alarm {
   /** O que está agora no painel. */
   top: Hot | null = null;
 
-  constructor(private scene: Scene, private root: HTMLElement, toasts: HTMLElement, private height: (x: number, z: number) => number, private see: (h: Hot) => void) {
+  constructor(private scene: Scene, private root: HTMLElement, toasts: HTMLElement, private height: (x: number, z: number) => number, private see: (h: Hot) => void, flee: () => void) {
     const ic = el('span', 'ic'); ic.innerHTML = UI.swords;
-    const head = el('span', 'head'), words = el('span', 'words'); words.append(this.title, this.text); head.append(ic, words, this.go);
+    const head = el('span', 'head'), words = el('span', 'words'); words.append(this.title, this.text); head.append(ic, words, this.fleeBtn, this.go);
+    this.panel.setAttribute('role', 'button'); this.panel.tabIndex = 0;
+    this.fleeBtn.onclick = e => { e.stopPropagation(); flee(); };
     this.bar.append(this.fill); const row = el('span', 'row'); row.append(this.ours, this.bar, this.theirs);
     this.panel.append(head, row);
     this.panel.onclick = () => { if (this.top) this.see(this.top); };
@@ -91,6 +96,7 @@ export class Alarm {
     if (!h) { this.lost = { ours: -1, theirs: -1 }; return; }
     this.panel.className = `battle ${h.kind}`;
     this.title.textContent = h.title; this.text.textContent = h.text ?? (h.home ? this.note : ''); this.go.textContent = t(fight ? 'hotGo' : 'hotSee');
+    this.fleeBtn.classList.toggle('hidden', !h.flee); this.fleeBtn.textContent = t('retreat');
     this.count('ours', this.ours, h.ours === undefined ? -1 : h.ours, t('hotOurs')); this.count('theirs', this.theirs, h.theirs, t('hotTheirs'));
     this.fill.style.width = `${Math.round((h.push ?? 0) * 100)}%`;
   }
@@ -104,11 +110,11 @@ export class Alarm {
     if (was > n && n >= 0) { e.classList.remove('hit'); void e.offsetWidth; e.classList.add('hit'); }
   }
 
-  /** Como acabou: fica uns segundos no sítio do painel. */
-  over(won: boolean, text: string) {
+  /** Como acabou: fica uns segundos no sítio do painel (`back`: foi o jogador que mandou recuar). */
+  over(won: boolean, text: string, back = false) {
     this.result = 6; this.top = null;
     this.panel.className = `battle ${won ? 'won' : 'lost'}`;
-    this.title.textContent = t(won ? 'hotWon' : 'hotLost'); this.text.textContent = text; this.go.textContent = '';
+    this.title.textContent = t(won ? 'hotWon' : back ? 'retreat' : 'hotLost'); this.text.textContent = text; this.go.textContent = ''; this.fleeBtn.classList.add('hidden');
     this.siren.className = 'siren'; this.lost = { ours: -1, theirs: -1 };
   }
 
@@ -117,7 +123,7 @@ export class Alarm {
     if (this.result > 0 && (this.result -= dt) <= 0) this.update();
     if (!this.hots.length && !this.pins.size) return;
     const eng = this.scene.getEngine(), w = eng.getRenderWidth(), h = eng.getRenderHeight(), W = innerWidth, H = innerHeight, cam = this.scene.activeCamera!, view = cam.viewport.toGlobal(w, h), M = this.scene.getTransformMatrix();
-    const on = new Set<string>(), [left, right] = ['.left', '.camctl'].map(q => document.querySelector(`#gamehud ${q}`)?.getBoundingClientRect());
+    const on = new Set<string>(), box = (q: string) => { const b = document.querySelector(`#gamehud ${q}`)?.getBoundingClientRect(); return b?.width ? b : undefined; }, left = box('.left'), right = box('.mini') ?? box('.camctl');
     const up = ((cam as { radius?: number }).radius ?? 0) * 0.075; // por cima dos estandartes, que crescem ao longe
     for (const q of this.hots) {
       on.add(q.id);
@@ -133,7 +139,7 @@ export class Alarm {
         const cx = W / 2, cy = H / 2, dx = x - cx, dy = y - cy, k = Math.min((cx - 46) / Math.max(1, Math.abs(dx)), (dy < 0 ? cy - 150 : cy - 96) / Math.max(1, Math.abs(dy)));
         x = cx + dx * k; y = cy + dy * k;
         if (left && x < left.right + 34 && y < left.bottom + 34) x = Math.min(cx, left.right + 34);
-        if (right?.width && x > right.left - 34 && y > right.top - 34 && y < right.bottom + 34) x = right.left - 34;
+        if (right && x > right.left - 34 && y > right.top - 34 && y < right.bottom + 34) x = right.left - 34;
         p.arrow.style.transform = `rotate(${Math.atan2(dy, dx)}rad) translateX(27px)`;
       }
       p.e.classList.toggle('out', out);

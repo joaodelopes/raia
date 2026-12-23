@@ -40,8 +40,9 @@ export class Soundscape {
       case 'peaceAsk': case 'swapAsk': for (const k of [0, 1]) sound.play('sineta', h.x, h.z, 0.5, k * 0.7); break;
       case 'raidFight': sound.play('grito', r.x, r.z); break;
       case 'raidRepelled': sound.play('viva', this.cam.target.x, this.cam.target.z); sound.cue('goal'); break;
+      case 'fieldLost': sound.cue('lost'); break;
       case 'raidWon': sound.play('desabar', this.cam.target.x, this.cam.target.z); sound.cue('lost'); break;
-      case 'built': case 'trip': sound.cue('built'); break;
+      case 'built': case 'trip': case 'upgraded': sound.cue('built'); break;
       case 'friend': sound.cue('goal'); break;
       case 'ask': for (const k of [0, 1]) sound.play('sineta', h.x, h.z, 0.5, k * 0.7); break;
       case 'era': sound.cue('victory'); for (let i = 0; i < 4; i++) sound.play('sino', h.x, h.z, 0.7, 0.3 + i * 1.3); break;
@@ -49,7 +50,7 @@ export class Soundscape {
       case 'breach': sound.play('desabar', this.cam.target.x, this.cam.target.z); sound.cue('alarm'); break;
       case 'reliefComing': for (let i = 0; i < 5; i++) sound.play('sino', h.x, h.z, 0.7, i * 1.1); sound.cue('goal'); break;
       case 'reliefFight': { const R = game.war.camp?.siege?.relief ?? r; for (let i = 0; i < 3; i++) sound.play('grito', R.x, R.z, 1, i * 0.5); break; }
-      case 'siegeOver': case 'sortieWon': sound.play('viva', this.cam.target.x, this.cam.target.z); sound.cue('goal'); break;
+      case 'siegeOver': case 'sortieWon': case 'fieldWon': sound.play('viva', this.cam.target.x, this.cam.target.z); sound.cue('goal'); break;
       case 'gunLost': sound.play('desabar', r.x, r.z, 0.7); break;
       case 'townWon': sound.play('viva', this.cam.target.x, this.cam.target.z); sound.cue('goal'); break;
       case 'townLost': sound.cue('lost'); break;

@@ -59,7 +59,7 @@ export class BattleFx {
         this.star(x, view.ground(x, z) + 1.6 + Math.random() * 2, z);
       }
       // O alvo arde quando a luta está a correr mal.
-      const b = r && !r.gate && !r.siege && view.game.s.buildings.find(q => q.id === r.targetId);
+      const b = r && !r.gate && !r.siege && !r.fight?.field && view.game.s.buildings.find(q => q.id === r.targetId);
       if (b && r!.fight && !r!.fight.win && r!.fight.t > r!.fight.dur * 0.35) { const key = `alvo${b.id}`; fires.add(key); view.plumes.set(key, { x: b.x, y: view.ground(b.x, b.z) + 5, z: b.z, kind: 'incendio', rate: 2.2, spread: 2.5 }); this.lit.add(key); }
     }
     for (let k = red; k < SPARE; k++) this.flags.red[k](0, 0, 0, 0);

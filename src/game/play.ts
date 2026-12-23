@@ -10,18 +10,19 @@ import { GameView } from './view';
 import { TownLife } from './townlife';
 import { Birds, Butterflies } from './birds';
 import { Flags } from '../flags';
-import { Hud, type HudSettings, type Tool, reason } from './hud';
+import { Hud, levelName, type HudSettings, type OrderAct, type Tool, reason } from './hud';
 import { stronger, type Fix } from '../sim/advice';
 import { TRADE } from '../sim/trade';
 import { Sound } from '../audio/sound';
 import { Soundscape } from './soundscape';
 import type { RtsCamera } from '../camera';
 import { store } from '../store';
-import { clock, isTown, namePlaces, place, tk, t, type Key } from '../i18n';
+import { clock, isTown, landName, namePlaces, place, tk, t, type Key } from '../i18n';
 import { castleDistance, wallDistance, type Settlement } from '../settlement';
 import { CELL, keyOf, lotCells, type Cell, type Lot } from '../sim/grid';
 import type { Look } from '../look';
 import type { HouseKit } from '../models';
+import type { Rivers } from '../rivers';
 import type { Roads } from '../roads';
 import type { Vegetation } from '../vegetation';
 import { join } from '../net/room';
@@ -33,6 +34,8 @@ import { ROOM_KEY, SOLO_KEYS, again, type RoomSave } from './lobby';
 import { RivalTowns, rgb } from './rivaltowns';
 import { Alarm, hotspots, type Hot } from './alarm';
 import { BattleFx } from './battlefx';
+import { OrdersFx } from './ordersfx';
+import { Minimap } from './minimap';
 import { Frontier } from './frontier';
 import type { TownScene } from './towns';
 import { MARVAO } from '../sim/castile';
@@ -115,6 +118,10 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   /** Último ponto apontado, e a rotação escolhida pelo jogador (null = virado para a rua). */
   let aim: { x: number; z: number; mouse: boolean } | null = null;
   let turned: number | null = null, facing = 0;
+  /** Edifício já feito que está na mão, para mudar de sítio. */
+  let lifting: number | null = null;
+  /** A escolher onde a tropa espera: o sítio apontado. */
+  let posting: { at: { x: number; z: number } | null; ok: boolean } | null = null;
   /** Encaixe que já está à vista (não se refaz enquanto o rato anda no mesmo lote). */
   let shown = '';
   /** Ferramenta de desenhar no chão (estradas ou muralhas): fazer ou apagar, e o quadrado onde o traço começa. */
@@ -138,6 +145,9 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     if (ghost) view.disposeGhost(ghost);
     ghost = null; placingType = null; spot = null; aim = null; turned = null; shown = '';
     tool = null; anchor = null; drawing = null; rig.drawing = rig.holding = false;
+    if (lifting !== null) { lifting = null; game.lift(); view.fade(null); }
+    if (posting) { posting = null; orders.plan(null); }
+    hud.moving = false;
     zone.hide(); view.showStage(null); hud.placing(null); rig.setCursor('grab');
   };
   /** A grelha acompanha a câmara enquanto se constrói. */
@@ -164,10 +174,31 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     rig.setCursor('crosshair');
     hud.placing(type, game.affordable(BUILDINGS[type].cost) ? undefined : 'cost');
   };
+  /** Pega num edifício para o pôr noutro sítio: é como construir, mas os materiais já lá estão. */
+  const startMove = (id: number) => {
+    const b = game.s.buildings.find(q => q.id === id), e = b ? game.moveError(b) : 'fixed';
+    if (!b || e) { hud.toast(tk('me_' + e), 'bad'); return; }
+    stopPlacing();
+    hud.select(null);
+    placingType = b.type; lifting = id; hud.moving = true;
+    game.lift(id); view.fade(id);
+    ghost = view.ghost(b.type, b.level); ghost.setEnabled(false);
+    rig.holding = true;
+    showGrid();
+    rig.setCursor('crosshair');
+    hud.placing(b.type);
+  };
   /** Constrói onde está o fantasma; com `again` fica pronto para pôr outro igual. */
   const build = (again = false) => {
+    if (posting) { confirmPost(); return; }
     if (!placingType) return;
     if (!spot) { hud.nudge(); return; } // o porquê já está ao pé do rato
+    if (lifting !== null && spot !== 'marcado') {
+      const { x, z } = spot, b = placingType, e = game.move(lifting, spot);
+      if (e) hud.toast(tk((e === 'fixed' || e === 'siege' || e === 'hit' ? 'me_' : 'e_') + e), 'bad'); else { hud.toast(t('ev_relocated', { b: name(b) }), 'good'); sound.play('pousar', x, z); }
+      stopPlacing(); save();
+      return;
+    }
     const type = placingType, keep = turned, r = spot === 'marcado' ? game.place(type, 0, 0) : game.build(spot);
     if (typeof r === 'string') { hud.toast(tk('e_' + r), 'bad'); return; }
     sound.play('pousar', r.x, r.z);
@@ -231,6 +262,15 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
       }
       save();
     },
+    onUndo: () => undo(),
+    onMove: id => startMove(id),
+    onUpgrade(id) {
+      const b = game.s.buildings.find(q => q.id === id), e = game.upgrade(id);
+      if (e) hud.toast(tk('ue_' + e), 'bad'); else if (b) sound.play('pousar', b.x, b.z);
+      save();
+    },
+    onOrder: what => order(what),
+    onMap: () => hud.showMap(),
     onEra() { const e = game.advance(); if (e) hud.toast(tk('ae_' + e), 'bad'); else sound.play('pousar', vila.hall.x, vila.hall.z); save(); }
   }, { ...settings, sound, campaign: chapter && {
     n: CHAPTERS.indexOf(chapter) + 1, year: chapter.year, gift, legacy: chapter.legacy,
@@ -245,15 +285,24 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   const stage3d: TownScene = { scene, terrain, fort, look, roads, flags, veg, view, rig, high: settings.high, tags: hud.tags };
   const rivalTowns = session && new RivalTowns(stage3d, room.full, session, seat => (seat === session.seat ? home() : hud.openRivals(seat)));
   const frontier = game.castile && new Frontier(stage3d, game, id => hud.openRaia(id));
+  // O mapa pequeno: na sala mostra as vilas dos outros; a sós, a raia.
+  const mini = new Minimap(scene, {
+    terrain: room?.full ?? terrain, game, rig, rivers: (terrain.water as Rivers | undefined)?.lines ?? [], roads: roads.trunks,
+    towns: others.map(s => ({ x: s.center.x, z: s.center.z, r: s.radius, name: s.def.name })),
+    rivals: session && (() => [...session.players.values()].filter(p => p.playing && p.seat >= 0 && p.seat !== session.seat).map(p => ({ x: SEATS[p.seat].x, z: SEATS[p.seat].z, color: SEATS[p.seat].color, name: landName(p.seat, p.land) }))),
+    mine: session && SEATS[session.seat]?.color,
+    go: (at, close) => rig.flyTo(new Vector3(at.x, terrain.heightAt(at.x, at.z), at.z), close ? Math.min(cam.radius, 220) : cam.radius, cam.alpha, 0.35)
+  });
+  hud.addMap(mini);
   if (session) {
     view.troops.rival = seat => ({ x: SEATS[seat].x, z: SEATS[seat].z, color: rgb(SEATS[seat].color) });
     view.troops.seatOf = id => session.players.get(id)?.seat;
   }
   /** As lutas à vista: painel, alfinetes no mapa, estandartes, pó e fogo. */
   const goSee = (h?: Hot) => { if (h) rig.flyTo(new Vector3(h.x, terrain.heightAt(h.x, h.z), h.z), h.kind === 'fight' ? 95 : 200); };
-  const alarm = new Alarm(scene, hud.root, hud.toasts, (x, z) => terrain.heightAt(x, z), goSee), battle = new BattleFx(scene, view, flags);
+  const alarm = new Alarm(scene, hud.root, hud.toasts, (x, z) => terrain.heightAt(x, z), goSee, () => order('back')), battle = new BattleFx(scene, view, flags), orders = new OrdersFx(scene, view, flags);
   /** O jogador tem as mãos livres? (a câmara só vai sozinha a um sítio se não lhe estragar nada) */
-  const idle = () => !placingType && !tool && !hud.modalOpen && !hud.busy;
+  const idle = () => !placingType && !tool && !posting && !hud.modalOpen && !hud.busy;
   /** Onde está o edifício que a última luta ameaçou. */
   let struck: { x: number; z: number } | null = null;
   const won = (text: string) => alarm.over(true, text);
@@ -261,7 +310,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   const beaten = (text: string) => { alarm.over(false, text); const how = stronger(game); if (how) hud.toast(reason(how), 'bad', { ...how, why: '' }); };
   const syncFights = (dt: number, on: boolean, tick: boolean) => {
     alarm.hots = hotspots(game, id => rivals?.name(id) ?? '');
-    for (const h of alarm.hots) if (h.raid?.fight && h.home) struck = game.s.buildings.find(b => b.id === h.raid!.targetId) ?? struck;
+    for (const h of alarm.hots) if (h.raid?.fight && !h.raid.fight.field && h.home) struck = game.s.buildings.find(b => b.id === h.raid!.targetId) ?? struck;
     if (fast && !alarm.hots.some(h => h.home && h.kind === 'fight')) { if (speed === 1) setSpeed(fast); fast = 0; }
     alarm.note = fast ? t('hotSlow') : '';
     if (tick) alarm.update();
@@ -284,10 +333,11 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     else if (f.kind === 'sortie') { if (!game.war.sortie()) { hud.toast(t('ev_sortie'), 'gold'); seeRaid(); } hud.update(); }
     else if (f.kind === 'truce') { truce(); hud.update(); }
     else if (f.kind === 'era') hud.eraSheet();
+    else if (f.kind === 'orders') hud.openTroops(true);
     else {
       const b = game.s.buildings.find(q => q.id === f.id);
       if (!b) return;
-      if (f.kind === 'look') { hud.select(b.id); rig.flyTo(new Vector3(b.x, terrain.heightAt(b.x, b.z), b.z), 90); return; }
+      if (f.kind === 'look' || f.kind === 'improve') { hud.select(b.id); rig.flyTo(new Vector3(b.x, terrain.heightAt(b.x, b.z), b.z), 90); return; }
       if (f.kind === 'resume') b.paused = false;
       else { const from = game.reassign(b.id); if (from) hud.toast(t('ev_moved', { a: name(from.type), b: name(b.type) }), 'good'); }
       save(); hud.update();
@@ -295,6 +345,66 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   };
   /** Pausa enquanto uma janela pede atenção; depois volta à velocidade que estava. */
   const setSpeed = (v: number) => { speed = v; hud.setSpeed(v); };
+
+  /** Desfaz a última obra: os materiais voltam todos, e o que lá estava também. */
+  const undo = () => {
+    const last = game.history.last, x = last ? hud.stepName(last) : '';
+    if (placingType || posting) stopPlacing();
+    const q = game.history.undo();
+    if (q === 'none') hud.toast(t('undoNone')); else if (q === 'no') hud.toast(t('undoNo'), 'bad');
+    else { hud.toast(t('undone', { x }), 'good'); sound.play('pousar', cam.target.x, cam.target.z, 0.8); save(); }
+    hud.update();
+  };
+
+  // ---------- Ordens à tropa ----------
+
+  const order = (what: OrderAct) => {
+    const { war } = game;
+    if (what === 'hold') { startPost(); return; }
+    if (what === 'back') {
+      const fight = !!war.skirmish || !!war.camp?.fight;
+      if (war.canRetreat) { war.retreat(); if (!fight) hud.toast(t('ev_home')); }
+    } else {
+      const sortie = war.besieged, e = war.order('attack');
+      if (e) hud.toast(tk('oe_' + e), 'bad'); else { hud.toast(t(sortie ? 'ev_sortie' : 'ev_attack'), 'gold'); sound.play('grito', vila.hall.x, vila.hall.z, 0.8); if (idle() || hud.troopsOpen) seeRaid(); }
+    }
+    hud.closeTroops();
+    save(); hud.update();
+  };
+  /** Mostra por onde eles vêm e deixa escolher onde a tropa os espera. */
+  const startPost = () => {
+    const e = game.war.orderError('hold');
+    if (e) { hud.toast(tk('oe_' + e), 'bad'); return; }
+    stopPlacing();
+    hud.select(null); hud.closeTroops();
+    posting = { at: null, ok: false };
+    rig.holding = true; rig.setCursor('crosshair');
+    const f = game.war.foresee();
+    orders.plan(f?.path ?? []);
+    // A câmara recua até se ver o último troço do caminho deles.
+    if (f) {
+      let left = 260, k = f.path.length - 1;
+      for (; k > 0 && left > 0; k--) left -= Math.hypot(f.path[k].x - f.path[k - 1].x, f.path[k].z - f.path[k - 1].z);
+      const a = f.path[k], b = f.path[f.path.length - 1], x = (a.x + b.x) / 2, z = (a.z + b.z) / 2;
+      rig.flyTo(new Vector3(x, terrain.heightAt(x, z), z), Math.max(cam.radius, 330));
+    }
+    hud.posting(null, null, matchMedia('(hover: hover) and (pointer: fine)').matches);
+  };
+  const movePost = (x: number, z: number, mouse: boolean) => {
+    if (!posting) return;
+    const at = { x, z }, e = game.war.orderError('hold', at), v = game.war.survey(at);
+    posting = { at, ok: !e };
+    orders.point(at, v, !e);
+    hud.posting(v, e, mouse);
+  };
+  const confirmPost = () => {
+    if (!posting?.at) return;
+    const { at } = posting, v = game.war.survey(at), e = game.war.order('hold', at);
+    if (e) { hud.toast(tk('oe_' + e), 'bad'); hud.nudge(); return; }
+    stopPlacing();
+    hud.toast(t('ev_hold', { t: clock(v.seconds) }), 'good'); sound.play('pousar', at.x, at.z);
+    save(); hud.update();
+  };
 
   /**
    * Põe o fantasma onde se aponta. Se couber, mostra a rua que se vai fazer até ele; se não, pinta de vermelho só os
@@ -305,7 +415,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     aim = { x, z, mouse };
     if (BUILDINGS[placingType].guns) { moveBastion(game.findSpot(placingType, x, z, 45) as BastionLot | null, x, z, mouse); return; }
     if (!ghost) return;
-    const { lot, works, fault } = game.aim(placingType, x, z, turned ?? undefined, facing), rich = game.affordable(BUILDINGS[placingType].cost);
+    const { lot, works, fault } = game.aim(placingType, x, z, turned ?? undefined, facing), rich = lifting !== null || game.affordable(BUILDINGS[placingType].cost);
     const key = [!!works, lot.i, lot.j, lot.r, mouse, game.version, rich].join();
     if (key === shown) return;
     shown = key;
@@ -409,12 +519,12 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   /** O mapa mexeu-se debaixo do rato parado: volta a apontar. */
   let seenAt = '';
   const reaim = () => {
-    if (!placingType && !tool) return;
+    if (!placingType && !tool && !posting) return;
     const at = [cam.alpha, cam.radius, cam.target.x, cam.target.z].map(v => v.toFixed(2)).join();
     if (at === seenAt) return;
     seenAt = at;
     if (rig.dragging || !hud.pointing) return;
-    if (tool) { const c = cellHere(); if (c) preview(c); } else if (aim?.mouse) { const p = pickGround(); if (p) moveGhost(p.x, p.z, true); }
+    if (tool) { const c = cellHere(); if (c) preview(c); } else if (posting?.at) { const p = pickGround(); if (p) movePost(p.x, p.z, true); } else if (aim?.mouse) { const p = pickGround(); if (p) moveGhost(p.x, p.z, true); }
   };
   scene.onPointerObservable.add(info => {
     const ev = info.event as PointerEvent, mouse = ev.pointerType === 'mouse';
@@ -436,12 +546,24 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
       if (placingType && BUILDINGS[placingType].stages) return; // confirma-se na barra
       const p = pickGround();
       if (!p) return;
+      if (posting) {
+        // Como a construir: com rato escolhe logo; com o dedo, o segundo toque no mesmo sítio confirma.
+        const again = !mouse && posting.ok && posting.at && Math.hypot(p.x - posting.at.x, p.z - posting.at.z) < 22;
+        if (!again) movePost(p.x, p.z, mouse);
+        if (mouse || again) confirmPost();
+        return;
+      }
       if (!placingType) { hud.select(view.buildingAt(p.x, p.z)); return; }
       // Com rato, um clique constrói; com o dedo, o primeiro toque escolhe e o segundo no mesmo sítio confirma.
       const c = spot && spot !== 'marcado' && game.grid.center(spot.i, spot.j), hit = (q: { x: number; z: number }) => Math.hypot(p.x - q.x, p.z - q.z) < CELL * 1.5;
       const again = !mouse && c && (hit(c) || (!!aim && hit(aim)));
       if (!again) moveGhost(p.x, p.z, mouse);
       if (mouse || again) build(ev.shiftKey);
+    } else if (info.type === PointerEventTypes.POINTERMOVE && posting && mouse && !ev.buttons) {
+      if (performance.now() - hoverAt < 40) return;
+      hoverAt = performance.now();
+      const p = pickGround();
+      if (p) movePost(p.x, p.z, true);
     } else if (info.type === PointerEventTypes.POINTERMOVE && placingType && mouse && !ev.buttons) {
       if (BUILDINGS[placingType].stages) return;
       const p = pickGround();
@@ -454,12 +576,15 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   });
   window.addEventListener('keydown', (e: KeyboardEvent) => {
     // Esc larga o que se está a fazer; sem nada na mão, abre o menu.
-    if (e.key === 'Escape' && !hud.asking && !hud.closeModal()) { if (placingType || tool || hud.busy) { stopPlacing(); hud.select(null); } else hud.openMenu(); return; }
+    if (e.key === 'Escape' && !hud.asking && !hud.closeModal()) { if (placingType || tool || posting || hud.busy) { stopPlacing(); hud.select(null); hud.closeTroops(); } else hud.openMenu(); return; }
     if (hud.modalOpen) return;
-    if (e.key === 'Enter' && placingType) hud.cb.onConfirm();
+    if (e.ctrlKey || e.metaKey) { if (e.key.toLowerCase() === 'z' && !e.shiftKey) { undo(); e.preventDefault(); } return; }
+    if (e.key === 'Enter' && (placingType || posting)) hud.cb.onConfirm();
     if (e.key === ' ' && !session) { setSpeed(speed ? 0 : 1); e.preventDefault(); }
     if (e.key === 'r' || e.key === 'R') turnGhost();
     if (e.key === 'b' || e.key === 'B') hud.toggleMenu();
+    if (e.key === 't' || e.key === 'T') { if (posting) stopPlacing(); hud.openTroops(); }
+    if (e.key === 'm' || e.key === 'M') hud.showMap();
     if (e.key === 'f' || e.key === 'F') goSee(alarm.top ?? alarm.hots[0]);
   });
 
@@ -495,6 +620,11 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
         case 'reliefComing': hud.toast(t('ev_reliefComes'), 'gold', { why: '', fix: { kind: 'relief' } }); break;
         case 'sortieWon': won(t('ev_sortieWon', { n: e.lost, x: goods(Object.entries(e.get) as Load[]) })); view.troops.cheer(); break;
         case 'sortieLost': beaten(t('ev_sortieLost', { n: e.lost, m: e.strength })); break;
+        case 'fieldWon': won(t('ev_fieldWon', { n: e.lost, x: goods(Object.entries(e.get) as Load[]) || t('nothing') })); view.troops.cheer(); break;
+        case 'fieldLost': beaten(t('ev_fieldLost', { n: e.lost, m: e.strength })); break;
+        case 'retreat': alarm.over(false, t('ev_retreat', { n: e.lost, m: e.strength }), true); break;
+        case 'fellBack': hud.toast(t('ev_fellBack'), 'gold'); break;
+        case 'upgraded': hud.toast(t('ev_upgraded', { b: name(e.type), x: levelName(e.type, e.level).toLowerCase() }), 'good'); break;
         case 'postOurs': hud.toast(t('ev_postOurs', { o: post(e.post), m: game.castile!.reach(e.post) }), 'gold'); break;
         case 'postJoin': hud.toast(t('ev_postJoin', { o: post(e.post), n: e.men }), 'good'); break;
         case 'postTheirs': hud.toast(t('ev_postTheirs', { o: post(e.post) }), 'bad', { why: '', fix: { kind: 'raia', id: e.post } }); break;
@@ -559,6 +689,8 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     rivalTowns?.sync(dt, scoreOf(game).total);
     frontier?.sync(dt);
     showGrid(); reaim();
+    orders.sync(cam.radius);
+    mini.sync(dt);
     const sc = Math.max(1.0, Math.min(2.2, cam.radius / 110));
     townLife.sync(dt * (pace ? 1 : 0), sc, game.s.settlers);
     flags.sync(dt * (pace ? 1 : 0));
@@ -578,6 +710,6 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   else if (chapter && game.s.won) { setSpeed(0); hud.victory(() => setSpeed(1)); } // voltou a um capítulo já ganho
 
   // Atalho para testes e depuração.
-  (window as unknown as { raiaGame: unknown }).raiaGame = { flags, session, rivals, rivalTowns, frontier, see, sound, game, view, hud, zone, setSpeed, startPlacing, startTool, drawTrace, fix, moveGhost, turnGhost, build, focus: (x: number, z: number) => cam.target.copyFrom(new Vector3(x, terrain.heightAt(x, z), z)) };
+  (window as unknown as { raiaGame: unknown }).raiaGame = { flags, session, rivals, rivalTowns, frontier, see, sound, game, view, hud, zone, setSpeed, startPlacing, startMove, startPost, movePost, confirmPost, order, undo, mini, alarm, startTool, drawTrace, fix, moveGhost, turnGhost, build, focus: (x: number, z: number) => cam.target.copyFrom(new Vector3(x, terrain.heightAt(x, z), z)) };
   return hud;
 }

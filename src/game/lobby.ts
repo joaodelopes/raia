@@ -12,6 +12,7 @@ import { store } from '../store';
 import type { Terrain } from '../terrain';
 import { RES_ICON, UI } from './icons';
 import { levelRow } from './level-row';
+import { Relief } from './relief';
 
 const params = new URLSearchParams(location.search);
 /** Quem sou eu na sala: fica guardado, para o lugar continuar meu se a página fechar (`?eu=` serve para experimentar). */
@@ -135,7 +136,7 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
         const pts = [...SEATS, T.lonLatToWorld(-7.4565, 39.417)], pad = 900;
         const x0 = Math.min(...pts.map(p => p.x)) - pad, x1 = Math.max(...pts.map(p => p.x)) + pad, z0 = Math.min(...pts.map(p => p.z)) - pad, z1 = Math.max(...pts.map(p => p.z)) + pad;
         map.style.aspectRatio = `${x1 - x0} / ${z1 - z0}`;
-        map.prepend(relief(T, x0, x1, z0, z1));
+        map.prepend(new Relief(T, x0, x1, z0, z1, 560).paint().canvas);
         const put = (e: HTMLElement, p: { x: number; z: number }) => {
           const x = (100 * (p.x - x0)) / (x1 - x0);
           e.classList.toggle('west', x < 14); e.classList.toggle('east', x > 86); e.style.left = `${x}%`; e.style.top = `${(100 * (z1 - p.z)) / (z1 - z0)}%`;
@@ -220,20 +221,4 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
     // Vindo da própria sala: volta à partida que ficou a meio ou, se já acabou, à escolha de lugar para outra.
     if (jump === 'sala') void connect(unfinished() ?? undefined); else if (jump === 'campanha') campaign(); else front();
   });
-}
-
-/** O mapa em relevo sombreado, com as cores da raia: vales verdes, serra em ocre e granito. */
-function relief(T: Terrain, x0: number, x1: number, z0: number, z1: number): HTMLCanvasElement {
-  const W = 560, H = Math.round((W * (z1 - z0)) / (x1 - x0)), c = el('canvas'), g = c.getContext('2d')!, img = g.createImageData(W, H), top = T.meta.maxH - T.meta.minH;
-  c.width = W; c.height = H;
-  const stops: [number, number, number, number][] = [[0, 118, 166, 84], [0.3, 158, 186, 92], [0.55, 214, 190, 112], [0.8, 196, 150, 98], [1, 214, 204, 190]], s = ((x1 - x0) / W) * 1.2;
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const x = x0 + ((i + 0.5) * (x1 - x0)) / W, z = z1 - ((j + 0.5) * (z1 - z0)) / H, h = T.baseAt(x, z), u = Math.min(1, h / top), k = Math.max(1, stops.findIndex(q => q[0] >= u));
-    const a = stops[k - 1], b = stops[k], f = (u - a[0]) / (b[0] - a[0]);
-    const shade = Math.max(0.55, Math.min(1.35, 1 + ((T.baseAt(x + s, z - s) - T.baseAt(x - s, z + s)) / s) * 0.42)), o = (j * W + i) * 4;
-    for (let q = 0; q < 3; q++) img.data[o + q] = (a[q + 1] + (b[q + 1] - a[q + 1]) * f) * shade;
-    img.data[o + 3] = 255;
-  }
-  g.putImageData(img, 0, 0);
-  return c;
 }

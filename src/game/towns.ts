@@ -11,6 +11,8 @@ import type { Building, Game, Vec2 } from '../sim/game';
 import { cellOf, keyOf } from '../sim/grid';
 import type { Terrain } from '../terrain';
 import type { Vegetation } from '../vegetation';
+import { hash2 } from '../noise';
+import { ANNEXES, RANKS } from './models';
 import { ZONE, type Pad } from './pads';
 import { Ramparts } from './ramparts';
 import type { GameView } from './view';
@@ -96,20 +98,26 @@ export abstract class Towns {
   }
 
   /** Um edifício no seu terreiro; devolve a altura a que assenta. */
-  protected put(m: Pick<Mirror, 'list' | 'seats' | 'moved' | 'zone' | 'fields' | 'cleared'>, b: Pick<Building, 'id' | 'type' | 'x' | 'z' | 'rot' | 'built'>, color: RGB, farms: Set<number>) {
+  protected put(m: Pick<Mirror, 'list' | 'seats' | 'moved' | 'zone' | 'fields' | 'cleared'>, b: Pick<Building, 'id' | 'type' | 'x' | 'z' | 'rot' | 'built' | 'level'>, color: RGB, farms: Set<number>) {
     const c = Math.cos(b.rot), s = Math.sin(b.rot), { view, veg, terrain, scene } = this.c;
-    const id = b.id, key = `${b.type},${b.x},${b.z},${b.rot}`;
+    const id = b.id, level = b.level ?? 1, key = `${b.type},${b.x},${b.z},${b.rot},${level}`;
     let seat = m.seats.get(id);
     if (seat?.key !== key) {
       // O mesmo terreiro que o dono vê: a encosta corta-se de um lado e enche-se do outro.
       if (seat) view.pads.remove(seat.pad);
-      const r = view.padRects(b.type, b.x, b.z, b.rot);
+      const r = view.padRects(b.type, b.x, b.z, b.rot, level);
       m.seats.set(id, seat = { key, pad: view.pads.add(r.main, r.top, (m.zone + 1) * ZONE + id, true) });
       m.moved.push(seat.pad);
     }
     const y = seat.pad.top, up = Math.max(0.03, b.built);
-    const kit = b.type === 'casa' && kitRef.kit ? kitRef.kit : kitRef.edif, variant = kit === kitRef.kit ? 1 : kitRef.edif?.index(b.type) ?? -1;
-    if (variant >= 0) m.list.push({ variant: kit === kitRef.kit ? -1 - variant : variant, x: b.x, y, z: b.z, rot: b.rot, sx: 1, sy: up, sz: 1, tint: color });
+    // As casas pobres e os solares vêm dos edifícios; a casa caiada, do casario das vilas (índices negativos).
+    const edif = kitRef.edif, rank = b.type === 'casa' ? RANKS[level - 1] : [], home = rank.length ? edif?.index(rank[Math.floor(hash2(Math.round(b.x), Math.round(b.z), 11) * rank.length)]) ?? -1 : -1;
+    const variant = home >= 0 ? home : b.type === 'casa' && kitRef.kit ? -2 : edif?.index(b.type) ?? -1;
+    if (variant !== -1) m.list.push({ variant, x: b.x, y, z: b.z, rot: b.rot, sx: 1, sy: up, sz: 1, tint: color });
+    if (b.built >= 1 && level > 1) for (const [name, lx, lz, lr] of ANNEXES[b.type]?.slice(0, level - 1) ?? []) {
+      const k = edif?.index(name) ?? -1;
+      if (k >= 0) m.list.push({ variant: k, x: b.x + lx * c + lz * s, y, z: b.z - lx * s + lz * c, rot: b.rot + lr, sx: 1, sy: 1, sz: 1, tint: color });
+    }
     if (b.type === 'moinho' && kitRef.edif && b.built >= 1) {
       const k = kitRef.edif.index('moinho_velas'), p = kitRef.edif.variants[variant]?.pivot;
       if (k >= 0 && p) m.list.push({ variant: k, x: b.x + p[0] * c + p[2] * s, y: y + p[1], z: b.z - p[0] * s + p[2] * c, rot: b.rot, sx: 1, sy: 1, sz: 1, tint: color });

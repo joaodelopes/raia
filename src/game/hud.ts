@@ -1,12 +1,13 @@
-import { RESOURCES, BUILDINGS, BuildingType, Resource, Stock } from '../sim/data';
-import { Game, PlaceError } from '../sim/game';
+import { FIELD, RESOURCES, BUILDINGS, BuildingType, LEVELS, TOP_ERA, Resource, Stock, type Upgrade } from '../sim/data';
+import { Game, PlaceError, type Building } from '../sim/game';
 import { pathDone, taskProgress, type Task } from '../sim/goals';
 import { clock, hasOwn, hasText, isTown, landName, getLang, place, setLang, t, tk } from '../i18n';
 import { level, setLevel } from '../level';
 import { RES_ICON, UI } from './icons';
 import { levelRow } from './level-row';
 import { advise, maker, stuck, supply, type Cause, type Fix, type Vars } from '../sim/advice';
-import { standing } from '../sim/war';
+import { standing, type OrderError, type Survey } from '../sim/war';
+import type { Step } from '../sim/undo';
 import { DEALS, TRADE } from '../sim/trade';
 import { RIVAL, type Load } from '../sim/rivals';
 import { SCORE_CAP, SCORE_KINDS, scoreOf } from '../sim/score';
@@ -39,7 +40,16 @@ export interface HudCallbacks {
   onPost(what: PostAct, id: string, men?: number): void;
   /** Começar as obras da época seguinte. */
   onEra(): void;
+  onUndo(): void;
+  /** Pegar num edifício para o mudar de sítio. */
+  onMove(id: number): void;
+  onUpgrade(id: number): void;
+  onOrder(what: OrderAct): void;
+  /** Mostrar ou esconder o mapa pequeno. */
+  onMap(): void;
 }
+/** Ordens à tropa: esperar num sítio (escolhe-se no mapa), ir ao encontro deles ou voltar para a vila. */
+export type OrderAct = 'hold' | 'attack' | 'back';
 /** O que se pode fazer com uma atalaia. */
 export type PostAct = 'see' | 'send' | 'recall';
 /** O que se pode fazer com os outros jogadores. */
@@ -103,7 +113,13 @@ const words = (v: Vars = {}) => {
   return out;
 };
 export const reason = (c: Cause) => (c.why ? tk('w_' + c.why, words(c.vars)) : '');
-const FIX_ICON: Record<Fix['kind'], string> = { build: UI.hammer, look: UI.home, resume: UI.play, move: UI.people, wall: UI.wall, raid: UI.swords, relief: UI.flag, trade: UI.hands, truce: UI.flag, rivals: UI.people, raia: UI.flag, sortie: UI.swords, era: UI.crown };
+const FIX_ICON: Record<Fix['kind'], string> = { build: UI.hammer, look: UI.home, resume: UI.play, move: UI.people, wall: UI.wall, raid: UI.swords, relief: UI.flag, trade: UI.hands, truce: UI.flag, rivals: UI.people, raia: UI.flag, sortie: UI.swords, era: UI.crown, orders: UI.flag, improve: UI.up };
+/** Um número com uma casa decimal, à maneira de cada língua. */
+const num = (v: number) => (Math.round(v * 10) / 10).toLocaleString(getLang());
+/** Hipóteses de ganhar, em palavras e em cor. */
+const chance = (k: number) => (k < 0.15 ? 0 : k < 0.45 ? 1 : k < 0.7 ? 2 : k < 0.95 ? 3 : 4);
+/** Nome do nível de um edifício: as casas têm nome próprio em cada um. */
+export const levelName = (type: BuildingType, n: number) => (hasText(`lv_${type}_${n}`) ? tk(`lv_${type}_${n}`) : t('levelN', { n }));
 const wide = () => innerWidth >= 1024 && innerHeight >= 620;
 
 /** Interface do jogo em HTML por cima do mapa: serve rato e dedos, e diz sempre qual é o próximo passo. */
@@ -125,7 +141,7 @@ export class Hud {
   private fab: HTMLButtonElement;
   private info = el('aside', 'info glass hidden');
   private infoFor = '';
-  private infoLive: { status: HTMLElement; bar: HTMLElement; pause?: HTMLButtonElement } | null = null;
+  private infoLive: { status: HTMLElement; bar: HTMLElement; pause?: HTMLButtonElement; up?: { text: HTMLElement; bar: HTMLElement } } | null = null;
   private placeBar = el('div', 'place glass hidden');
   readonly toasts = el('div', 'toasts');
   /** Porque é que não dá, ao pé do rato. */
@@ -133,6 +149,11 @@ export class Hud {
   /** O rato está em cima do mapa (e não de um botão)? */
   pointing = false;
   private speedBtns: HTMLButtonElement[] = [];
+  /** Em baixo à esquerda: a velocidade, desfazer e a tropa. */
+  private deck = el('div', 'deck'); private undoBtn!: HTMLButtonElement; private troopBtn!: HTMLButtonElement; private mapBtn!: HTMLButtonElement;
+  private troops = el('section', 'troops glass hidden'); private troopKey = ''; private troopLive: (() => void)[] = [];
+  /** O edifício que está na mão já existe: é uma mudança de sítio. */
+  moving = false;
   private speed = 1;
   private selected: number | null = null;
   private modal: HTMLElement | null = null;
@@ -175,7 +196,7 @@ export class Hud {
     }
     const side = el('div', 'bar glass');
     const people = el('span', 'chip'); people.title = t('tipPeople'); people.append(icon(UI.people), this.pop);
-    const defence = el('span', 'chip'); defence.title = t('tipDefence'); defence.append(icon(UI.shield), this.def);
+    const defence = el('button', 'chip'); defence.title = t('tipDefence'); defence.onclick = () => this.openTroops(); defence.append(icon(UI.shield), this.def);
     this.raidChip.replaceChildren(icon(UI.swords), this.raid); this.raidChip.title = t('tipRaid');
     this.raidChip.onclick = () => this.cb.onRaid();
     side.append(people, defence, this.raidChip, button('icon', '', () => this.openMenu(), UI.menu, t('menu')));
@@ -188,11 +209,17 @@ export class Hud {
       sp.append(b);
       return b;
     });
+    this.undoBtn = button('icon', '', () => this.cb.onUndo(), UI.undo, t('undo'));
+    this.troopBtn = button('troop', '0', () => this.openTroops(), RES_ICON.soldado, t('troopKey'));
+    const tools = el('div', 'tools glass'); tools.append(this.undoBtn, this.troopBtn);
+    this.deck.replaceChildren(...(this.session ? [] : [sp]), tools);
+    this.troopKey = '';
     const cam = el('div', 'camctl glass');
+    this.mapBtn = button('icon map', '', () => this.cb.onMap(), UI.map, t('mini'));
     cam.append(
       button('icon', '', () => this.cb.onZoom(0.7), UI.plus, t('zoomIn')), button('icon', '', () => this.cb.onZoom(1.43), UI.minus, t('zoomOut')),
       button('icon', '', () => this.cb.onRotate(1), UI.rotL, t('rotL')), button('icon', '', () => this.cb.onRotate(-1), UI.rotR, t('rotR')),
-      button('icon', '', () => this.cb.onHome(), UI.home, t('home')));
+      button('icon', '', () => this.cb.onHome(), UI.home, t('home')), this.mapBtn);
 
     this.fab.lastElementChild!.textContent = t('build');
     this.renderDock();
@@ -200,10 +227,24 @@ export class Hud {
     this.fab.classList.toggle('hidden', wide());
     this.left.replaceChildren(this.goals, this.advice);
     if (this.session) this.renderBoard();
-    this.root.append(top, this.left, this.info, this.session ? this.board : sp, cam, this.fab, this.dock, this.tip, this.placeBar, this.whyTip, this.toasts);
+    this.root.append(top, this.left, this.info, ...(this.session ? [this.board] : []), this.deck, ...(this.map ? [this.map.root] : []), cam, this.fab, this.dock, this.troops, this.tip, this.placeBar, this.whyTip, this.toasts);
+    this.showMap(this.mapOn);
     window.addEventListener('pointermove', e => { this.pointing = e.pointerType === 'mouse' && e.target instanceof HTMLCanvasElement; this.whyTip.style.transform = `translate(${Math.min(e.clientX + 20, innerWidth - this.whyTip.offsetWidth - 8)}px, ${Math.min(e.clientY + 22, innerHeight - 120)}px)`; this.whyTip.classList.toggle('off', !this.pointing); });
     this.setSpeed(this.speed);
     this.update();
+  }
+
+  // ---------- Mapa pequeno ----------
+
+  private map: { root: HTMLElement; show(on: boolean): void; label(): void } | null = null;
+  private mapOn = false;
+  /** Junta o mapa pequeno à interface; em ecrãs grandes começa aberto. */
+  addMap(map: NonNullable<Hud['map']>) { this.map = map; this.root.insertBefore(map.root, this.fab); this.showMap(wide()); }
+  showMap(on = !this.mapOn) {
+    this.mapOn = on;
+    this.map?.show(on); this.map?.label(); this.mapBtn.classList.toggle('on', on);
+    // Em ecrãs pequenos não cabem os dois.
+    if (on && !wide()) this.closeTroops();
   }
 
   // ---------- Construir ----------
@@ -579,12 +620,13 @@ export class Hud {
     this.open('intro', el('p', 'lead', text), button('primary big', yes, act, UI.play), ...(no ? [button('ghost', no, () => this.closeModal())] : []));
   }
 
-  private flowRow(type: BuildingType) {
+  /** O que gasta e o que dá em cada volta (`speed`: quantas vezes mais depressa, nos níveis mais altos). */
+  private flowRow(type: BuildingType, speed = 1) {
     const def = BUILDINGS[type], row = el('div', 'flow');
     if (def.inputs) row.append(this.costRow(def.inputs, 'io'), icon(UI.arrow));
     if (def.outputs) row.append(this.costRow(def.outputs, 'io'));
     if (def.recruits) { const c = el('span', 'io'), q = el('span', 'c'); q.append(icon(RES_ICON.soldado), el('b', '', '1')); c.append(q); row.append(c); }
-    if (def.cycle) row.append(el('small', '', t('every', { n: def.cycle })));
+    if (def.cycle) row.append(el('small', '', t('every', { n: num(def.cycle / speed) })));
     return row;
   }
 
@@ -621,7 +663,7 @@ export class Hud {
     this.dock.classList.toggle('hidden', !open);
     this.fab.classList.toggle('hidden', open);
     this.tip.classList.add('hidden');
-    if (open && !wide()) this.select(null);
+    if (open && !wide()) { this.select(null); this.closeTroops(); }
     this.update();
   }
 
@@ -636,7 +678,7 @@ export class Hud {
   setSpeed(v: number) { this.speed = v; this.speedBtns.forEach((b, i) => b.classList.toggle('on', SPEEDS[i] === v)); }
 
   /** Etiqueta ao pé do rato: `bad` não dá, `poor` faltam materiais, `note` só informa. */
-  private why(as: 'bad' | 'poor' | 'note' | null, ...what: (string | Node)[]) {
+  private why(as: 'bad' | 'poor' | 'good' | 'note' | null, ...what: (string | Node)[]) {
     this.whyTip.classList.toggle('hidden', !as);
     if (!as) return;
     this.whyTip.className = `why-tip ${as}${this.pointing ? '' : ' off'}`;
@@ -652,7 +694,7 @@ export class Hud {
     this.tip.classList.add('hidden');
     this.why(null);
     if (!type) return;
-    const def = BUILDINGS[type], lack = (Object.keys(def.cost) as Resource[]).filter(r => this.game.s.stock[r] < def.cost[r]!);
+    const def = BUILDINGS[type], go = this.moving, lack = go ? [] : (Object.keys(def.cost) as Resource[]).filter(r => this.game.s.stock[r] < def.cost[r]!);
     const msg = el('p', err ? 'bad' : '');
     const phase = this.game.count(type, false) + 1;
     const cause = !err || err === 'none' ? '' : err === 'road' && who ? t('x_roadOf', { b: tk('b_' + who) }) : hasText('x_' + err) ? tk('x_' + err, { b: who ? tk('b_' + who) : '' }) : tk('e_' + err);
@@ -664,13 +706,27 @@ export class Hud {
       msg.append(t('missing')); for (const r of lack) msg.append(' ', String(Math.ceil(def.cost[r]! - this.game.s.stock[r])), icon(RES_ICON[r]));
       // Se ninguém o produz, diz onde se arranja.
       const c = supply(this.game, lack[0]); if (c) msg.append('. ', c.why === 'none' || c.why === 'lack' ? t('from', { b: tk('b_' + maker(lack[0])) }) : reason(c));
-    } else msg.textContent = near ? (mouse ? t('x_near') : `${cause}. ${t('x_near')}`) : err === 'none' ? t(def.guns ? (this.game.walls.built.size ? 'e_noWallHere' : 'e_noWall') : 'noSpot') : err ? tk('e_' + err) : def.stages ? `${tk('cs_' + phase)}. ${tk('cp_' + phase)}.` : err === undefined && def.guns ? t('bastionHint') : mouse ? t(def.guns ? 'clickToPlaceFixed' : 'clickToPlace') : err === null ? t('tapAgain') : t('tapToPlace');
-    const text = el('div', 'text'); text.append(el('h3', '', this.label(type)), msg);
-    const ok = button('primary', t('build'), () => this.cb.onConfirm(), UI.check); ok.disabled = err !== null;
+    } else msg.textContent = near ? (mouse ? t('x_near') : `${cause}. ${t('x_near')}`) : err === 'none' ? t(def.guns ? (this.game.walls.built.size ? 'e_noWallHere' : 'e_noWall') : 'noSpot') : err ? tk('e_' + err) : def.stages ? `${tk('cs_' + phase)}. ${tk('cp_' + phase)}.` : err === undefined && def.guns ? t('bastionHint') : mouse ? t(go ? 'relocateHint' : def.guns ? 'clickToPlaceFixed' : 'clickToPlace') : err === null ? t(go ? 'relocateAgain' : 'tapAgain') : t(go ? 'relocateTouch' : 'tapToPlace');
+    const text = el('div', 'text'); text.append(el('h3', '', go ? t('relocating', { b: tk('b_' + type) }) : this.label(type)), msg);
+    const ok = button('primary', t(go ? 'relocateGo' : 'build'), () => this.cb.onConfirm(), UI.check); ok.disabled = err !== null;
     this.placeBar.replaceChildren(thumb(type, 'pic'), text);
     if (!def.stages && !def.guns) this.placeBar.append(button('ghost', t('turn'), () => this.cb.onTurn(), UI.rotR));
     if (!mouse || def.stages) this.placeBar.append(ok);
     this.placeBar.append(button('ghost', t('cancel'), () => this.cb.onCancel(), UI.close));
+  }
+
+  /** Escolher no mapa onde a tropa espera: o que se ganha em cada sítio vê-se ao pé do rato (ou na barra, com o dedo). */
+  posting(v: Survey | null, err: OrderError | null, mouse: boolean) {
+    this.root.classList.add('building');
+    this.placeBar.classList.remove('hidden'); this.placeBar.dataset.tool = '';
+    const k = v && chance(v.odds), words = !v || err ? [] : [t(v.onWay ? 'onWay' : 'offWay'), ...(v.onWay && Math.abs(v.height) > 0.12 ? [t(v.height > 0 ? 'upHill' : 'downHill', { n: Math.round(100 * (v.height > 0 ? v.height * FIELD.high : v.height * -FIELD.low)) })] : []), ...(v.towers ? [t('byTower', { n: v.towers })] : [])];
+    const sum = v ? `${t('orForce', { a: v.force, b: v.foe })}: ${tk('chance' + k)}` : '';
+    const text = el('div', 'text'), ok = button('primary', t('holdGo'), () => this.cb.onConfirm(), UI.check);
+    ok.disabled = !v || !!err;
+    text.append(el('h3', '', t('holdTitle')), el('p', err ? 'bad' : '', err ? tk('oe_' + err) : v && !mouse ? `${words.join(' · ')}${v.onWay ? `. ${sum}` : ''}` : t(mouse ? 'holdHint' : 'holdTouch')));
+    this.placeBar.replaceChildren(icon(RES_ICON.soldado, 'ic big'), text, ...(mouse ? [] : [ok]), button('ghost', t('cancel'), () => this.cb.onCancel(), UI.close));
+    if (!v || !mouse) { this.why(null); return; }
+    if (err) this.why('bad', tk('oe_' + err)); else this.why(!v.onWay ? 'poor' : k! < 2 ? 'bad' : k! > 2 ? 'good' : 'poor', el('b', '', words.join(' · ')), ...(v.onWay ? [el('span', 'sum', sum)] : []));
   }
 
   /** Barra da ferramenta de estradas ou de muralhas: fazer ou apagar, e o que se está a desenhar. */
@@ -833,7 +889,7 @@ export class Hud {
     this.selected = id;
     this.infoFor = '';
     this.info.classList.toggle('hidden', id === null);
-    if (id !== null && !wide()) { this.dock.classList.add('hidden'); this.fab.classList.remove('hidden'); }
+    if (id !== null && !wide()) { this.dock.classList.add('hidden'); this.fab.classList.remove('hidden'); this.closeTroops(); }
     this.update();
   }
 
@@ -842,13 +898,13 @@ export class Hud {
     if (!b) { this.select(null); return; }
     const def = BUILDINGS[b.type], done = b.built >= 1;
     const why = done ? stuck(this.game, b) : null, fix = why?.fix && !(why.fix.kind === 'look' && why.fix.id === b.id) && why.why !== 'paused' ? why.fix : undefined;
-    const guns = def.guns ? b.guns ?? 0 : 0, key = `${b.id}${done}${guns}${this.game.era}${def.guns ? this.game.powder : ''}${why ? why.why + JSON.stringify([why.vars, fix]) : ''}`;
+    const guns = def.guns ? b.guns ?? 0 : 0, key = `${b.id}${done}${guns}/${b.level}${b.up !== undefined}${this.game.upgradeError(b)}${this.game.moveError(b)}/${this.game.era}${def.guns ? this.game.powder : ''}${why ? why.why + JSON.stringify([why.vars, fix]) : ''}`;
     if (this.infoFor !== key) { // só o estado muda a cada passo; os botões ficam (e as confirmações armadas também)
       this.infoFor = key;
       const head = el('div', 'head'); head.append(thumb(b.type, 'pic'), el('h2', '', tk('b_' + b.type)), button('icon', '', () => this.select(null), UI.close, t('close')));
       const status = el('p', 'status'), bar = el('span', 'track'), fill = el('span', 'fill'); bar.append(fill);
       this.info.replaceChildren(head, el('p', 'desc', tk('d_' + b.type)));
-      if (def.cycle) this.info.append(this.flowRow(b.type));
+      if (def.cycle) this.info.append(this.flowRow(b.type, this.game.speed(b)));
       if (def.perks) this.info.append(this.stageList());
       this.info.append(status, bar);
       if (why && why.why !== 'garrison' && why.why !== 'paused') { this.info.append(el('p', 'why', reason(why))); if (fix) this.info.append(this.fixButton(fix)); }
@@ -857,9 +913,11 @@ export class Hud {
       else if (done && def.guns && !this.game.powder) { this.info.append(el('p', 'why', t('gunsDry')), this.fixButton(this.game.count('polvorista', false) ? { kind: 'trade' } : { kind: 'build', type: 'polvorista' })); }
       const acts = el('div', 'acts');
       this.infoLive = { status, bar: fill };
+      const card = this.levelCard(b); if (card) this.info.append(card);
       if (done && def.cycle) { const p = button('ghost', '', () => { this.cb.onPause(b.id); this.update(); }, UI.pause); p.append(el('span')); this.infoLive.pause = p; acts.append(p); }
       if (b.type === 'camara' && this.game.lastEra > this.game.era) acts.append(button('ghost', tk('eraGo_' + ERAS[this.game.era + 1].id), () => this.eraSheet(), UI.crown));
       if (done && b.type === 'mercado') acts.append(button('ghost', t('caravans'), () => { this.select(null); this.openTrade(); }, UI.hands));
+      if (this.game.moveError(b) !== 'fixed') { const e = this.game.moveError(b), m = button('ghost', t('relocate'), () => this.cb.onMove(b.id), UI.move, e ? tk('me_' + e) : undefined); m.disabled = !!e; acts.append(m); }
       if (b.type !== 'camara' && !def.stages) {
         const d = button('ghost danger', t('demolish'), () => { if (armed(d, t('sure'))) { this.cb.onDemolish(b.id); this.select(null); } }, UI.trash);
         acts.append(d);
@@ -869,6 +927,8 @@ export class Hud {
     const live = this.infoLive!;
     const soon = b.type === 'camara' ? this.game.s.advance : undefined;
     const f = !done ? b.built : soon !== undefined ? soon : b.working && def.cycle ? b.progress / def.cycle : 0;
+    if (live.up && b.up !== undefined) { live.up.text.textContent = t('upWork', { n: Math.floor(b.up * 100) }); live.up.bar.style.width = `${b.up * 100}%`; }
+    this.info.querySelectorAll<HTMLElement>('.lvl .c').forEach(q => q.classList.toggle('lack', this.game.s.stock[q.dataset.r as Resource] < Number(q.dataset.n)));
     live.status.textContent = this.game.cutOff(b) && def.cycle ? t('st_siege') : !done ? `${t('st_building')} · ${Math.floor(b.built * 100)}%` : soon !== undefined ? t('eraWork', { n: Math.floor(soon * 100) }) : def.guns ? t('st_guns', { n: guns, of: def.guns }) : b.paused && !b.working ? t('st_paused') : b.workers < def.workers ? t('st_noWorker')
       : b.working ? t('st_working') : def.recruits && this.game.s.soldiers >= this.game.garrison ? t('st_full') : def.inputs ? t('st_waiting') : t('st_idle');
     live.bar.style.width = `${f * 100}%`;
@@ -876,10 +936,93 @@ export class Hud {
     if (live.pause) { live.pause.lastElementChild!.textContent = b.paused ? t('resume') : t('stop'); live.pause.firstElementChild!.innerHTML = b.paused ? UI.play : UI.pause; }
   }
 
+  /** Em que nível está o edifício, o que ganha no seguinte e o botão para o melhorar. */
+  private levelCard(b: Building): HTMLElement | null {
+    const g = this.game, ups = LEVELS[b.type], n = b.level ?? 1, u = g.nextLevel(b);
+    if (!ups || b.built < 1) return null;
+    const box = el('div', 'lvl'), top = el('div', 'lvtop'), pips = el('span', 'pips');
+    for (let k = 0; k <= ups.length; k++) pips.append(icon(UI.star, `ic${k < n ? ' on' : ''}`));
+    top.append(el('b', '', levelName(b.type, n)), pips); box.append(top);
+    if (!u) { box.append(el('small', '', t('upTop'))); return box; }
+    if (b.up !== undefined) {
+      const text = el('small'), bar = el('span', 'track'), fill = el('span', 'fill'); bar.append(fill);
+      box.append(text, bar); this.infoLive!.up = { text, bar: fill };
+      return box;
+    }
+    const e = g.upgradeError(b), row = this.costRow(u.cost), go = button('primary', t('upgrade'), () => { this.cb.onUpgrade(b.id); this.update(); }, UI.up);
+    go.disabled = e !== null;
+    const what = el('small'); what.append(el('b', '', t('upgradeTo', { x: levelName(b.type, n + 1) })), el('br'), this.gains(b, u).join(', '));
+    box.append(what, row);
+    if (e && e !== 'cost') box.append(el('small', 'why', tk('ue_' + e, { e: g.lastEra ? tk('eraIn_' + ERAS[Math.min(TOP_ERA, g.lastEra)].id) : '' })));
+    box.append(go);
+    return box;
+  }
+  private gains(b: Building, u: Upgrade): string[] {
+    const out: string[] = [];
+    for (const k of ['housing', 'recruits', 'defence', 'territory'] as const) if (u[k]) out.push(t(`up_${k}`, { a: this.game.perk(b, k), b: u[k] }));
+    if (u.speed) out.push(t('up_speed', { n: num(u.speed / this.game.speed(b)) }));
+    return out;
+  }
+  /** Uma obra em poucas palavras, para o botão de desfazer. */
+  stepName(q: Step) {
+    const type = q.kind === 'demolish' ? q.b.type : 'id' in q ? this.game.s.buildings.find(b => b.id === q.id)?.type : undefined;
+    return tk('un_' + q.kind, type ? { b: tk('b_' + type).toLowerCase() } : undefined);
+  }
+
+  // ---------- Ordens à tropa ----------
+
+  /** Abre (ou fecha) o painel da tropa. */
+  openTroops(on = this.troops.classList.contains('hidden')) {
+    this.troops.classList.toggle('hidden', !on); this.troopBtn.classList.toggle('on', on); this.troopKey = '';
+    if (on && !wide()) { this.select(null); this.dock.classList.add('hidden'); this.fab.classList.remove('hidden'); }
+    if (on) this.renderTroops();
+  }
+  closeTroops() { if (!this.troopsOpen) return false; this.openTroops(false); return true; }
+  get troopsOpen() { return !this.troops.classList.contains('hidden'); }
+
+  /** O que a tropa está a fazer agora. */
+  private get duty() {
+    const g = this.game, { war, s } = g, o = s.orders;
+    if (s.soldiers < 1) return 'none';
+    if (war.camp?.siege!.sortie) return 'sortie';
+    if (s.raids.some(r => r.fight && (r.fight.field || !war.absent(r)))) return 'fight';
+    return !o ? 'guard' : o.mode === 'attack' ? 'attack' : s.army && Math.hypot(s.army.x - o.x, s.army.z - o.z) < 8 ? 'hold' : 'going';
+  }
+  private renderTroops() {
+    const g = this.game, { war, s } = g, duty = this.duty, coming = s.raids.find(r => !r.fight && !r.siege?.on), siege = war.besieged, broken = !!war.skirmish || !!(war.camp?.siege!.sortie && war.camp.fight);
+    const eh = war.orderError('hold'), ea = war.orderError('attack'), key = [duty, !!coming, siege, broken, war.canRetreat, eh, ea].join();
+    if (key !== this.troopKey) {
+      this.troopKey = key; this.troopLive = [];
+      const head = el('div', 'head'), text = el('div'), men = el('small');
+      text.append(el('h3', '', tk('now_' + duty)), men); head.append(icon(RES_ICON.soldado, 'ic big'), text, button('icon', '', () => this.closeTroops(), UI.close, t('close')));
+      this.troopLive.push(() => { men.textContent = t('nMen', { n: Math.floor(s.soldiers) }); });
+      const row = (name: 'orBreak' | 'orBack' | 'orGuard' | 'orMove' | 'orHold' | 'orSortie' | 'orAttack', svg: string, act: OrderAct, err: OrderError | null, odds?: () => [number, number] | null, on = false) => {
+        const b = button(`order${on ? ' on' : ''}`, '', () => { if (!on) this.cb.onOrder(act); }, svg), box = el('div'), line = el('small', 'odds');
+        box.append(el('b', '', tk(name)), el('small', '', err ? tk('oe_' + err) : tk(name + 'Note')), line); b.append(box); b.disabled = !!err;
+        if (odds && !err) this.troopLive.push(() => {
+          const q = odds(), k = q && chance(this.game.war.chance(...q));
+          line.textContent = q ? `${t('orForce', { a: Math.floor(q[0]), b: q[1] })}: ${tk('chance' + k)}` : ''; line.dataset.k = String(k ?? '');
+        });
+        return b;
+      };
+      const list: HTMLElement[] = [];
+      if (duty !== 'none') {
+        list.push(war.canRetreat ? row(broken ? 'orBreak' : 'orBack', UI.back, 'back', null, coming ? () => this.guardOdds() : undefined) : row('orGuard', UI.shield, 'back', null, coming ? () => this.guardOdds() : undefined, true));
+        if (!siege) list.push(row(s.orders?.mode === 'hold' ? 'orMove' : 'orHold', UI.flag, 'hold', eh));
+        if (siege) list.push(row('orSortie', UI.swords, 'attack', ea, () => [this.game.war.sortieForce, this.game.war.camp?.strength ?? 0]));
+        else list.push(row('orAttack', UI.swords, 'attack', ea, () => { const v = this.game.war.advance; return v ? [v.force, v.foe] : null; }));
+      } else { const f = { kind: 'build', type: 'quartel' } as const; list.push(...(g.count('quartel', false) ? [] : [this.fixButton(f)])); }
+      this.troops.replaceChildren(head, ...list);
+    }
+    for (const f of this.troopLive) f();
+  }
+  /** A força da vila, se ficarem em casa, contra quem aí vem. */
+  private guardOdds(): [number, number] | null { const { war, s } = this.game, r = s.raids.find(q => !q.fight && !q.siege?.on); return r ? [r.from ? war.guard : war.defence, r.strength] : null; }
+
   // ---------- Avisos e janelas ----------
 
   toast(msg: string, kind: 'info' | 'bad' | 'good' | 'gold' = 'info', how?: Cause) {
-    const e = el('div', `toast ${kind}`), stay = how ? 9000 : kind === 'gold' ? 6500 : 4200;
+    const e = el('div', `toast${kind === 'info' ? '' : ' ' + kind}`), stay = how ? 9000 : kind === 'gold' ? 6500 : 4200;
     e.append(el('span', '', msg));
     // Más notícias trazem a solução.
     if (how) { if (how.why) e.append(el('small', '', reason(how))); if (how.fix) { const b = this.fixButton(how.fix, 'act'); b.addEventListener('click', () => e.remove()); e.append(b); } }
@@ -895,7 +1038,7 @@ export class Hud {
   /** Janelas que pedem uma resposta (começo, época nova, fim): o jogo só anda depois do botão. */
   get asking() { return !!this.modal?.querySelector('.intro'); }
   get menuOpen() { return !!this.modal?.querySelector('.pausa'); }
-  get busy() { return this.selected !== null; }
+  get busy() { return this.selected !== null || this.troopsOpen; }
 
   private open(cls: string, ...kids: (Node | string)[]) {
     this.closeModal();
@@ -908,7 +1051,7 @@ export class Hud {
 
   private controls() {
     const c = el('div', 'controls'), touch = matchMedia('(pointer: coarse)').matches;
-    for (const k of touch ? ['tPan', 'tZoom', 'tTap', 'tRoad'] : ['cPan', 'cZoom', 'cRot', 'cKeys', 'cEdge', 'cTurn', 'cRoad', 'cFight']) { const [a, b] = tk(k).split('|'), r = el('div'); r.append(el('b', '', a), el('span', '', b)); c.append(r); }
+    for (const k of touch ? ['tPan', 'tZoom', 'tTap', 'tRoad'] : ['cPan', 'cZoom', 'cRot', 'cKeys', 'cEdge', 'cTurn', 'cRoad', 'cFight', 'cTroop', 'cUndo', 'cMap']) { const [a, b] = tk(k).split('|'), r = el('div'); r.append(el('b', '', a), el('span', '', b)); c.append(r); }
     return c;
   }
 
@@ -988,6 +1131,10 @@ export class Hud {
     this.raidChip.classList.toggle('low', !s.raids.length && next.seconds < 90 && next.strength > next.defence);
     if (camp && g.war.wallLeft < camp.siege!.left) this.raid.textContent += ` · ${t('siegeWall', { t: clock(g.war.wallLeft) })}`;
     if (g.castile) this.raidChip.title = `${t('tipRaid')}. ${this.nextRaid()}`;
+    const last = g.history.last, men = Math.floor(s.soldiers);
+    this.undoBtn.disabled = !last; this.undoBtn.title = last ? t('undoWhat', { x: this.stepName(last) }) : t('undoNone');
+    this.troopBtn.lastElementChild!.textContent = String(men); this.troopBtn.classList.toggle('away', !!s.orders); this.troopBtn.classList.toggle('none', men < 1);
+    if (this.troopsOpen) this.renderTroops();
     this.renderGoals();
     this.renderAdvice();
 

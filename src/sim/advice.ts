@@ -7,7 +7,7 @@ import { ERAS } from './eras';
 /** O que se pode fazer com um toque para resolver um aviso. */
 export type Fix =
   | { kind: 'build'; type: BuildingType }
-  | { kind: 'look' | 'resume' | 'move'; id: number }
+  | { kind: 'look' | 'resume' | 'move' | 'improve'; id: number }
   | { kind: 'wall' }
   | { kind: 'raid' }
   | { kind: 'relief' }
@@ -16,7 +16,8 @@ export type Fix =
   | { kind: 'raia'; id?: string }
   | { kind: 'sortie' }
   | { kind: 'era' }
-  | { kind: 'truce' };
+  | { kind: 'truce' }
+  | { kind: 'orders' };
 export type Vars = { b?: BuildingType; c?: BuildingType; r?: Resource; n?: number; d?: number; p?: string; o?: string; e?: string };
 /** Porque é que uma coisa não anda, e como se resolve. Os textos estão em i18n (w_<why>). */
 export interface Cause { why: string; vars?: Vars; fix?: Fix }
@@ -112,16 +113,25 @@ function siege(g: Game): Advice {
   return bread > need ? { id: 'siege', title, bad: false, why: 'siegeHold', fix: { kind: 'raid' }, also: w.sortieError() ? undefined : { kind: 'sortie' } } : { id: 'siege', title, bad: true, why: 'siegeBread', vars: { n: need }, fix: { kind: w.sortieError() ? 'raid' : 'sortie' } };
 }
 
+/** Vêm aí, e a tropa está fora da vila por ordem do jogador: conta a força que tem lá, sem muralhas nem castelo. */
+function field(g: Game, n: number): Advice {
+  const o = g.s.orders!, v = o.mode === 'hold' ? g.war.survey(o) : g.war.advance, d = Math.floor(v?.force ?? g.war.fieldForce(g.s.army ?? g.hall, 0, false)), title = { n, d };
+  if (v && !v.onWay) return { id: 'field', title, bad: true, why: 'fieldOff', fix: { kind: 'orders' }, also: { kind: 'raid' } };
+  const sure = d * 0.75 >= n;
+  return { id: 'field', title, bad: !sure, why: sure ? 'fieldOk' : 'fieldWeak', fix: { kind: sure ? 'raid' : 'orders' }, also: { kind: sure ? 'orders' : 'raid' } };
+}
+
 /** Os avisos de agora, do mais urgente para o menos. */
 export function advise(g: Game): Advice[] {
   const s = g.s, out: Advice[] = [], war = g.war, march = s.rivals?.marches[0], raid = s.raids[0];
   const C = g.castile, hit = C?.assault?.band;
   if (hit) { const p = C!.post(hit.post), d = C!.defence(p), sure = d * 0.75 >= hit.men; out.push({ id: 'postRaid', title: { o: p.id, n: hit.men, d }, bad: !sure, why: sure ? 'postOk' : 'postWeak', fix: { kind: 'raia', id: p.id } }); }
   if (g.war.besieged) out.push(siege(g));
-  else if (raid || march) {
+  else if (raid && !raid.from && s.orders && !raid.fight) out.push(field(g, raid.strength));
+  else if ((raid && !raid.fight?.field) || march) {
     const n = raid?.strength ?? g.rivals!.force(march!.men), from = raid ? raid.from : march!.from, d = Math.floor(from ? war.guard : war.defence), sure = d * 0.75 >= n;
     const how: Cause = sure ? { why: 'raidOk', fix: raid && { kind: 'raid' } } : stronger(g);
-    out.push(from ? { id: 'rival', title: { n, d, p: g.rivals?.name(from) }, bad: !sure, ...how } : { id: 'raid', title: { n, d }, bad: !sure, ...how });
+    out.push(from ? { id: 'rival', title: { n, d, p: g.rivals?.name(from) }, bad: !sure, ...how } : { id: 'raid', title: { n, d }, bad: !sure, ...how, also: raid && !raid.fight && s.soldiers >= 1 ? { kind: 'orders' } : undefined });
   }
   if (s.stock.pao < 1) out.push({ id: 'hunger', bad: true, ...bread(g) });
   else if (s.stock.pao < 5) { const c = bread(g); if (c.why !== 'breadWay' && c.why !== 'soldiersEat') out.push({ id: 'bread', bad: true, ...c }); }
@@ -152,6 +162,8 @@ export function advise(g: Game): Advice[] {
       if (r) out.push({ id: 'starved', title: { b: b.type, r }, bad: false, ...c });
     }
   }
+  // Uma casa melhor aloja mais gente no mesmo lote: diz-se uma vez, até se fazer a primeira.
+  if (!out.length && s.goal > 1 && !s.buildings.some(b => b.type === 'casa' && (b.level || b.up !== undefined))) { const b = s.buildings.find(q => q.type === 'casa' && g.upgradeError(q) === null); if (b) out.push({ id: 'improve', bad: false, why: 'improve', fix: { kind: 'improve', id: b.id } }); }
   if (g.walls.waiting) out.push({ id: 'wallStone', bad: false, ...(supply(g, 'pedra') ?? { why: 'stoneWay' }) });
   else if (g.walls.at.size && !s.wallQueue.length && !g.walls.inner.size) out.push({ id: 'wallOpen', bad: false, why: 'wallOpen', fix: { kind: 'wall' } });
   // Um aviso por problema: não vale a pena dizer duas vezes a mesma solução.

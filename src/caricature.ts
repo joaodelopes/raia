@@ -27,7 +27,13 @@ const SHAPES: Record<string, Shape> = {
   misericordia: { flare: 0.012, from: 8, grow: 1.2 },
   polvorista: { cx: -3, cz: 2.2, flare: 0.02, from: 3.1, grow: 1.3 },
   fundicao: { cx: -4.2, cz: 2.6, flare: 0.014, from: 3.7, grow: 1.12 },
-  torre: { from: 15.2, grow: 1.35, crown: [8, 14, 1.2] }
+  torre: { from: 15.2, grow: 1.35, crown: [8, 14, 1.2] },
+  // O varandim e o telhado da torre melhorada entortam com ela.
+  torre_galeria: { from: 15.2, grow: 1.35, crown: [8, 14, 1.2] }, torre_telhado: { from: 15.2, grow: 1.35, crown: [8, 14, 1.2] },
+  casa_pobre: { flare: 0.036, from: 3, grow: 1.35 }, casa_colmo: { flare: 0.036, from: 2.8, grow: 1.25 },
+  solar: { flare: 0.02, from: 6.9, grow: 1.25 }, solar_torre: { cx: -2, flare: 0.012, from: 10.6, grow: 1.35 },
+  telheiro: { flare: 0.02, from: 2.5, grow: 1.35 }, armazem: { flare: 0.036, from: 3.3, grow: 1.35 },
+  pombal: { flare: 0.02, from: 3.9, grow: 1.35 }, cavalarica: { flare: 0.02, from: 2.8, grow: 1.3 }
 };
 const FORTS: Record<string, Shape> = {
   pano: { from: 6.8, grow: 1.35 }, porta: { from: 6.8, grow: 1.35 },

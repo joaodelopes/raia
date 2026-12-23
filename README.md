@@ -18,10 +18,14 @@ Estado: **passo 3 — Marvão e a campanha pela raia** (em curso). Por cima do p
 - castelo e casario próprios em cada terra: a planta, a torre de menagem, os cubelos, o tom da pedra e as casas de Castelo de Vide, Campo Maior e Elvas são diferentes dos de Marvão
 - cercos à vista: quartéis com tendas e fogueiras, trincheiras, peças a bater a muralha, panos que se gastam e caem com pó e escombros; em Elvas o exército de Estremoz chega de poente e rompe as linhas
 - três níveis de dificuldade (fácil, normal e difícil) no jogo livre e na campanha, que se podem mudar a meio
+- mapa pequeno ao canto, com o relevo, a vila, as atalaias, as vilas de Castela e quem vem a caminho; carregar leva a câmara para lá, e um botão troca entre a vila e a raia toda
+- desfazer a última obra com os materiais todos de volta (até 2 minutos de jogo depois) e mudar um edifício de sítio (metade da obra faz-se outra vez)
+- ordens à tropa: guardar a vila, esperar pelo inimigo num sítio à escolha, avançar já ou recuar a meio da luta; em campo aberto contam os homens, a altura do terreno e as torres ali perto, e a muralha não ajuda
+- edifícios que evoluem em três níveis: a casa pobre passa a casa caiada e depois a solar (4, 6 e 9 pessoas), as oficinas ganham anexos e trabalham mais depressa, o quartel leva mais soldados e a torre vê mais longe
 - qualidade que se ajusta sozinha ao aparelho (ou à mão, nas definições)
 - território com fronteira, colocação com fantasma (verde/vermelho), menu tátil, pausa e velocidades, gravação automática no dispositivo
 
-Atalhos de teclado: `B` construir, `Espaço` pausa, `Enter` confirmar, `Esc` cancelar ou, sem nada na mão, abrir o menu (continuar, menu inicial, definições), `F` ver a luta, `R` rodar o edifício. Com um edifício na mão, arrastar move o mapa e um clique constrói; com uma estrada ou muralha, desenha-se com o botão esquerdo e move-se o mapa com o direito. Encostar o rato à borda do ecrã também anda com o mapa.
+Atalhos de teclado: `B` construir, `Espaço` pausa, `Enter` confirmar, `Esc` cancelar ou, sem nada na mão, abrir o menu (continuar, menu inicial, definições), `F` ver a luta, `T` ordens à tropa, `M` mapa pequeno, `Ctrl+Z` desfazer, `R` rodar o edifício. Com um edifício na mão, arrastar move o mapa e um clique constrói; com uma estrada ou muralha, desenha-se com o botão esquerdo e move-se o mapa com o direito. Encostar o rato à borda do ecrã também anda com o mapa.
 
 ## Correr
 
@@ -47,6 +51,9 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade; `?cap=vide` (ou `m
 | `src/sim/goals.ts` | Os objetivos da partida, por ordem: das primeiras oficinas ao castelo e às muralhas, com três caminhos para o fim: armas, moeda ou palavra (os testes jogam uma partida inteira por cada um) |
 | `src/sim/walls.ts` | Muralhas livres: troços na grelha, portas onde uma rua atravessa a direito, o que fica lá dentro, a obra pedra a pedra e o traçado histórico |
 | `src/sim/war.ts` | Incursões, cercos e tropa: caminho à volta das muralhas até ao alvo ou à porta, acampamento, surtida, luta com baixas ao longo do tempo, brecha na porta |
+| `src/sim/undo.ts` | As últimas obras e como se desfaz cada uma: construir, mudar, melhorar, demolir, estradas e muralhas |
+| `src/game/minimap.ts`, `src/game/relief.ts` | O mapa pequeno e o relevo pintado visto de cima (que serve também à sala de espera) |
+| `src/game/ordersfx.ts` | As ordens vistas no chão: o estandarte onde a tropa espera, o círculo até onde sai ao caminho e as setas por onde o inimigo vem |
 | `src/sim/castile.ts` | Castela a sós com o jogador: vilas que crescem, atalaias (levantar a torre, guarnição, portagem, território), colunas dos dois lados, por onde vem cada incursão e quando é cerco. Todos os números em `RAIA`, os sítios em `MARVAO` |
 | `src/sim/eras.ts` | As três épocas: o que cada uma pede, custa e traz, e quanto valem a pólvora e as armas novas |
 | `src/sim/chapters.ts` | Os capítulos da campanha: ano, épocas, objetivos, com que se começa, o cerco final, atalaias e vilas de Castela, e o que cada um deixa aos outros |
@@ -60,7 +67,7 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade; `?cap=vide` (ou `m
 | `src/sim/grid.ts` | A grelha de 7 m, alinhada com a Câmara e o castelo: lotes dos edifícios (frente, fundo, porta, quatro rotações) e caminhos em ângulo reto |
 | `src/game/ramparts.ts` | Desenho das muralhas livres com os módulos do Blender: panos, cubelos nos cantos, torres às portas, bandeiras e obra em curso |
 | `src/game/bastions.ts`, `src/game/cannons.ts` | Baluartes gerados do contorno (escarpa até ao chão, cordão, canhoneiras, guarita) e a artilharia: peças, coice, fumo, balas; serve também às armas de fogo da tropa |
-| `src/textos-epocas.ts`, `src/textos-campanha.ts` | Textos das épocas e da campanha, em português e inglês |
+| `src/textos-epocas.ts`, `src/textos-campanha.ts`, `src/textos-ordens.ts` | Textos das épocas, da campanha e das ordens, níveis e mapa, em português e inglês |
 | `src/game/troops.ts` | Tropa e castelhanos à vista, com o equipamento de cada época: coluna em marcha, linhas na luta, besteiros nas torres com setas, quem cai, a fuga e a festa; os aliados chegam pela estrada com pendões verdes |
 | `src/game/caravans.ts` | Récuas de mulas à vista: esperam carga à porta da Câmara, saem pela porta da vila e seguem a estrada de Castelo de Vide |
 | `src/audio/` | Som sem ficheiros: `samples.ts` calcula os sons e os instrumentos (sino, ferramentas, bichos, batalha, viola, flauta, coro), `music.ts` tem as peças escritas em notas e `sound.ts` mistura tudo com Web Audio, pela distância à câmara |

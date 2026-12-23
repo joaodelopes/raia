@@ -62,6 +62,9 @@ export class Frontier extends Towns {
       if (b && typeof b !== 'string') b.built = 1; else g.s.buildings.push({ ...h, id: g.s.nextId++, type: 'casa', lot: undefined, built: 0 }); // sem lugar: fica por fazer
       if (n === COUNT[WALLED] - 1) g.touch();
     }
+    // Casas caiadas desde o começo; as primeiras passam a solares quando a vila enriquece.
+    let rich = Math.max(0, size - 3);
+    for (const b of g.s.buildings) if (b.type !== 'camara') b.level = b.type === 'casa' ? (rich-- > 0 ? 3 : 2) : size >= WALLED ? 2 : 1;
     g.touch();
     if (size >= WALLED && !g.s.walls.length) {
       const l = g.s.buildings.slice(0, COUNT[WALLED] + 1).filter(b => b.lot && b.type !== 'quinta').map(b => b.lot!), I = l.map(q => q[0]), J = l.map(q => q[1]);

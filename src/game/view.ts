@@ -7,7 +7,7 @@ import type { Vegetation } from '../vegetation';
 import { Game, type Building, type Carrier } from '../sim/game';
 import { BUILDINGS, BuildingType, type Resource } from '../sim/data';
 import { Terrain } from '../terrain';
-import { buildingModel, scaffoldModel, figureModel, cargoModel, playerHouses } from './models';
+import { ANNEXES, ATTACHED, buildingModel, scaffoldModel, figureModel, cargoModel, playerHouses, rankHouses, type Home } from './models';
 import { kitRef, GustPlugin, SwayPlugin } from '../models';
 import { hash2 } from '../noise';
 import { Animals, AnimalKind } from './animals';
@@ -57,13 +57,18 @@ const SMOKE: Partial<Record<BuildingType, [number, number, number]>> = {
   padaria: [4.5, 5.2, 0], armeiro: [3, 7.8, 1.5], quinta: [-10, 7.2, 0], casa: [2, 8.4, 0.9]
 };
 
+/** Um edifício no mapa. `key`: sítio e nível com que foi feito; `flame`: de onde sai o fumo. */
+interface Shown { key: string; body: Mesh; scaffold?: Mesh; built: boolean; smoke?: ParticleSystem; flame?: [number, number, number]; herds?: number[]; extras?: Mesh[]; pads: Pad[]; pop: number; prog: number }
+
 /** Liga o estado da simulação ao que se vê: edifícios, obras, colonos, estradas, incursões e fronteira. */
 export class GameView {
   private templates = new Map<BuildingType, Mesh>();
-  /** As casas que o jogador constrói: o modelo próprio da terra e a casa comum, com as cores dela. */
-  private homes: { body: Mesh; smoke?: [number, number, number] }[] = [];
+  /** As casas que o jogador constrói, por nível: as pobres, as caiadas (o modelo próprio da terra e a casa comum, com as cores dela) e os solares. */
+  private homes: Home[][] = [];
   private scaffold: Mesh;
-  private meshes = new Map<number, { body: Mesh; scaffold?: Mesh; built: boolean; smoke?: ParticleSystem; herds?: number[]; extras?: Mesh[]; pads: Pad[]; pop: number; prog: number }>();
+  private meshes = new Map<number, Shown>();
+  /** Edifício que está na mão para mudar de sítio: fica esbatido. */
+  private faded: number | null = null;
   readonly puffs: Puffs;
   private pops: ResourcePops;
   /** Terreiros em socalco debaixo de cada edifício, horta e curral. */
@@ -107,7 +112,8 @@ export class GameView {
       this.templates.set(type, body);
       this.bounds.set(type, boundsOf(body));
     }
-    this.homes = playerHouses(scene, style);
+    this.homes = [1, 2, 3].map(n => (n === 2 ? playerHouses(scene, style) : rankHouses(scene, style, n)));
+    this.homes.forEach((l, n) => l.forEach((h, i) => { h.body.metadata = { size: `casa_${n + 1}_${i}` }; this.bounds.set(`casa_${n + 1}_${i}`, boundsOf(h.body)); }));
     this.scaffold = scaffoldModel(scene);
     this.carriers = figureModel(scene, [0.55, 0.42, 0.28], false, 'colono');
     this.cargo = cargoModel(scene);
@@ -131,10 +137,10 @@ export class GameView {
     const ground = { heightAt: (x: number, z: number) => this.ground(x, z) };
     this.animals = new Animals(scene, ground, look);
     this.workers = new Workers(scene, ground, look);
-    for (const name of ['horta', 'curral']) {
+    for (const name of new Set(['horta', 'curral', ...Object.values(ANNEXES).flat().map(e => e[0])])) {
       const k = kitRef.edif?.index(name) ?? -1;
       if (k < 0 || !kitRef.edif) continue;
-      const m = kitRef.edif.single(k, [1, 1, 1], scene, `anexo_${name}`);
+      const m = kitRef.edif.single(k, name === 'horta' || name === 'curral' ? [1, 1, 1] : style.trims[0][0], scene, `anexo_${name}`);
       m.isPickable = false; m.setEnabled(false);
       this.extraTpl.set(name, m);
       this.bounds.set(name, boundsOf(m));
@@ -249,8 +255,8 @@ export class GameView {
   }
 
   /** Modelo-fantasma para colocar edifícios, à frente do terreno e das árvores (o lote é a grelha que o pinta). */
-  ghost(type: BuildingType): Mesh {
-    const g = this.templates.get(type)!.clone(`fantasma_${type}`)!;
+  ghost(type: BuildingType, level = 1): Mesh {
+    const g = (this.homeOf(type, level, 0, 0)?.body ?? this.templates.get(type)!).clone(`fantasma_${type}`)!;
     g.makeGeometryUnique();
     g.setEnabled(true);
     for (const m of [g, ...g.getChildMeshes()] as Mesh[]) { m.isPickable = false; m.renderingGroupId = 1; m.renderOverlay = true; }
@@ -265,6 +271,24 @@ export class GameView {
 
   disposeGhost(g: Mesh) { g.dispose(); }
 
+  /** Esbate o edifício que se está a mudar de sítio (sem nada: volta ao normal). */
+  fade(id: number | null) {
+    const paint = (e: Shown | undefined, v: number) => { for (const m of e ? [e.body, ...e.body.getChildMeshes(), ...(e.extras ?? [])] : []) m.visibility = v; };
+    if (this.faded !== null) paint(this.meshes.get(this.faded), 1);
+    this.faded = id;
+    if (id !== null) paint(this.meshes.get(id), 0.35);
+  }
+
+  /** Que modelo de casa cabe a este sítio, em cada nível. */
+  private homeOf(type: BuildingType, level: number, x: number, z: number): Home | undefined {
+    const l = type === 'casa' ? this.homes[level - 1] : undefined;
+    return l?.length ? l[Math.floor(hash2(Math.round(x), Math.round(z), 11) * l.length)] : undefined;
+  }
+  /** Tudo o que há no terreiro além do edifício: a horta e o curral de sempre, e o que os níveis trazem. */
+  extras(type: BuildingType, level = 1): [string, number, number, number][] {
+    return [...(EXTRAS[type] ?? []), ...(ANNEXES[type] ?? []).slice(0, level - 1)].filter(e => this.extraTpl.has(e[0]));
+  }
+
   /** Altura do chão, contando com os terreiros dos edifícios. */
   ground(x: number, z: number) { return this.pads ? this.pads.groundAt(x, z) : this.terrain.heightAt(x, z); }
 
@@ -276,19 +300,19 @@ export class GameView {
   }
 
   /** Retângulo local do terreiro de um edifício (o da quinta inclui a seara). */
-  private yard(type: BuildingType) {
-    const b = this.bounds.get(type)!;
+  private yard(type: BuildingType, home?: Home) {
+    const b = this.bounds.get((home?.body.metadata as { size: string } | undefined)?.size ?? type)!;
     if (type !== 'quinta' || !kitRef.edif) return b;
     const x0 = Math.min(b.cx - b.hx, FIELD.x0 - 0.8), x1 = Math.max(b.cx + b.hx, FIELD.x1 + 0.8), z0 = Math.min(b.cz - b.hz, FIELD.z0 - 0.8), z1 = Math.max(b.cz + b.hz, FIELD.z1 + 0.8);
     return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2 };
   }
 
   /** Terreiros de um edifício: o seu e os dos anexos (horta, curral), todos à mesma cota. */
-  padRects(type: BuildingType, x: number, z: number, rot: number): { main: Rect; extras: Rect[]; top: number } {
+  padRects(type: BuildingType, x: number, z: number, rot: number, level = 1): { main: Rect; extras: Rect[]; top: number } {
     const c = Math.cos(rot), s = Math.sin(rot);
-    const b = this.yard(type);
+    const b = this.yard(type, this.homeOf(type, level, x, z));
     const main = { x: x + b.cx * c + b.cz * s, z: z - b.cx * s + b.cz * c, hx: b.hx, hz: b.hz, rot };
-    const extras = (EXTRAS[type] ?? []).filter(e => this.extraTpl.has(e[0])).map(([name, lx, lz, lr]) =>
+    const extras = this.extras(type, level).filter(e => !ATTACHED.has(e[0])).map(([name, lx, lz, lr]) =>
       ({ ...this.padRect(name, x + lx * c + lz * s, z - lx * s + lz * c, rot + lr), rot: rot + lr }));
     return { main, extras, top: this.pads.topFor([main, ...extras]) };
   }
@@ -326,13 +350,17 @@ export class GameView {
       if (BUILDINGS[b.type].stages) { this.syncStage(b); continue; }
       if (BUILDINGS[b.type].guns) continue;
       alive.add(b.id);
+      const level = b.level ?? 1, key = `${b.x},${b.z},${b.rot},${level}`;
       let e = this.meshes.get(b.id);
+      // Mudou de sítio ou de nível: sai o que lá estava e volta a aparecer, num salto.
+      const redo = !!e && e.key !== key, grew = redo && e!.key.startsWith(`${b.x},${b.z},${b.rot},`);
+      if (redo) { this.take(b.id, e!); e = undefined; }
       if (!e) {
-        const own = b.type === 'casa' && this.homes.length ? this.homes[Math.floor(hash2(Math.round(b.x), Math.round(b.z), 11) * this.homes.length)] : undefined;
+        const own = this.homeOf(b.type, level, b.x, b.z);
         const body = (own?.body ?? this.templates.get(b.type)!).clone(`b_${b.id}`)!;
         body.setEnabled(true);
         // Primeiro aplana-se o terreiro (com muro de pedra do lado de baixo); o edifício assenta nele.
-        const pr = this.padRects(b.type, b.x, b.z, b.rot);
+        const pr = this.padRects(b.type, b.x, b.z, b.rot, level);
         const pad = this.pads.add(pr.main, pr.top, b.id, true);
         const yard = pr.extras.map(e => this.pads.add(e, pr.top, b.id, false));
         body.position.set(b.x, pad.top, b.z);
@@ -344,7 +372,8 @@ export class GameView {
         sc.setEnabled(true); sc.position.copyFrom(body.position); sc.rotation.y = b.rot;
         this.look.addCaster(sc);
         // O que já estava pronto (jogo gravado) aparece assente; o resto salta quando a obra acaba.
-        e = { body, scaffold: sc, built: false, pads: [pad, ...yard], pop: b.built >= 1 ? 9 : 0, prog: b.progress };
+        e = { key, body, scaffold: sc, built: false, pads: [pad, ...yard], pop: b.built >= 1 && !redo ? 9 : 0, prog: b.progress, flame: own ? own.smoke : SMOKE[b.type] };
+        if (this.faded === b.id) this.faded = null;
         this.meshes.set(b.id, e);
         // Terreiro de terra batida à volta do edifício (a seara fica com erva seca).
         this.veg?.clearAround(b.x, b.z, BUILDINGS[b.type].footprint + 6);
@@ -362,10 +391,9 @@ export class GameView {
       } else if (!e.built) {
         e.built = true;
         e.body.scaling.set(1, 1, 1);
-        if (e.pop < 9) this.puffs.ring(b.x, e.body.position.y, b.z, BUILDINGS[b.type].footprint * 0.75, 26);
+        if (e.pop < 9) this.puffs.ring(b.x, e.body.position.y, b.z, BUILDINGS[b.type].footprint * (grew ? 1.1 : 0.75), grew ? 40 : 26);
         e.scaffold?.dispose(); e.scaffold = undefined;
-        const sm = this.homes.find(q => q.body.geometry === e!.body.geometry)?.smoke ?? SMOKE[b.type];
-        if (sm) e.smoke = this.makeSmoke(e.body, sm);
+        if (e.flame) e.smoke = this.makeSmoke(e.body, e.flame);
         const cr = Math.cos(b.rot), sr = Math.sin(b.rot);
         const toWorld = (lx: number, lz: number) => [b.x + lx * cr + lz * sr, b.z - lx * sr + lz * cr];
         e.herds = (HERDS[b.type] ?? []).map(([kind, n, r, at], i) => {
@@ -375,18 +403,22 @@ export class GameView {
         });
         // Hortas e currais, no mesmo terreiro do edifício.
         e.extras = [];
-        for (const [name, lx, lz, lr] of EXTRAS[b.type] ?? []) {
-          const tpl = this.extraTpl.get(name);
-          if (!tpl) continue;
+        for (const [name, lx, lz, lr] of this.extras(b.type, level)) {
+          const tpl = this.extraTpl.get(name)!;
           const [wx, wz] = toWorld(lx, lz);
           const m = tpl.clone(`${name}_${b.id}`)!;
           m.setEnabled(true);
-          m.position.set(wx, e.body.position.y, wz);
-          m.rotation.y = b.rot + lr;
+          if (ATTACHED.has(name)) m.parent = e.body; // salta com ele
+          else { m.position.set(wx, e.body.position.y, wz); m.rotation.y = b.rot + lr; }
           this.look.addCaster(m); this.look.addReceiver(m);
           e.extras.push(m);
         }
         this.workers.add(b.id, b.type, b.x, e.body.position.y, b.z, b.rot, () => b.working);
+      }
+      // Obras para o nível seguinte: andaimes à volta, e o edifício a trabalhar na mesma.
+      if (b.built >= 1 && (b.up !== undefined) !== !!e.scaffold) {
+        if (e.scaffold) { e.scaffold.dispose(); e.scaffold = undefined; }
+        else { const sc = e.scaffold = this.scaffold.clone(`melhoria_${b.id}`)!; sc.setEnabled(true); sc.position.copyFrom(e.body.position); sc.rotation.y = b.rot; if (b.type === 'torre') sc.scaling.y = 2; this.look.addCaster(sc); }
       }
       // Fumo só quando há lume: casas sempre, oficinas enquanto trabalham.
       if (e.smoke) e.smoke.emitRate = b.type === 'casa' ? 2.4 : b.working ? 3.6 : 0;
@@ -407,15 +439,7 @@ export class GameView {
       }
       e.prog = b.progress;
     }
-    for (const [id, e] of this.meshes) if (!alive.has(id)) {
-      e.smoke?.dispose(false); // (a textura da nuvem é de todos)
-       e.body.dispose(); e.scaffold?.dispose(); this.meshes.delete(id);
-      for (const h of e.herds ?? []) this.animals.removeHerd(h);
-      for (const m of e.extras ?? []) m.dispose();
-      for (const p of e.pads) this.pads.remove(p);
-      this.workers.remove(id);
-      this.roads.disconnect(id);
-    }
+    for (const [id, e] of this.meshes) if (!alive.has(id)) this.take(id, e);
     this.roads.sync(this.game);
     this.pads.flush();
     this.ramparts.sync(realDt);
@@ -425,6 +449,17 @@ export class GameView {
     this.pops.sync(realDt, cam?.radius ?? 300);
     this.syncFigures();
     this.syncBorder();
+  }
+
+  /** Tira um edifício do mapa, com tudo o que é dele. */
+  private take(id: number, e: Shown) {
+    e.smoke?.dispose(false); // (a textura da nuvem é de todos)
+    for (const m of e.extras ?? []) m.dispose();
+    e.body.dispose(); e.scaffold?.dispose(); this.meshes.delete(id);
+    for (const h of e.herds ?? []) this.animals.removeHerd(h);
+    for (const p of e.pads) this.pads.remove(p);
+    this.workers.remove(id);
+    this.roads.disconnect(id);
   }
 
   private compose(out: Float32Array, i: number, x: number, z: number, yaw: number, scale = this.figScale, walk = 0) {

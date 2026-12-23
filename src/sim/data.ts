@@ -58,6 +58,27 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   baluarte:     { cost: { madeira: 3, pedra: 16 }, buildTime: 50, workers: 0, defence: 2, guns: 2, footprint: 18, era: 2, buildable: true }
 };
 
+/** Obras de melhorar um edifício: o que custam, quanto demoram e o que ele passa a ter (o que não vier aqui fica igual). */
+export interface Upgrade extends Partial<Pick<BuildingDef, 'housing' | 'recruits' | 'defence' | 'territory'>> { cost: Partial<Stock>; seconds: number; /** Quantas vezes mais depressa trabalha. */ speed?: number }
+const SHOP: [Upgrade, Upgrade] = [
+  { cost: { madeira: 3, pedra: 4 }, seconds: 25, speed: 1.5 },
+  { cost: { madeira: 5, pedra: 8, moeda: 6 }, seconds: 40, speed: 2 }
+];
+/** O segundo e o terceiro nível de cada edifício. */
+export const LEVELS: Partial<Record<BuildingType, [Upgrade, Upgrade]>> = {
+  casa: [{ cost: { madeira: 2, pedra: 3 }, seconds: 20, housing: 6 }, { cost: { madeira: 4, pedra: 7, moeda: 4 }, seconds: 35, housing: 9 }],
+  lenhador: SHOP, pedreira: SHOP, quinta: SHOP, moinho: SHOP, padaria: SHOP, corticeiro: SHOP, mercado: SHOP, armeiro: SHOP, lagar: SHOP, polvorista: SHOP, fundicao: SHOP,
+  quartel: [{ cost: { madeira: 5, pedra: 8, moeda: 4 }, seconds: 30, recruits: 12, speed: 1.3 }, { cost: { madeira: 8, pedra: 14, moeda: 10 }, seconds: 45, recruits: 16, speed: 1.6 }],
+  torre: [{ cost: { madeira: 2, pedra: 7 }, seconds: 30, defence: 3, territory: 370 }, { cost: { madeira: 4, pedra: 12, moeda: 5 }, seconds: 45, defence: 5, territory: 420 }]
+};
+/** Época a partir da qual se chega ao terceiro nível, nas partidas em que o tempo passa. */
+export const TOP_ERA = 1;
+
+/** Mudar um edifício de sítio não gasta materiais, mas parte da obra tem de ser feita outra vez. */
+export const MOVE = { built: 0.5 };
+/** Quanto tempo de jogo (s) se pode desfazer uma obra com os materiais todos de volta, e quantas se guardam. */
+export const UNDO = { seconds: 120, steps: 12 };
+
 /** Muralha: desenha-se no chão como as estradas e vai-se erguendo quadrado a quadrado, com a pedra que houver. */
 export const WALL = {
   perStone: 2,      // quadrados que uma pedra faz
@@ -97,6 +118,16 @@ export const POWDER = {
   perMen: 4,                       // homens que uma medida de pólvora serve numa luta
   gun: 3,                          // o que cada canhão montado num baluarte soma à defesa
   mount: 10                        // segundos para pôr um canhão no sítio
+};
+
+/** Lutar em campo aberto, longe da defesa da vila. */
+export const FIELD = {
+  reach: 70,                       // metros a que a tropa parada num sítio sai ao caminho de quem passa
+  contact: 14,                     // e a que se começa a lutar
+  still: 0.15,                     // vantagem de quem espera formado
+  rise: 20, high: 0.35, low: -0.25, // metros de altura que valem uma vantagem inteira, e os limites dela
+  tower: 130,                      // metros até onde uma torre nossa ajuda
+  present: 90                      // mais longe do que isto, a tropa não chega a tempo de defender a vila
 };
 
 export function emptyStock(): Stock {

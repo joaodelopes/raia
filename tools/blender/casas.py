@@ -175,6 +175,7 @@ def openings(V, rng):
     n = max(1, min(3, int((w - 1) // 2.6)))
     if V.get('gothic'): return gothic_openings(V)
     if V.get('balcony'): return balcony_openings(V)
+    if V.get('ops'): return list(V['ops']) + back_openings(V)
     slots = [-w / 2 + (w / (n + 1)) * (i + 0.5) for i in range(n + 1)]
     door = rng.randrange(len(slots))
     for i, x in enumerate(slots):
@@ -238,7 +239,7 @@ def house(V, rng, high):
     for sx in (-1, 1):  # paredes das empenas
         G.quad_out([(sx * w / 2, -D2, -2), (sx * w / 2, D2, -2), (sx * w / 2, D2, 0), (sx * w / 2, -D2, 0)], (sx, 0, 0), CAL)
         G.quad_out([(sx * w / 2, -D2, 0), (sx * w / 2, D2, 0), (sx * w / 2, D2, h), (sx * w / 2, -D2, h)], (sx, 0, 0), CAL)
-        G.quad_out([(sx * w / 2, -D2, h), (sx * w / 2, D2, h), (sx * w / 2, 0, h + rh - 0.18)], (sx, 0, 0), CAL)
+        if not V.get('hip'): G.quad_out([(sx * w / 2, -D2, h), (sx * w / 2, D2, h), (sx * w / 2, 0, h + rh - 0.18)], (sx, 0, 0), CAL)
 
     # Peitoris de granito, portadas abertas e soleiras (também na malha leve: dão volume).
     for o in ops:
@@ -328,7 +329,7 @@ def house(V, rng, high):
     # Cimalha (cornija caiada) a toda a volta.
     G.box((0, 0, h - 0.18), (w + 0.2, d + 0.2, 0.24), CAL, (0.97, 0.97, 0.95), skip=('-z', '+z'))
 
-    roof(G, w, d, h, rh, high, rng)
+    (V.get('roof') or roof)(G, w, d, h, rh, high, rng)  # `roof`: outro telhado (colmo, quatro águas)
 
     if V['chimney'] is not None:
         cx = V['chimney']; cy = 0.9

@@ -3,11 +3,12 @@ import { seatLetter } from './sim/seats';
 import * as epocas from './textos-epocas';
 import * as campanha from './textos-campanha';
 import * as luta from './textos-luta';
+import * as ordens from './textos-ordens';
 export type Lang = 'pt' | 'en';
 
 const dict = {
   pt: {
-    ...epocas.pt, ...campanha.pt, ...luta.pt,
+    ...epocas.pt, ...campanha.pt, ...luta.pt, ...ordens.pt,
     loading: 'A carregar o relevo…',
     quality: 'Qualidade', volFx: 'Sons', volMusic: 'Música', auto: 'Automática', slowGame: 'O jogo está a custar a este aparelho. Na qualidade leve fica mais rápido, sem sombras. A partida continua onde está.', slowGo: 'Passar a leve', slowStay: 'Ficar assim', high: 'Alta', low: 'Baixa',
     trees: 'árvores', offlineReady: 'Pronto para jogar offline',
@@ -18,10 +19,10 @@ const dict = {
     b_camara: 'Casa da Câmara', b_castelo: 'Castelo de Marvão', b_muralha: 'Muralhas', b_igreja: 'Igreja', b_casa: 'Casa', b_lenhador: 'Lenhador', b_pedreira: 'Pedreira', b_quinta: 'Monte e seara',
     b_moinho: 'Moinho de vento', b_padaria: 'Padaria', b_corticeiro: 'Corticeiro', b_mercado: 'Mercado', b_armeiro: 'Armeiro',
     b_quartel: 'Quartel', b_torre: 'Torre de vigia',
-    d_casa: 'Aloja 4 colonos.', d_lenhador: 'Corta lenha no montado.', d_pedreira: 'Tira granito da serra.',
+    d_casa: 'Aloja 4 colonos, e mais se a melhorares.', d_lenhador: 'Corta lenha no montado.', d_pedreira: 'Tira granito da serra.',
     d_quinta: 'Cultiva trigo. Precisa de uma encosta mansa.', d_moinho: 'Mói o trigo em farinha.', d_padaria: 'Coze pão para o povo e para a tropa.',
     d_corticeiro: 'Tira cortiça aos sobreiros.', d_mercado: 'Vende cortiça a mercadores por moeda.', d_armeiro: 'Faz lanças e bestas com madeira.',
-    d_quartel: 'Transforma colonos em soldados, até 8 por quartel.', d_torre: 'Alarga o território e ajuda na defesa.', d_camara: 'Armazém e sede da vila. Todas as ruas começam aqui.',
+    d_quartel: 'Transforma colonos em soldados: até 8, e mais se o melhorares.', d_torre: 'Alarga o território e ajuda na defesa.', d_camara: 'Armazém e sede da vila. Todas as ruas começam aqui.',
     d_castelo: 'No cume do monte, em 3 fases. Cada uma dá 4 de defesa, tanto como 4 soldados, e uma vantagem sua.',
     cs_1: 'Torre de menagem', cs_2: 'Cerca', cs_3: 'Torres e cisterna', cp_1: 'Vê-se longe: o território cresce até 850 m à volta', cp_2: 'Abriga mais 6 soldados', cp_3: 'Água para mais 10 pessoas',
     d_muralha: 'Desenha-se como as estradas. Fechada à volta da vila, dá 8 de defesa a quem está lá dentro, e os castelhanos atacam primeiro o que ficou de fora.', d_igreja: 'Chama gente: os colonos chegam mais depressa.',
@@ -107,7 +108,7 @@ const dict = {
     win_guerra: 'Marvão está de pé!', win_comercio: 'Marvão, terra de mercadores!', win_diplomacia: 'Marvão, terra de amigos!', winText: 'Em {m} minutos ergueste o castelo e as muralhas, juntaste {c} colonos e repeliste {r} incursões.', keepPlaying: 'Continuar a jogar'
   },
   en: {
-    ...epocas.en, ...campanha.en, ...luta.en,
+    ...epocas.en, ...campanha.en, ...luta.en, ...ordens.en,
     loading: 'Loading terrain…',
     quality: 'Quality', volFx: 'Sounds', volMusic: 'Music', auto: 'Automatic', slowGame: 'This device is struggling with the game. Light quality runs faster, without shadows. Your match carries on where it is.', slowGo: 'Switch to light', slowStay: 'Stay like this', high: 'High', low: 'Low',
     trees: 'trees', offlineReady: 'Ready to play offline',
@@ -118,10 +119,10 @@ const dict = {
     b_camara: 'Town hall', b_castelo: 'Marvão Castle', b_muralha: 'Town walls', b_igreja: 'Church', b_casa: 'House', b_lenhador: 'Woodcutter', b_pedreira: 'Quarry', b_quinta: 'Farmstead',
     b_moinho: 'Windmill', b_padaria: 'Bakery', b_corticeiro: 'Cork harvester', b_mercado: 'Market', b_armeiro: 'Armourer',
     b_quartel: 'Barracks', b_torre: 'Watchtower',
-    d_casa: 'Houses 4 settlers.', d_lenhador: 'Cuts wood in the montado.', d_pedreira: 'Quarries granite from the hills.',
+    d_casa: 'Houses 4 settlers, more once improved.', d_lenhador: 'Cuts wood in the montado.', d_pedreira: 'Quarries granite from the hills.',
     d_quinta: 'Grows wheat. Needs a gentle slope.', d_moinho: 'Grinds wheat into flour.', d_padaria: 'Bakes bread for people and troops.',
     d_corticeiro: 'Strips cork from cork oaks.', d_mercado: 'Sells cork to merchants for coin.', d_armeiro: 'Makes spears and crossbows from wood.',
-    d_quartel: 'Turns settlers into soldiers, up to 8 per barracks.', d_torre: 'Extends territory and helps defend.', d_camara: 'Storehouse and seat of the town. Every street starts here.',
+    d_quartel: 'Turns settlers into soldiers: up to 8, more once improved.', d_torre: 'Extends territory and helps defend.', d_camara: 'Storehouse and seat of the town. Every street starts here.',
     d_castelo: 'On the summit, in 3 stages. Each one gives 4 defence, as much as 4 soldiers, and a benefit of its own.',
     cs_1: 'Keep', cs_2: 'Curtain wall', cs_3: 'Towers and cistern', cp_1: 'You see far: territory grows to 850 m around it', cp_2: 'Shelters 6 more soldiers', cp_3: 'Water for 10 more people',
     d_muralha: 'Drawn like roads. Closed around the town, it gives 8 defence to whoever is inside, and the Castilians attack what was left outside first.', d_igreja: 'Draws people in: settlers arrive faster.',

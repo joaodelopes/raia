@@ -212,8 +212,40 @@ export function cargoModel(scene: Scene): Mesh {
   return m;
 }
 
+export interface Home { body: Mesh; smoke?: [number, number, number] }
+/** Anexos que as oficinas ganham em cada nível (modelos de niveis.py): nome, posição local x, z e rotação. Ficam no quintal, atrás. */
+export const ANNEXES: Partial<Record<BuildingType, [[string, number, number, number], [string, number, number, number]]>> = {
+  lenhador: [['telheiro', -5.6, 9.4, 0], ['armazem', 4.4, 9.8, 0]],
+  pedreira: [['telheiro', -5, 9.2, 0], ['armazem', 4.9, 9.4, 0]],
+  quinta: [['pombal', 4.6, 14, 0], ['armazem', 11.6, 15.6, 0]],
+  moinho: [['armazem', -4.8, 9.2, 0], ['pombal', 5.4, 8.6, 0]],
+  padaria: [['telheiro', -5.4, 9, 0], ['latada', 4.6, 9.4, 0]],
+  corticeiro: [['telheiro', -4.4, 9, 0], ['armazem', 5.8, 9.6, 0]],
+  mercado: [['telheiro', -5, 9.6, 0], ['latada', 5, 9.8, 0]],
+  armeiro: [['telheiro', -5, 9.6, 0], ['armazem', 5, 10.4, 0]],
+  quartel: [['cavalarica', -5.4, 10.6, 0], ['parada', 5.6, 10, 0]],
+  lagar: [['telheiro', -5, 9.4, 0], ['armazem', 5, 9.8, 0]],
+  polvorista: [['telheiro', -5.2, 10.6, 0], ['armazem', 5, 10.6, 0]],
+  fundicao: [['telheiro', -5, 10, 0], ['armazem', 5.2, 10.8, 0]],
+  torre: [['torre_galeria', 0, 0, 0], ['torre_telhado', 0, 0, 0]]
+};
+/** Anexos que assentam no próprio edifício, e não no chão. */
+export const ATTACHED = new Set(['torre_galeria', 'torre_telhado']);
+/** Casas de cada nível: as pobres, de pedra, e os solares. As caiadas, do segundo nível, são as de `playerHouses`. */
+export const RANKS = [['casa_pobre', 'casa_colmo'], [], ['solar', 'solar_torre']];
+export function rankHouses(scene: Scene, style: TownStyle, level: number): Home[] {
+  const edif = kitRef.edif;
+  if (!edif) return [];
+  return RANKS[level - 1].map(n => edif.index(n)).filter(k => k >= 0).map((k, i) => {
+    const body = edif.single(k, style.trims[i % style.trims.length][0], scene, `m_casa_n${level}_${i}`);
+    body.isPickable = false; body.setEnabled(false);
+    // Sem chaminé, o fumo das casas pobres sai pelo telhado.
+    return { body, smoke: edif.variants[k].smoke ?? [1.4, 5.6, 0.4] };
+  });
+}
+
 /** Casas do jogador numa terra: metade com o modelo de lá, metade com a casa comum, nas duas cores mais usadas. */
-export function playerHouses(scene: Scene, style: TownStyle): { body: Mesh; smoke?: [number, number, number] }[] {
+export function playerHouses(scene: Scene, style: TownStyle): Home[] {
   const kit = kitRef.kit, own = kit && style.house ? kit.index(style.house.name) : -1;
   if (!kit) return [];
   return (own < 0 ? [[1, 0]] : [[own, 0], [own, 1], [1, 0], [own, 0]]).map(([k, c], i) => {

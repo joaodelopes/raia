@@ -59,7 +59,8 @@ const pics = await page.evaluate(async () => {
   const out = {};
   view.ground = () => 0;
   for (const [type, tpl] of view.templates) {
-    const m = tpl.clone('foto'); m.setEnabled(true); m.position.set(0, 0, 0);
+    const m = (view.homeOf(type, 1, 0, 0)?.body ?? tpl).clone('foto'); // (a casa nova é uma casa pobre)
+    m.setEnabled(true); m.position.set(0, 0, 0);
     if (type === 'quinta') view.makeField(m);
     const all = [m, ...m.getChildMeshes()];
     for (const q of all) q.layerMask = MASK;

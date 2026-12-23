@@ -24,15 +24,18 @@ function runs(cells: Iterable<number>): string {
   return out;
 }
 
+/** O último número da obra diz o nível: 63 pronto, 62 no segundo, 61 no terceiro; daí para baixo ainda está a ser feito. */
+const work = (b: Building) => (b.built >= 1 ? 64 - Math.max(1, Math.min(3, b.level ?? 1)) : Math.min(60, Math.round(b.built * 60)));
+
 /** O que se vê de uma vila. */
-export interface Town { stages: number; rising: number; buildings: Pick<Building, 'type' | 'built' | 'lot'>[]; streets: number[]; walls: number[]; queue: number[] }
+export interface Town { stages: number; rising: number; buildings: Pick<Building, 'type' | 'built' | 'lot' | 'level'>[]; streets: number[]; walls: number[]; queue: number[] }
 
 export function encodeTown(g: Game): string {
   const s = g.s, castle = s.buildings.filter(b => b.type === 'castelo'), up = castle.filter(b => b.built >= 1).length;
   const list = s.buildings.filter(b => b.lot && b.type !== 'camara' && TYPES.includes(b.type)).slice(0, LIMIT.buildings);
-  const body = list.map(b => put(TYPES.indexOf(b.type) * 4 + b.lot![2], 1) + put(b.lot![0] + 2048, 2) + put(b.lot![1] + 2048, 2) + put(Math.round(Math.min(1, b.built) * 63), 1)).join('');
-  const work = castle.length > up ? Math.round(castle[castle.length - 1].built * 62) + 1 : 0;
-  return [put(up, 1) + put(work, 1) + body, runs(g.streets), runs(s.walls), runs(s.wallQueue)].join('.');
+  const body = list.map(b => put(TYPES.indexOf(b.type) * 4 + b.lot![2], 1) + put(b.lot![0] + 2048, 2) + put(b.lot![1] + 2048, 2) + put(work(b), 1)).join('');
+  const rising = castle.length > up ? Math.round(castle[castle.length - 1].built * 62) + 1 : 0;
+  return [put(up, 1) + put(rising, 1) + body, runs(g.streets), runs(s.walls), runs(s.wallQueue)].join('.');
 }
 
 /** Lê uma planta que veio de fora; o que não fizer sentido fica de fora. */
@@ -54,7 +57,7 @@ export function decodeTown(text: unknown): Town | null {
   for (let k = 2; k + 6 <= head.length && buildings.length < LIMIT.buildings; k += 6) {
     const t = at(head, k, 1), i = at(head, k + 1, 2) - 2048, j = at(head, k + 3, 2) - 2048, b = at(head, k + 5, 1), type = TYPES[Math.floor(t / 4)];
     if (!type || type === 'camara' || Number.isNaN(i + j + b)) continue;
-    buildings.push({ type, lot: [i, j, t % 4], built: b / 63 });
+    buildings.push({ type, lot: [i, j, t % 4], built: b > 60 ? 1 : b / 61, level: b > 60 && b < 63 ? 64 - b : undefined });
   }
   return { stages: Math.min(3, at(head, 0, 1) || 0), rising: at(head, 1, 1) / 63 || 0, buildings, streets: cells(parts[1]), walls: cells(parts[2]), queue: cells(parts[3]) };
 }
@@ -63,7 +66,7 @@ export function decodeTown(text: unknown): Town | null {
 export function townBuildings(t: Town, grid: Grid, base: number): Building[] {
   const out: Building[] = t.buildings.map(b => {
     const l = grid.lot(b.type, ...b.lot!);
-    return { id: base + keyOf(l.i, l.j), type: b.type, x: l.x, z: l.z, rot: l.rot, lot: b.lot, built: b.built, progress: 0, working: b.built >= 1, workers: 1 };
+    return { id: base + keyOf(l.i, l.j), type: b.type, x: l.x, z: l.z, rot: l.rot, lot: b.lot, built: b.built, level: b.level, progress: 0, working: b.built >= 1, workers: 1 };
   });
   for (let k = 0; k < Math.min(3, t.stages + (t.rising ? 1 : 0)); k++) out.push({ id: base + 9e7 + k, type: 'castelo', x: 0, z: 0, rot: 0, built: k < t.stages ? 1 : t.rising, progress: 0, working: false, workers: 0 });
   return out;
