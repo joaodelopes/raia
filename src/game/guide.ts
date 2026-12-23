@@ -129,7 +129,7 @@ export class Guide {
       if (step.id === 'casas') this.second = this.hud.root.querySelector('.top .people');
     } else if (tool) act = t(this.touch ? 'go_estrada_t' : 'go_estrada');
     else if (step.id === 'obra') { const slow = this.on.speed() < 2; act = t(slow ? 'go_obra' : 'go_obra2'); if (slow) this.target = this.fast(); this.second = this.hud.root.querySelector('.tools .undo'); }
-    else if (step.id === 'castela') { this.target = this.hud.root.querySelector('.raid'); this.second = this.hud.root.querySelector('.mini:not(.hidden)'); }
+    else if (step.id === 'castela') { this.target = this.hud.root.querySelector('.raid'); this.second = this.hud.root.querySelector('.mini:not(.shut)'); }
     else if (step.id === 'objetivos') this.target = this.hud.root.querySelector('.goals');
     else { act = t(this.touch ? `go_${step.id as 'mover' | 'zoom'}_t` : `go_${step.id as 'mover' | 'zoom'}`); show = true; }
     if (!wants || hand !== wants.type) { this.lot = null; this.lotFor = ''; }
@@ -189,7 +189,7 @@ export class Guide {
     if (id === 'bravo') { const c = el('i', 'ok'); c.innerHTML = UI.check; head.append(c); this.card.replaceChildren(head, bar); return; }
     const s = this.game.s, body = el('div', 'gb'), foot = el('div', 'gf');
     const why = step.id === 'pao' && wants ? tk('gx_' + wants.type) : step.id === 'objetivos' && s.goal ? t('gx_objetivos1', { n: s.goal }) : step.id === 'casas' ? t('gx_casas', { p: Math.floor(s.settlers + s.soldiers), h: this.game.housing })
-      : tk('gx_' + step.id) + (step.id === 'castela' && this.hud.root.querySelector('.mini:not(.hidden)') ? ` ${t('gx_castelaMapa')}` : '');
+      : tk('gx_' + step.id) + (step.id === 'castela' && this.hud.root.querySelector('.mini:not(.shut)') ? ` ${t('gx_castelaMapa')}` : '');
     body.append(el('p', '', why));
     const demo = { mover: 'drag', zoom: 'wheel', estrada: this.on.hand() === 'rua' ? 'drag' : '' }[step.id as 'mover'];
     // Várias coisas a fazer no mesmo passo: vê-se o que já está.

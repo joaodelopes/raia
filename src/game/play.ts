@@ -274,7 +274,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
       save();
     },
     onOrder: what => order(what),
-    onMap: () => hud.showMap(),
+    onMap: () => hud.toggleMap(),
     onGuide: () => { stopPlacing(); hud.select(null); startGuide(0, true); },
     onEra() { const e = game.advance(); if (e) hud.toast(tk('ae_' + e), 'bad'); else sound.play('pousar', vila.hall.x, vila.hall.z); save(); }
   }, { ...settings, sound, campaign: chapter && {
@@ -296,7 +296,8 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     towns: others.map(s => ({ x: s.center.x, z: s.center.z, r: s.radius, name: s.def.name })),
     rivals: session && (() => [...session.players.values()].filter(p => p.playing && p.seat >= 0 && p.seat !== session.seat).map(p => ({ x: SEATS[p.seat].x, z: SEATS[p.seat].z, color: SEATS[p.seat].color, name: landName(p.seat, p.land) }))),
     mine: session && SEATS[session.seat]?.color,
-    go: (at, close) => rig.flyTo(new Vector3(at.x, terrain.heightAt(at.x, at.z), at.z), close ? Math.min(cam.radius, 220) : cam.radius, cam.alpha, 0.35)
+    go: (at, close) => rig.flyTo(new Vector3(at.x, terrain.heightAt(at.x, at.z), at.z), close ? Math.min(cam.radius, 220) : cam.radius, cam.alpha, 0.35),
+    fold: () => hud.toggleMap()
   });
   hud.addMap(mini);
   if (session) {
@@ -589,7 +590,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     if (e.key === 'r' || e.key === 'R') turnGhost();
     if (e.key === 'b' || e.key === 'B') hud.toggleMenu();
     if (e.key === 't' || e.key === 'T') { if (posting) stopPlacing(); hud.openTroops(); }
-    if (e.key === 'm' || e.key === 'M') hud.showMap();
+    if (e.key === 'm' || e.key === 'M') hud.toggleMap();
     if (e.key === 'f' || e.key === 'F') goSee(alarm.top ?? alarm.hots[0]);
   });
 

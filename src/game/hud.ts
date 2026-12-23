@@ -1,7 +1,7 @@
 import { FIELD, RESOURCES, BUILDINGS, BuildingType, LEVELS, TOP_ERA, Resource, Stock, type Upgrade } from '../sim/data';
 import { Game, PlaceError, type Building } from '../sim/game';
 import { pathDone, taskProgress, type Task } from '../sim/goals';
-import { clock, hasOwn, hasText, isTown, landName, getLang, place, setLang, t, tk } from '../i18n';
+import { centuryName, clock, hasOwn, hasText, isTown, landName, getLang, place, setLang, t, tk } from '../i18n';
 import { level, setLevel } from '../level';
 import { RES_ICON, UI } from './icons';
 import { levelRow } from './level-row';
@@ -14,7 +14,8 @@ import { SCORE_CAP, SCORE_KINDS, scoreOf } from '../sim/score';
 import { SEATS } from '../sim/seats';
 import type { Player, Session } from '../net/session';
 import { RAIA } from '../sim/castile';
-import { ERAS, unlocked } from '../sim/eras';
+import { ERAS, century, unlocked } from '../sim/eras';
+import { store } from '../store';
 import type { ChapterId } from '../sim/chapters';
 import { SIDE_COLOR } from './frontier';
 
@@ -123,12 +124,15 @@ const chance = (k: number) => (k < 0.15 ? 0 : k < 0.45 ? 1 : k < 0.7 ? 2 : k < 0
 /** Nome do nível de um edifício: as casas têm nome próprio em cada um. */
 export const levelName = (type: BuildingType, n: number) => (hasText(`lv_${type}_${n}`) ? tk(`lv_${type}_${n}`) : t('levelN', { n }));
 const wide = () => innerWidth >= 1024 && innerHeight >= 620;
+const MAP_KEY = 'raia.minimapa';
 
 /** Interface do jogo em HTML por cima do mapa: serve rato e dedos, e diz sempre qual é o próximo passo. */
 export class Hud {
   private res = new Map<Resource, { chip: HTMLElement; n: HTMLElement; v: number }>();
   private pop = el('b'); private def = el('b'); private raid = el('b');
   private raidChip = el('button', 'chip raid');
+  /** Ao cimo, à esquerda: a época, o século e o ano. */
+  private age = el('button', 'era glass'); private ageKey = '';
   private goals = el('section', 'goals glass');
   private goalKey = '';
   private advice = el('section', 'advice glass hidden');
@@ -182,7 +186,7 @@ export class Hud {
 
   /** (Re)faz a interface toda: no arranque e quando muda a língua. */
   private renderAll() {
-    this.goalKey = this.infoFor = this.adviceKey = '';
+    this.goalKey = this.infoFor = this.adviceKey = this.ageKey = '';
     this.root.replaceChildren();
     this.res.clear();
 
@@ -229,7 +233,7 @@ export class Hud {
     this.renderDock();
     this.dock.classList.toggle('hidden', !wide() || !this.guided('build'));
     this.fab.classList.toggle('hidden', wide());
-    this.left.replaceChildren(...(this.guide ? [this.guide] : []), this.goals, this.advice);
+    this.left.replaceChildren(this.age, ...(this.guide ? [this.guide] : []), this.goals, this.advice);
     if (this.session) this.renderBoard();
     this.root.append(top, this.left, this.info, ...(this.session ? [this.board] : []), this.deck, ...(this.map ? [this.map.root] : []), cam, this.fab, this.dock, this.troops, this.tip, this.placeBar, this.whyTip, this.toasts, ...this.marks);
     this.showMap(this.mapOn);
@@ -261,7 +265,9 @@ export class Hud {
   private map: { root: HTMLElement; show(on: boolean): void; label(): void } | null = null;
   private mapOn = false;
   /** Junta o mapa pequeno à interface; em ecrãs grandes começa aberto. */
-  addMap(map: NonNullable<Hud['map']>) { this.map = map; this.root.insertBefore(map.root, this.fab); this.showMap(wide()); }
+  addMap(map: NonNullable<Hud['map']>) { this.map = map; this.root.insertBefore(map.root, this.fab); this.showMap(wide() && store.get(MAP_KEY) !== 'fechado'); }
+  /** O jogador abriu ou minimizou o mapa: em ecrãs grandes fica assim para a próxima vez. */
+  toggleMap() { this.showMap(); if (wide()) store.set(MAP_KEY, this.mapOn ? 'aberto' : 'fechado'); }
   showMap(on = !this.mapOn) {
     this.mapOn = on;
     this.map?.show(on); this.map?.label(); this.mapBtn.classList.toggle('on', on);
@@ -277,6 +283,8 @@ export class Hud {
     return row;
   }
 
+  /** O nome no cartão: há terras com castelos de nome comprido, que aqui é só «Castelo». */
+  private cardName(type: BuildingType) { const n = hasText('bs_' + type) ? tk('bs_' + type) : tk('b_' + type); return el('span', n.length > 12 ? 'name long' : 'name', n); }
   private renderDock() {
     const tabs = el('nav', 'tabs');
     TABS.forEach(([id], i) => {
@@ -289,7 +297,7 @@ export class Hud {
     for (const type of TABS[this.tab][1]) {
       const card = el('button', 'card');
       card.dataset.type = type;
-      card.append(thumb(type, 'pic'), el('span', tk('b_' + type).length > 12 ? 'name long' : 'name', tk('b_' + type)), this.costRow(BUILDINGS[type].cost), el('span', 'badge'));
+      card.append(thumb(type, 'pic'), this.cardName(type), this.costRow(BUILDINGS[type].cost), el('span', 'badge'));
       // De uma época mais à frente: vê-se, mas ainda não se constrói.
       if (!this.game.allows(type)) { const e = el('span', 'later', tk('eraChip_' + BUILDINGS[type].era)); e.prepend(icon(UI.lock)); card.append(e); }
       card.onclick = () => { if (!wide()) this.toggleMenu(false); this.tip.classList.add('hidden'); this.cb.onPick(type); };
@@ -797,7 +805,7 @@ export class Hud {
     this.goals.replaceChildren();
     const head = el('button', 'head');
     head.onclick = () => this.goals.classList.toggle('shut');
-    const ttl = el('div'); ttl.append(el('small', '', `${this.game.lastEra ? `${tk('era_' + ERAS[this.game.era].id)} · ` : ''}${g ? t('goalN', { n: i + 1, of: goals.length }) : t('goalsDone')}`), el('h2', '', g ? tk('g_' + g.id) : t(this.session ? 'roomPlay' : 'freePlay')));
+    const ttl = el('div'); ttl.append(el('small', '', g ? t('goalN', { n: i + 1, of: goals.length }) : t('goalsDone')), el('h2', '', g ? tk('g_' + g.id) : t(this.session ? 'roomPlay' : 'freePlay')));
     head.append(icon(UI.flag), ttl, icon(UI.chevron, 'ic chev'));
     this.goals.append(head);
     this.goals.classList.toggle('shut', shut);
@@ -838,6 +846,39 @@ export class Hud {
   }
 
   // ---------- Épocas ----------
+
+  /** Ano em que uma época começa nesta partida: um capítulo abre no ano dele. */
+  private yearOf(era: number) { return this.campaign && era === this.game.firstEra ? this.campaign.year : ERAS[era].year; }
+  /** «Idade Média» ou «Século XVI». */
+  private ageName(era: number) { return era ? centuryName(century(this.yearOf(era))) : t('era_media'); }
+  /** A etiqueta da época, com um sinal quando já se pode passar à seguinte. */
+  private renderAge() {
+    const g = this.game, era = g.era, soon = g.s.advance, ready = g.advanceError() === null, key = [era, ready, soon === undefined ? '' : Math.floor(soon * 100), getLang()].join();
+    if (key === this.ageKey) return;
+    this.ageKey = key;
+    const text = el('span'), sub = el('small');
+    if (soon !== undefined) sub.append(t('eraBusy', { n: Math.floor(soon * 100) }));
+    else sub.append(...(era ? [] : [el('span', 'cent', `${centuryName(century(this.yearOf(era)))} · `)]), String(this.yearOf(era)));
+    text.append(el('b', '', this.ageName(era)), sub);
+    this.age.replaceChildren(icon(UI.time), text);
+    this.age.classList.toggle('ready', ready);
+    this.age.title = ready ? t('a_era', { e: tk('eraIn_' + ERAS[era + 1].id) }) : t('eraTip'); this.age.setAttribute('aria-label', `${this.ageName(era)}. ${this.age.title}`);
+    this.age.onclick = () => this.ages();
+  }
+  /** Janela com as épocas desta partida: as que já passaram, a de agora e a que vem. */
+  ages() {
+    const g = this.game, head = el('div', 'head'), line = el('ol', 'ages');
+    head.append(el('h2', '', t('eraTitle')), button('icon', '', () => this.closeModal(), UI.close, t('close')));
+    for (let e = g.firstEra; e <= g.lastEra; e++) {
+      const id = ERAS[e].id, now = e === g.era, li = el('li', now ? 'now' : e < g.era ? 'past' : ''), text = el('div'), row = el('div', 'row'), cent = (n: number) => century(this.yearOf(n));
+      // Duas épocas no mesmo século (Campo Maior, 1640 e 1641) distinguem-se pelo nome.
+      const twin = [e - 1, e + 1].some(n => n >= g.firstEra && n <= g.lastEra && cent(n) === cent(e)), title = twin ? tk('eraName_' + id) : this.ageName(e), sub = [centuryName(cent(e)), tk('eraName_' + id)].filter(x => x !== title);
+      row.append(el('b', '', title), el('span', 'tagline', t(now ? 'eraHere' : e < g.era ? 'eraPast' : e === g.era + 1 ? 'eraNext' : 'eraLater')));
+      text.append(row, el('small', '', [...sub, this.yearOf(e)].join(' · ')), ...(now ? [el('p', '', tk('eraIs_' + id))] : []));
+      li.append(el('i', 'dot2'), text); line.append(li);
+    }
+    this.open('settings', head, line, g.era < g.lastEra ? button('primary big', t('eraSee'), () => this.eraSheet(), UI.arrow) : el('p', 'hint', t('eraLast')));
+  }
 
   private needRow(k: Task) {
     const n = taskProgress(k, this.game), done = n >= k.n, r = el('span', done ? 'need done' : 'need'), mark = el('i', 'mark');
@@ -1161,6 +1202,8 @@ export class Hud {
     this.undoBtn.disabled = !last; this.undoBtn.title = last ? t('undoWhat', { x: this.stepName(last) }) : t('undoNone');
     this.troopBtn.lastElementChild!.textContent = String(men); this.troopBtn.classList.toggle('away', !!s.orders); this.troopBtn.classList.toggle('none', men < 1);
     if (this.troopsOpen) this.renderTroops();
+    this.map?.root.classList.toggle('alert', s.raids.length > 0);
+    this.renderAge();
     this.renderGoals();
     this.renderAdvice();
 

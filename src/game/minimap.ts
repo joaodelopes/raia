@@ -21,6 +21,8 @@ export interface MiniWorld {
   rivals?: () => (Vec2 & { color: string; name: string })[]; mine?: string;
   /** Carregou num sítio do mapa: `close` quando foi em cima de uma marca. */
   go(at: Vec2, close: boolean): void;
+  /** Minimizar, ou voltar a abrir. */
+  fold(): void;
 }
 /** Uma marca com nome, para a legenda e para se carregar nela. */
 interface Mark extends Vec2 { name: string }
@@ -40,7 +42,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '') => { const 
 export class Minimap {
   readonly root = el('div', 'mini glass');
   private canvas = el('canvas'); private g = this.canvas.getContext('2d')!;
-  private tip = el('span', 'name'); private zoom = el('button', 'icon');
+  private tip = el('span', 'name'); private zoom = el('button', 'icon'); private fold = el('button', 'icon fold'); private open = el('button', 'open');
   /** Tudo o que não mexe (relevo, terra, ruas, edifícios), já à escala; só se refaz quando muda. */
   private still = document.createElement('canvas'); private stillKey = '';
   private land = document.createElement('canvas');
@@ -54,7 +56,9 @@ export class Minimap {
     this.relief = new Relief(T, T.xMin, T.xMax, T.zMin, T.zMax, Math.round((T.xMax - T.xMin) / 10), GREENS, 34);
     this.zoom.innerHTML = `<i class="ic">${UI.expand}</i>`;
     this.zoom.onclick = () => { this.far = !this.far; this.label(); this.wait = 0; };
-    this.root.append(this.canvas, this.tip, this.zoom);
+    this.fold.innerHTML = `<i class="ic">${UI.minus}</i>`; this.open.innerHTML = `<i class="ic">${UI.map}</i><span></span>`;
+    this.fold.onclick = this.open.onclick = () => w.fold();
+    this.root.append(this.canvas, this.tip, this.fold, this.zoom, this.open);
     this.label();
     const at = (e: PointerEvent) => { const r = this.canvas.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * this.canvas.width, y: ((e.clientY - r.top) / r.height) * this.canvas.height }; };
     let held = false, moved = false;
@@ -71,10 +75,14 @@ export class Minimap {
     this.canvas.addEventListener('wheel', e => { e.preventDefault(); const far = e.deltaY > 0; if (far !== this.far) this.zoom.click(); }, { passive: false });
   }
 
-  /** Mostra ou esconde. */
-  show(on: boolean) { this.root.classList.toggle('hidden', !on); this.wait = 0; }
+  /** Aberto ou minimizado: em ecrãs grandes fica uma etiqueta no sítio dele; nos pequenos desaparece. */
+  show(on: boolean) { this.root.classList.toggle('shut', !on); this.wait = 0; }
   /** A legenda do botão (e quando muda a língua). */
-  label() { const s = t(this.far ? 'miniNear' : 'miniFar'); this.zoom.title = s; this.zoom.setAttribute('aria-label', s); this.zoom.classList.toggle('on', this.far); }
+  label() {
+    const name = (b: HTMLElement, s: string) => { b.title = s; b.setAttribute('aria-label', s); };
+    name(this.zoom, t(this.far ? 'miniNear' : 'miniFar')); name(this.fold, t('miniFold')); name(this.open, t('mini'));
+    this.zoom.classList.toggle('on', this.far); this.open.lastElementChild!.textContent = t('miniOpen');
+  }
 
   private px(x: number) { return ((x - this.view.x + this.view.half) / (2 * this.view.half)) * this.canvas.width; }
   private py(z: number) { return ((this.view.z + this.view.half - z) / (2 * this.view.half)) * this.canvas.width; }

@@ -17,7 +17,7 @@ const dict = {
     credits: 'Relevo: Copernicus DEM GLO-30 (UE/ESA)',
     build: 'Construir', cancel: 'Cancelar', demolish: 'Demolir', close: 'Fechar',
     newGame: 'Novo jogo', soldiers: 'Soldados', settlers: 'Colonos', pause: 'Pausa', speed: 'Velocidade',
-    b_camara: 'Casa da Câmara', b_castelo: 'Castelo de Marvão', b_muralha: 'Muralhas', b_igreja: 'Igreja', b_casa: 'Casa', b_lenhador: 'Lenhador', b_pedreira: 'Pedreira', b_quinta: 'Monte e seara',
+    b_camara: 'Casa da Câmara', b_castelo: 'Castelo de Marvão', bs_castelo: 'Castelo', b_muralha: 'Muralhas', b_igreja: 'Igreja', b_casa: 'Casa', b_lenhador: 'Lenhador', b_pedreira: 'Pedreira', b_quinta: 'Monte e seara',
     b_moinho: 'Moinho de vento', b_padaria: 'Padaria', b_corticeiro: 'Corticeiro', b_mercado: 'Mercado', b_armeiro: 'Armeiro',
     b_quartel: 'Quartel', b_torre: 'Torre de vigia',
     d_casa: 'Aloja 4 colonos, e mais se a melhorares.', d_lenhador: 'Corta lenha no montado.', d_pedreira: 'Tira granito da serra.',
@@ -117,7 +117,7 @@ const dict = {
     credits: 'Terrain: Copernicus DEM GLO-30 (EU/ESA)',
     build: 'Build', cancel: 'Cancel', demolish: 'Demolish', close: 'Close',
     newGame: 'New game', soldiers: 'Soldiers', settlers: 'Settlers', pause: 'Pause', speed: 'Speed',
-    b_camara: 'Town hall', b_castelo: 'Marvão Castle', b_muralha: 'Town walls', b_igreja: 'Church', b_casa: 'House', b_lenhador: 'Woodcutter', b_pedreira: 'Quarry', b_quinta: 'Farmstead',
+    b_camara: 'Town hall', b_castelo: 'Marvão Castle', bs_castelo: 'Castle', b_muralha: 'Town walls', b_igreja: 'Church', b_casa: 'House', b_lenhador: 'Woodcutter', b_pedreira: 'Quarry', b_quinta: 'Farmstead',
     b_moinho: 'Windmill', b_padaria: 'Bakery', b_corticeiro: 'Cork harvester', b_mercado: 'Market', b_armeiro: 'Armourer',
     b_quartel: 'Barracks', b_torre: 'Watchtower',
     d_casa: 'Houses 4 settlers, more once improved.', d_lenhador: 'Cuts wood in the montado.', d_pedreira: 'Quarries granite from the hills.',
@@ -251,6 +251,9 @@ export function applyI18n() {
   document.querySelectorAll<HTMLElement>('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n as Key); });
   document.querySelectorAll<HTMLElement>('[data-i18n-title]').forEach(el => { el.title = t(el.dataset.i18nTitle as Key); el.setAttribute('aria-label', el.title); });
 }
+
+/** O nome de um século, à maneira de cada língua. */
+export const centuryName = (n: number) => t('century', { n: lang === 'pt' ? ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'].map(q => 'X' + q)[n - 10] : `${n}th` });
 
 /** Segundos escritos como 1:05. */
 export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

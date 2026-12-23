@@ -20,5 +20,8 @@ export const ERAS: Era[] = [
   { id: 'restauracao', year: 1641, need: [{ kind: 'build', type: 'misericordia', n: 1 }, { kind: 'build', type: 'polvorista', n: 1 }, { kind: 'settlers', n: 28 }], cost: { pedra: 25, polvora: 6, moeda: 40 }, seconds: 50 }
 ];
 
+/** O século a que um ano pertence. */
+export const century = (year: number) => Math.ceil(year / 100);
+
 /** O que cada época traz de novo ao menu. */
 export const unlocked = (era: number, defs: Record<BuildingType, { era?: number }>) => (Object.keys(defs) as BuildingType[]).filter(t => (defs[t].era ?? 0) === era);

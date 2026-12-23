@@ -733,6 +733,7 @@ export class Game {
 
   get era(): number { return this.s.era; }
   /** A última época a que esta partida chega. */
+  get firstEra(): number { return this.ground.eras?.from ?? 0; }
   get lastEra(): number { return this.ground.eras?.to ?? 0; }
   /** Já se sabe fazer isto? */
   allows(type: BuildingType) { return (BUILDINGS[type].era ?? 0) <= this.era; }

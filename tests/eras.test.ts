@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { Game } from '../src/sim/game';
 import { BUILDINGS, POWDER } from '../src/sim/data';
-import { ERAS } from '../src/sim/eras';
+import { ERAS, century } from '../src/sim/eras';
+import { centuryName, getLang } from '../src/i18n';
 import { MARVAO, RAIA } from '../src/sim/castile';
 import { GOALS } from '../src/sim/goals';
 import { advise } from '../src/sim/advice';
@@ -27,6 +28,10 @@ function town(era: number) {
 }
 
 describe('épocas', () => {
+  it('cada época diz o seu século', () => {
+    expect([1226, 1492, 1500, 1501, 1512, 1641].map(century)).toEqual([13, 15, 15, 16, 16, 17]);
+    expect(ERAS.map(e => centuryName(century(e.year)))).toEqual(getLang() === 'pt' ? ['Século XIII', 'Século XVI', 'Século XVII'] : ['13th century', '16th century', '17th century']);
+  });
   it('passa-se à época seguinte com a vila que ela pede, materiais e tempo', () => {
     const g = newGame();
     expect(g.era).toBe(0);

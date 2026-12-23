@@ -1,6 +1,6 @@
 /** Textos do mapa pequeno, de desfazer e mudar de sítio, dos níveis dos edifícios e das ordens à tropa. */
 export const pt = {
-  mini: 'Mapa pequeno', miniNear: 'Ver só a vila', miniFar: 'Ver a raia toda', miniOurs: 'Os nossos: {n}', miniTheirs: 'Castelhanos: {n}', miniRelief: 'O socorro: {n}',
+  mini: 'Mostrar ou esconder o mapa (M)', miniFold: 'Minimizar o mapa (M)', miniOpen: 'Mapa', miniNear: 'Ver só a vila', miniFar: 'Ver a raia toda', miniOurs: 'Os nossos: {n}', miniTheirs: 'Castelhanos: {n}', miniRelief: 'O socorro: {n}',
   side_nossa: 'Nossa', side_deles: 'De Castela', side_livre: 'Livre',
 
   undo: 'Desfazer', undoNone: 'Nada para desfazer', undoWhat: 'Desfazer: {x}', undone: 'Desfeito: {x}', undoNo: 'Já não dá para desfazer: o sítio foi ocupado ou os materiais foram gastos',
@@ -26,7 +26,7 @@ export const pt = {
   cUndo: 'Ctrl+Z|desfazer', cTroop: 'T|ordens à tropa', cMap: 'M|mapa pequeno'
 };
 export const en: Record<keyof typeof pt, string> = {
-  mini: 'Small map', miniNear: 'Show only the town', miniFar: 'Show the whole border', miniOurs: 'Our men: {n}', miniTheirs: 'Castilians: {n}', miniRelief: 'Relief army: {n}',
+  mini: 'Show or hide the map (M)', miniFold: 'Minimise the map (M)', miniOpen: 'Map', miniNear: 'Show only the town', miniFar: 'Show the whole border', miniOurs: 'Our men: {n}', miniTheirs: 'Castilians: {n}', miniRelief: 'Relief army: {n}',
   side_nossa: 'Ours', side_deles: 'Castilian', side_livre: 'Free',
 
   undo: 'Undo', undoNone: 'Nothing to undo', undoWhat: 'Undo: {x}', undone: 'Undone: {x}', undoNo: 'Too late to undo: the place was taken or the materials were spent',
