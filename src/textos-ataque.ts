@@ -2,7 +2,7 @@
 export const pt = {
   ev_razed: 'Os castelhanos deitaram abaixo: {b}. Eram {n}, a tua defesa era {d}', ev_fell: 'Não aguentou e veio abaixo: {b}', ev_hurt: 'A luta pegou fogo a: {b}. {s}',
   ev_killed: '{n} colonos não fugiram a tempo e morreram', ev_killed1: 'Um colono não fugiu a tempo e morreu',
-  ev_plunder: 'Vão-se embora com {x}. Apanha-os antes da fronteira e recuperas tudo.', ev_lootBack: 'Recuperámos o que levavam: {x}', ev_lootGone: 'Passaram a fronteira com {x}',
+  ev_lootBack: 'Recuperámos o que levavam: {x}', ev_lootGone: 'Passaram a fronteira com {x}',
   ev_mended: 'Reparado: {b}', ev_mendOne: 'Vão já reparar: {b}', ev_mendMany: 'Começaram as reparações em {n} edifícios',
 
 
@@ -21,7 +21,7 @@ export const pt = {
 export const en: Record<keyof typeof pt, string> = {
   ev_razed: 'The Castilians tore down: {b}. They were {n}, your defence was {d}', ev_fell: 'It gave way and collapsed: {b}', ev_hurt: 'The fight set fire to: {b}. {s}',
   ev_killed: '{n} settlers did not get away in time and died', ev_killed1: 'One settler did not get away in time and died',
-  ev_plunder: 'They are leaving with {x}. Catch them before the border and you get it all back.', ev_lootBack: 'We recovered what they had taken: {x}', ev_lootGone: 'They crossed the border with {x}',
+  ev_lootBack: 'We recovered what they had taken: {x}', ev_lootGone: 'They crossed the border with {x}',
   ev_mended: 'Repaired: {b}', ev_mendOne: 'Repairs are starting: {b}', ev_mendMany: 'Repairs have started on {n} buildings',
 
 

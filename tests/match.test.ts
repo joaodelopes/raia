@@ -14,7 +14,7 @@ describe('partidas inteiras', () => {
     expect(g.s.won).toBe(true);
     expect(g.s.path).toBe(path);
     expect(g.s.era).toBe(2);
-    expect(g.s.time).toBeLessThan(60 * 60);
+    expect(g.s.time).toBeLessThan((path === 'guerra' ? 80 : 60) * 60); // tomar três vilas é o caminho mais comprido
     expect(g.s.time).toBeGreaterThan(25 * 60);
   }, 30000);
 });

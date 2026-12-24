@@ -77,8 +77,12 @@ export class War {
   delay(seconds: number) { this.game.s.threat = Math.min(BALANCE.raidAt * 0.92, this.game.s.threat - seconds * this.threatRate); }
   /** Segundos de paz no começo. */
   private get grace() { return (BALANCE.firstRaidGrace / this.game.rules.pace) * (this.game.grit.on ? this.game.rules.rest : 1); }
-  /** Homens a mais que Castela já junta, por a partida ir adiantada. */
-  get swell() { return this.game.grit.on ? Math.max(0, this.game.s.time / 60 - PRESS.from) * this.game.rules.rise : 0; }
+  /** Homens a mais que Castela já junta, por a partida ir adiantada. Cada vila que lhe tomamos são menos. */
+  get swell() {
+    if (!this.game.grit.on) return 0;
+    const m = this.game.s.time / 60, { from, to, k } = PRESS.mid, C = this.game.castile, left = C ? 1 - C.conquered.length / C.sites.villages.length : 1;
+    return (Math.max(0, m - PRESS.from) + Math.max(0, Math.min(m, to) - from) * k) * this.game.rules.rise * left;
+  }
   /** A próxima é a hoste? */
   get host() { return this.game.grit.on && this.game.s.raidCount % PRESS.host.every === PRESS.host.every - 1; }
   /** Homens (ou canhões) que Castela traz, conforme a dificuldade. */
@@ -90,11 +94,13 @@ export class War {
     if (f && s.last) return { seconds: Math.max(0, s.last.in), strength: f.men, kind: this.game.walls.shelters(this.game.hall.lot) ? 'siege' : 'raid', defence: this.defence, mix: this.omen };
     const host = this.host, post = host ? undefined : C?.barrier(), siege = !post && this.willSiege, more = this.swell, part = post && this.game.grit.on ? PRESS.post : 1;
     return {
-      seconds: Math.max(0, this.grace - s.time, s.trade.truce) + (BALANCE.raidAt - s.threat) / this.threatRate,
+      seconds: Math.max(Math.max(0, this.grace - s.time, s.trade.truce) + (BALANCE.raidAt - s.threat) / this.threatRate, this.busy ? this.arrives ?? 0 : 0),
       strength: this.levy((this.strength + (siege ? RAIA.siege.extra : 0) + more) * part * (host ? PRESS.host.k : 1)), host,
       kind: post ? 'post' : siege ? 'siege' : 'raid', post: post?.id, defence: post ? C!.defence(post) : this.defence, mix: this.omen
     };
   }
+  /** Anda por cá um exército de Castela (os que se vão embora com o saque já não contam). */
+  private get busy() { return !!this.game.castile?.assault || this.game.s.raids.some(r => !r.from && !r.booty); }
   /** Já não há quem nos ataque: as vilas de Castela são todas nossas. */
   get over() { return !!this.game.castile?.s.over; }
   /** O próximo exército, já na estrada: sai da vila dele a tempo de chegar ao sítio do alarme quando a incursão começa. */
@@ -364,7 +370,11 @@ export class War {
   step(dt: number) {
     const s = this.game.s, f = this.finale;
     if (f) this.stepFinale(f, dt);
-    else if (!this.over && s.time >= this.grace && !(s.trade.truce > 0) && !this.besieged && (s.threat += dt * this.threatRate) >= BALANCE.raidAt) { s.threat = 0; this.spawn(); }
+    else if (!this.over && s.time >= this.grace && !(s.trade.truce > 0) && !this.besieged) {
+      // Um exército de cada vez: o seguinte só parte quando este estiver despachado.
+      s.threat = Math.min(BALANCE.raidAt, s.threat + dt * this.threatRate);
+      if (s.threat >= BALANCE.raidAt && !this.busy) { s.threat = 0; this.spawn(); }
+    }
     if (this.seen !== this.game.walls.version) { // a muralha mudou: quem ainda vem a caminho procura outra entrada
       this.seen = this.game.walls.version;
       for (const r of s.raids) if (!r.fight && !r.siege?.on) r.path = undefined;
@@ -511,10 +521,14 @@ export class War {
     if (s.soldiers && (q.wear += dt) >= RAIA.siege.wear) { q.wear = 0; r.strength = Math.max(1, r.strength - 1); }
     this.bombard(r, dt);
     if (!r.siege || !this.relieved(r, dt) || q.left > 0) return;
+    // Antes de desistirem tentam a porta, a não ser que já não tenham gente para isso. O grande cerco de um capítulo acaba à maneira dele.
+    if (this.storms(r)) { r.siege = undefined; r.path = undefined; events.push({ kind: 'storm', strength: r.strength }); return; }
     if (q.relief) { this.breakLines(r); return; }
     this.lifted(r);
     events.push({ kind: 'siegeOver', relief: s.last?.raid === r.id });
   }
+  /** Este cerco acaba num assalto à porta? */
+  storms(r: Raid) { return this.game.s.last?.raid !== r.id && r.strength >= this.defence * RAIA.siege.dare; }
   /** Distância da Câmara a que nos cercam: à volta de toda a muralha, onde as bestas já não chegam. */
   get ring() {
     const { walls, grid, hall } = this.game;
@@ -618,6 +632,7 @@ export class War {
     if (r.from && this.game.rivals) { if (!f.win) this.sack(r, t); this.game.rivals.settle(r); return; }
     if (f.win) { s.raidsSurvived++; this.game.grit.won(); if (s.last?.raid === r.id) s.last.won = true; this.game.events.push({ kind: 'raidRepelled', strength: r.strength, lost: f.fallen }); return; }
     const hit = this.sack(r, t), booty = this.game.havoc.plunder(hit, r.strength);
+    if (!r.from) s.threat = Math.min(s.threat, -PRESS.rest * BALANCE.raidAt); // com a barriga cheia, demoram mais a voltar
     this.game.events.push({ kind: 'raidWon', targetType: r.gate ? 'muralha' : t.type, lost: f.fallen, strength: r.strength, defence: Math.floor(f.defence) });
     this.game.grit.hit(r, f.defence);
     if (amount(booty)) this.makeOff(r, booty);

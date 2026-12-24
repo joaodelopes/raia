@@ -8,25 +8,25 @@ export const RAIA = {
   growEvery: 480, sizeMax: 8,          // segundos que uma vila leva a crescer um degrau, e o maior tamanho
   firstMove: 900, moveEvery: 420,      // quando Castela ocupa a primeira atalaia livre, e de quanto em quanto tempo tenta outra
   watchEvery: 300,                     // segundos para chegar mais um homem a cada atalaia deles
-  tower: 3, fort: 10,                  // o que a torre soma à guarnição, e um forte em estrela
+  tower: 6, fort: 12,                  // o que a torre soma à guarnição, e um forte em estrela
   cost: { madeira: 3, pedra: 5 } as Partial<Stock>, raise: 30, // levantar a torre numa atalaia livre: materiais e segundos
   pace: 9,                             // m/s da nossa tropa em viagem, sem carga
-  men: 8,                              // homens que cabem numa atalaia nossa
+  men: 8, stay: 2, leave: 4,           // homens que cabem numa torre nossa; quantos ficam numa vila que tomámos, e numa torre que eles tomem (os outros voltam)
   force: 1.3,                          // quem ataca escolhe os melhores: 10 homens valem 13
   toll: 25,                            // segundos por cada moeda de portagem
-  reach: { near: 420, far: 520 },      // território (m) à volta das atalaias de dentro e das de fora
+  reach: 500,                          // território (m) à volta de cada torre
   appear: 700, stand: 15,              // a que distância (m) de uma torre se dá o alarme, e onde param à volta dela
   road: 11,                            // m/s a que um exército vem pela estrada, da vila dele até se dar o alarme
-  siege: { from: 2, extra: 3, seconds: 240, helped: 1.6, wear: 45, back: 105, clear: 55, battle: 26, sortie: 1.2, loot: { pao: 12, moeda: 15 } as Partial<Stock>,
+  siege: { from: 2, extra: 3, seconds: 150, dare: 0.7, helped: 1.6, wear: 45, back: 105, clear: 55, battle: 26, sortie: 1.2, loot: { pao: 12, moeda: 15 } as Partial<Stock>,
     guns: 2, gunsMax: 5, batter: 280, duel: 55 }, // canhões que trazem no século XVII, segundos que dois levam a abrir uma brecha, e a cada quantos lhes calamos um
-  town: { wall: 4, high: 4, gun: 4, reach: 700, toll: 9 } // tomar uma vila deles: muralha (e a das grandes), quanto vale um canhão nosso, terra e portagem
+  town: { wall: 4, high: 2, gun: 5, reach: 700, toll: 9 } // tomar uma vila deles: muralha (e a das grandes), quanto vale um canhão nosso, terra e portagem
 };
 
 /**
- * Os três caminhos que vêm de Castela: em cada um há uma vila, uma atalaia ao longe e outra à vista da nossa vila.
+ * Os três caminhos que vêm de Castela: em cada um há uma vila e, à vista da nossa, uma torre que o guarda.
  * `fort`: em vez de uma torre, um forte em estrela (Santa Luzia, em Elvas).
  */
-export interface PostSite extends Vec2 { id: string; lane: number; far: boolean; fort?: boolean }
+export interface PostSite extends Vec2 { id: string; lane: number; fort?: boolean }
 export interface VillageSite extends Vec2 { id: string; name: string; lane: number }
 export interface RaiaSites { posts: PostSite[]; villages: VillageSite[] }
 
@@ -36,9 +36,7 @@ export interface RaiaSites { posts: PostSite[]; villages: VillageSite[] }
  */
 export const MARVAO: RaiaSites = {
   posts: [
-    { id: 'sever', lane: 0, far: false, x: 3894, z: -166 }, { id: 'pitaranha', lane: 0, far: true, x: 5170, z: -99 },
-    { id: 'portagem', lane: 1, far: false, x: 3334, z: -1678 }, { id: 'galegos', lane: 1, far: true, x: 4063, z: -1638 },
-    { id: 'beira', lane: 2, far: false, x: 2830, z: 646 }, { id: 'areias', lane: 2, far: true, x: 4063, z: 1224 }
+    { id: 'sever', lane: 0, x: 3894, z: -166 }, { id: 'portagem', lane: 1, x: 3334, z: -1678 }, { id: 'beira', lane: 2, x: 2830, z: 646 }
   ],
   villages: [
     { id: 'casinas', name: 'Las Casiñas', lane: 0, x: 6350, z: -90 },
@@ -64,7 +62,7 @@ export type CastileEvent =
   | { kind: 'conquest' }
   | { kind: 'bandHome'; men: number };
 
-export type PostError = 'men' | 'out' | 'siege' | 'cost' | 'full' | 'far' | 'guns';
+export type PostError = 'men' | 'out' | 'siege' | 'cost' | 'full' | 'road' | 'guns';
 
 /** Castela no começo; num jogo gravado antes de haver vilas, já com o tamanho que teriam (`time` em segundos). */
 export const freshCastile = (sites: RaiaSites, time = 0): CastileState => ({
@@ -93,7 +91,7 @@ export class Castile {
   get s(): CastileState { return this.game.s.castile!; }
 
   /** Uma atalaia, ou uma vila deles depois de aberta a guerra: tudo o que se pode tomar. */
-  site(id: string): PostSite { return this.sites.posts.find(p => p.id === id) ?? { ...this.sites.villages.find(v => v.id === id)!, far: true }; }
+  site(id: string): PostSite { return this.sites.posts.find(p => p.id === id) ?? this.sites.villages.find(v => v.id === id)!; }
   post(id: string) { return this.s.posts.find(p => p.id === id)!; }
   village(lane: number) { return this.s.villages.find(v => v.id === this.sites.villages.find(q => q.lane === lane)?.id); }
   held(side: Side) { return this.s.posts.filter(p => p.side === side); }
@@ -102,7 +100,7 @@ export class Castile {
   private get foe() { return POWDER.foe[this.game.era]; }
   /** Homens nossos fora da vila: nas atalaias e em viagem. */
   get away() { return this.held('nossa').reduce((n, p) => n + p.men, 0) + this.s.bands.reduce((n, b) => n + (b.ours ? b.men : 0), 0); }
-  reach(id: string) { return this.post(id).town ? RAIA.town.reach : this.site(id).far ? RAIA.reach.far : RAIA.reach.near; }
+  reach(id: string) { return this.post(id).town ? RAIA.town.reach : RAIA.reach; }
   /** Terra à volta das atalaias de um lado. */
   land(side: Side) { return this.held(side).map(p => ({ ...this.site(p.id), r: this.reach(p.id) })); }
 
@@ -110,13 +108,14 @@ export class Castile {
 
   /** Caminho por onde vem a incursão que se está a preparar: vão alternando entre as vilas que ainda são deles. */
   get lane() { const l = this.sites.villages.filter(v => !this.conquered.some(p => p.id === v.id)), v = l.length ? l : this.sites.villages; return v[this.game.s.raidCount % v.length].lane; }
-  /** Atalaia nossa que lhes corta esse caminho: a de fora primeiro. */
+  /** O que é nosso e lhes corta esse caminho: a vila, se a tomámos, ou a torre. */
   barrier(lane = this.lane): Post | undefined {
-    const rank = (p: Post) => (p.town ? 2 : this.site(p.id).far ? 1 : 0);
-    return this.held('nossa').filter(p => this.site(p.id).lane === lane).sort((a, b) => rank(b) - rank(a))[0];
+    return this.held('nossa').filter(p => this.site(p.id).lane === lane).sort((a, b) => Number(!!b.town) - Number(!!a.town))[0];
   }
-  /** Sítio onde se avistam os que vêm direitos à vila: a atalaia de dentro desse caminho. */
-  origin(lane = this.lane): Vec2 { const { x, z } = this.sites.posts.find(p => p.lane === lane && !p.far)!; return { x, z }; }
+  /** A torre que guarda um caminho. */
+  tower(lane: number): PostSite { return this.sites.posts.find(p => p.lane === lane)!; }
+  /** Sítio onde se avistam os que vêm direitos à vila: ao pé da torre desse caminho. */
+  origin(lane = this.lane): Vec2 { const { x, z } = this.tower(lane); return { x, z }; }
   /** A vila de onde vem a próxima incursão. */
   get source(): VillageSite { const { lane } = this; return this.sites.villages.find(v => v.lane === lane)!; }
   /** Onde se dá o alarme quando vêm contra esta atalaia. */
@@ -125,8 +124,8 @@ export class Castile {
   strength(lane = this.lane) {
     return Math.round((1 + (this.village(lane)?.size ?? 1) + this.held('deles').filter(p => !p.town).length) * this.foe);
   }
-  /** Uma vila deixa de crescer enquanto tivermos a atalaia que a vigia. */
-  watched(lane: number) { return this.held('nossa').some(p => { const q = this.site(p.id); return q.lane === lane && q.far; }); }
+  /** Uma vila deixa de crescer enquanto tivermos a torre do caminho dela. */
+  watched(lane: number) { return this.held('nossa').some(p => this.site(p.id).lane === lane); }
 
   // ---------- Ordens do jogador ----------
 
@@ -156,8 +155,8 @@ export class Castile {
     if (this.s.bands.some(b => b.ours && !b.back && b.post === id)) return 'out';
     if (p.side === 'nossa' && p.men >= RAIA.men) return 'full';
     if (this.game.s.soldiers < 1) return 'men';
-    // Para chegar a uma vila é preciso ter a atalaia que lhe guarda o caminho, e canhões para as muralhas.
-    if (p.town && p.side === 'deles') return !this.held('nossa').some(q => !q.town && this.site(q.id).lane === this.site(id).lane && this.site(q.id).far) ? 'far' : this.train(id) < 1 ? 'guns' : null;
+    // Para chegar a uma vila é preciso ter a torre que lhe guarda o caminho, e canhões para as muralhas.
+    if (p.town && p.side === 'deles') return this.post(this.tower(this.site(id).lane).id).side !== 'nossa' ? 'road' : this.train(id) < 1 ? 'guns' : null;
     return this.needsTower(id) && !this.game.affordable(RAIA.cost) ? 'cost' : null;
   }
   /** Quantos homens se podem mandar. */
@@ -205,11 +204,10 @@ export class Castile {
     const to = this.site(id), v = this.sites.villages.find(q => q.lane === to.lane)!, { x, z } = raid ? this.sight(id) : v;
     this.s.bands.push({ id: this.game.s.nextId++, ours: false, raid, men, post: id, x, z, path: [beside(to, v)] });
   }
-  /** A próxima atalaia livre que Castela quer: primeiro as de fora, e só depois as que ficam atrás delas. */
+  /** A próxima torre livre que Castela quer: a do caminho da maior vila dela. */
   get wish(): PostSite | undefined {
-    const free = this.sites.posts.filter(p => this.post(p.id).side === 'livre' && !this.conquered.some(q => q.id === this.village(p.lane)?.id) && !this.s.bands.some(b => b.post === p.id && !b.back));
-    return free.filter(p => p.far || this.sites.posts.some(q => q.lane === p.lane && q.far && this.post(q.id).side === 'deles'))
-      .sort((a, b) => Number(b.far) - Number(a.far) || (this.village(b.lane)?.size ?? 0) - (this.village(a.lane)?.size ?? 0))[0];
+    return this.sites.posts.filter(p => this.post(p.id).side === 'livre' && !this.conquered.some(q => q.id === this.village(p.lane)?.id) && !this.s.bands.some(b => b.post === p.id && !b.back))
+      .sort((a, b) => (this.village(b.lane)?.size ?? 0) - (this.village(a.lane)?.size ?? 0))[0];
   }
 
   private arrive(b: Band) {
@@ -245,7 +243,10 @@ export class Castile {
     if (f.win) {
       // Os canhões que abriram a muralha voltam para casa com um homem.
       if (b.guns) g.s.stock.canhao += b.guns;
-      this.take(p, b.ours ? 'nossa' : 'deles', men, b.ours ? 'postWon' : 'postLost', b.ours ? f.lostOut : f.lostIn);
+      // Fica só quem lá faz falta: os outros voltam logo para casa.
+      const stay = Math.min(men, b.ours ? (p.town ? RAIA.stay : RAIA.men) : RAIA.leave);
+      this.take(p, b.ours ? 'nossa' : 'deles', stay, b.ours ? 'postWon' : 'postLost', b.ours ? f.lostOut : f.lostIn);
+      if (b.ours && stay < men) this.home(p.id, men - stay);
       if (!b.ours && in_ > 0) this.home(p.id, in_); // os que escaparam voltam para a vila
       return;
     }

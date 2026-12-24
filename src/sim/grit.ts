@@ -11,15 +11,19 @@ export const GRIT = {
   /** Sem pão, por minuto. */
   hunger: 7,
   /** Em paz e com pão, por minuto; e o ânimo de repelir um assalto. */
-  peace: 2.5, won: 6
+  peace: 1.5, won: 6
 };
 
 /** O aperto de Castela numa partida a sós: a força cresce com os minutos e, de tantas em tantas, vem a hoste. */
 export const PRESS = {
   /** Minutos de folga antes de começarem a vir mais fortes. */
   from: 7,
+  /** A partir do meio da partida crescem mais depressa (estas vezes, por cima do que já cresciam), até deixarem de apertar mais. */
+  mid: { from: 14, to: 36, k: 1.2 },
   /** Contra uma torre da fronteira só vem esta parte deles. */
-  post: 0.6,
+  post: 0.5,
+  /** Depois de um saque, quanto mais demoram a voltar (1 = o dobro do costume). */
+  rest: 0.4,
   /** De quantas em quantas incursões vem a hoste, e quantas vezes mais forte. */
   host: { every: 4, k: 1.4 }
 };

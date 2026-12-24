@@ -37,7 +37,7 @@ export const GOALS: Goal[] = [
   // Século XVII
   { id: 'restauracao', solo: true, tasks: toEra(2), reward: { pedra: 20, polvora: 6 } },
   { id: 'praca', solo: true, tasks: [{ kind: 'settlers', n: 26 }, { kind: 'build', type: 'baluarte', n: 1 }], paths: [
-    { id: 'guerra', tasks: [{ kind: 'raids', n: 3 }, { kind: 'posts', n: 3 }] },
+    { id: 'guerra', tasks: [{ kind: 'villages', n: 3 }] },
     { id: 'comercio', tasks: [{ kind: 'trips', n: 7 }, { kind: 'stock', res: 'moeda', n: 60 }] },
     { id: 'diplomacia', tasks: [{ kind: 'friend', n: 75 }, { kind: 'helped', n: 1 }] }
   ] }

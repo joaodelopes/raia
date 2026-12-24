@@ -61,6 +61,15 @@ describe('a vila pode cair', () => {
     const early = g.war.next.strength; g.s.time = 40 * 60;
     expect(g.war.next.strength).toBeGreaterThan(early);
   });
+  it('vem um exército de cada vez, e depois de um saque demoram mais a voltar', () => {
+    const g = newGame(); g.s.time = 20 * 60; g.war.spawn(); g.s.threat = 99.9;
+    run(g, 20);
+    expect(g.s.raids.length).toBe(1); // o seguinte já está pronto, mas espera
+    for (let t = 0; t < 900 && !g.drainEvents().some(e => e.kind === 'raidWon'); t += 0.25) g.step(0.25);
+    expect(g.s.threat).toBeLessThan(0);
+    run(g, 60);
+    expect(g.s.raids.filter(r => !r.booty).length).toBe(0);
+  });
   it('mesmo assim, quem segue os objetivos ganha no normal', () => {
     const g = newGame({ eras: { from: 0, to: 2 } }); playthrough(g, 'comercio', 2.5 * 3600);
     expect(g.s.fallen).toBeUndefined(); expect(g.s.won).toBe(true);

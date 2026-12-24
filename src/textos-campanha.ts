@@ -24,8 +24,8 @@ export const pt = {
   'vide.g_irmas': 'Marvão, terra irmã', 'vide.gh_irmas': 'Récuas, presentes e ajuda fazem amigos. Com 55 de amizade, Marvão manda homens quando Castela ataca.',
   'vide.g_mercadores': 'Terra de mercadores', 'vide.gh_mercadores': 'Junta 26 colonos, traz 7 récuas de volta e guarda 65 moedas.',
   'vide.winTitle': 'Castelo de Vide, terra de mercadores!', 'vide.winText': 'Em {m} minutos deste casa a quem não a tinha e fizeste a melhor feira da raia, com {c} colonos. Os mercadores vão ajudar as outras terras.',
-  'vide.lane_0': 'pela Meada', 'vide.lane_1': 'pela Melriça', 'vide.lane_2': 'pelo Sobral',
-  'vide.p_coureleiros': 'Torre dos Coureleiros', 'vide.p_meada': 'Torre da Meada', 'vide.p_paianes': 'Torre do Pai Anes', 'vide.p_melrica': 'Torre da Melriça', 'vide.p_alcogulo': 'Torre do Alcogulo', 'vide.p_sobral': 'Torre do Sobral',
+
+  'vide.p_coureleiros': 'Torre dos Coureleiros', 'vide.p_paianes': 'Torre do Pai Anes', 'vide.p_alcogulo': 'Torre do Alcogulo', 
 
   'campomaior.town': 'Campo Maior', 'campomaior.title': 'A Restauração', 'campomaior.story': 'A 1 de dezembro de 1640 Portugal aclama D. João IV, e a raia volta a ser frente de guerra. O engenheiro Cosmander vem desenhar uma fortaleza em estrela para Campo Maior.', 'campomaior.win': 'Arma a praça com baluartes e canhões e toma uma vila do outro lado, como Montijo em 1644.',
   'campomaior.eraName_quinhentos': 'Fim da União Ibérica', 'campomaior.eraGo_restauracao': 'Aclamar D. João IV', 'campomaior.a_era': 'Já podes aclamar D. João IV.', 'campomaior.era_restauracao': 'A Restauração', 'campomaior.eraIn_restauracao': 'tempo da Restauração', 'campomaior.eraChip_2': 'Restauração',
@@ -37,10 +37,10 @@ export const pt = {
   'campomaior.g_aclamacao': 'Aclamar D. João IV', 'campomaior.gh_aclamacao': 'Com a casa da pólvora feita e 18 colonos, aclama o novo rei na Casa da Câmara. Castela vai responder com canhões.',
   'campomaior.g_cosmander': 'A estrela de Cosmander', 'campomaior.gh_cosmander': 'Encosta um baluarte à muralha e arma-o com 2 canhões da fundição.',
 
-  'campomaior.g_montijo': 'Do outro lado da raia', 'campomaior.gh_montijo': 'Em 1644 Matias de Albuquerque entrou por Castela e tomou Montijo. Repele 2 incursões, toma a torre de fora de um caminho e depois a vila que fica atrás dela, com canhões a acompanhar a tropa.',
+  'campomaior.g_montijo': 'Do outro lado da raia', 'campomaior.gh_montijo': 'Em 1644 Matias de Albuquerque entrou por Castela e tomou Montijo. Repele 2 incursões, toma a torre de um caminho e depois a vila que fica atrás dela, com canhões a acompanhar a tropa.',
   'campomaior.winTitle': 'Campo Maior passou a raia!', 'campomaior.winText': 'Em {m} minutos armaste a praça, repeliste {r} incursões e levaste a bandeira para o outro lado. Os teus artilheiros vão ajudar as outras terras.',
-  'campomaior.lane_0': 'pela Enxara', 'campomaior.lane_1': 'pelo Retiro', 'campomaior.lane_2': 'pelo Caia',
-  'campomaior.p_enxara': 'Torre da Enxara', 'campomaior.p_xevora': 'Torre do Xévora', 'campomaior.p_abrilongo': 'Torre do Abrilongo', 'campomaior.p_retiro': 'Torre do Retiro', 'campomaior.p_godinha': 'Torre da Godinha', 'campomaior.p_caia': 'Torre do Caia',
+
+  'campomaior.p_enxara': 'Torre da Enxara', 'campomaior.p_abrilongo': 'Torre do Abrilongo', 'campomaior.p_godinha': 'Torre da Godinha', 
 
   'elvas.town': 'Elvas', 'elvas.title': 'As Linhas de Elvas', 'elvas.story': 'Outubro de 1658. D. Luís de Haro cerca Elvas com o maior exército que a raia já viu, e dentro dos muros há fome e doença. Em Estremoz junta-se o socorro, que só rompe as linhas a 14 de janeiro.', 'elvas.win': 'Enche os celeiros, arma os baluartes e aguenta o grande cerco até chegar o socorro de Estremoz.',
   'elvas.introLead': 'Elvas, 1658. O ataque a Badajoz falhou, e agora são eles que vêm. Tens pouco tempo para encher os celeiros, fechar a praça e pôr canhões nos baluartes.',
@@ -54,9 +54,9 @@ export const pt = {
   'elvas.g_linhas': 'As Linhas de Elvas', 'elvas.gh_linhas': 'D. Luís de Haro vem aí. Aguenta com pão e pólvora até chegar o conde de Cantanhede, ou sai tu a romper as linhas.',
   'elvas.w_siegeHold': 'Há pão que chegue até vir o socorro. Enquanto houver pólvora, os baluartes vão calando os canhões deles.',
   'elvas.winTitle': 'As linhas romperam-se!', 'elvas.winText': 'O exército que cercava Elvas fugiu para Badajoz. Em {m} minutos preparaste a praça, juntaste {c} colonos e aguentaste o maior cerco da raia.',
-  'elvas.lane_0': 'pela Graça', 'elvas.lane_1': 'pelo Caia', 'elvas.lane_2': 'por Santa Luzia',
-  'elvas.p_graca': 'Outeiro da Graça', 'elvas.p_bolsa': 'Torre de Bolsa', 'elvas.p_conceicao': 'Torre da Conceição', 'elvas.p_caia': 'Torre do Caia', 'elvas.p_luzia': 'Forte de Santa Luzia', 'elvas.p_ajuda': 'Torre da Ajuda',
-  ev_lines: 'D. Luís de Haro vem cercar a cidade com o maior exército que a raia já viu! Força: {n}. Fecha as portas.', ev_relief: 'O conde de Cantanhede chegou de Estremoz e rompeu as linhas!', ev_reliefComes: 'O exército de Estremoz está à vista, a poente! Aguenta mais um pouco.', ev_reliefFight: 'O conde de Cantanhede ataca as linhas, e a nossa tropa sai pela porta!', fix_relief: 'Ver o socorro', ev_linesBack: 'Entraram na cidade, mas não a seguraram. Vão voltar: prepara-te melhor.'
+
+  'elvas.p_graca': 'Outeiro da Graça', 'elvas.p_conceicao': 'Torre da Conceição', 'elvas.p_luzia': 'Forte de Santa Luzia', 
+  ev_relief: 'O conde de Cantanhede chegou de Estremoz e rompeu as linhas!', ev_reliefComes: 'O exército de Estremoz está à vista, a poente! Aguenta mais um pouco.', ev_reliefFight: 'O conde de Cantanhede ataca as linhas, e a nossa tropa sai pela porta!', fix_relief: 'Ver o socorro', ev_linesBack: 'Entraram na cidade, mas não a seguraram. Vão voltar: prepara-te melhor.'
 };
 export const en: typeof pt = {
   campaign: 'Campaign', campaignNote: 'Four border towns, from 1226 to 1659', campaignLead: 'Four towns, four centuries, the same border. You can start wherever you like.',
@@ -80,8 +80,8 @@ export const en: typeof pt = {
   'vide.g_irmas': 'Marvão, sister town', 'vide.gh_irmas': 'Mule trains, gifts and help make friends. At 55 friendship, Marvão sends men when Castile attacks.',
   'vide.g_mercadores': 'A town of merchants', 'vide.gh_mercadores': 'Gather 26 settlers, bring 7 mule trains back and store 65 coins.',
   'vide.winTitle': 'Castelo de Vide, town of merchants!', 'vide.winText': 'In {m} minutes you gave a home to those who had none and built the best fair on the border, with {c} settlers. The merchants will help the other towns.',
-  'vide.lane_0': 'by Meada', 'vide.lane_1': 'by Melriça', 'vide.lane_2': 'by Sobral',
-  'vide.p_coureleiros': 'Coureleiros tower', 'vide.p_meada': 'Meada tower', 'vide.p_paianes': 'Pai Anes tower', 'vide.p_melrica': 'Melriça tower', 'vide.p_alcogulo': 'Alcogulo tower', 'vide.p_sobral': 'Sobral tower',
+
+  'vide.p_coureleiros': 'Coureleiros tower', 'vide.p_paianes': 'Pai Anes tower', 'vide.p_alcogulo': 'Alcogulo tower', 
 
   'campomaior.town': 'Campo Maior', 'campomaior.title': 'The Restoration', 'campomaior.story': 'On 1 December 1640 Portugal acclaims King João IV, and the border becomes a front line again. The engineer Cosmander comes to draw a star fortress for Campo Maior.', 'campomaior.win': 'Arm the town with bastions and cannons and take a town on the other side, like Montijo in 1644.',
   'campomaior.eraName_quinhentos': 'End of the Iberian Union', 'campomaior.eraGo_restauracao': 'Acclaim King João IV', 'campomaior.a_era': 'You can now acclaim King João IV.', 'campomaior.era_restauracao': 'The Restoration', 'campomaior.eraIn_restauracao': 'Restoration War', 'campomaior.eraChip_2': 'Restoration',
@@ -93,10 +93,10 @@ export const en: typeof pt = {
   'campomaior.g_aclamacao': 'Acclaim King João IV', 'campomaior.gh_aclamacao': 'With the powder house built and 18 settlers, acclaim the new king at the town hall. Castile will answer with cannons.',
   'campomaior.g_cosmander': "Cosmander's star", 'campomaior.gh_cosmander': 'Build a bastion against the wall and arm it with 2 cannons from the foundry.',
 
-  'campomaior.g_montijo': 'Across the border', 'campomaior.gh_montijo': 'In 1644 Matias de Albuquerque marched into Castile and took Montijo. Repel 2 raids, take the outer tower on a road and then the town behind it, with cannons marching with the troops.',
+  'campomaior.g_montijo': 'Across the border', 'campomaior.gh_montijo': 'In 1644 Matias de Albuquerque marched into Castile and took Montijo. Repel 2 raids, take the tower on a road and then the town behind it, with cannons marching with the troops.',
   'campomaior.winTitle': 'Campo Maior crossed the border!', 'campomaior.winText': 'In {m} minutes you armed the town, repelled {r} raids and carried the flag to the other side. Your gunners will help the other towns.',
-  'campomaior.lane_0': 'by Enxara', 'campomaior.lane_1': 'by Retiro', 'campomaior.lane_2': 'by the Caia',
-  'campomaior.p_enxara': 'Enxara tower', 'campomaior.p_xevora': 'Xévora tower', 'campomaior.p_abrilongo': 'Abrilongo tower', 'campomaior.p_retiro': 'Retiro tower', 'campomaior.p_godinha': 'Godinha tower', 'campomaior.p_caia': 'Caia tower',
+
+  'campomaior.p_enxara': 'Enxara tower', 'campomaior.p_abrilongo': 'Abrilongo tower', 'campomaior.p_godinha': 'Godinha tower', 
 
   'elvas.town': 'Elvas', 'elvas.title': 'The Lines of Elvas', 'elvas.story': 'October 1658. Don Luis de Haro besieges Elvas with the largest army the border has seen, and inside the walls there is hunger and disease. A relief army gathers in Estremoz, and only breaks the lines on 14 January.', 'elvas.win': 'Fill the granaries, arm the bastions and hold out in the great siege until help comes from Estremoz.',
   'elvas.introLead': 'Elvas, 1658. The attack on Badajoz failed, and now they are the ones coming. You have little time to fill the granaries, close the town and put cannons on the bastions.',
@@ -110,7 +110,7 @@ export const en: typeof pt = {
   'elvas.g_linhas': 'The Lines of Elvas', 'elvas.gh_linhas': 'Don Luis de Haro is coming. Hold out with bread and powder until the Count of Cantanhede arrives, or sally out and break the lines yourself.',
   'elvas.w_siegeHold': 'There is enough bread until relief comes. While there is powder, the bastions keep silencing their cannons.',
   'elvas.winTitle': 'The lines are broken!', 'elvas.winText': 'The army besieging Elvas fled to Badajoz. In {m} minutes you prepared the town, gathered {c} settlers and held out in the greatest siege on the border.',
-  'elvas.lane_0': 'by Graça hill', 'elvas.lane_1': 'by the Caia', 'elvas.lane_2': 'by Santa Luzia',
-  'elvas.p_graca': 'Graça hill', 'elvas.p_bolsa': 'Bolsa tower', 'elvas.p_conceicao': 'Conceição tower', 'elvas.p_caia': 'Caia tower', 'elvas.p_luzia': 'Fort of Santa Luzia', 'elvas.p_ajuda': 'Ajuda tower',
-  ev_lines: 'Don Luis de Haro is coming to besiege the city with the largest army the border has seen! Strength: {n}. Shut the gates.', ev_relief: 'The Count of Cantanhede arrived from Estremoz and broke the lines!', ev_reliefComes: 'The army from Estremoz is in sight, to the west! Hold on a little longer.', ev_reliefFight: 'The Count of Cantanhede attacks the lines, and our troops sally out!', fix_relief: 'Show the relief army', ev_linesBack: 'They got into the city but could not hold it. They will be back: prepare better.'
+
+  'elvas.p_graca': 'Graça hill', 'elvas.p_conceicao': 'Conceição tower', 'elvas.p_luzia': 'Fort of Santa Luzia', 
+  ev_relief: 'The Count of Cantanhede arrived from Estremoz and broke the lines!', ev_reliefComes: 'The army from Estremoz is in sight, to the west! Hold on a little longer.', ev_reliefFight: 'The Count of Cantanhede attacks the lines, and our troops sally out!', fix_relief: 'Show the relief army', ev_linesBack: 'They got into the city but could not hold it. They will be back: prepare better.'
 };

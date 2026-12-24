@@ -16,7 +16,7 @@ export interface MissionHooks extends PanelHooks {
 }
 /** O que se pode fazer depois de a vila cair. */
 export interface FallHooks { back?: { minutes: number; go(): void }; again(): void; easy?(): void; title(): void }
-export const PATH_ICON = { guerra: UI.swords, comercio: UI.again, diplomacia: UI.hands, raia: UI.flag };
+export const PATH_ICON = { guerra: UI.swords, comercio: UI.again, diplomacia: UI.hands };
 
 /** A barra da Resistência. */
 export function gritBar(value: number) {
@@ -63,8 +63,6 @@ export class Mission {
       row.append(icon(PATH_ICON[id]), text); row.onclick = () => { this.on.close(); this.on.path(id); }; win.append(row);
     };
     for (const p of end.paths ?? []) way(p.id, p.tasks.map(k => `${this.on.label(k)} ${taskProgress(k, g)}/${k.n}`).join(' · '), p.tasks.reduce((n, k) => n + taskProgress(k, g) / k.n, 0) / p.tasks.length);
-    // Ou acabar com a guerra de vez, sem precisar de mais nada.
-    if (end.paths && g.castile) { const n = g.castile.conquered.length, of = g.castile.sites.villages.length; win.append(el('p', '', t('msWinRaia'))); way('raia', `${t('aimTitle')} ${n}/${of}`, n / of); }
     kids.push(el('h3', '', t('msWin')), win);
     // Perder.
     if (g.grit.on) {

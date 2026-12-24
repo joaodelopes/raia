@@ -20,9 +20,10 @@ export const pt = {
   g_foral: 'O foral novo', gh_foral: 'Com igreja e 18 colonos, a vila pode pedir foral novo a el-rei D. Manuel e passar ao século XVI.', 
   g_restauracao: 'A guerra da Restauração', gh_restauracao: 'Portugal vai aclamar D. João IV. Faz a Misericórdia e a casa da pólvora, junta 24 colonos e passa ao século XVII.',
   g_praca: 'Marvão, praça-forte', gh_praca: 'Encosta um baluarte à muralha, junta 26 colonos e escolhe como queres que esta história acabe.',
-  townFoe: 'Tem {n} homens atrás de muralhas, com uma defesa de {d}.', townGuns: 'Vão {n} canhões com a tropa, que valem {f} de força.', townMine: 'É nossa. Tens lá {n} homens, com uma defesa de {d}. Por este caminho já ninguém te ataca.', townGives: 'Alarga o território {m} m à volta, cobra 1 moeda a cada {s} s e nunca mais cresce contra ti.', townOurs: 'Nossa',
-  pe_far: 'Primeiro toma a torre de fora deste caminho.', pe_guns: 'Estas muralhas só caem com canhões. Faz uma fundição, ou compra-os em Castelo de Vide.', siegeWall: 'A muralha cai em {t}',
-  winEras: 'Em {m} minutos levaste Marvão da Idade Média ao século XVII, juntaste {c} colonos e repeliste {r} incursões.', intro4: 'Quando a vila crescer, passa ao século XVI e depois ao XVII: vêm a pólvora, os canhões e os baluartes em estrela.'
+  townFoe: 'Tem {n} homens atrás de muralhas, com uma defesa de {d}.', townGuns: 'Vão {n} canhões com a tropa, que valem {f} de força.', townMine: 'É nossa. Tens lá {n} homens, com uma defesa de {d}. Por este caminho já ninguém te ataca.', townOurs: 'Nossa',
+  pe_guns: 'Estas muralhas só caem com canhões. Faz uma fundição, ou compra-os em Castelo de Vide.', 
+  winEras: 'Em {m} minutos levaste Marvão da Idade Média ao século XVII, juntaste {c} colonos e repeliste {r} incursões.', intro4: 'Quando a vila crescer, passa ao século XVI e depois ao XVII: vêm a pólvora, os canhões e os baluartes em estrela.',
+  pe_road: 'Primeiro toma a torre deste caminho.'
 };
 export const en: typeof pt = {
   b_lagar: 'Olive press', b_misericordia: 'Misericórdia', b_polvorista: 'Powder house', b_fundicao: 'Foundry', b_baluarte: 'Bastion',
@@ -45,7 +46,8 @@ export const en: typeof pt = {
   g_foral: 'The new charter', gh_foral: 'With a church and 18 settlers, the town can ask King Manuel for a new charter and move to the 16th century.', 
   g_restauracao: 'The Restoration War', gh_restauracao: 'Portugal is about to acclaim King João IV. Build the Misericórdia and the powder house, gather 24 settlers and move to the 17th century.',
   g_praca: 'Marvão, border stronghold', gh_praca: 'Build a bastion against the wall, gather 26 settlers and choose how you want this story to end.',
-  townFoe: 'It has {n} men behind walls, with a defence of {d}.', townGuns: '{n} cannons go with the troops, worth {f} strength.', townMine: 'It is ours. You have {n} men there, with a defence of {d}. Nobody attacks you along this road any more.', townGives: 'Extends the territory {m} m around it, brings 1 coin every {s} s and never grows against you again.', townOurs: 'Ours',
-  pe_far: 'First take the outer tower on this road.', pe_guns: 'Only cannons can bring down these walls. Build a foundry, or buy them in Castelo de Vide.', siegeWall: 'The wall falls in {t}',
-  winEras: 'In {m} minutes you took Marvão from the Middle Ages to the 17th century, gathered {c} settlers and repelled {r} raids.', intro4: 'As the town grows, move on to the 16th century and then the 17th: gunpowder, cannons and star-shaped bastions await.'
+  townFoe: 'It has {n} men behind walls, with a defence of {d}.', townGuns: '{n} cannons go with the troops, worth {f} strength.', townMine: 'It is ours. You have {n} men there, with a defence of {d}. Nobody attacks you along this road any more.', townOurs: 'Ours',
+  pe_guns: 'Only cannons can bring down these walls. Build a foundry, or buy them in Castelo de Vide.', 
+  winEras: 'In {m} minutes you took Marvão from the Middle Ages to the 17th century, gathered {c} settlers and repelled {r} raids.', intro4: 'As the town grows, move on to the 16th century and then the 17th: gunpowder, cannons and star-shaped bastions await.',
+  pe_road: 'First take the tower on this road.'
 };

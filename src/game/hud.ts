@@ -17,6 +17,7 @@ import { Helper } from './helper';
 import { Mission, type FallHooks } from './mission';
 import { forceName, standKey, standRow, type Force, type StandAct } from './stands';
 import { Rail, lead, type Place } from './rail';
+import { TOLD } from './alarm';
 import { advise, maker, stronger, stuck, supply, type Cause, type Fix, type Vars } from '../sim/advice';
 import { HAVOC } from '../sim/havoc';
 import { standing, type OrderError, type Survey } from '../sim/war';
@@ -130,6 +131,8 @@ const chance = (k: number) => (k < 0.15 ? 0 : k < 0.45 ? 1 : k < 0.7 ? 2 : k < 0
 /** Nome do nível de um edifício: as casas têm nome próprio em cada um. */
 export const levelName = (type: BuildingType, n: number) => (hasText(`lv_${type}_${n}`) ? tk(`lv_${type}_${n}`) : t('levelN', { n }));
 const wide = () => innerWidth >= 1024 && innerHeight >= 620;
+/** Em ecrãs pequenos mostram-se só estes tantos recursos: os que fazem falta agora. */
+const FEW = 5;
 const MAP_KEY = 'raia.minimapa';
 
 /** Interface do jogo em HTML por cima do mapa: serve rato e dedos, e diz sempre qual é o próximo passo. */
@@ -172,6 +175,9 @@ export class Hud {
   pointing = false;
   private speedBtns: HTMLButtonElement[] = [];
   /** Em baixo à esquerda: a velocidade, desfazer e a tropa. */
+  private allBtn!: HTMLButtonElement;
+  /** O que está na mão para construir. */
+  private inHand: BuildingType | null = null;
   private deck = el('div', 'deck'); private undoBtn!: HTMLButtonElement; private mapBtn!: HTMLButtonElement;
   private troops = el('section', 'troops glass hidden'); private troopKey = ''; private troopLive: (() => void)[] = [];
   /** O edifício que está na mão já existe: é uma mudança de sítio. */
@@ -194,7 +200,7 @@ export class Hud {
   private get campaign() { return this.settings.campaign; }
 
   constructor(private game: Game, public cb: HudCallbacks, private settings: HudSettings, private session?: Session, private table?: Table) {
-    this.root.id = 'gamehud';
+    this.root.id = 'gamehud'; this.fold();
     document.body.append(this.tags);
     if (session) this.root.classList.add('room');
     this.rail = new Rail(game, ['construir', 'trocas', 'tropa', ...(game.castile ? ['fronteira'] as const : []), ...(session ? ['rivais'] as const : [])], p => this.go(this.at === p ? null : p));
@@ -227,6 +233,9 @@ export class Hud {
       }
       bar.append(g);
     }
+    // Em ecrãs pequenos ficam só os recursos de que se precisa agora; este botão mostra os outros.
+    this.allBtn = button('icon allbtn', '', () => { this.root.classList.toggle('allres'); this.update(); }, UI.chevron, t('allRes'));
+    bar.append(this.allBtn);
     const side = el('div', 'bar glass');
     const people = el('span', 'chip people'); people.title = t('tipPeople'); people.append(icon(UI.people), this.pop);
     const defence = el('button', 'chip shield'); defence.title = t('tipDefence'); defence.onclick = () => this.go('tropa'); defence.append(icon(UI.shield), this.def);
@@ -665,6 +674,7 @@ export class Hud {
 
   /** Barra de colocação. Com rato basta clicar no mapa; com o dedo escolhe-se o sítio e confirma-se. `who`: o edifício que estorva; `near`: há um sítio bom ali perto, marcado a verde; `offered`: está ainda no sítio sugerido. */
   placing(type: BuildingType | null, err?: PlaceError | 'none' | null, mouse = fine(), who?: BuildingType, near = false, offered = false) {
+    this.inHand = type;
     this.root.classList.toggle('building', !!type);
     this.placeBar.classList.toggle('hidden', !type);
     this.tip.classList.add('hidden');
@@ -755,7 +765,12 @@ export class Hud {
     }
     return null;
   }
-  private pathGo(id: string) { if (id !== 'guerra' && id !== 'raia') this.openTrade(); else if (this.game.castile) this.openRaia(); else this.suggest('quartel'); }
+  private pathGo(id: string) { if (id !== 'guerra') this.openTrade(); else if (this.game.castile) this.openRaia(); else this.suggest('quartel'); }
+
+  /** Em ecrãs pequenos o objetivo volta a ser uma linha depois de se escolher o que fazer. */
+  fold() { if (!wide()) this.goals.classList.add('shut'); }
+  /** Abre o cartão do objetivo (o guia fala dele). */
+  unfold() { this.goals.classList.remove('shut'); }
 
   private renderGoals() {
     const goals = this.game.goals, i = this.game.s.goal, g = goals[i];
@@ -771,6 +786,10 @@ export class Hud {
     head.append(icon(UI.flag), ttl, icon(UI.chevron, 'ic chev'));
     this.goals.append(head);
     this.goals.classList.toggle('shut', shut);
+    // Fechado, em ecrãs pequenos, é uma linha só: o que falta fazer já.
+    const now = g?.tasks.findIndex((k, j) => prog[j] < k.n) ?? -1, way = g?.paths && now < 0 ? t('anyPath') : '';
+    this.goals.classList.toggle('line', now >= 0 || !!way);
+    if (now >= 0 || way) ttl.append(el('span', 'sum', way || `${this.taskLabel(g!.tasks[now])} ${prog[now]}/${g!.tasks[now].n}`));
     if (!g) return;
     const body = el('div', 'body');
     body.append(el('p', '', tk('gh_' + g.id)));
@@ -780,7 +799,7 @@ export class Hud {
       const bar = el('span', 'track'), fill = el('span', 'fill'); fill.style.width = `${(100 * prog[j]) / k.n}%`; bar.append(fill);
       row.append(mark, el('span', 'what', this.taskLabel(k)), el('b', '', `${prog[j]}/${k.n}`), bar);
       const go = !done && this.taskGo(k);
-      if (go) { row.classList.add('go'); row.title = t('showMe'); row.onclick = go; }
+      if (go) { row.classList.add('go'); row.title = t('showMe'); row.onclick = () => { this.fold(); go(); }; }
       if (k.kind === 'era' && !done && soon !== undefined) fill.style.width = `${soon * 100}%`;
       body.append(row);
     });
@@ -792,7 +811,7 @@ export class Hud {
         text.append(el('b', '', tk('path_' + p.id)), el('small', '', p.tasks.map(k => `${this.taskLabel(k)} ${taskProgress(k, this.game)}/${k.n}`).join(' · ')));
         const bar = el('span', 'track'), fill = el('span', 'fill'); fill.style.width = `${(100 * p.tasks.reduce((n, k) => n + taskProgress(k, this.game) / k.n, 0)) / p.tasks.length}%`; bar.append(fill);
         text.append(bar); row.append(icon({ guerra: UI.swords, comercio: UI.again, diplomacia: UI.hands }[p.id]), text);
-        row.onclick = () => this.pathGo(p.id);
+        row.onclick = () => { this.fold(); this.pathGo(p.id); };
         body.append(row);
       }
     }
@@ -888,12 +907,12 @@ export class Hud {
 
   // ---------- Avisos: o problema, a causa e um botão para resolver ----------
 
-  private fixButton(f: Fix, cls = 'fix') {
+  fixButton(f: Fix, cls = 'fix') {
     return button(cls, tk('fix_' + (f.kind === 'mend' && f.id === undefined ? 'mendAll' : f.kind), f.kind === 'build' ? { b: tk('b_' + f.type) } : undefined), () => this.cb.onFix(f), FIX_ICON[f.kind]);
   }
 
   private renderAdvice() {
-    const now = performance.now(), found = advise(this.game), alive = new Set<string>();
+    const now = performance.now(), told = this.game.war.foes.length ? [...TOLD, 'rival'] : TOLD, found = advise(this.game).filter(a => !told.includes(a.id)), alive = new Set<string>();
     // O que passa num instante (um moinho à espera do próximo saco) não chega a aparecer.
     const list = found.filter(a => {
       const id = a.id + JSON.stringify(a.title ?? '') ;
@@ -907,7 +926,7 @@ export class Hud {
     if (key === this.adviceKey) return;
     this.adviceKey = key;
     // Em ecrãs baixos não cabem os dois: o aviso recolhe o objetivo, que volta quando o aviso passar.
-    if (innerHeight < 720 && this.advice.classList.contains('hidden') === list.length > 0) this.goals.classList.toggle('shut', list.length > 0);
+    if (wide() && innerHeight < 720 && this.advice.classList.contains('hidden') === list.length > 0) this.goals.classList.toggle('shut', list.length > 0);
     this.advice.classList.toggle('hidden', !list.length); this.advice.classList.toggle('urgent', !!list[0]?.bad);
     this.advice.replaceChildren(...(this.allAdvice ? list : list.slice(0, 1)).map(a => {
       const e = el('div', a.bad ? 'adv bad' : 'adv'), text = el('div');
@@ -1170,7 +1189,7 @@ export class Hud {
         button('primary big', c.next ? t('chapterNext', { c: c.next.name }) : t('campaignBack'), () => c.go(c.next?.id), UI.flag), ...(c.next ? [button('ghost', t('campaignBack'), () => c.go())] : []), button('ghost', t('keepPlaying'), () => { this.closeModal(); after(); }));
       return;
     }
-    this.open('intro', el('h1', '', tk('win_' + (s.path ?? 'guerra'))), el('p', 'lead', t(s.path === 'raia' ? 'winRaia' : this.game.lastEra ? 'winEras' : 'winText', { m: Math.round(s.time / 60), c: s.settlers, r: s.raidsSurvived })),
+    this.open('intro', el('h1', '', tk('win_' + (s.path ?? 'vila'))), el('p', 'lead', t(s.path === 'guerra' ? 'winRaia' : this.game.lastEra ? 'winEras' : 'winText', { m: Math.round(s.time / 60), c: s.settlers, r: s.raidsSurvived })),
       button('primary big', t('keepPlaying'), () => { this.closeModal(); after(); }, UI.play), button('ghost', t('titleBack'), () => this.cb.onTitle(), UI.home), button('ghost', t('newGame'), () => this.cb.onNewGame()));
   }
 
@@ -1207,13 +1226,27 @@ export class Hud {
 
   // ---------- Atualização (4 vezes por segundo) ----------
 
+  /** Os recursos de que se precisa agora: o que custa o que está na mão, o que o objetivo pede e o básico. */
+  private get few() {
+    const g = this.game, out = new Set<Resource>(), cost = (type: BuildingType) => (Object.keys(BUILDINGS[type].cost) as Resource[]).forEach(r => out.add(r));
+    if (this.inHand) cost(this.inHand);
+    out.add('madeira').add('pedra').add('pao');
+    for (const k of g.goals[g.s.goal]?.tasks ?? []) {
+      if (taskProgress(k, g) >= k.n) continue;
+      if (k.kind === 'build') cost(k.type); else if (k.kind === 'stock') out.add(k.res); else if (k.kind === 'soldiers') out.add('armas'); else if (k.kind === 'guns') out.add('canhao'); else if (k.kind === 'era') (Object.keys(ERAS[k.n].cost) as Resource[]).forEach(r => out.add(r));
+    }
+    for (const r of ['moeda', 'cereal'] as const) out.add(r);
+    return new Set([...out].slice(0, FEW));
+  }
+
   update() {
-    const g = this.game, s = g.s;
+    const g = this.game, s = g.s, few = this.few, all = this.root.classList.contains('allres');
+    this.allBtn.title = t(all ? 'fewRes' : 'allRes'); this.allBtn.setAttribute('aria-label', this.allBtn.title); this.allBtn.setAttribute('aria-expanded', String(all));
     for (const r of RESOURCES) {
       const e = this.res.get(r), v = Math.floor(s.stock[r]);
       if (!e) continue;
       const later = !v && ((LATER[r] ?? 0) > g.era || (r === 'petiscos' && !g.count('queijaria', false)));
-      e.chip.classList.toggle('hidden', later);
+      e.chip.classList.toggle('hidden', later); e.chip.classList.toggle('spare', !few.has(r));
       if (v === e.v) continue;
       if (v > e.v) { e.chip.classList.remove('up'); void e.chip.offsetWidth; e.chip.classList.add('up'); }
       e.v = v; e.n.textContent = String(v);
@@ -1226,10 +1259,10 @@ export class Hud {
     this.def.textContent = String(Math.floor(defence));
     const f = s.raids.find(r => r.fight), camp = g.war.camp, hit = g.castile?.assault;
     const truce = s.trade.truce;
-    this.raid.textContent = g.war.over && eta === null ? t('peaceNow') : truce > 0 && eta === null ? `${t('truceNow')} ${clock(truce)}` : f ? t('fightNow', { a: standing(f), b: Math.floor(f.siege ? f.fight!.defence : defence) }) : camp ? `${t('siegeNow')} ${clock(camp.siege!.left / (g.trade.allies ? RAIA.siege.helped : 1))}` : eta !== null ? `${t('raidNow')} ${clock(eta)}` : clock(next.seconds);
+    const told = g.war.foes.length > 0 || !!hit; // o painel do ataque já diz quanto falta e quantos são
+    this.raid.textContent = told ? t(camp ? 'siegeNow' : 'raidNow') : g.war.over && eta === null ? t('peaceNow') : truce > 0 && eta === null ? `${t('truceNow')} ${clock(truce)}` : eta !== null ? `${t('raidNow')} ${clock(eta)}` : clock(next.seconds);
     this.raidChip.classList.toggle('now', g.war.foes.length > 0 || !!hit || !!s.rivals?.marches.length);
     this.raidChip.classList.toggle('low', !g.war.foes.length && next.seconds < 90 && next.strength > next.defence);
-    if (camp && g.war.wallLeft < camp.siege!.left) this.raid.textContent += ` · ${t('siegeWall', { t: clock(g.war.wallLeft) })}`;
     const last = g.history.last;
     this.undoBtn.disabled = !last; this.undoBtn.title = last ? t('undoWhat', { x: this.stepName(last) }) : t('undoNone');
     this.gritChip.classList.toggle('hidden', !g.grit.on);

@@ -1,4 +1,5 @@
 import type { Corps } from './corps';
+import { RAIA } from './castile';
 import { CAMPS, type BuildingType } from './data';
 import type { Building, GameState } from './game';
 import type { Goal } from './goals';
@@ -63,8 +64,29 @@ export function goalNow(list: Goal[], at: number, was: number): number {
   return i < 0 ? list.length - 1 : i;
 }
 
-/** Põe em dia um jogo gravado antes da versão 11 (menos os objetivos e as muralhas de lanços, que precisam do mapa). */
+/** Cada caminho tinha duas torres e ficou só com a de dentro: em que torre de hoje se transforma cada uma das de fora. */
+const TOWER: Record<string, string[]> = { pitaranha: ['sever'], galegos: ['portagem'], areias: ['beira'], meada: ['coureleiros'], melrica: ['paianes'], sobral: ['alcogulo'], xevora: ['enxara'], retiro: ['abrilongo'], bolsa: ['graca'], ajuda: ['luzia'], caia: ['godinha', 'conceicao'] };
+/** Quem tinha uma das duas fica com a que há; os homens juntam-se, e os que não cabem voltam para a vila, tal como quem ia a caminho. */
+function towers(s: GameState) {
+  const C = s.castile;
+  if (!C) return;
+  for (const out of C.posts.filter(p => TOWER[p.id])) {
+    const p = C.posts.find(q => TOWER[out.id].includes(q.id));
+    if (p) {
+      const side = [p, out].some(q => q.side === 'nossa') ? 'nossa' : [p, out].some(q => q.side === 'deles') ? 'deles' : 'livre', men = [p, out].reduce((n, q) => n + (q.side === side ? q.men : 0), 0), fit = side === 'nossa' ? Math.min(men, RAIA.men) : men;
+      s.soldiers += men - fit;
+      Object.assign(p, { side, men: fit, up: Math.max(p.up, out.up) });
+    }
+    for (const b of C.bands.filter(q => q.post === out.id && q.ours)) { s.soldiers += b.men; s.stock.canhao = (s.stock.canhao ?? 0) + (b.guns ?? 0); }
+    C.bands = C.bands.filter(b => b.post !== out.id);
+    C.posts = C.posts.filter(q => q !== out);
+  }
+}
+
+/** Põe em dia um jogo gravado por uma versão antiga (menos os objetivos e as muralhas de lanços, que precisam do mapa). */
 export function modernise(state: GameState) {
+  towers(state);
+  if ((state.version as number) >= 11) return;
   const s = state as GameState & { boons?: string[] };
   rename(s);
   buildings(s.buildings);

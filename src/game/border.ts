@@ -19,10 +19,10 @@ export interface BorderHooks extends PanelHooks {
 /** O que resolve cada razão para não se poder mandar gente. */
 const REMEDY: Partial<Record<PostError, (g: Game, id: string) => Cause | null>> = {
   men: g => stronger(g),
-  far: (g, id) => { const C = g.castile!, lane = C.site(id).lane; return { why: '', fix: { kind: 'raia', id: C.sites.posts.find(p => p.lane === lane && p.far)!.id } }; }
+  road: (g, id) => { const C = g.castile!; return { why: '', fix: { kind: 'raia', id: C.tower(C.site(id).lane).id } }; }
 };
 
-/** O painel da fronteira: o próximo ataque e os três caminhos por onde Castela vem, cada um com as suas torres. */
+/** O painel da fronteira: o próximo ataque e os três caminhos por onde Castela vem, cada um com a sua torre. */
 export class Border {
   constructor(private game: Game, private on: BorderHooks) {}
   private get C() { return this.game.castile!; }
@@ -47,11 +47,11 @@ export class Border {
     return { nodes: [next.node, lanes], live };
   }
 
-  /** Um caminho: a vila de onde vêm, a torre de fora, a de dentro, e se está travado. */
+  /** Um caminho: a vila de onde vêm, a torre que o guarda, e se está travado. */
   private lane(lane: number, live: (() => void)[]) {
     const { C } = this, v = C.sites.villages.find(q => q.lane === lane)!, box = el('div', 'lane'), head = el('button', 'lhead'), size = el('small'), state = el('p', 'lstate');
     const name = el('b', '', v.name); head.append(icon(UI.home), name, size); head.onclick = () => (C.s.posts.some(p => p.id === v.id) ? this.sheet(v.id) : this.on.act('see', v.id));
-    const rows = C.sites.posts.filter(p => p.lane === lane).sort((a, b) => Number(b.far) - Number(a.far)).map(p => {
+    const rows = C.sites.posts.filter(p => p.lane === lane).map(p => {
       const row = el('button', 'prow'), dot = el('i', 'dot'), text = el('span'), st = el('small'), go = el('i', 'go');
       row.dataset.post = p.id; row.onclick = () => this.sheet(p.id);
       text.append(el('b', '', place(p.id)), st); row.append(dot, text, go);
@@ -86,7 +86,7 @@ export class Border {
     if (!p.town) add(UI.shield, t('useStop', { v: vila }));
     add(RES_ICON.moeda, t('useToll', { s: p.town ? RAIA.town.toll : Math.round(RAIA.toll / g.charters.times('toll')) }));
     add(UI.map, t('useLand', { m: C.reach(id) }));
-    if (site.far && !p.town) add(UI.home, t('useWatch', { v: vila }));
+    if (!p.town) add(UI.home, t('useWatch', { v: vila }));
     kids.push(el('h3', '', t(side === 'nossa' ? 'useMine' : 'useYou')), use);
     if (guns) kids.push(el('p', 'hint', t('townGuns', { n: guns, f: guns * RAIA.town.gun })));
 

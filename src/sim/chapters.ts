@@ -38,9 +38,9 @@ const bread: Goal = { id: 'pao', tasks: [{ kind: 'build', type: 'quinta', n: 1 }
  */
 const VIDE: RaiaSites = {
   posts: [
-    { id: 'coureleiros', lane: 0, far: false, x: -1066, z: 1563 }, { id: 'meada', lane: 0, far: true, x: -2140, z: 2495 },
-    { id: 'paianes', lane: 1, far: false, x: -456, z: 1423 }, { id: 'melrica', lane: 1, far: true, x: 290, z: 2383 },
-    { id: 'alcogulo', lane: 2, far: false, x: 114, z: 878 }, { id: 'sobral', lane: 2, far: true, x: 1183, z: 1188 }
+    { id: 'coureleiros', lane: 0, x: -1066, z: 1563 },
+    { id: 'paianes', lane: 1, x: -456, z: 1423 },
+    { id: 'alcogulo', lane: 2, x: 114, z: 878 }
   ],
   villages: [
     { id: 'herrera', name: 'Herrera', lane: 0, x: -1654, z: 3970 },
@@ -50,9 +50,9 @@ const VIDE: RaiaSites = {
 };
 const CAMPO_MAIOR: RaiaSites = {
   posts: [
-    { id: 'enxara', lane: 0, far: false, x: 4035, z: -2094 }, { id: 'xevora', lane: 0, far: true, x: 5172, z: -1454 },
-    { id: 'abrilongo', lane: 1, far: false, x: 4305, z: -2930 }, { id: 'retiro', lane: 1, far: true, x: 5257, z: -3045 },
-    { id: 'godinha', lane: 2, far: false, x: 4155, z: -4016 }, { id: 'caia', lane: 2, far: true, x: 4420, z: -4483 }
+    { id: 'enxara', lane: 0, x: 4035, z: -2094 },
+    { id: 'abrilongo', lane: 1, x: 4305, z: -2930 },
+    { id: 'godinha', lane: 2, x: 4155, z: -4016 }
   ],
   villages: [
     { id: 'villar', name: 'Villar del Rey', lane: 0, x: 6457, z: -1340 },
@@ -62,9 +62,9 @@ const CAMPO_MAIOR: RaiaSites = {
 };
 const ELVAS: RaiaSites = {
   posts: [
-    { id: 'graca', lane: 0, far: false, x: 3630, z: 1595 }, { id: 'bolsa', lane: 0, far: true, x: 5178, z: 2186 },
-    { id: 'conceicao', lane: 1, far: false, x: 4569, z: 761 }, { id: 'caia', lane: 1, far: true, x: 6360, z: -148 },
-    { id: 'luzia', lane: 2, far: false, fort: true, x: 4223, z: -813 }, { id: 'ajuda', lane: 2, far: true, x: 5184, z: -1828 }
+    { id: 'graca', lane: 0, x: 3630, z: 1595 },
+    { id: 'conceicao', lane: 1, x: 4569, z: 761 },
+    { id: 'luzia', lane: 2, fort: true, x: 4223, z: -813 }
   ],
   villages: [
     { id: 'alburquerque', name: 'Alburquerque', lane: 0, x: 6411, z: 2345 },

@@ -58,12 +58,16 @@ export function playthrough(g: Game, path: PathId, limit: number): { log: string
     if (open('era')) g.advance();
     // Sem moeda não há soldados: quem fica sem ela tira cortiça e põe um mercado a vendê-la.
     if (drill && g.s.stock.moeda < 2) for (const type of ['corticeiro', 'mercado'] as const) if (!g.count(type, false)) put(type);
-    // Uma vila de Castela: primeiro a atalaia de fora desse caminho, depois a tropa com os canhões.
+    // Uma vila de Castela: primeiro a torre desse caminho (a mais fácil), depois a tropa com os canhões.
     if (open('villages')) {
-      const far = posts.filter(p => p.far).sort((a, b) => Number(C.post(b.id).side === 'nossa') - Number(C.post(a.id).side === 'nossa') || C.post(a.id).men - C.post(b.id).men)[0], v = C.sites.villages.find(q => q.lane === far.lane)!.id;
-      if (C.post(far.id).side !== 'nossa') { const men = C.post(far.id).side === 'livre' ? 2 : Math.ceil((C.defence(C.post(far.id)) * 1.3) / C.force(1)); if (g.s.soldiers >= men + 2) C.send(far.id, men); }
-      else if (g.s.stock.canhao >= 2 && C.odds(g.s.soldiers - 2, v) >= 0.9) C.send(v, g.s.soldiers - 2);
-      if (g.s.soldiers >= g.garrison - 1 && g.s.buildings.filter(b => BUILDINGS[b.type].trains).length < 4 && g.count('fundicao', false)) camp();
+      const need = (id: string, guns = 0) => Math.max(2, Math.ceil((C.defence(C.post(id)) * 1.3 - guns * RAIA.town.gun) / C.force(1))), town = (lane: number) => C.sites.villages.find(q => q.lane === lane)!.id;
+      const way = posts.filter(p => C.post(town(p.lane))?.side !== 'nossa').sort((a, b) => Number(C.post(b.id).side === 'nossa') - Number(C.post(a.id).side === 'nossa') || C.post(a.id).men - C.post(b.id).men)[0], v = way && town(way.lane), spare = g.s.soldiers - 4;
+      if (way && C.post(way.id).side !== 'nossa') { const men = C.post(way.id).side === 'livre' ? 3 : need(way.id); if (spare >= men) C.send(way.id, men); }
+      else if (way && g.s.stock.canhao >= 2 && spare >= need(v, C.train(v))) C.send(v, need(v, C.train(v)));
+      // Sem fundição não há canhões, e a tropa leva a moeda que ela custa; e quem é soldado não trabalha.
+      if (!g.count('fundicao', false)) put('fundicao');
+      for (const b of g.camps()) b.paused = g.s.soldiers >= (g.count('fundicao', false) ? 24 : 14);
+      if (g.s.soldiers >= g.garrison - 1 && g.garrison < 24) camp();
     }
     // Atalaias: ocupa as que os objetivos pedem, com homens que cheguem para as tomar.
     const named = tasks.find(t => t.kind === 'post' && taskProgress(t, g) < t.n);
@@ -88,7 +92,7 @@ export function playthrough(g: Game, path: PathId, limit: number): { log: string
       else if (lack === 'madeira' && g.count('lenhador') < 2 && g.idle > 0) put('lenhador');
       else if (lack === 'moeda' && !g.count('mercado')) put(g.count('corticeiro') ? 'mercado' : 'corticeiro');
     } else if (open('charter')) { const type = (['fonte', 'pelourinho', 'cruzeiro', 'jardim'] as const).find(q => g.pride.next(q) > 1 && g.affordable(BUILDINGS[q].cost)); if (type) put(type); else if (!g.count('mercado')) put(g.count('corticeiro') ? 'mercado' : 'corticeiro');
-    } else if ((open('guns') || open('villages')) && !g.count('fundicao', false)) { if (!put('fundicao') && g.s.stock.madeira < 6 && g.count('lenhador') < 3) put('lenhador'); } else if (open('walled')) {
+    } else if (open('guns') && !g.count('fundicao', false)) { if (!put('fundicao') && g.s.stock.madeira < 6 && g.count('lenhador') < 3) put('lenhador'); } else if (open('walled')) {
       if (g.walls.at.size) continue;
       const l = g.s.buildings.filter(b => b.lot).map(b => b.lot!), I = l.map(q => q[0]), J = l.map(q => q[1]);
       box(I, J);

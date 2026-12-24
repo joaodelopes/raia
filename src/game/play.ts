@@ -22,7 +22,7 @@ import { seen, showSeason } from '../season-look';
 import { Weather } from './weather';
 import { TROPHY_MEDAL, CHARTER_MEDAL, EVENT_MEDAL, SEASON_MEDAL } from './medals';
 import { Hud, corpsName, levelName, type HudSettings, type Tool, reason } from './hud';
-import { stronger, type Fix } from '../sim/advice';
+import { advise, stronger, type Cause, type Fix } from '../sim/advice';
 import { mainOf, type Corps, type Mix } from '../sim/corps';
 import type { OrderError, Raid } from '../sim/war';
 import { TRADE } from '../sim/trade';
@@ -47,7 +47,7 @@ import { scoreOf } from '../sim/score';
 import { SEATS } from '../sim/seats';
 import { ROOM_KEY, SOLO_KEYS, TABLE_KEY, again, type RoomSave, type TableGame } from './lobby';
 import { RivalTowns, rgb } from './rivaltowns';
-import { Alarm, hotspots, type Hot, goods as haul } from './alarm';
+import { Alarm, answer, hotspots, type Hot, goods as haul } from './alarm';
 import { BattleFx } from './battlefx';
 import { OrdersFx } from './ordersfx';
 import { Minimap } from './minimap';
@@ -374,7 +374,9 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   let struck: { x: number; z: number } | null = null;
   const won = (text: string) => alarm.over(true, text);
   /** Perdeu-se: o painel conta o que aconteceu e o aviso diz o que fazer. */
-  const beaten = (text: string) => { alarm.over(false, text); const how = stronger(game); if (how) hud.toast(reason(how), 'info', { ...how, why: '' }); };
+  const advised = (c?: Cause) => c && { text: reason(c), fix: c.fix };
+  const beaten = (text: string) => alarm.over(false, text, false, advised(advise(game).find(a => a.id === 'thief') ?? stronger(game)));
+  alarm.help = h => advised(answer(game, h)); alarm.button = f => hud.fixButton(f, 'do');
   const syncFights = (dt: number, on: boolean, tick: boolean) => {
     alarm.hots = hotspots(game, id => rivals?.name(id) ?? '');
     for (const h of alarm.hots) if (h.raid?.fight && !h.raid.fight.field && h.home) struck = game.s.buildings.find(b => b.id === h.raid!.targetId) ?? struck;
@@ -758,7 +760,6 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   seen.low = hallY - 60; seen.high = hallY + 170;
   const showYear = () => { const q = game.season; showSeason(q.index, q.turn, cold); };
   showYear();
-  const most = (m: Mix) => corpsName(mainOf(m), game.era).toLowerCase();
   const name = (type: BuildingType) => tk('b_' + type), post = place, goods = (l: Load[]) => haul(Object.fromEntries(l));
   const scape = new Soundscape(sound, game, view, view.animals, cam);
   /** Muda a época: bandeiras, tropa, e uma janela que conta o que aconteceu (com o relógio parado). */
@@ -775,7 +776,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
         case 'raidIncoming': {
           // Por onde passam, deixam fumo: vê-se ao longe, do lado da raia.
           const r = game.s.raids.find(q => q.id === e.raidId); if (r) battle.burn(r.x, r.z);
-          hud.toast(r?.host ? t('ev_host', { n: e.strength }) : r?.mix ? t('ev_raidAs', { n: e.strength, c: most(r.mix) }) : t('ev_raid', { n: e.strength }), 'bad', hud.remedy('raid')); break;
+          break; // (o painel do ataque é que o anuncia, e mais ninguém)
         }
         case 'raidFight': case 'reliefFight':
           // O painel de batalha já o anuncia; o tempo abranda para se ver, e a primeira luta de todas mostra-se sozinha.
@@ -793,7 +794,6 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
           if (!lost) hud.toast(e.stage > 3 ? t('ev_fell', { b: name(e.type) }) : t('ev_hurt', { b: name(e.type), s: tk('dm_' + e.stage) }), 'bad', e.stage > 3 ? undefined : { why: '', fix: { kind: 'look', id: e.buildingId } });
           break;
         case 'killed': if (!lost) hud.toast(toll, 'bad'); break;
-        case 'plundered': hud.toast(t('ev_plunder', { x: haul(e.loot) }), 'bad', { why: '', fix: { kind: game.bands.chargeError() ? 'raid' : 'chase' } }); break;
         case 'lootBack': hud.toast(t('ev_lootBack', { x: haul(e.loot) }), 'gold'); break;
         case 'lootGone': hud.toast(t('ev_lootGone', { x: haul(e.loot) }), 'bad'); break;
         case 'mended': hud.toast(t('ev_mended', { b: name(e.type) }), 'good'); break;
@@ -801,9 +801,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
         case 'friend': hud.toast(`${tk('ev_friend_' + e.level)} ${tk('perk_' + e.level)}.`, 'gold'); break;
         case 'ask': hud.toast(t('ev_ask', { n: e.n, r: tk('r_' + e.res).toLowerCase() }), 'info', { why: '', fix: { kind: 'trade' } }); break;
         case 'askGone': hud.toast(t('ev_askGone')); break;
-        case 'siegeIncoming': hud.toast(t(e.raidId === game.s.last?.raid ? 'ev_lines' : 'ev_siegeComes', { n: e.strength }), 'bad', hud.remedy('raid')); break;
-        case 'siege': hud.toast(t('ev_siege'), 'bad', hud.remedy('siege')); if (idle()) seeRaid(); break;
-        case 'storm': hud.toast(t('ev_storm', { n: e.strength }), 'bad', { why: '', fix: { kind: 'raid' } }); break;
+        case 'siege': if (idle()) seeRaid(); break;
         case 'siegeOver': won(t(e.relief ? 'ev_relief' : 'ev_siegeOver')); view.troops.cheer(e.relief ? 12 : 4); break;
         case 'reliefComing': hud.toast(t('ev_reliefComes'), 'gold', { why: '', fix: { kind: 'relief' } }); break;
         case 'sortieWon': won(t('ev_sortieWon', { n: e.lost, x: goods(Object.entries(e.get) as Load[]) })); view.troops.cheer(); break;
@@ -815,7 +813,6 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
         case 'postOurs': hud.toast(t('ev_postOurs', { o: post(e.post), m: game.castile!.reach(e.post) }), 'gold'); break;
         case 'postJoin': hud.toast(t('ev_postJoin', { o: post(e.post), n: e.men }), 'good'); break;
         case 'postTheirs': hud.toast(t('ev_postTheirs', { o: post(e.post) }), 'bad', { why: '', fix: { kind: 'raia', id: e.post } }); break;
-        case 'postAttack': hud.toast(t('ev_postAttack', { o: post(e.post), n: e.men }), 'bad', hud.remedy('postRaid')); break;
         case 'postHeld': hud.toast(t('ev_postHeld', { o: post(e.post), n: e.lost ?? 0 }), 'good'); break;
         case 'postLost': hud.toast(t('ev_postLost', { o: post(e.post) }), 'bad', { why: '', fix: { kind: 'raia', id: e.post } }); break;
         case 'postWon': hud.toast(t('ev_postWon', { o: post(e.post), n: e.lost ?? 0 }), 'gold'); break;

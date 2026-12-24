@@ -174,8 +174,8 @@ describe('Castela no século XVII', () => {
   it('uma vila de Castela toma-se com a atalaia do caminho, homens e canhões', () => {
     const g = town(2), C = g.castile!;
     g.s.soldiers = 20; g.s.stock.canhao = 0; g.s.threat = -1e9; C.s.moveIn = 1e9;
-    expect(C.sendError('casinas')).toBe('far');
-    Object.assign(C.post('pitaranha'), { side: 'nossa', men: 3, up: 1 }); g.touch();
+    expect(C.sendError('casinas')).toBe('road');
+    Object.assign(C.post('sever'), { side: 'nossa', men: 3, up: 1 }); g.touch();
     expect(C.sendError('casinas')).toBe('guns');
     g.s.stock.canhao = 3;
     expect(C.sendError('casinas')).toBeNull();

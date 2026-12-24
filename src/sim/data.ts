@@ -66,7 +66,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   misericordia: { cost: { madeira: 6, pedra: 10, moeda: 12 }, buildTime: 50, workers: 0, heals: 0.5, beauty: 3, footprint: 12, lot: [5, 3, -1.1, 3.6], era: 1, buildable: true },
   polvorista:   { cost: { madeira: 4, pedra: 6, moeda: 6 }, buildTime: 35, workers: 1, inputs: { madeira: 1, moeda: 1 }, outputs: { polvora: 2 }, cycle: 20, footprint: 8, lot: [3, 3, 0.1, 3.3], era: 1, buildable: true },
   // Século XVII
-  fundicao:     { cost: { madeira: 6, pedra: 10, moeda: 12 }, buildTime: 45, workers: 1, inputs: { madeira: 3, pedra: 2, moeda: 4 }, outputs: { canhao: 1 }, cycle: 45, footprint: 10, lot: [3, 3, 0.4, 3.7], era: 2, buildable: true },
+  fundicao:     { cost: { madeira: 6, pedra: 10, moeda: 12 }, buildTime: 45, workers: 1, inputs: { madeira: 3, pedra: 2, moeda: 2 }, outputs: { canhao: 1 }, cycle: 45, footprint: 10, lot: [3, 3, 0.4, 3.7], era: 2, buildable: true },
   baluarte:     { cost: { madeira: 3, pedra: 16 }, buildTime: 50, workers: 0, defence: 2, guns: 2, footprint: 18, era: 2, buildable: true },
   // Dos privilégios: um por cada caminho. A estalagem põe mais uma récua na estrada, a comenda treina cavaleiros, e do paço cuida-se da amizade.
   estalagem:    { cost: { madeira: 6, pedra: 5 }, buildTime: 35, workers: 1, inputs: { pao: 1 }, outputs: { moeda: 2 }, cycle: 24, footprint: 11, lot: [5, 3, 0.7, 3.6], charter: 'comercio', buildable: true },

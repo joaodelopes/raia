@@ -84,6 +84,7 @@ export class Guide {
     if (!this.line.step) { this.end(false); return; }
     keepGuide(this.line.step.id);
     this.reveal();
+    if (this.line.step.id === 'objetivos') this.hud.unfold();
     this.update(0);
   }
 
@@ -92,7 +93,7 @@ export class Guide {
     this.over = true;
     keepGuide(null);
     this.hud.root.classList.remove('guiding', 'see-build', 'see-time', 'see-food', 'see-castile', 'see-goals');
-    this.hud.addGuide(null);
+    this.hud.addGuide(null); this.hud.fold();
     this.on.over(skipped);
   }
 

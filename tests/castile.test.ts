@@ -27,19 +27,19 @@ const walled = (g: Game) => {
 describe('vilas de Castela', () => {
   it('crescem com o tempo, menos a que está vigiada', () => {
     const g = calm(), C = g.castile!;
-    Object.assign(C.post('galegos'), { side: 'nossa', men: 2, up: 1 });
+    Object.assign(C.post('portagem'), { side: 'nossa', men: 2, up: 1 });
     run(g, RAIA.growEvery * 3);
     expect(C.village(1)!.size).toBe(1);
     expect(C.village(0)!.size).toBeGreaterThanOrEqual(3);
     expect(C.strength(0)).toBeGreaterThan(C.strength(1));
   });
-  it('ocupam primeiro as atalaias de fora e depois as de dentro, e isso dá-lhes força', () => {
+  it('ocupam as torres livres, a começar pela do caminho da maior vila, e isso dá-lhes força', () => {
     const g = calm(), C = g.castile!, order: string[] = [];
-    g.s.trade.truce = 0; g.s.threat = -1e9; C.s.moveIn = 1;
-    for (let k = 0; k < 6; k++) { const n = C.strength(0); run(g, RAIA.moveEvery + 200); for (const e of g.drainEvents()) if (e.kind === 'postTheirs') order.push(e.post); expect(C.strength(0)).toBeGreaterThan(n); }
-    expect(order.length).toBe(6);
-    expect(order.slice(0, 3).every(id => C.site(id).far)).toBe(true);
-    expect(order.slice(3).some(id => C.site(id).far)).toBe(false);
+    g.s.trade.truce = 0; g.s.threat = -1e9; C.s.moveIn = 1; C.village(2)!.size = 4;
+    for (let k = 0; k < 3; k++) { const n = C.strength(0); run(g, RAIA.moveEvery + 200); for (const e of g.drainEvents()) if (e.kind === 'postTheirs') order.push(e.post); expect(C.strength(0)).toBeGreaterThan(n); }
+    expect(order.length).toBe(3);
+    expect(order[0]).toBe('beira');
+    expect(C.wish).toBeUndefined();
   });
   it('com tréguas não avançam', () => {
     const g = calm(); g.castile!.s.moveIn = 1;
@@ -83,7 +83,7 @@ describe('atalaias', () => {
     g.s.threat = -1e9;
     expect(until(g, 400, () => !!C.fightAt('sever'))).toBe(true);
     expect(until(g, 60, () => p.side === 'nossa')).toBe(true);
-    expect(p.men).toBe(8 - Math.floor(5 / 3));
+    expect(p.men).toBe(8 - Math.floor((2 + RAIA.tower) / 3));
     expect(g.drainEvents().some(e => e.kind === 'postWon')).toBe(true);
   });
   it('com poucos homens perde-se, e os que sobram voltam', () => {
@@ -98,14 +98,14 @@ describe('atalaias', () => {
   it('são a primeira linha: a incursão desse caminho bate nelas e não na vila', () => {
     const g = calm(), C = g.castile!;
     g.s.trade.truce = 0; g.s.time = BALANCE.firstRaidGrace;
-    Object.assign(C.post('pitaranha'), { side: 'nossa', men: 6, up: 1 });
-    expect(g.war.next).toMatchObject({ kind: 'post', post: 'pitaranha', defence: 9 });
+    Object.assign(C.post('sever'), { side: 'nossa', men: 6, up: 1 });
+    expect(g.war.next).toMatchObject({ kind: 'post', post: 'sever', defence: 6 + RAIA.tower });
     g.war.spawn();
     expect(g.s.raids.length).toBe(0);
-    expect(C.assault!.band.post).toBe('pitaranha');
+    expect(C.assault!.band.post).toBe('sever');
     g.s.threat = -1e9;
     expect(until(g, 400, () => g.s.raidsSurvived === 1)).toBe(true);
-    expect(C.post('pitaranha').side).toBe('nossa');
+    expect(C.post('sever').side).toBe('nossa');
     // A seguinte vem por outro caminho, que está aberto.
     expect(g.war.next.kind).toBe('raid');
   });
@@ -192,7 +192,22 @@ describe('gravações', () => {
     const h = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { ...land, eras: { from: 0, to: 2 } }, old);
     expect(h.goals[h.s.goal].id).toBe('muralhas');
     expect(h.castile!.village(0)!.size).toBe(5);
-    expect(h.castile!.held('livre').length).toBe(6);
+    expect(h.castile!.held('livre').length).toBe(3);
+  });
+  it('das duas torres de cada caminho fica uma: quem tinha qualquer delas fica com ela, e ninguém se perde', () => {
+    const g = newGame(), old = JSON.parse(g.serialize()), livre = { men: 0, up: 0, toll: 0, watch: 0 };
+    old.version = 11; old.soldiers = 4;
+    old.castile.posts = [
+      { ...livre, id: 'sever', side: 'nossa', men: 5, up: 1 }, { ...livre, id: 'pitaranha', side: 'nossa', men: 6, up: 1 },
+      { ...livre, id: 'portagem', side: 'deles', men: 3, up: 1 }, { ...livre, id: 'galegos', side: 'nossa', men: 2, up: 1 },
+      { ...livre, id: 'beira', side: 'livre' }, { ...livre, id: 'areias', side: 'deles', men: 4, up: 1 }
+    ];
+    old.castile.bands = [{ id: 900, ours: true, men: 3, post: 'areias', x: 100, z: 0, path: [] }, { id: 901, ours: false, men: 9, post: 'galegos', x: 100, z: 0, path: [], raid: true }];
+    const h = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, land, old), C = h.castile!;
+    expect(C.s.posts.map(p => `${p.id}:${p.side}${p.men}`)).toEqual(['sever:nossa8', 'portagem:nossa2', 'beira:deles4']);
+    expect(h.s.soldiers).toBe(4 + 3 + 3);
+    expect(C.s.bands.length).toBe(0);
+    run(h, 60);
   });
   it('na sala não há vilas nem atalaias', () => {
     const g = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { slope: () => 0, inBounds: () => true });

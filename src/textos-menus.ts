@@ -44,7 +44,7 @@ export const pt = {
   msWinPaths: 'Cumpre os {n} objetivos, um a um. No último escolhes uma destas maneiras de acabar:', msWinGoals: 'Cumpre os {n} objetivos, um a um.', msWinLast: 'Cumpre os {n} objetivos, um a um. O último é aguentar o grande cerco.',
   msLoseHow: 'A vila tem 100 de Resistência. Desce quando Castela entra e quando falta o pão, e volta a subir em paz. Se chegar a zero, a vila cai e perdes.', msPressHow: 'Castela ataca de poucos em poucos minutos, cada vez com mais gente. De quatro em quatro ataques vem uma hoste muito maior.', msPressRoom: 'Ganha quem chegar primeiro aos pontos e os aguentar. Castela ataca toda a gente.',
   grit: 'Resistência', gritTip: 'Resistência da vila: se chegar a zero, perdes', gritLoss: 'Resistência: −{n}, ficam {m}', a_grit: 'A vila está por um fio: Resistência {n}.', w_gritBread: 'A fome tira Resistência a cada minuto. Trata do pão primeiro.', w_gritLow: 'Mais um ataque destes pode ser o fim. Reforça a defesa ou compra tréguas.', fix_mission: 'Ver o que fazer',
-  ev_host: 'Vem aí a hoste de Castela! Força: {n}. É muito maior do que as outras.',
+
   fallTitle: '{v} caiu', fallRaid: 'Castela entrou vezes de mais e ficou com a vila. Aguentaste {m} minutos e repeliste {r} ataques.', fallHunger: 'A fome venceu a vila, e a gente abriu as portas a Castela. Aguentaste {m} minutos.', fallTips: 'Para a próxima', fallBack: 'Voltar {n} minutos atrás', fallAgain: 'Começar de novo', fallEasy: 'Começar no Fácil',
   ftWall: 'Uma muralha fechada soma 8 de defesa a tudo o que tiver lá dentro.', ftCastle: 'Cada fase do castelo soma 4 de defesa.', ftPost: 'Uma torre da fronteira trava os ataques do caminho dela.', ftTruce: 'Se a defesa não chegar, compra tréguas: são 5 minutos para te preparares.', ftSoldiers: 'Vê o próximo ataque em cima, à direita, e treina soldados antes que chegue.', ftBread: 'O pão precisa de quinta e padaria. Quando a vila cresce, faz mais de cada, ou um moinho.', ftSeason: 'No inverno as searas dão metade. Guarda pão no outono.', ftBuy: 'Também se compra pão a Castelo de Vide, nas Trocas.',
 
@@ -58,7 +58,7 @@ export const pt = {
   hpBuild: 'Construir|Casas, oficinas, muralhas, enfeites.', hpTrade: 'Trocas|Dá o que sobra, traz o que falta.', hpTroop: 'Tropa|Ver os soldados e mandá-los.', hpBorder: 'Fronteira|As torres que travam Castela.', hpRivals: 'Rivais|Atacar, tréguas e trocas.',
   rs_petiscos: 'As oficinas comem-nos sozinhas e trabalham mais depressa. Fazem-se na queijaria.',
   peaceNow: 'Em paz', peaceWhy: 'As vilas de Castela são tuas. A guerra acabou e já ninguém te ataca.', aimTitle: 'Vilas de Castela tomadas', aimLater: 'No século XVII podes tomar as vilas deles. Cada uma que tomes é um caminho a menos. Com todas na mão, ganhas e a guerra acaba.', aimNow: 'Cada vila que tomes é um caminho a menos por onde te atacam. Com todas na mão, ganhas e a guerra acaba.', aimDone: 'São todas tuas: a guerra acabou.', laneOver: 'A vila é tua: por aqui já não vem ninguém.', ev_conquest: 'As vilas de Castela são todas nossas! Já não há quem nos ataque.',
-  msWinRaia: 'Ou, sem precisares de mais nada, toma as vilas todas de Castela:',
+
   columnName: 'Exército de Castela', columnIn: 'à vista em {t}',
   friendTag: 'vila amiga, toca para trocar', friendWhat: 'É uma vila portuguesa, nossa vizinha. Compra e vende tudo e, com amizade, manda homens ajudar-te contra Castela.'
 };
@@ -101,7 +101,7 @@ export const en: Record<keyof typeof pt, string> = {
   msWinPaths: 'Complete the {n} goals, one by one. In the last one you choose one of these ways to finish:', msWinGoals: 'Complete the {n} goals, one by one.', msWinLast: 'Complete the {n} goals, one by one. The last one is to hold out against the great siege.',
   msLoseHow: 'The town has 100 Resistance. It drops when Castile gets in and when bread runs out, and it grows back in peace. If it reaches zero, the town falls and you lose.', msPressHow: 'Castile attacks every few minutes, each time with more men. Every fourth attack is a much bigger host.', msPressRoom: 'The first to reach the points and hold them wins. Castile attacks everyone.',
   grit: 'Resistance', gritTip: 'Resistance of the town: if it reaches zero, you lose', gritLoss: 'Resistance: −{n}, {m} left', a_grit: 'The town hangs by a thread: Resistance {n}.', w_gritBread: 'Hunger takes Resistance every minute. See to the bread first.', w_gritLow: 'One more attack like that could be the end. Strengthen the defence or buy a truce.', fix_mission: 'See what to do',
-  ev_host: 'The great host of Castile is coming! Strength: {n}. It is far bigger than the others.',
+
   fallTitle: '{v} has fallen', fallRaid: 'Castile got in too many times and took the town. You held out for {m} minutes and repelled {r} attacks.', fallHunger: 'Hunger beat the town, and the people opened the gates to Castile. You held out for {m} minutes.', fallTips: 'For next time', fallBack: 'Go back {n} minutes', fallAgain: 'Start again', fallEasy: 'Start on Easy',
   ftWall: 'A closed wall adds 8 defence to everything inside it.', ftCastle: 'Each stage of the castle adds 4 defence.', ftPost: 'A border tower blocks the attacks on its road.', ftTruce: 'If your defence is not enough, buy a truce: you get 5 minutes to prepare.', ftSoldiers: 'Look at the next attack at the top right, and train soldiers before it comes.', ftBread: 'Bread needs a farm and a bakery. When the town grows, build more of each, or a windmill.', ftSeason: 'In winter the fields give half. Store bread in autumn.', ftBuy: 'You can also buy bread from Castelo de Vide, under Trade.',
 
@@ -113,7 +113,7 @@ export const en: Record<keyof typeof pt, string> = {
   hpBuild: 'Build|Houses, workshops, walls, ornaments.', hpTrade: 'Trade|Give what you can spare, get what you need.', hpTroop: 'Troops|See the soldiers and send them.', hpBorder: 'Border|The towers that stop Castile.', hpRivals: 'Rivals|Attack, truces and swaps.',
   rs_petiscos: 'Workshops eat them on their own and work faster. The cheese dairy makes them.',
   peaceNow: 'At peace', peaceWhy: 'The towns of Castile are yours. The war is over and nobody attacks you any more.', aimTitle: 'Castilian towns taken', aimLater: 'In the 17th century you can take their towns. Each one you take closes a road. Take them all and you win, and the war is over.', aimNow: 'Each town you take is one road less for their attacks. Take them all and you win, and the war is over.', aimDone: 'They are all yours: the war is over.', laneOver: 'The town is yours: nobody comes this way any more.', ev_conquest: 'All the towns of Castile are ours! There is nobody left to attack us.',
-  msWinRaia: 'Or, with nothing else needed, take every Castilian town:',
+
   columnName: 'Army of Castile', columnIn: 'in sight in {t}',
   friendTag: 'friendly town, tap to trade', friendWhat: 'A Portuguese town, our neighbour. It buys and sells everything and, once you are friends, sends men to help you against Castile.'
 };

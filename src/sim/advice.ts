@@ -137,7 +137,7 @@ function siege(g: Game): Advice {
   if (w.sortieOdds >= 0.8) return { id: 'siege', title, bad: true, why: 'sortie', fix: { kind: 'sortie' } };
   if (falls) return { id: 'siege', title, bad: true, why: g.count('baluarte') && !g.powder ? 'siegeDry' : 'siegeGuns', vars: { n: Math.max(1, Math.ceil(w.wallLeft / 60)) }, fix: { kind: w.sortieError() ? 'raid' : 'sortie' } };
   // Só se conta o pão: o tempo certo está no contador em cima.
-  return bread > need ? { id: 'siege', title, bad: false, why: 'siegeHold', fix: { kind: 'raid' }, also: w.sortieError() ? undefined : { kind: 'sortie' } } : { id: 'siege', title, bad: true, why: 'siegeBread', vars: { n: need }, fix: { kind: w.sortieError() ? 'raid' : 'sortie' } };
+  return bread > need ? { id: 'siege', title, bad: false, why: w.storms(camp) ? 'siegeStorm' : 'siegeHold', fix: { kind: 'raid' }, also: w.sortieError() ? undefined : { kind: 'sortie' } } : { id: 'siege', title, bad: true, why: 'siegeBread', vars: { n: need }, fix: { kind: w.sortieError() ? 'raid' : 'sortie' } };
 }
 
 /** Os avisos de agora, do mais urgente para o menos. */

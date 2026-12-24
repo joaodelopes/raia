@@ -89,7 +89,7 @@ describe('de onde vem Castela', () => {
     g.step(0.1); expect(g.s.won).toBe(false);
     take('huertas'); Object.assign(C.post('beira'), { side: 'deles', men: 3, up: 1 });
     g.step(0.1);
-    expect(C.s.over).toBe(true); expect(g.s.won).toBe(true); expect(g.s.path).toBe('raia');
+    expect(C.s.over).toBe(true); expect(g.s.won).toBe(true); expect(g.s.path).toBe('guerra');
     expect(g.drainEvents().map(e => e.kind)).toEqual(expect.arrayContaining(['conquest', 'victory']));
     expect(g.s.raids).toEqual([]); expect(C.post('beira').side).toBe('livre'); expect(g.war.next.seconds).toBe(Infinity); expect(g.war.column).toBeNull();
     for (let t = 0; t < 1800; t += 0.5) g.step(0.5);
