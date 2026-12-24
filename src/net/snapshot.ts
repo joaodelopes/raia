@@ -7,7 +7,7 @@ import { cellOf, keyOf, type Grid } from '../sim/grid';
  * 7 letras (duas para o tipo e o lado, duas para cada coordenada, uma para a obra) e cada troço direito de rua ou de muralha são 5. Tudo em base 64.
  */
 const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-const TYPES = Object.keys(BUILDINGS).filter(t => !BUILDINGS[t as BuildingType].stages && !BUILDINGS[t as BuildingType].era && !BUILDINGS[t as BuildingType].charter) as BuildingType[];
+const TYPES = Object.keys(BUILDINGS).filter(t => !BUILDINGS[t as BuildingType].stages && !BUILDINGS[t as BuildingType].era) as BuildingType[];
 const LIMIT = { buildings: 160, cells: 2400 };
 const put = (n: number, w: number) => { let s = ''; for (let k = w - 1; k >= 0; k--) s += ABC[Math.floor(n / 64 ** k) % 64]; return s; };
 

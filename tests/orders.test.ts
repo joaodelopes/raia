@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { advise } from '../src/sim/advice';
 import { Game, type Building, type GameEvent } from '../src/sim/game';
 import { BUILDINGS, FIELD, LEVELS, UNDO, WALL, type BuildingType, type Resource } from '../src/sim/data';
 import { lotCells, type Cell } from '../src/sim/grid';
@@ -156,11 +157,13 @@ describe('ordens à tropa', () => {
     g.s.raids.push({ id: 500, x: 700, z: 0, targetId: g.hall.id, strength });
     return g;
   };
+  /** A luta em campo aberto que estiver a decorrer. */
+  const clash = (g: Game) => g.s.raids.find(r => r.fight?.field);
   it('esperar num sítio: a luta dá-se lá, longe da vila', () => {
     const g = field(20, 8);
-    expect(g.war.order('hold', { x: 350, z: 20 })).toBeNull();
-    expect(until(g, 200, () => !!g.war.skirmish)).toBe(true);
-    const r = g.war.skirmish!;
+    expect(g.bands.setStand('lanca', { x: 350, z: 20 })).toBeNull();
+    expect(until(g, 200, () => !!clash(g))).toBe(true);
+    const r = clash(g)!;
     expect(Math.hypot(r.x - 350, r.z - 20)).toBeLessThan(FIELD.reach + 20);
     const coin = g.s.stock.moeda, seen = run(g, 45);
     expect(seen.some(e => e.kind === 'fieldWon')).toBe(true);
@@ -169,45 +172,45 @@ describe('ordens à tropa', () => {
     expect(g.s.stock.moeda).toBeGreaterThan(coin);
     // Continua no posto, e volta quando se manda.
     run(g, 20);
-    expect(Math.hypot(g.s.army!.x - 350, g.s.army!.z - 20)).toBeLessThan(6);
-    g.war.retreat();
-    expect(until(g, 120, () => !g.s.army)).toBe(true);
+    expect(Math.hypot(g.bands.list[0].x - 350, g.bands.list[0].z - 20)).toBeLessThan(6);
+    g.bands.callBack();
+    expect(until(g, 120, () => !g.bands.list.length)).toBe(true);
   });
-  it('avançar: vai ao encontro deles e volta no fim', () => {
+  it('atacar: vão ao encontro deles e voltam no fim', () => {
     const g = field(20, 6);
     expect(g.war.advance!.odds).toBe(1);
-    expect(g.war.order('attack')).toBeNull();
-    expect(until(g, 90, () => !!g.war.skirmish)).toBe(true);
-    expect(g.war.skirmish!.x).toBeGreaterThan(250);
-    expect(until(g, 200, () => !g.s.army)).toBe(true);
-    expect(g.s.orders).toBeUndefined();
-    expect(g.war.order('attack')).toBe('none');
+    expect(g.bands.charge()).toBeNull();
+    expect(until(g, 90, () => !!clash(g))).toBe(true);
+    expect(clash(g)!.x).toBeGreaterThan(250);
+    expect(until(g, 200, () => !g.bands.list.length)).toBe(true);
+    expect(g.bands.charge()).toBe('none');
   });
   it('perder no campo não perde a vila: eles seguem com menos gente e a tropa foge para casa', () => {
     const g = field(6, 30);
-    g.war.order('attack');
-    until(g, 90, () => !!g.war.skirmish);
+    g.bands.charge();
+    until(g, 90, () => !!clash(g));
     const seen = run(g, 42), lost = seen.find(e => e.kind === 'fieldLost');
     expect(lost).toBeDefined();
     expect(g.s.raids[0].strength).toBeLessThan(30);
-    expect(g.s.orders).toBeUndefined();
+    expect(g.bands.list.every(b => !b.orders)).toBe(true);
   });
   it('recuar a meio salva os que restam', () => {
     const stay = field(12, 30), go = field(12, 30);
-    for (const g of [stay, go]) { g.war.order('attack'); until(g, 90, () => !!g.war.skirmish); }
+    for (const g of [stay, go]) { g.bands.charge(); until(g, 90, () => !!clash(g)); }
     run(stay, 40);
-    run(go, 6); go.war.retreat();
-    expect(go.war.skirmish).toBeUndefined();
-    expect(go.s.soldiers).toBeGreaterThan(stay.s.soldiers);
+    run(go, 6); go.bands.callBack();
+    expect(clash(go)).toBeUndefined();
+    expect(go.ranks).toBeGreaterThan(stay.ranks);
     expect(go.drainEvents().some(e => e.kind === 'retreat')).toBe(true);
     // Voltam para a vila à frente deles, e lutam lá com a defesa toda.
     until(go, 200, () => !!go.s.raids[0]?.fight);
     expect(go.s.raids[0].fight!.field).toBeUndefined();
     expect(go.s.raids[0].fight!.lost).toBeGreaterThan(0);
   });
-  it('com a tropa longe, a vila defende-se sem ela', () => {
+  it('com a tropa longe, a vila defende-se sem ela, e o aviso lembra que se pode chamar', () => {
     const g = field(20, 5);
-    g.war.order('hold', { x: -500, z: 0 });
+    g.bands.setStand('lanca', { x: -500, z: 0 });
+    expect(advise(g).find(a => a.id === 'raid')).toMatchObject({ why: 'callHome', fix: { kind: 'home' } });
     expect(until(g, 300, () => !!g.s.raids[0]?.fight)).toBe(true);
     expect(g.s.raids[0].fight!.defence).toBeLessThan(6);
     expect(g.s.raids[0].fight!.lost).toBe(0);
@@ -218,9 +221,9 @@ describe('ordens à tropa', () => {
     expect(a.onWay && b.onWay).toBe(true);
     expect(a.force).toBeGreaterThan(b.force);
     expect(low.war.survey({ x: 350, z: 400 }).onWay).toBe(false);
-    expect(low.war.orderError('hold', { x: 0, z: 0 })).toBe('place');
+    expect(low.bands.standError('lanca', { x: 0, z: 0 })).toBe('place');
     low.s.soldiers = 0;
-    expect(low.war.order('hold', { x: 350, z: 0 })).toBe('men');
+    expect(low.bands.charge()).toBe('men');
   });
   it('um exército que vinha cercar a vila também se pode travar no campo', () => {
     const g = newGame();
@@ -229,24 +232,22 @@ describe('ordens à tropa', () => {
     g.s.walls = [...g.walls.at]; g.s.wallQueue = []; g.touch();
     g.s.soldiers = 40;
     g.s.raids.push({ id: 7, x: 800, z: 0, targetId: g.hall.id, strength: 10, siege: { on: false, left: 100, wear: 0 } });
-    g.war.order('hold', { x: 500, z: 0 });
+    g.bands.setStand('lanca', { x: 500, z: 0 });
     const seen = run(g, 160);
     expect(seen.some(e => e.kind === 'fieldWon')).toBe(true);
     expect(seen.some(e => e.kind === 'siege')).toBe(false);
   });
-  it('quando o cerco fecha, quem estava fora recolhe às muralhas', () => {
+  it('com a vila cercada só se sai numa surtida, de que se pode recuar', () => {
     const g = newGame();
     box(g, [-12, -12], [12, 12]);
     g.pave(g.roadPlan([0, -9], [0, -20]).cells);
     g.s.walls = [...g.walls.at]; g.s.wallQueue = []; g.touch();
     g.s.soldiers = 5;
     g.s.raids.push({ id: 7, x: 500, z: 0, targetId: g.hall.id, strength: 10, siege: { on: false, left: 400, wear: 0 } });
-    g.war.order('hold', { x: -400, z: 300 });
     expect(until(g, 200, () => g.war.besieged)).toBe(true);
-    expect(g.s.orders).toBeUndefined();
-    expect(g.war.order('hold', { x: 300, z: 0 })).toBe('siege');
-    // Avançar com a vila cercada é fazer uma surtida, de que também se pode recuar.
-    expect(g.war.order('attack')).toBeNull();
+    expect(g.bands.setStand('lanca', { x: 300, z: 0 })).toBe('siege');
+    expect(g.bands.charge()).toBe('siege');
+    expect(g.war.sallying).toBe(false); expect(g.war.sortie()).toBeNull(); expect(g.war.sallying).toBe(true);
     expect(until(g, 150, () => !!g.war.camp?.fight)).toBe(true);
     run(g, 3); g.war.retreat();
     expect(g.war.camp!.fight).toBeUndefined();

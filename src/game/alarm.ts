@@ -37,7 +37,7 @@ export function hotspots(game: Game, rival: (id: string) => string): Hot[] {
   for (const r of s.raids) {
     const theirs = standing(r), who = r.from ? t('hotRival', { p: rival(r.from) }) : t(r.strength <= 4 ? 'hotBand1' : r.strength <= 10 ? 'hotBand2' : r.strength <= 20 ? 'hotBand3' : 'hotBand4'), at = { id: `r${r.id}`, x: r.x, z: r.z, home: true, raid: r, theirs };
     if (r.fight) {
-      const f = r.fight, k = f.t / f.dur, ours = f.relief ? Math.round(r.siege!.relief!.men * (1 - 0.14 * k)) + s.soldiers : (war.absent(r) && !f.field ? 0 : f.parts ? war.engaged(f.parts) : s.soldiers) + (r.from ? 0 : game.trade.allies);
+      const f = r.fight, k = f.t / f.dur, ours = f.relief ? Math.round(r.siege!.relief!.men * (1 - 0.14 * k)) + s.soldiers : (f.parts ? war.engaged(f.parts) : s.soldiers) + (r.from ? 0 : game.trade.allies);
       const mid = f.relief ? r.siege!.relief!.at : at;
       out.push({ ...at, x: mid.x, z: mid.z, kind: 'fight', flee: !f.relief && (!!f.field || !!r.siege?.sortie), title: f.relief ? t('hotRelief') : f.field ? t('hotField') : r.siege ? t('hotSortie') : r.gate ? t('hotWall') : t('hotFight', { b: name(r.targetId) }), ours, push: lean(f.defence, r.strength, f.win, k) });
     } else if (r.booty) out.push({ ...at, kind: 'loot', title: t('hotThief', { x: goods(r.booty) }), eta: war.eta(r) });

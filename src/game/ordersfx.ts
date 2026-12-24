@@ -7,7 +7,7 @@ import { BANNER } from './troops';
 import type { GameView } from './view';
 
 type RGB = [number, number, number];
-const RED: RGB = [1, 0.14, 0.08], BLUE: RGB = [0.25, 0.6, 1];
+const RED: RGB = [1, 0.14, 0.08];
 /** Do vermelho ao verde, conforme as hipóteses de ganhar. */
 const tone = (k: number): RGB => (k < 0.45 ? [1, 0.2, 0.1] : k < 0.7 ? [1, 0.76, 0.15] : [0.3, 1, 0.2]);
 
@@ -27,7 +27,7 @@ function smooth(path: Vec2[], slack = 9): Vec2[] {
 }
 
 /**
- * As ordens da tropa vistas no mapa: o estandarte onde ela espera, com o círculo até onde sai ao caminho de quem passa,
+ * Para onde a tropa foi mandada: o estandarte onde cada uma espera, com o círculo até onde sai ao caminho de quem passa,
  * e, enquanto se escolhe o sítio, a linha vermelha por onde eles vêm.
  */
 export class OrdersFx {
@@ -54,10 +54,9 @@ export class OrdersFx {
   sync(radius: number) {
     const { view } = this, big = Math.max(1.5, Math.min(6, radius / 75)), wide = radius < 260 ? 1.1 : radius < 600 ? 2.4 : 5, a = this.aim;
     const put = (f: ReturnType<Flags['standard']>, p: Vec2 | null) => f(p?.x ?? 0, p ? view.ground(p.x, p.z) : 0, p?.z ?? 0, p ? big : 0);
-    // Onde está à espera a guarnição e cada companhia, com a cor do seu capitão.
-    const { s, bands } = view.game, posts = [{ o: s.orders, color: BLUE }, ...bands.away.map(b => ({ o: b.orders, color: BANNER[b.who ?? 'soltos'] }))].flatMap(q => (q.o?.mode === 'hold' ? [{ at: { x: q.o.x, z: q.o.z }, color: q.color }] : []));
-    this.flags.forEach((f, i) => put(f, posts[i]?.at ?? null)); put(this.ghost, a?.at ?? null);
-    for (let i = 0; i < Math.max(this.flags.length, posts.length); i++) { const p = posts[i]; this.strip(`posto${i}`, p ? `${p.at.x},${p.at.z},${wide},${p.color}` : null, () => this.ring(p.at, p.color, wide * 0.8, 0.7)); }
+    const posts = view.game.bands.list.flatMap(b => (b.orders?.mode === 'hold' ? [{ x: b.orders.x, z: b.orders.z }] : []));
+    this.flags.forEach((f, i) => put(f, posts[i] ?? null)); put(this.ghost, a?.at ?? null);
+    for (let i = 0; i < Math.max(this.flags.length, posts.length); i++) { const p = posts[i]; this.strip(`posto${i}`, p ? `${p.x},${p.z},${wide}` : null, () => this.ring(p, BANNER, wide * 0.8, 0.7)); }
     this.strip('mira', a && `${a.at.x.toFixed(0)},${a.at.z.toFixed(0)},${a.color},${wide}`, () => this.ring(a!.at, a!.color, wide, 0.95));
     this.strip('caminho', this.route && `${this.route.length},${this.route[0]?.x.toFixed(0)},${wide}`, () => this.dashes(this.route!, wide * 1.3));
   }

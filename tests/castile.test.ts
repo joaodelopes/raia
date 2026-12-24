@@ -189,7 +189,7 @@ describe('gravações', () => {
   it('uma partida de antes da raia abre com as vilas já crescidas e o objetivo certo', () => {
     const g = newGame(), old = JSON.parse(g.serialize());
     delete old.castile; Object.assign(old, { version: 5, time: 2000, goal: 7 });
-    const h = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { ...land, eras: { from: 0, to: 2 }, charters: true }, old);
+    const h = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { ...land, eras: { from: 0, to: 2 } }, old);
     expect(h.goals[h.s.goal].id).toBe('muralhas');
     expect(h.castile!.village(0)!.size).toBe(5);
     expect(h.castile!.held('livre').length).toBe(6);

@@ -152,7 +152,9 @@ export class Guide {
     if (!p || p.x < W * 0.12 || p.x > W * 0.88 || p.y < Math.max(130, H * 0.25) || p.y > H * 0.72 || r > 320 || r < 100) this.on.look(this.lot.x, this.lot.z, Math.max(130, Math.min(170, r)));
   }
 
-  spot(type: BuildingType, n: number): Lot | null {
+  /** Se for este o edifício que o guia está a pedir, o sítio que ele escolhe. */
+  spotFor(type: BuildingType): Lot | null { const w = !this.over && !this.bravo ? this.line.wants : null; return w?.type === type ? this.spot(type, w.have) : null; }
+  private spot(type: BuildingType, n: number): Lot | null {
     const at = PLACES[type]?.[n], c = at && this.game.grid.center(...at), { x, z } = this.game.hall;
     return (c && this.game.findSpot(type, c.x, c.z, 70)) ?? this.game.findSpot(type, x, z, 300);
   }

@@ -4,15 +4,13 @@ import { t, tk } from '../i18n';
 import { CORPS, type Mix } from '../sim/corps';
 import type { Game, Vec2 } from '../sim/game';
 import type { OrderError } from '../sim/war';
-import { button, el, icon } from './dom';
+import { button, el, fine, icon } from './dom';
 import type { Hud } from './hud';
 import { CORPS_ICON, UI } from './icons';
 import { BUILDINGS } from '../sim/data';
 import type { Man } from './troops';
 import type { GameView } from './view';
 
-/** Só com rato: num ecrã de toque não há botão direito nem maneira de desenhar uma caixa sem mexer o mapa. */
-export const canCommand = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
 const MOST = 128;
 /** Distância (em pixéis) a que um clique ainda acerta num homem, e metros a que o botão direito acerta neles. */
 const CLICK = 22, FOE = 16;
@@ -44,7 +42,7 @@ export class Command {
     this.rings = make('escolhidos', new Color3(0.45, 1, 0.55), 0.2); this.rings.thinInstanceSetBuffer('matrix', this.buf, 16, false); this.rings.thinInstanceCount = 0; this.rings.setEnabled(false);
     this.mark = make('destino', new Color3(0.45, 1, 0.55), 0.24); this.mark.setEnabled(false);
     document.body.append(this.box);
-    if (!canCommand()) return;
+    if (!fine()) return;
     canvas.addEventListener('pointerdown', e => this.down(e));
     window.addEventListener('pointermove', e => this.move(e));
     window.addEventListener('pointerup', e => this.up(e));
@@ -55,7 +53,7 @@ export class Command {
   get active() { return this.on || !!this.key; }
 
   toggle(on = !this.on) {
-    if (!canCommand() || (on && this.w.busy())) return;
+    if (!fine() || (on && this.w.busy())) return;
     this.on = on; this.w.rig.drawing = on; this.w.rig.setCursor(on ? 'crosshair' : 'grab');
     if (on) { this.w.hud.select(null); this.w.hud.closeTroops(); }
     this.paint();
@@ -115,7 +113,7 @@ export class Command {
     return !!m;
   }
   /** Um clique normal no mapa (sem o modo ligado): escolhe um soldado, se foi em cima dele. */
-  click(e: MouseEvent) { if (!canCommand() || this.on) return this.on; const had = this.picked.length > 0, m = this.hit(this.spot(e), e.shiftKey); if (had || m) this.paint(); return m; }
+  click(e: MouseEvent) { if (!fine() || this.on) return this.on; const had = this.picked.length > 0, m = this.hit(this.spot(e), e.shiftKey); if (had || m) this.paint(); return m; }
 
   // ---------- Ordens ----------
 
@@ -146,7 +144,7 @@ export class Command {
       if (to === null) continue;
       if (to !== id) view.troops.assign(to, men);
       // Quem vai para o mesmo sítio e está ao pé segue junto.
-      const mate = went.find(q => { const a = g.bands.of(q), b = g.bands.of(to!); return a && b && !b.who && Math.hypot(a.x - b.x, a.z - b.z) < 25; });
+      const mate = went.find(q => { const a = g.bands.of(q), b = g.bands.of(to!); return a && b && Math.hypot(a.x - b.x, a.z - b.z) < 25; });
       if (mate !== undefined) { g.bands.merge(to, mate); view.troops.assign(mate, [...view.troops.menOf(mate), ...men]); to = mate; }
       const f = g.bands.order(to, mode, at, raid);
       if (f) { why ??= f; continue; }

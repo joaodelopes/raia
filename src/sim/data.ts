@@ -2,7 +2,7 @@ import type { Corps } from './corps';
 
 // Dados do jogo: recursos e edifícios da fatia de Marvão. Tudo o que é "afinação" vive aqui.
 
-export const RESOURCES = ['madeira', 'pedra', 'cereal', 'pao', 'queijo', 'enchidos', 'vinho', 'cortica', 'azeite', 'moeda', 'armas', 'polvora', 'canhao'] as const;
+export const RESOURCES = ['madeira', 'pedra', 'cereal', 'pao', 'petiscos', 'cortica', 'azeite', 'moeda', 'armas', 'polvora', 'canhao'] as const;
 export type Resource = typeof RESOURCES[number];
 export type Stock = Record<Resource, number>;
 
@@ -11,7 +11,7 @@ export type BuildingType =
   | 'corticeiro' | 'mercado' | 'armeiro' | 'quartel' | 'tiro' | 'cavalos' | 'torre'
   | 'lagar' | 'misericordia' | 'polvorista' | 'fundicao' | 'baluarte'
   | 'estalagem' | 'comenda' | 'paco'
-  | 'queijaria' | 'fumeiro' | 'adega'
+  | 'queijaria'
   | 'fonte' | 'pelourinho' | 'cruzeiro' | 'jardim';
 
 export interface BuildingDef {
@@ -72,10 +72,8 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   estalagem:    { cost: { madeira: 6, pedra: 5 }, buildTime: 35, workers: 1, inputs: { pao: 1 }, outputs: { moeda: 2 }, cycle: 24, footprint: 11, lot: [5, 3, 0.7, 3.6], charter: 'comercio', buildable: true },
   comenda:      { cost: { madeira: 6, pedra: 12 }, buildTime: 45, workers: 0, trains: 'cavalo', recruits: 6, defence: 3, footprint: 13, lot: [5, 3, 5, 5], charter: 'guerra', buildable: true },
   paco:         { cost: { madeira: 8, pedra: 12, moeda: 8 }, buildTime: 50, workers: 0, housing: 8, growth: 0.85, beauty: 4, footprint: 13, lot: [5, 3, 0, 4], charter: 'diplomacia', buildable: true },
-  // Petiscos: cada um tem a sua estação, e servem para a merenda das oficinas.
-  queijaria:    { cost: { madeira: 4, pedra: 3 }, buildTime: 25, workers: 1, outputs: { queijo: 1 }, cycle: 22, footprint: 9, lot: [3, 3, 0, 1.6], beauty: 2, buildable: true },
-  fumeiro:      { cost: { madeira: 3, pedra: 4 }, buildTime: 25, workers: 1, inputs: { madeira: 1 }, outputs: { enchidos: 2 }, cycle: 38, footprint: 9, lot: [3, 3, 0, 1.2], beauty: 2, buildable: true },
-  adega:        { cost: { madeira: 5, pedra: 4 }, buildTime: 30, workers: 1, outputs: { vinho: 1 }, cycle: 22, footprint: 9, lot: [3, 3, 0, 1.6], beauty: 2, buildable: true },
+  // Petiscos: a merenda das oficinas.
+  queijaria:    { cost: { madeira: 4, pedra: 3 }, buildTime: 25, workers: 1, outputs: { petiscos: 1 }, cycle: 22, footprint: 9, lot: [3, 3, 0, 1.6], beauty: 2, buildable: true },
   // Enfeites: não trabalham nem alojam ninguém, mas dão gosto de ver.
   fonte:        { cost: { pedra: 8, moeda: 5 }, buildTime: 25, workers: 0, footprint: 4, lot: [1, 1, 0, 0], beauty: 4, buildable: true },
   pelourinho:   { cost: { pedra: 6, moeda: 4 }, buildTime: 25, workers: 0, footprint: 4, lot: [1, 1, 0, 0], beauty: 3, buildable: true },
@@ -96,7 +94,7 @@ const CAMP: [Upgrade, Upgrade] = [
 /** O segundo e o terceiro nível de cada edifício. */
 export const LEVELS: Partial<Record<BuildingType, [Upgrade, Upgrade]>> = {
   casa: [{ cost: { madeira: 2, pedra: 3 }, seconds: 20, housing: 6 }, { cost: { madeira: 4, pedra: 7, moeda: 4 }, seconds: 35, housing: 9 }],
-  lenhador: SHOP, pedreira: SHOP, quinta: SHOP, padaria: SHOP, corticeiro: SHOP, mercado: SHOP, armeiro: SHOP, lagar: SHOP, polvorista: SHOP, fundicao: SHOP, queijaria: SHOP, fumeiro: SHOP, adega: SHOP,
+  lenhador: SHOP, pedreira: SHOP, quinta: SHOP, padaria: SHOP, corticeiro: SHOP, mercado: SHOP, armeiro: SHOP, lagar: SHOP, polvorista: SHOP, fundicao: SHOP, queijaria: SHOP,
   moinho: [{ cost: { madeira: 3, pedra: 4 }, seconds: 25, boost: 0.75 }, { cost: { madeira: 5, pedra: 8, moeda: 6 }, seconds: 40, boost: 1 }],
   quartel: CAMP, tiro: CAMP, cavalos: CAMP,
   torre: [{ cost: { madeira: 2, pedra: 7 }, seconds: 30, defence: 3, territory: 370 }, { cost: { madeira: 4, pedra: 12, moeda: 5 }, seconds: 45, defence: 5, territory: 420 }]
@@ -144,7 +142,7 @@ export const BALANCE = {
 export const COURT = { seconds: 40, most: 60 };
 
 /** Com isto guardado, quem o faz descansa: assim as armas não comem a madeira toda. */
-export const ENOUGH: Partial<Stock> = { armas: 16, polvora: 40, canhao: 6, queijo: 24, enchidos: 24, vinho: 24 };
+export const ENOUGH: Partial<Stock> = { armas: 16, polvora: 40, canhao: 6, petiscos: 24 };
 
 /** Pólvora e canhões. */
 export const POWDER = {
@@ -161,8 +159,7 @@ export const FIELD = {
   contact: 14,                     // e a que se começa a lutar
   still: 0.15,                     // vantagem de quem espera formado
   rise: 20, high: 0.35, low: -0.25, // metros de altura que valem uma vantagem inteira, e os limites dela
-  tower: 130,                      // metros até onde uma torre nossa ajuda
-  present: 90                      // mais longe do que isto, a tropa não chega a tempo de defender a vila
+  tower: 130                       // metros até onde uma torre nossa ajuda
 };
 
 export function emptyStock(): Stock {

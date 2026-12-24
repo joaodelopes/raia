@@ -193,7 +193,7 @@ describe('grelha e ruas', () => {
     old.buildings.push({ id: 50, type: 'casa', x: 60, z: 33, rot: 0.4, built: 1, progress: 0, working: false, workers: 0 }, { id: 51, type: 'quinta', x: 75, z: 40, rot: 2, built: 0.5, progress: 0, working: false, workers: 0 },
       { id: 52, type: 'muralha', x: 200, z: 0, rot: 0, built: 1, progress: 0, working: false, workers: 0 });
     const g = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { ...flat, trace: ring(30) }, old);
-    expect(g.s.version).toBe(10);
+    expect(g.s.version).toBe(11);
     expect(g.s.buildings.map(b => b.id).sort((a, b) => a - b)).toEqual([1, 50, 51]);
     expect(g.s.walls.length).toBeGreaterThan(40); // um lanço em quatro do traçado antigo
     for (const id of [50, 51]) expect(g.way(id).length).toBeGreaterThan(1);

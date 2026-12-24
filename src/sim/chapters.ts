@@ -77,29 +77,27 @@ const ELVAS: RaiaSites = {
 export const CHAPTERS: Chapter[] = [
   {
     // A vila nasce num monte vazio, como no jogo livre, e o fim é aguentar o primeiro cerco.
-    id: 'marvao', year: 1226, minutes: 40, eras: { from: 0, to: 0 }, raia: MARVAO, legacy: { pedra: 20 }, finale: { men: 16, guns: 0, seconds: 180, warn: 180 },
-    goals: [...['materiais', 'casas', 'pao', 'comercio', 'vizinhos', 'defesa', 'atalaia', 'castelo', 'muralhas'].map(byId),
-      { id: 'gente', tasks: [{ kind: 'build', type: 'igreja', n: 1 }, { kind: 'settlers', n: 22 }, { kind: 'soldiers', n: 8 }], reward: { pao: 15 } },
+    id: 'marvao', year: 1226, minutes: 30, eras: { from: 0, to: 0 }, raia: MARVAO, legacy: { pedra: 20 }, finale: { men: 16, guns: 0, seconds: 180, warn: 180 },
+    goals: [...['materiais', 'casas', 'pao', 'comercio', 'defesa', 'castelo', 'muralhas'].map(byId),
+      { id: 'gente', tasks: [{ kind: 'build', type: 'igreja', n: 1 }, { kind: 'settlers', n: 20 }, { kind: 'soldiers', n: 8 }], reward: { pao: 15 } },
       { id: 'cerco', finale: true, tasks: [{ kind: 'lines', n: 1 }] }]
   },
   {
     // Terra de mercadores: chega gente expulsa de Castela, e ganha-se pela feira e pela amizade.
-    id: 'vide', year: 1492, season: 1, minutes: 45, eras: { from: 1, to: 1 }, raia: VIDE, growth: 0.65, legacy: { moeda: 25 },
+    id: 'vide', year: 1492, season: 1, minutes: 30, eras: { from: 1, to: 1 }, raia: VIDE, growth: 0.65, legacy: { moeda: 25 },
     start: { settlers: 10, soldiers: 2, stock: { madeira: 36, pedra: 28, pao: 24, moeda: 12, polvora: 4 } },
     goals: [
       trades, bread,
-      { id: 'familias', tasks: [{ kind: 'build', type: 'casa', n: 5 }, { kind: 'settlers', n: 20 }], reward: { moeda: 12 } },
-      { id: 'feira', tasks: [{ kind: 'build', type: 'corticeiro', n: 1 }, { kind: 'build', type: 'lagar', n: 1 }, { kind: 'build', type: 'mercado', n: 2 }], reward: { pedra: 14 } },
-      { id: 'caridade', tasks: [{ kind: 'build', type: 'igreja', n: 1 }, { kind: 'build', type: 'misericordia', n: 1 }], reward: { madeira: 12 } },
+      { id: 'feira', tasks: [{ kind: 'build', type: 'corticeiro', n: 1 }, { kind: 'build', type: 'lagar', n: 1 }, { kind: 'build', type: 'mercado', n: 1 }], reward: { pedra: 14, moeda: 10 } },
       { id: 'defesa', tasks: [{ kind: 'build', type: 'armeiro', n: 1 }, { kind: 'build', type: 'quartel', n: 1 }, { kind: 'soldiers', n: 6 }], reward: { pedra: 14 } },
-      { id: 'muralhas', tasks: [{ kind: 'walled', n: 8 }], reward: { moeda: 15 } },
+      { id: 'muralhas', tasks: [{ kind: 'walled', n: 6 }], reward: { moeda: 15 } },
       { id: 'irmas', tasks: [{ kind: 'friend', n: 55 }, { kind: 'helped', n: 1 }], reward: { pao: 15 } },
-      { id: 'mercadores', tasks: [{ kind: 'settlers', n: 28 }, { kind: 'trips', n: 8 }, { kind: 'stock', res: 'moeda', n: 80 }] }
+      { id: 'mercadores', tasks: [{ kind: 'settlers', n: 26 }, { kind: 'trips', n: 7 }, { kind: 'stock', res: 'moeda', n: 65 }] }
     ]
   },
   {
     // A Restauração: armar a praça, aguentar os canhões e responder do outro lado, como em 1644.
-    id: 'campomaior', year: 1640, season: 3, minutes: 50, eras: { from: 1, to: 2, need: [{ kind: 'build', type: 'polvorista', n: 1 }, { kind: 'settlers', n: 18 }] }, raia: CAMPO_MAIOR, legacy: { canhao: 2, polvora: 6 },
+    id: 'campomaior', year: 1640, season: 3, minutes: 35, eras: { from: 1, to: 2, need: [{ kind: 'build', type: 'polvorista', n: 1 }, { kind: 'settlers', n: 18 }] }, raia: CAMPO_MAIOR, legacy: { canhao: 2, polvora: 6 },
     start: { settlers: 12, soldiers: 3, stock: { madeira: 44, pedra: 40, pao: 30, moeda: 24, armas: 3, polvora: 4 } },
     goals: [
       trades, bread,
@@ -107,24 +105,23 @@ export const CHAPTERS: Chapter[] = [
       { id: 'terco', tasks: [{ kind: 'build', type: 'armeiro', n: 1 }, { kind: 'build', type: 'quartel', n: 1 }, { kind: 'build', type: 'polvorista', n: 1 }, { kind: 'soldiers', n: 7 }], reward: { moeda: 15 } },
       { id: 'cerca', tasks: [{ kind: 'walled', n: 7 }], reward: { pedra: 20 } },
       { id: 'aclamacao', tasks: [{ kind: 'settlers', n: 18 }, { kind: 'era', n: 2 }], reward: { pedra: 25 } },
-      { id: 'cosmander', tasks: [{ kind: 'build', type: 'fundicao', n: 1 }, { kind: 'build', type: 'baluarte', n: 2 }, { kind: 'guns', n: 4 }], reward: { polvora: 10 } },
-      { id: 'caminhos', tasks: [{ kind: 'posts', n: 2 }, { kind: 'soldiers', n: 14 }], reward: { armas: 6, moeda: 15 } },
-      { id: 'montijo', tasks: [{ kind: 'raids', n: 3 }, { kind: 'villages', n: 1 }] }
+      { id: 'cosmander', tasks: [{ kind: 'build', type: 'fundicao', n: 1 }, { kind: 'build', type: 'baluarte', n: 1 }, { kind: 'guns', n: 2 }], reward: { polvora: 10, armas: 6 } },
+      { id: 'montijo', tasks: [{ kind: 'raids', n: 2 }, { kind: 'villages', n: 1 }] }
     ]
   },
   {
     // As Linhas de Elvas: tudo se prepara para um só cerco, o maior de todos.
-    id: 'elvas', year: 1658, minutes: 45, eras: { from: 2, to: 2 }, raia: ELVAS, legacy: {},
+    id: 'elvas', year: 1658, minutes: 30, eras: { from: 2, to: 2 }, raia: ELVAS, legacy: {},
     start: { settlers: 14, soldiers: 5, stock: { madeira: 60, pedra: 60, pao: 40, moeda: 40, armas: 6, polvora: 8 } },
-    finale: { men: 46, guns: 6, seconds: 300, warn: 150, relief: { men: 52, dir: { x: -1, z: -0.1 }, from: 520 } },
+    finale: { men: 42, guns: 5, seconds: 300, warn: 150, relief: { men: 52, dir: { x: -1, z: -0.1 }, from: 520 } },
     goals: [
       trades,
       { id: 'celeiros', tasks: [{ kind: 'build', type: 'quinta', n: 2 }, { kind: 'build', type: 'padaria', n: 2 }], reward: { madeira: 15, pedra: 15 } },
-      { id: 'praca', tasks: [{ kind: 'walled', n: 8 }], reward: { moeda: 20 } },
+      { id: 'praca', tasks: [{ kind: 'walled', n: 7 }], reward: { moeda: 20 } },
       { id: 'tiro', tasks: [{ kind: 'build', type: 'armeiro', n: 1 }, { kind: 'build', type: 'quartel', n: 1 }, { kind: 'build', type: 'polvorista', n: 1 }, { kind: 'build', type: 'fundicao', n: 1 }, { kind: 'soldiers', n: 10 }], reward: { pedra: 25, moeda: 15 } },
       { id: 'luzia', tasks: [{ kind: 'post', id: 'luzia', n: 1 }], reward: { polvora: 10 } },
-      { id: 'estrela', tasks: [{ kind: 'build', type: 'baluarte', n: 3 }, { kind: 'guns', n: 6 }], reward: { pao: 20 } },
-      { id: 'mantimentos', tasks: [{ kind: 'settlers', n: 24 }, { kind: 'stock', res: 'pao', n: 70 }, { kind: 'stock', res: 'polvora', n: 20 }, { kind: 'soldiers', n: 18 }] },
+      { id: 'estrela', tasks: [{ kind: 'build', type: 'baluarte', n: 2 }, { kind: 'guns', n: 4 }], reward: { pao: 20 } },
+      { id: 'mantimentos', tasks: [{ kind: 'settlers', n: 20 }, { kind: 'stock', res: 'pao', n: 40 }, { kind: 'stock', res: 'polvora', n: 12 }, { kind: 'soldiers', n: 14 }] },
       { id: 'linhas', finale: true, tasks: [{ kind: 'lines', n: 1 }] }
     ]
   }

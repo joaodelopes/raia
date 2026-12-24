@@ -121,7 +121,7 @@ describe('saque', () => {
     const { g, r } = robbed(14), booty = { ...r.booty }, pedra = g.s.stock.pedra;
     expect(advise(g).find(a => a.id === 'thief')).toMatchObject({ why: 'chase', fix: { kind: 'chase' } });
     expect(g.war.force(r)).toBeLessThan(r.strength);
-    expect(g.war.order('attack')).toBeNull();
+    expect(g.bands.charge()).toBeNull();
     const seen = run(g, 200);
     expect(kinds(seen)).toEqual(expect.arrayContaining(['fieldWon', 'lootBack']));
     expect(seen.find(e => e.kind === 'lootBack')).toMatchObject({ loot: booty });

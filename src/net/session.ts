@@ -31,7 +31,7 @@ interface Wire {
 }
 
 /** Muda sempre que o que se mostra deixa de se perceber nas versões antigas: quem tem outra não se vê. */
-const VERSION = 3;
+const VERSION = 4;
 /** Um lugar fica guardado este tempo (ms) para quem saiu a meio. */
 const KEEP = 10 * 60e3;
 const num = (v: unknown, lo = 0, hi = 1e9) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo);

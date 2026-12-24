@@ -7,7 +7,7 @@ export const pt = {
   nav_construir: 'Construir', nav_trocas: 'Trocas', nav_tropa: 'Tropa', nav_fronteira: 'Fronteira', nav_rivais: 'Rivais',
   navWhat_construir: 'Escolhe o que queres fazer e põe-no no mapa.',
   navWhat_trocas: 'As mulas levam o que te sobra a Castelo de Vide e trazem o que te falta.',
-  navWhat_tropa: 'Os soldados defendem a vila sozinhos. Aqui vês quantos tens, escolhes onde esperam e, se quiseres, dás ordens.',
+  navWhat_tropa: 'Os soldados defendem a vila sozinhos. Se quiseres, escolhe quem vai e toca no mapa.',
   navWhat_fronteira: 'Castela ataca por três caminhos. Uma torre tua trava os ataques do caminho dela.',
   navWhat_rivais: 'As outras vilas: atacar, fazer tréguas ou propor uma troca.',
   navNew: 'Novo: {x}', gotIt: 'Percebi', tab_soldados: 'Soldados', tab_muralhas: 'Muralhas',
@@ -35,7 +35,7 @@ export const pt = {
   perMin: 'por minuto, feito cá', perMinUse: 'por minuto, gasto nas oficinas', perMinEat: 'por minuto, e {n} é a gente a comer', moreOf: 'Para teres mais {r}', moreFull: 'O armazém está cheio: já não vale a pena fazer mais. Gasta algum, ou troca-o.', moreBuy: 'Trocar com Castelo de Vide',
   usedBy: 'Serve para: {l}.', usedPeople: 'alimentar a gente', usedWorks: 'quase todas as obras',
   rs_madeira: 'Lenha dos sobreiros e dos carvalhos. Entra em quase todas as obras e nas armas.', rs_pedra: 'Granito da serra, para edifícios, castelo e muralhas.', rs_cereal: 'O trigo das searas. A padaria faz pão com ele.', rs_pao: 'Toda a gente come pão. Sem ele não chega ninguém, e depois vão-se embora.',
-  rs_queijo: 'Um petisco: dá merendas às oficinas, que trabalham o dobro.', rs_enchidos: 'Um petisco: dá merendas às oficinas, que trabalham o dobro.', rs_vinho: 'Um petisco: dá merendas às oficinas, que trabalham o dobro.', rs_cortica: 'A riqueza dos sobreiros. No mercado vira moeda.', rs_azeite: 'Vale muito em Castelo de Vide.', rs_moeda: 'Paga soldados, tréguas e as obras mais ricas.', rs_armas: 'Cada soldado precisa de uma.', rs_polvora: 'Com ela, os arcabuzes e os canhões disparam.', rs_canhao: 'Para os baluartes e para tomar vilas a Castela.',
+  rs_cortica: 'A riqueza dos sobreiros. No mercado vira moeda.', rs_azeite: 'Vale muito em Castelo de Vide.', rs_moeda: 'Paga soldados, tréguas e as obras mais ricas.', rs_armas: 'Cada soldado precisa de uma.', rs_polvora: 'Com ela, os arcabuzes e os canhões disparam.', rs_canhao: 'Para os baluartes e para tomar vilas a Castela.',
   w_another: 'Está tudo a trabalhar. Faz mais um edifício destes: {b}.', w_narrow: 'O que aperta é outra coisa ({r}): não chega para o que as oficinas gastam. Faz mais um edifício destes: {b}.',
 
   // Missão, Resistência e derrota
@@ -46,16 +46,17 @@ export const pt = {
   grit: 'Resistência', gritTip: 'Resistência da vila: se chegar a zero, perdes', gritLoss: 'Resistência: −{n}, ficam {m}', a_grit: 'A vila está por um fio: Resistência {n}.', w_gritBread: 'A fome tira Resistência a cada minuto. Trata do pão primeiro.', w_gritLow: 'Mais um ataque destes pode ser o fim. Reforça a defesa ou compra tréguas.', fix_mission: 'Ver o que fazer',
   ev_host: 'Vem aí a hoste de Castela! Força: {n}. É muito maior do que as outras.',
   fallTitle: '{v} caiu', fallRaid: 'Castela entrou vezes de mais e ficou com a vila. Aguentaste {m} minutos e repeliste {r} ataques.', fallHunger: 'A fome venceu a vila, e a gente abriu as portas a Castela. Aguentaste {m} minutos.', fallTips: 'Para a próxima', fallBack: 'Voltar {n} minutos atrás', fallAgain: 'Começar de novo', fallEasy: 'Começar no Fácil',
-  ftWall: 'Uma muralha fechada soma 8 de defesa a tudo o que tiver lá dentro.', ftCastle: 'Cada fase do castelo soma 4 de defesa.', ftPost: 'Uma torre da fronteira trava os ataques do caminho dela.', ftTruce: 'Se a defesa não chegar, compra tréguas: são 5 minutos para te preparares.', ftSoldiers: 'Vê o próximo ataque em cima, à direita, e treina soldados antes que chegue.', ftBread: 'O pão precisa de quinta, moinho e padaria. Quando a vila cresce, faz mais de cada.', ftSeason: 'No inverno as searas dão metade. Guarda pão no outono.', ftBuy: 'Também se compra pão a Castelo de Vide, nas Trocas.',
+  ftWall: 'Uma muralha fechada soma 8 de defesa a tudo o que tiver lá dentro.', ftCastle: 'Cada fase do castelo soma 4 de defesa.', ftPost: 'Uma torre da fronteira trava os ataques do caminho dela.', ftTruce: 'Se a defesa não chegar, compra tréguas: são 5 minutos para te preparares.', ftSoldiers: 'Vê o próximo ataque em cima, à direita, e treina soldados antes que chegue.', ftBread: 'O pão precisa de quinta e padaria. Quando a vila cresce, faz mais de cada, ou um moinho.', ftSeason: 'No inverno as searas dão metade. Guarda pão no outono.', ftBuy: 'Também se compra pão a Castelo de Vide, nas Trocas.',
 
   // Tropa
-  trCalm: 'Não tens de fazer nada: quando Castela vier, eles lutam. As ordens aparecem aqui nessa altura.', trMore: 'Outras ordens', trTrain: 'Ficar mais forte', trRoom: '{n} de {of} lugares',
+  trTrain: 'Ficar mais forte', 
 
   // Ajuda: cada coisa que se vê
   hpOpen: 'O que é cada coisa (H)', hpTitle: 'O que é cada coisa', hpClose: 'Clica em qualquer lado para fechar', cHelp: 'H|o que é cada coisa',
-  hpStore: 'Armazém|Clica num recurso para ver como se faz mais.', hpPeople: 'Gente|A que tens e a que cabe nas casas.', hpStar: 'Prestígio|Enfeites e obras bonitas dão vantagens.', hpShield: 'Defesa|Soldados, torres, castelo e muralha.', hpGrit: 'Resistência|Se chegar a zero, perdes.', hpRaid: 'Próximo ataque|Quanto falta. Clica para ver se aguentas.',
+  hpStore: 'Armazém|Clica num recurso para ver como se faz mais.', hpPeople: 'Gente|A que tens e a que cabe nas casas.', hpStar: 'Prestígio|Coisas bonitas dão privilégios de el-rei.', hpShield: 'Defesa|Soldados, torres, castelo e muralha.', hpGrit: 'Resistência|Se chegar a zero, perdes.', hpRaid: 'Próximo ataque|Quanto falta. Clica para ver se aguentas.',
   hpEra: 'Época e estação|O tempo passa até ao século XVII.', hpGoals: 'Objetivo|O próximo passo para ganhar.', hpAdvice: 'Aviso|Um problema e o botão que o resolve.', hpDoor: 'Decisão|Alguém espera a tua resposta.', hpSpeed: 'Tempo|Pausa e velocidade.', hpTools: 'Desfazer|Volta atrás na última obra.', hpCam: 'Mapa|Aproximar, rodar e voltar à vila.', hpMini: 'Mapa pequeno|Clica para ir a um sítio.',
-  hpBuild: 'Construir|Casas, oficinas, muralhas, enfeites.', hpTrade: 'Trocas|Dá o que sobra, traz o que falta.', hpTroop: 'Tropa|Treinar soldados e dar ordens.', hpBorder: 'Fronteira|As torres que travam Castela.', hpRivals: 'Rivais|Atacar, tréguas e trocas.'
+  hpBuild: 'Construir|Casas, oficinas, muralhas, enfeites.', hpTrade: 'Trocas|Dá o que sobra, traz o que falta.', hpTroop: 'Tropa|Ver os soldados e mandá-los.', hpBorder: 'Fronteira|As torres que travam Castela.', hpRivals: 'Rivais|Atacar, tréguas e trocas.',
+  rs_petiscos: 'As oficinas comem-nos sozinhas e trabalham mais depressa. Fazem-se na queijaria.'
 };
 export const en: Record<keyof typeof pt, string> = {
   // When 3D does not open
@@ -64,7 +65,7 @@ export const en: Record<keyof typeof pt, string> = {
   nav_construir: 'Build', nav_trocas: 'Trade', nav_tropa: 'Troops', nav_fronteira: 'Border', nav_rivais: 'Rivals',
   navWhat_construir: 'Choose what you want to make and place it on the map.',
   navWhat_trocas: 'The mules take what you have to spare to Castelo de Vide and bring what you need.',
-  navWhat_tropa: 'The soldiers defend the town by themselves. Here you see how many you have, choose where they wait and, if you like, give orders.',
+  navWhat_tropa: 'Soldiers defend the town on their own. If you like, choose who goes and tap the map.',
   navWhat_fronteira: 'Castile attacks by three roads. A tower of yours blocks the attacks on its road.',
   navWhat_rivais: 'The other towns: attack, make a truce or offer a swap.',
   navNew: 'New: {x}', gotIt: 'Got it', tab_soldados: 'Soldiers', tab_muralhas: 'Walls',
@@ -88,7 +89,7 @@ export const en: Record<keyof typeof pt, string> = {
   perMin: 'a minute, made here', perMinUse: 'a minute, used by workshops', perMinEat: 'a minute, {n} of it eaten by people', moreOf: 'To get more {r}', moreFull: 'The store is full: there is no point in making more. Use some, or trade it.', moreBuy: 'Trade with Castelo de Vide',
   usedBy: 'Used for: {l}.', usedPeople: 'feeding the people', usedWorks: 'almost every building',
   rs_madeira: 'Wood from the oaks. Almost every building needs it, and so do weapons.', rs_pedra: 'Granite from the hills, for buildings, castle and walls.', rs_cereal: 'Wheat from the fields. The bakery makes bread with it.', rs_pao: 'Everyone eats bread. Without it nobody arrives, and then they leave.',
-  rs_queijo: 'A treat: it feeds the workshops, which then work twice as fast.', rs_enchidos: 'A treat: it feeds the workshops, which then work twice as fast.', rs_vinho: 'A treat: it feeds the workshops, which then work twice as fast.', rs_cortica: 'The wealth of the cork oaks. The market turns it into coin.', rs_azeite: 'Worth a lot in Castelo de Vide.', rs_moeda: 'Pays for soldiers, truces and the finest buildings.', rs_armas: 'Every soldier needs one.', rs_polvora: 'It makes the guns and cannons fire.', rs_canhao: 'For the bastions, and for taking villages from Castile.',
+  rs_cortica: 'The wealth of the cork oaks. The market turns it into coin.', rs_azeite: 'Worth a lot in Castelo de Vide.', rs_moeda: 'Pays for soldiers, truces and the finest buildings.', rs_armas: 'Every soldier needs one.', rs_polvora: 'It makes the guns and cannons fire.', rs_canhao: 'For the bastions, and for taking villages from Castile.',
   w_another: 'Everything is working. Build one more of these: {b}.', w_narrow: 'Something else is short ({r}): there is not enough for what the workshops use. Build one more of these: {b}.',
 
   msWinShort: 'Complete the {n} goals, one by one. The last one is won by arms, by coin or by word: you choose.',
@@ -98,12 +99,13 @@ export const en: Record<keyof typeof pt, string> = {
   grit: 'Resistance', gritTip: 'Resistance of the town: if it reaches zero, you lose', gritLoss: 'Resistance: −{n}, {m} left', a_grit: 'The town hangs by a thread: Resistance {n}.', w_gritBread: 'Hunger takes Resistance every minute. See to the bread first.', w_gritLow: 'One more attack like that could be the end. Strengthen the defence or buy a truce.', fix_mission: 'See what to do',
   ev_host: 'The great host of Castile is coming! Strength: {n}. It is far bigger than the others.',
   fallTitle: '{v} has fallen', fallRaid: 'Castile got in too many times and took the town. You held out for {m} minutes and repelled {r} attacks.', fallHunger: 'Hunger beat the town, and the people opened the gates to Castile. You held out for {m} minutes.', fallTips: 'For next time', fallBack: 'Go back {n} minutes', fallAgain: 'Start again', fallEasy: 'Start on Easy',
-  ftWall: 'A closed wall adds 8 defence to everything inside it.', ftCastle: 'Each stage of the castle adds 4 defence.', ftPost: 'A border tower blocks the attacks on its road.', ftTruce: 'If your defence is not enough, buy a truce: you get 5 minutes to prepare.', ftSoldiers: 'Look at the next attack at the top right, and train soldiers before it comes.', ftBread: 'Bread needs a farmstead, a windmill and a bakery. As the town grows, build more of each.', ftSeason: 'In winter the fields give half. Store bread in autumn.', ftBuy: 'You can also buy bread from Castelo de Vide, under Trade.',
+  ftWall: 'A closed wall adds 8 defence to everything inside it.', ftCastle: 'Each stage of the castle adds 4 defence.', ftPost: 'A border tower blocks the attacks on its road.', ftTruce: 'If your defence is not enough, buy a truce: you get 5 minutes to prepare.', ftSoldiers: 'Look at the next attack at the top right, and train soldiers before it comes.', ftBread: 'Bread needs a farm and a bakery. When the town grows, build more of each, or a windmill.', ftSeason: 'In winter the fields give half. Store bread in autumn.', ftBuy: 'You can also buy bread from Castelo de Vide, under Trade.',
 
-  trCalm: 'You do not have to do anything: when Castile comes, they fight. The orders show up here then.', trMore: 'Other orders', trTrain: 'Get stronger', trRoom: '{n} of {of} places',
+  trTrain: 'Get stronger', 
 
   hpOpen: 'What is what (H)', hpTitle: 'What is what', hpClose: 'Click anywhere to close', cHelp: 'H|what is what',
-  hpStore: 'Store|Click a resource to see how to make more.', hpPeople: 'People|How many you have and how many fit in the houses.', hpStar: 'Prestige|Ornaments and fine buildings give benefits.', hpShield: 'Defence|Soldiers, towers, castle and wall.', hpGrit: 'Resistance|If it reaches zero, you lose.', hpRaid: 'Next attack|Time left. Click to see if you can hold.',
+  hpStore: 'Store|Click a resource to see how to make more.', hpPeople: 'People|How many you have and how many fit in the houses.', hpStar: 'Prestige|Beautiful things bring privileges from the king.', hpShield: 'Defence|Soldiers, towers, castle and wall.', hpGrit: 'Resistance|If it reaches zero, you lose.', hpRaid: 'Next attack|Time left. Click to see if you can hold.',
   hpEra: 'Era and season|Time goes on until the 17th century.', hpGoals: 'Goal|The next step to win.', hpAdvice: 'Warning|A problem and the button that solves it.', hpDoor: 'Decision|Someone is waiting for your answer.', hpSpeed: 'Time|Pause and speed.', hpTools: 'Undo|Takes back your last work.', hpCam: 'Map|Zoom, rotate and go back to town.', hpMini: 'Small map|Click to go somewhere.',
-  hpBuild: 'Build|Houses, workshops, walls, ornaments.', hpTrade: 'Trade|Give what you can spare, get what you need.', hpTroop: 'Troops|Train soldiers and give orders.', hpBorder: 'Border|The towers that stop Castile.', hpRivals: 'Rivals|Attack, truces and swaps.'
+  hpBuild: 'Build|Houses, workshops, walls, ornaments.', hpTrade: 'Trade|Give what you can spare, get what you need.', hpTroop: 'Troops|See the soldiers and send them.', hpBorder: 'Border|The towers that stop Castile.', hpRivals: 'Rivals|Attack, truces and swaps.',
+  rs_petiscos: 'Workshops eat them on their own and work faster. The cheese dairy makes them.'
 };

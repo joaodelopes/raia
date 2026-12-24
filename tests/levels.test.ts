@@ -32,7 +32,7 @@ describe('dificuldade', () => {
     expect(a.war.next.seconds).toBeGreaterThan(n.war.next.seconds * 1.3);
     expect(d.war.next.seconds).toBeLessThan(n.war.next.seconds * 0.85);
     const last = [undefined, 'facil', 'dificil'].map(l => { const g = chapter(CHAPTERS[3], l as Level); g.s.goal = g.goals.length - 1; g.step(1); return g.war.next.strength; });
-    expect(last).toEqual([46, Math.round(46 * RULES.facil.foe), Math.round(46 * RULES.dificil.foe)]);
+    expect(last).toEqual([42, Math.round(42 * RULES.facil.foe), Math.round(42 * RULES.dificil.foe)]);
   });
   it('uma gravação antiga continua no normal, e pode mudar a meio', () => {
     const g = free(), old = JSON.parse(g.serialize());

@@ -15,7 +15,7 @@ export const pt = {
   gd_castela: 'Castela fica ali ao lado', gx_castela: 'Este relógio diz quanto falta para a próxima incursão. Até lá, arranja tropa e uma torre.', gx_castelaMapa: 'No mapa pequeno vês por onde eles vêm.',
   gd_objetivos: 'O que fazer a seguir', gx_objetivos: 'Os objetivos dizem sempre o próximo passo. Carrega num deles e mostro-te o que construir.', gx_objetivos1: 'Já cumpriste {n}. Os objetivos dizem sempre o próximo passo: carrega num deles e mostro-te o que construir.',
 
-  go_menu: 'Toca em Construir', go_tab: 'Abre o separador {t}', go_card: 'Escolhe o cartão {b}', go_place: 'Clica onde a seta aponta, ou onde quiseres', go_place_t: 'Toca onde a seta aponta, ou onde quiseres', go_confirm: 'Agora toca em Construir', go_drop: 'Primeiro larga o que tens na mão', go_wait: 'Falta {x}. Espera um pouco, ou põe o tempo a 2×'
+  go_menu: 'Toca em Construir', go_tab: 'Abre o separador {t}', go_card: 'Escolhe o cartão {b}', go_place: 'Clica onde a seta aponta, ou onde quiseres', go_place_t: 'Toca onde a seta aponta, ou onde quiseres', go_confirm: 'Este sítio é bom. Toca em Construir, ou escolhe outro', go_drop: 'Primeiro larga o que tens na mão', go_wait: 'Falta {x}. Espera um pouco, ou põe o tempo a 2×'
 };
 
 export const en: Record<keyof typeof pt, string> = {
@@ -34,5 +34,5 @@ export const en: Record<keyof typeof pt, string> = {
   gd_castela: 'Castile is right next door', gx_castela: 'This clock shows how long until the next raid. By then, get some soldiers and a tower.', gx_castelaMapa: 'The small map shows where they come from.',
   gd_objetivos: 'What to do next', gx_objetivos: 'The goals always tell you the next step. Press one and I will show you what to build.', gx_objetivos1: 'You have already met {n}. The goals always tell you the next step: press one and I will show you what to build.',
 
-  go_menu: 'Tap Build', go_tab: 'Open the {t} tab', go_card: 'Choose the {b} card', go_place: 'Click where the arrow points, or wherever you like', go_place_t: 'Tap where the arrow points, or wherever you like', go_confirm: 'Now tap Build', go_drop: 'First put down what you are holding', go_wait: 'You need {x} more. Wait a little, or set time to 2×'
+  go_menu: 'Tap Build', go_tab: 'Open the {t} tab', go_card: 'Choose the {b} card', go_place: 'Click where the arrow points, or wherever you like', go_place_t: 'Tap where the arrow points, or wherever you like', go_confirm: 'This is a good spot. Tap Build, or choose another one', go_drop: 'First put down what you are holding', go_wait: 'You need {x} more. Wait a little, or set time to 2×'
 };

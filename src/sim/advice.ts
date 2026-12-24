@@ -5,7 +5,6 @@ import { RIVAL } from './rivals';
 import { ERAS } from './eras';
 import { answerTo, CORPS, mainOf } from './corps';
 import { amount } from './havoc';
-import { TREATS } from './meals';
 import { GRIT } from './grit';
 
 /** O que se pode fazer com um toque para resolver um aviso. */
@@ -23,12 +22,11 @@ export type Fix =
   | { kind: 'era' }
   | { kind: 'truce' }
   | { kind: 'orders' }
+  | { kind: 'home' }
   | { kind: 'bell' }
   | { kind: 'chase' }
-  | { kind: 'pride' }
+  | { kind: 'charter' }
   | { kind: 'scores' }
-  | { kind: 'captain' }
-  | { kind: 'meal'; id: number }
   | { kind: 'mend'; /** Só este (sem isto, todos os que se puderem pagar). */ id?: number };
 export type Vars = { b?: BuildingType; c?: BuildingType; r?: Resource; n?: number; d?: number; p?: string; o?: string; e?: string; /** Tipo de tropa e época (besta_0). */ k?: string };
 /** Porque é que uma coisa não anda, e como se resolve. Os textos estão em i18n (w_<why>). */
@@ -143,24 +141,16 @@ function siege(g: Game): Advice {
   return bread > need ? { id: 'siege', title, bad: false, why: 'siegeHold', fix: { kind: 'raid' }, also: w.sortieError() ? undefined : { kind: 'sortie' } } : { id: 'siege', title, bad: true, why: 'siegeBread', vars: { n: need }, fix: { kind: w.sortieError() ? 'raid' : 'sortie' } };
 }
 
-/** Vêm aí, e a tropa está fora da vila por ordem do jogador: conta a força que tem lá, sem muralhas nem castelo. */
-function field(g: Game, n: number): Advice {
-  const o = g.s.orders!, v = o.mode === 'hold' ? g.war.survey(o) : g.war.advance, d = Math.floor(v?.force ?? g.war.fieldForce(g.s.army ?? g.hall, 0, false)), title = { n, d };
-  if (v && !v.onWay) return { id: 'field', title, bad: true, why: 'fieldOff', fix: { kind: 'orders' }, also: { kind: 'raid' } };
-  const sure = d * 0.75 >= n;
-  return { id: 'field', title, bad: !sure, why: sure ? 'fieldOk' : 'fieldWeak', fix: { kind: sure ? 'raid' : 'orders' }, also: { kind: sure ? 'orders' : 'raid' } };
-}
-
 /** Os avisos de agora, do mais urgente para o menos. */
 export function advise(g: Game): Advice[] {
   const s = g.s, out: Advice[] = [], war = g.war, march = s.rivals?.marches[0], raid = war.foes[0], thief = war.thieves[0];
   const C = g.castile, hit = C?.assault?.band;
   if (hit) { const p = C!.post(hit.post), d = C!.defence(p), sure = d * 0.75 >= hit.men; out.push({ id: 'postRaid', title: { o: p.id, n: hit.men, d }, bad: !sure, why: sure ? 'postOk' : 'postWeak', fix: { kind: 'raia', id: p.id } }); }
   if (g.war.besieged) out.push(siege(g));
-  else if (raid && !raid.from && s.orders && !raid.fight) out.push(field(g, raid.strength));
   else if ((raid && !raid.fight?.field) || march) {
-    const n = raid?.strength ?? g.rivals!.force(march!.men), from = raid ? raid.from : march!.from, d = Math.floor(from ? war.guard : war.defence), sure = d * 0.75 >= n;
-    const how: Cause = sure ? { why: 'raidOk', fix: raid && { kind: 'raid' } } : stronger(g);
+    const n = raid?.strength ?? g.rivals!.force(march!.men), from = raid ? raid.from : march!.from, d = Math.floor(from ? war.guard : war.defence), sure = d * 0.75 >= n, away = g.bands.count();
+    // Há gente nossa longe da vila que fazia cá falta?
+    const how: Cause = sure ? { why: 'raidOk', fix: raid && { kind: 'raid' } } : away && (d + away * g.arms) * 0.9 >= n ? { why: 'callHome', vars: { n: away }, fix: { kind: 'home' } } : stronger(g);
     out.push(from ? { id: 'rival', title: { n, d, p: g.rivals?.name(from) }, bad: !sure, ...how } : { id: 'raid', title: { n, d }, bad: !sure, ...how, also: raid && !raid.fight && s.soldiers >= 1 ? { kind: 'orders' } : undefined });
   }
   // Vão ganhar e há gente na rua: que toque o sino.
@@ -168,11 +158,11 @@ export function advise(g: Game): Advice[] {
     const n = g.rules.toll ? g.havoc.exposed(g.s.buildings.find(b => b.id === raid.targetId) ?? raid) : 0;
     out.push({ id: 'bell', bad: true, why: n ? 'bellFolk' : 'bellGoods', fix: { kind: 'bell' } });
   }
-  const no = war.orderError('attack');
-  if (thief && (!no || no === 'men')) {
+  const no = g.bands.chargeError();
+  if (thief && no !== 'siege') {
     // Ainda se vai a tempo? A tropa anda o dobro, mas eles levam avanço.
     const o = war.advance, late = !!o && o.seconds > war.eta(thief), title = { n: amount(thief.booty!) };
-    out.push({ id: 'thief', title, bad: true, ...(s.orders?.mode === 'attack' ? { why: 'chasing', fix: { kind: 'raid' } } : no ? { why: 'chaseNone', fix: { kind: 'raid' } }
+    out.push({ id: 'thief', title, bad: true, ...(g.bands.list.some(b => b.orders?.mode === 'attack') ? { why: 'chasing', fix: { kind: 'raid' } } : no ? { why: 'chaseNone', fix: { kind: 'raid' } }
       : { why: late ? 'chaseLate' : o && o.odds >= 0.5 ? 'chase' : 'chaseHard', fix: { kind: 'chase' }, also: { kind: 'raid' } }) });
   }
   const hurt = g.havoc.wounded.filter(b => !b.mending && !b.fire);
@@ -201,7 +191,7 @@ export function advise(g: Game): Advice[] {
   const R = s.rivals, offer = R?.offers[0], peace = R && Object.keys(R.asks)[0];
   if (offer) out.push({ id: 'swap', title: { p: g.rivals!.name(offer.from) }, bad: false, why: 'swap', fix: { kind: 'rivals' } });
   if (peace) out.push({ id: 'peace', title: { p: g.rivals!.name(peace) }, bad: false, why: 'peace', vars: { n: RIVAL.truce / 60 }, fix: { kind: 'rivals' } });
-  if (g.pride.due) out.push({ id: 'boon', bad: false, why: 'boon', fix: { kind: 'pride' } });
+  if (!g.charters.quiet && g.charters.due !== undefined) out.push({ id: 'charter', bad: false, why: 'charter', fix: { kind: 'charter' } });
   if (g.advanceError() === null) out.push({ id: 'era', title: { e: ERAS[g.era + 1].id }, bad: false, why: 'era', fix: { kind: 'era' } });
   else if (!raid && !out.some(a => a.id === 'weak' || a.id === 'weakPost')) { const dry = powder(g); if (dry) out.push({ id: 'dry', bad: true, ...dry }); }
   const ask = s.trade.ask;
@@ -220,13 +210,6 @@ export function advise(g: Game): Advice[] {
   }
   // Uma casa melhor aloja mais gente no mesmo lote: diz-se uma vez, até se fazer a primeira.
   if (!out.length && s.goal > 1 && !s.buildings.some(b => b.type === 'casa' && (b.level || b.up !== undefined))) { const b = s.buildings.find(q => q.type === 'casa' && g.upgradeError(q) === null); if (b) out.push({ id: 'improve', bad: false, why: 'improve', fix: { kind: 'improve', id: b.id } }); }
-  // Petiscos no armazém e ninguém a merendar: que os ganhe a oficina que mais trabalha.
-  if (!out.length && !s.buildings.some(b => b.meal === 'petisco') && TREATS.some(r => s.stock[r] >= 4)) {
-    const b = s.buildings.filter(q => q.built >= 1 && q.working && g.meals.serves(q) && !TREATS.some(r => BUILDINGS[q.type].outputs![r])).sort((x, y) => (y.level ?? 1) - (x.level ?? 1))[0];
-    if (b) out.push({ id: 'meal', bad: false, why: 'meal', vars: { b: b.type }, fix: { kind: 'meal', id: b.id } });
-  }
-  // Já se pode ter um capitão, e a vila ainda não tem nenhum.
-  if (!out.length && s.goal > 6 && !g.bands.captains.length && g.ranks >= 4 && g.bands.hireError() === null && s.stock.moeda >= g.bands.cost.moeda! + 8) out.push({ id: 'captain', bad: false, why: 'captain', vars: { n: g.bands.cost.moeda }, fix: { kind: 'captain' } });
   if (g.walls.waiting) out.push({ id: 'wallStone', bad: false, ...(supply(g, 'pedra') ?? { why: 'stoneWay' }) });
   else if (g.walls.at.size && !s.wallQueue.length && !g.walls.inner.size) out.push({ id: 'wallOpen', bad: false, why: 'wallOpen', fix: { kind: 'wall' } });
   // Um aviso por problema: não vale a pena dizer duas vezes a mesma solução.

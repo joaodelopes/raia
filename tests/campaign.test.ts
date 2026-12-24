@@ -23,7 +23,7 @@ describe('campanha', () => {
     const g = chapterGame(CHAPTERS[3]), wait = (s: number) => { for (let t = 0; t < s; t += 0.25) g.step(0.25); };
     g.s.goal = g.goals.length - 1; g.s.soldiers = 0;
     wait(10);
-    expect(g.war.next).toMatchObject({ strength: 46 });
+    expect(g.war.next).toMatchObject({ strength: 42 });
     while (g.s.last!.raid === undefined) wait(1);
     // Sem tropa nem muralha entram na vila; ao fim de uns minutos estão de volta.
     while (g.s.last!.raid !== undefined) wait(1);

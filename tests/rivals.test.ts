@@ -274,6 +274,7 @@ function bot(p: ReturnType<typeof room>['all'][number], style: number) {
     const q = g.findSpot(type, h.x + 60, h.z, 500);
     return !!q && typeof g.build(q) !== 'string';
   };
+  if (g.charters.due !== undefined) g.charters.choose(g.charters.options(g.charters.due)[style % 3].id);
   if (g.count('mercado')) T.send(style % 2 ? 'cortica' : T.s.trips.some(q => q.deal === 'cortica') ? 'pao' : 'cortica');
   T.help();
   if (g.s.stock.pao > 25) T.gift();
@@ -292,8 +293,9 @@ function bot(p: ReturnType<typeof room>['all'][number], style: number) {
     else if (lack === 'pedra' && g.count('pedreira') < 3 && g.idle > 0) put('pedreira');
     else if (lack === 'madeira' && g.count('lenhador') < 2 && g.idle > 0) put('lenhador');
   };
-  if (style % 3 === 0 && g.s.goal >= 6 && g.s.soldiers >= g.garrison && g.count('quartel', false) < 4) buy('quartel');
+  if (style % 3 === 0 && g.s.goal >= 5 && g.s.soldiers >= g.garrison && g.count('quartel', false) < 4) buy('quartel');
   else if (need?.kind === 'build') buy(need.type);
+  else if (open('charter')) buy('fonte');
   else if (open('walled')) { if (!g.walls.at.size) { const l = g.s.buildings.filter(b => b.lot).map(b => b.lot!), I = l.map(q => q[0]), J = l.map(q => q[1]); box(g, [Math.min(...I) - 5, Math.min(...J) - 5], [Math.max(...I) + 5, Math.max(...J) + 5]); } }
   else if (g.s.settlers + g.s.soldiers >= g.housing) buy('casa');
   else if (g.s.goal >= g.goals.length) { if (!g.count('igreja')) buy('igreja'); else if (g.s.soldiers >= g.garrison && style % 3 === 0) buy('quartel'); else if (g.idle > 1) buy((['mercado', 'corticeiro', 'quinta', 'padaria', 'torre'] as BuildingType[])[g.s.buildings.length % 5]); }
@@ -322,5 +324,5 @@ it('oito jogadores jogam uma partida inteira', () => {
   expect(SCORE_CAP.vila + SCORE_CAP.armas).toBeLessThan(RIVAL.points);
   // Na sala não há a vitória a solo, nem as atalaias de Castela, nem as épocas.
   expect(all[0].g.goals).toEqual(GOALS.filter(q => !q.solo));
-  expect(all[0].g.goals.at(-1)!.id).toBe('capitao');
+  expect(all[0].g.goals.at(-1)!.id).toBe('muralhas');
 }, 240000);

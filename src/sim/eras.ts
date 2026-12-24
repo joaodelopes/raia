@@ -17,7 +17,7 @@ export interface Era {
 export const ERAS: Era[] = [
   { id: 'media', year: 1226, need: [], cost: {}, seconds: 0 },
   { id: 'quinhentos', year: 1512, need: [{ kind: 'build', type: 'igreja', n: 1 }, { kind: 'settlers', n: 18 }], cost: { pedra: 15, pao: 10, moeda: 20 }, seconds: 40 },
-  { id: 'restauracao', year: 1641, need: [{ kind: 'build', type: 'misericordia', n: 1 }, { kind: 'build', type: 'polvorista', n: 1 }, { kind: 'settlers', n: 28 }], cost: { pedra: 25, polvora: 6, moeda: 40 }, seconds: 50 }
+  { id: 'restauracao', year: 1641, need: [{ kind: 'build', type: 'misericordia', n: 1 }, { kind: 'build', type: 'polvorista', n: 1 }, { kind: 'settlers', n: 24 }], cost: { pedra: 25, polvora: 6, moeda: 40 }, seconds: 50 }
 ];
 
 /** O século a que um ano pertence. */

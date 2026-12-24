@@ -1,7 +1,9 @@
 import { advise } from './advice';
 import { answerTo } from './corps';
-import { BUILDINGS, LEVELS as STAGES, WALL, type BuildingType, type Resource, type Stock } from './data';
+import { PATH_BUILDING } from './charters';
+import { BALANCE, BUILDINGS, LEVELS as STAGES, WALL, type BuildingType, type Resource, type Stock } from './data';
 import type { Building, Game } from './game';
+import type { PathId } from './goals';
 import type { Cell } from './grid';
 import type { Level } from './levels';
 import { RIVAL, type Load } from './rivals';
@@ -10,15 +12,15 @@ import { DEALS, TRADE } from './trade';
 import { Rng } from '../noise';
 
 /** Um senhor do computador: para onde lhe puxa o feitio, de 0 a 1 em cada coisa. */
-export interface Lord { id: string; bold: number; trade: number; word: number; pride: number; guard: number; folk: number; boons: string[] }
+export interface Lord { id: string; bold: number; trade: number; word: number; pride: number; guard: number; folk: number; /** O caminho de que gosta mais, quando há um privilégio por escolher. */ way: PathId }
 export const LORDS: Lord[] = [
-  { id: 'urraca', bold: 1, trade: 0.4, word: 0.1, pride: 0.2, guard: 0.5, folk: 0.5, boons: ['guarda', 'fama', 'mestres'] },
-  { id: 'gil', bold: 0.2, trade: 1, word: 0.6, pride: 0.4, guard: 0.3, folk: 0.5, boons: ['feira', 'calcada', 'mestres'] },
-  { id: 'briolanja', bold: 0.1, trade: 0.5, word: 0.6, pride: 1, guard: 0.4, folk: 0.6, boons: ['mestres', 'oficios', 'fama'] },
-  { id: 'fuas', bold: 0.7, trade: 0.3, word: 0.3, pride: 0.3, guard: 1, folk: 0.4, boons: ['guarda', 'mestres', 'celeiro'] },
-  { id: 'bento', bold: 0, trade: 0.5, word: 1, pride: 0.6, guard: 0.5, folk: 0.7, boons: ['celeiro', 'fama', 'feira'] },
-  { id: 'jacinta', bold: 0.3, trade: 0.6, word: 0.5, pride: 0.4, guard: 0.3, folk: 1, boons: ['fama', 'celeiro', 'mesa'] },
-  { id: 'lourenco', bold: 0.6, trade: 0.7, word: 0.4, pride: 0.4, guard: 0.6, folk: 0.6, boons: ['mestres', 'feira', 'guarda'] }
+  { id: 'urraca', bold: 1, trade: 0.4, word: 0.1, pride: 0.2, guard: 0.5, folk: 0.5, way: 'guerra' },
+  { id: 'gil', bold: 0.2, trade: 1, word: 0.6, pride: 0.4, guard: 0.3, folk: 0.5, way: 'comercio' },
+  { id: 'briolanja', bold: 0.1, trade: 0.5, word: 0.6, pride: 1, guard: 0.4, folk: 0.6, way: 'comercio' },
+  { id: 'fuas', bold: 0.7, trade: 0.3, word: 0.3, pride: 0.3, guard: 1, folk: 0.4, way: 'guerra' },
+  { id: 'bento', bold: 0, trade: 0.5, word: 1, pride: 0.6, guard: 0.5, folk: 0.7, way: 'diplomacia' },
+  { id: 'jacinta', bold: 0.3, trade: 0.6, word: 0.5, pride: 0.4, guard: 0.3, folk: 1, way: 'diplomacia' },
+  { id: 'lourenco', bold: 0.6, trade: 0.7, word: 0.4, pride: 0.4, guard: 0.6, folk: 0.6, way: 'comercio' }
 ];
 export const lordOf = (id: string) => LORDS.find(l => l.id === id) ?? LORDS[0];
 
@@ -27,7 +29,7 @@ export const SKILL: Record<Level, {
   /** Segundos entre decisões e obras ao mesmo tempo. */ think: number; sites: number;
   /** Segundos de partida antes do primeiro ataque, hipótese que exigem para atacar, e segundos entre ataques. */ calm: number; sure: number; rest: number;
   /** Parte da tropa que querem ter. */ army: number;
-  /** Sabem melhorar os edifícios, dar merendas, trocar bens? */ clever: boolean;
+  /** Sabem melhorar os edifícios e trocar bens? */ clever: boolean;
 }> = {
   facil: { think: 28, sites: 1, calm: 960, sure: 0.95, rest: 420, army: 0.5, clever: false },
   normal: { think: 18, sites: 2, calm: 570, sure: 0.75, rest: 210, army: 0.85, clever: true },
@@ -40,7 +42,7 @@ export interface Neighbour { id: string; seat: number; here: boolean; points: nu
 export interface Mind { t: number; hit: number; ask: number; swap: number; wall: number; seed: number; /** Contas por ajustar com quem os atacou. */ sore: Record<string, number>; /** Trocas feitas com cada um: não se aceita outra logo a seguir. */ deals: Record<string, number>; /** Quando se responde a cada proposta. */ mull: Record<string, number> }
 
 /** O que vale cada bem, para saber se uma troca é boa. */
-const PRICE: Record<Resource, number> = { madeira: 1, pedra: 1.3, cereal: 0.6, pao: 1.1, queijo: 2, enchidos: 2, vinho: 2, cortica: 1.5, azeite: 2, moeda: 1.6, armas: 3, polvora: 2, canhao: 9 };
+const PRICE: Record<Resource, number> = { madeira: 1, pedra: 1.3, cereal: 0.6, pao: 1.1, petiscos: 2, cortica: 1.5, azeite: 2, moeda: 1.6, armas: 3, polvora: 2, canhao: 9 };
 type Wish = { type: BuildingType; at: number };
 
 /**
@@ -68,7 +70,6 @@ export class Brain {
     this.urgent();
     this.staff();
     this.trade();
-    if (skill.clever) this.meals();
     this.court();
     this.war();
     this.build();
@@ -85,11 +86,12 @@ export class Brain {
     for (const a of advise(g)) {
       const f = a.fix;
       if (f?.kind === 'bell' && a.id === 'bell') g.havoc.ring(true);
-      else if (f?.kind === 'chase' && a.why === 'chase') g.war.order('attack');
+      else if (f?.kind === 'chase' && a.why === 'chase') g.bands.charge();
       else if (f?.kind === 'mend') g.havoc.mendAll();
       else if (f?.kind === 'move') g.reassign(f.id);
     }
-    if (g.pride.due) { const o = g.pride.options; g.pride.choose((this.lord.boons.map(id => o.find(b => b.id === id)).find(Boolean) ?? o[0]).id); }
+const set = g.charters.due;
+    if (set !== undefined) g.charters.choose(g.charters.options(set).find(c => c.path === this.lord.way)!.id);
   }
 
   /** Quanta tropa faz falta: a que aguenta o que aí vem, mais a que o feitio pede. */
@@ -108,11 +110,10 @@ export class Brain {
       const kind = BUILDINGS[b.type].trains;
       if (kind) b.paused = full || stock.moeda < (kind === 'lanca' ? 4 : 9) || (first && kind !== k && stock.moeda < 32);
       if (b.type === 'armeiro') b.paused = stock.madeira < 10 || (arms && full);
-      if (b.type === 'fumeiro') b.paused = stock.madeira < 12;
     }
   }
 
-  // ---------- Récuas, presentes e merendas ----------
+  // ---------- Récuas e presentes ----------
 
   private trade() {
     const T = this.game.trade, { stock } = this.game.s, { word, trade } = this.lord;
@@ -122,10 +123,8 @@ export class Brain {
     const rich = stock.moeda > 24, id = stock.pedra < 8 && rich ? 'pedra' : stock.madeira < 8 && rich ? 'madeira' : stock.pao > 26 ? 'pao' : stock.cortica >= 6 ? 'cortica' : stock.moeda > 60 ? 'pedra' : null;
     if (id && (trade > 0.3 || this.rng.next() < 0.5) && this.has(DEALS.find(d => d.id === id)!.give, id === 'pao' ? TRADE.keepBread : 0)) T.send(id);
   }
-  private meals() {
-    const g = this.game, M = g.meals, spare = g.s.stock.pao > M.kept + 12;
-    for (const b of g.s.buildings) if (M.serves(b)) M.set(b.id, M.treat && b.type !== 'queijaria' && b.type !== 'adega' && b.type !== 'fumeiro' ? 'petisco' : spare ? 'pao' : undefined);
-  }
+  /** Pão que fica para a gente comer, em vez de ir numa troca. */
+  private get bread() { const { s, ranks } = this.game; return Math.max(BALANCE.recruitBread, Math.ceil(BALANCE.breadPerSettlerPerMinute * (s.settlers + ranks) * 1.5)); }
 
   // ---------- Vizinhos ----------
 
@@ -160,7 +159,7 @@ export class Brain {
   /** Vale a pena dar `out` por `into`? O que falta vale mais, e o que sobra vale menos. */
   fair(into: Load, out: Load) {
     const { stock } = this.game.s, worth = ([r, n]: Load, gain: boolean) => PRICE[r] * n * (stock[r] < 10 ? 1.5 : stock[r] > 60 ? (gain ? 0.5 : 0.7) : 1);
-    return out[1] >= 3 && into[1] >= 3 && stock[out[0]] - out[1] >= (out[0] === 'pao' ? this.game.meals.kept : 3) && worth(into, true) >= worth(out, false) * 0.9;
+    return out[1] >= 3 && into[1] >= 3 && stock[out[0]] - out[1] >= (out[0] === 'pao' ? this.bread : 3) && worth(into, true) >= worth(out, false) * 0.9;
   }
 
   // ---------- Guerra ----------
@@ -195,8 +194,8 @@ export class Brain {
     if (P > 15) { want('castelo', 1, 74 + 6 * L.guard + 8 * weak); want('igreja', 1, 70 + 6 * L.folk + 3 * L.pride); want('lenhador', 3, 72); }
     if (P > 18) { want('mercado', 1 + Math.round(1 + 1.4 * L.trade), 62 + 14 * L.trade); want('corticeiro', 2 * n('mercado'), 60 + 10 * L.trade); want('pedreira', 3, 66); }
     if (P > 18) { want('fonte', 1, 58 + 16 * L.pride); want('pelourinho', 1, 56 + 16 * L.pride); want('cruzeiro', 1, 54 + 16 * L.pride); want('castelo', 3, 60 + 12 * L.guard); }
-    if (P > 22) { want('jardim', 1, 52 + 16 * L.pride); want('queijaria', 1, 54 + 8 * L.pride); want('adega', 1, 50 + 8 * L.pride); want('torre', 1 + Math.round(2 * L.guard), 48 + 16 * L.guard); want('quartel', Math.max(1, Math.ceil(this.wanted / 11) - 2), 56 + 14 * L.bold); want('tiro', 1, 57 + 14 * L.bold); if (this.wanted > 20) want('cavalos', 1, 54 + 14 * L.bold); want('armeiro', 2, 50 + 12 * L.bold); }
-    if (P > 30) { want('moinho', 1, 61); want('quinta', 2, 60); want('padaria', 2, 58); want('fumeiro', 1, 46); want('lenhador', 4, 48); if (L.pride > 0.5) { want('jardim', 2, 44); want('fonte', 2, 42); } }
+    if (P > 22) { want('jardim', 1, 52 + 16 * L.pride); want('queijaria', 1, 58); const own = PATH_BUILDING[L.way]; if (g.allows(own)) want(own, 1, 59); want('torre', 1 + Math.round(2 * L.guard), 48 + 16 * L.guard); want('quartel', Math.max(1, Math.ceil(this.wanted / 11) - 2), 56 + 14 * L.bold); want('tiro', 1, 57 + 14 * L.bold); if (this.wanted > 20) want('cavalos', 1, 54 + 14 * L.bold); want('armeiro', 2, 50 + 12 * L.bold); }
+    if (P > 30) { want('moinho', 1, 61); want('quinta', 2, 60); want('padaria', 2, 58); want('queijaria', 2, 46); want('lenhador', 4, 48); if (L.pride > 0.5) { want('jardim', 2, 44); want('fonte', 2, 42); } }
     // Quem está de braços cruzados serve para alguma coisa: casas dão gente, e gente dá pontos.
     if (room < 4) out.push({ type: 'casa', at: 64 });
     return out.sort((a, b) => b.at - a.at);

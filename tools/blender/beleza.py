@@ -1,9 +1,8 @@
-"""Os petiscos e a vila bonita (usado por edificios.py): queijaria, fumeiro e adega; fonte, pelourinho, cruzeiro e jardim.
+"""Os petiscos e a vila bonita (usado por edificios.py): queijaria, fonte, pelourinho, cruzeiro e jardim.
 
 Mesmas convenções: frente em -y, edifícios com a porta nesse lado.
-Referências: queijarias de ovelha de Nisa e de Serpa (queijos a curar em prateleiras), fumeiros de porco preto com
-chaminé larga, adegas de vinho de talha de Vila de Frades, a Fonte da Vila de Castelo de Vide (telheiro de pedra sobre
-colunas), os pelourinhos manuelinos de Elvas e de Castelo de Vide e os jardins de buxo com tanque dos solares.
+Referências: queijarias de ovelha de Nisa e de Serpa (queijos a curar em prateleiras), a Fonte da Vila de Castelo de Vide
+(telheiro de pedra sobre colunas), os pelourinhos manuelinos de Elvas e de Castelo de Vide e os jardins de buxo com tanque dos solares.
 """
 import math, random
 from geo2 import *
@@ -77,108 +76,6 @@ def install(edif):
         for x, y, r in ((-5.0, -3.6, 0.6), (-3.5, -4.3, -1.2), (-2.6, -3.4, 2.2)): merge(G, ovelha(high, rng), x, y, 0, r)
         block(G, -3.9, -2.95, 1.7, 0.45, -0.1, 0.42, WOOD, WOOD_L)
         out = Geo(); merge(out, G, 0.0, 0.4)
-        return out
-
-    # ------------------------------------------------------------------ fumeiro
-
-    V_FUM = dict(w=6.6, d=5.8, h=3.5, rh=1.8, chimney=None, shutter=casas.RED, door=casas.BROWN, pots=1)
-
-    def fumeiro(high, rng):
-        """Fumeiro: casa de pedra com a chaminé larga à alentejana, varais de enchidos ao ar no alpendre, lenha de
-        azinho e a pocilga dos porcos pretos."""
-        G = Geo(); rr = random.Random(8)
-        hx, hy = 2.0, 1.2
-        house(G, hx, hy, V_FUM, high, rng, granite=True)
-        # chaminé larga, caiada, com barra
-        cx, cy = hx - 1.9, hy - 2.75
-        block(G, cx, cy, 2.3, 1.3, -1.4, 5.7, CAL)
-        band(G, cx, cy, 2.36, 1.36, 0.0, 0.5, TRIM, (0.86, 0.3, 0.2))
-        band(G, cx, cy, 2.36, 1.36, 4.7, 5.0, TRIM, (0.86, 0.3, 0.2))
-        G.box((cx, cy, 5.78), (2.6, 1.6, 0.2), CAL, (0.97, 0.97, 0.95))
-        for x in (-0.95, 0.0, 0.95): G.box((cx + x, cy, 6.1), (0.3, 1.2, 0.5), CAL, (1, 1, 1), skip=('-z',))
-        G.box((cx, cy, 6.44), (2.6, 1.6, 0.2), CAL, (0.97, 0.97, 0.95)); gable_roof(G, cx, cy, 2.5, 1.4, 6.5, 0.5, high, random.Random(3), og=0.06, oe=0.1)
-        # alpendre com os varais
-        x0, x1, y0, y1 = hx - 8.4, hx - 3.3, hy - 1.9, hy + 2.9
-        lean_to(G, x0, x1, y0, y1, 2.9, 3.9, high, rng, '-y')
-        block(G, (x0 + x1) / 2, y1 - 0.1, x1 - x0, 0.36, -1.4, 3.5, GRANITE, WARM)
-        posts(G, [(x, y0 + 0.2) for x in (x0 + 0.3, (x0 + x1) / 2, x1 - 0.3)], 2.9, 0.13)
-        beam(G, (x0, y0 + 0.2, 2.87), (x1, y0 + 0.2, 2.87), 0.18, 0.18, WOOD, WOOD_D)
-        for r, y in enumerate((y0 + 0.75, y0 + 1.9, y0 + 3.05)):
-            tube(G, (x0 + 0.2, y, 2.45), (x1 - 0.2, y, 2.45), 0.05, 6, WOOD, WOOD_L)
-            for k in range(9 if high or r == 0 else 5):
-                n = 9 if high or r == 0 else 5
-                x = x0 + 0.5 + k * (x1 - x0 - 1.0) / (n - 1); col = tuple(c * rr.uniform(0.8, 1.25) for c in (SAUSAGE if k % 3 else (0.34, 0.1, 0.1)))
-                if k % 4 == 3:  # paio grosso
-                    ellipsoid(G, (x, y, 1.95), 0.17, 0.17, 0.45, ROUGH, col, 8, 4)
-                else:           # chouriço em ferradura
-                    p = [(x - 0.17, y, 2.42), (x - 0.21, y, 1.95), (x - 0.12, y, 1.62), (x + 0.12, y, 1.62), (x + 0.21, y, 1.95), (x + 0.17, y, 2.42)]
-                    for a, b in zip(p, p[1:]): tube(G, a, b, 0.09, 6, ROUGH, col)
-        # brasido por baixo, com lume
-        lathe(G, ((x0 + x1) / 2, y0 + 1.9, 0), [(0.75, -0.1), (0.75, 0.3), (0.55, 0.36), (0.5, 0.2), (0.0, 0.2)], 10, GRANITE, WARM)
-        for k in range(5): a = k * 1.25; tube(G, ((x0 + x1) / 2 + math.cos(a) * 0.4, y0 + 1.9 + math.sin(a) * 0.4, 0.24), ((x0 + x1) / 2 - math.cos(a) * 0.1, y0 + 1.9 - math.sin(a) * 0.1, 0.5), 0.08, 6, WOOD, (0.3, 0.2, 0.14))
-        ellipsoid(G, ((x0 + x1) / 2, y0 + 1.9, 0.3), 0.3, 0.3, 0.2, ROUGH, (1.0, 0.45, 0.1), 7, 3)
-        # lenha de azinho, mesa com enchidos cortados
-        logs(G, (hx + 3.95, hy + 0.6, 0), 4, 0.16, 3.6, high, axis='y', rows=4, seed=6)
-        table(G, (hx + 1.2, hy - 4.3, 0), 1.9, 0.9)
-        for k in range(4): tube(G, (hx + 0.6 + k * 0.38, hy - 4.6, 0.95), (hx + 0.7 + k * 0.38, hy - 4.0, 0.95), 0.1, 7, ROUGH, SAUSAGE if k % 2 else (0.36, 0.11, 0.1))
-        ellipsoid(G, (hx + 2.4, hy - 4.2, 0.0), 0.32, 0.32, 0.5, ROUGH, CLAY, 9, 4, bottom=0.0)
-        # pocilga
-        px, py = -4.0, -3.7
-        fence(G, [(px - 2.3, py - 1.4), (px + 2.3, py - 1.4), (px + 2.3, py + 1.2), (px - 2.3, py + 1.2)], 0.9, gap=None, rails=3)
-        lathe(G, (px, py - 0.1, 0), [(1.7, 0.0), (1.5, 0.05), (0.0, 0.06)], 14, ROUGH, (0.42, 0.27, 0.17), sy=0.6)
-        for x, y, r in ((px - 1.1, py + 0.1, 0.9), (px + 0.9, py - 0.3, -1.9)): merge(G, porco(high, rng), x, y, 0.02, r, 1.12)
-        block(G, px + 0.2, py + 0.95, 1.6, 0.4, 0.0, 0.4, WOOD, WOOD_L)
-        out = Geo(); merge(out, G, 0.6, 0.4)
-        return out
-
-    # ------------------------------------------------------------------ adega
-
-    V_ADE = dict(w=8.2, d=6.2, h=4.2, rh=1.9, chimney=None, shutter=casas.GREEN, door=(0.42, 0.1, 0.16), pots=0,
-                 ops=[(-1, -1.15, 0.0, 1.15, 2.9, 'door'), (-1, -3.2, 1.7, -2.3, 2.9, 'win'), (-1, 2.3, 1.7, 3.2, 2.9, 'win')])
-
-    def talha(G, c, h, high, seal=True):
-        x, y, z = c; r = h * 0.36
-        lathe(G, (x, y, z), [(0.0, 0.0), (r * 0.42, 0.0), (r * 0.8, h * 0.22), (r, h * 0.52), (r * 0.86, h * 0.78), (r * 0.42, h * 0.93), (r * 0.5, h), (0.0, h)], 14 if high else 10, ROUGH, TALHA)
-        lathe(G, (x, y, z), [(r * 1.015, h * 0.5), (r * 1.03, h * 0.54), (r * 0.99, h * 0.58)], 14 if high else 10, ROUGH, (0.6, 0.28, 0.15))
-        if seal: lathe(G, (x, y, z), [(r * 0.54, h), (r * 0.5, h * 1.05), (0.0, h * 1.07)], 10, CLOTH, (0.95, 0.9, 0.78))
-
-    def adega(high, rng):
-        """Adega: casa de portão largo, talhas de barro mais altas do que uma pessoa, latada carregada de uvas, lagareta
-        de pisar e pipas."""
-        G = Geo(); rr = random.Random(21)
-        hx, hy = -1.8, 1.7
-        house(G, hx, hy, V_ADE, high, rng)
-        quoins(G, hx - 4.1, hx + 4.1, hy - 3.1, hy + 3.1, 0.0, 3.8, 6)
-        yf = hy - 3.1
-        sub = Geo(); archivolt(sub, 0.0, 2.3, 1.75, 'round', 1, y0=-0.06, step=0.34, proud=0.04, col=WARM); merge(G, sub, hx, yf)
-        # talhas à porta e ao longo da casa
-        for x, y, h in ((hx - 2.75, yf - 0.95, 2.3), (hx - 1.65, yf - 1.25, 1.75), (hx + 2.0, yf - 1.05, 2.1), (hx + 3.15, yf - 0.9, 2.4)): talha(G, (x, y, 0), h, high)
-        # latada
-        x0, x1, y0, y1 = hx + 4.4, hx + 8.8, hy - 4.4, hy + 2.8
-        posts(G, [(x, y) for x in (x0 + 0.3, x1 - 0.3) for y in (y0 + 0.3, (y0 + y1) / 2, y1 - 0.3)], 2.75, 0.13)
-        for x in (x0 + 0.3, x1 - 0.3): beam(G, (x, y0, 2.78), (x, y1, 2.78), 0.17, 0.17, WOOD, WOOD_D)
-        for k in range(7): y = y0 + 0.4 + k * (y1 - y0 - 0.8) / 6; beam(G, (x0, y, 2.95), (x1, y, 2.95), 0.11, 0.11, WOOD, WOOD_L)
-        for x, y in ((x0 + 0.3, y0 + 0.3), (x1 - 0.3, y1 - 0.3), (x1 - 0.3, y0 + 0.3)): tube(G, (x + 0.16, y, 0), (x - 0.1, y + 0.1, 2.9), 0.1, 6, WOOD, (0.4, 0.28, 0.18), r1=0.07)
-        for k in range(30 if high else 14):
-            ellipsoid(G, (rr.uniform(x0 + 0.2, x1 - 0.2), rr.uniform(y0 + 0.2, y1 - 0.2), 3.1 + rr.uniform(-0.05, 0.12)), rr.uniform(0.5, 0.85), rr.uniform(0.5, 0.85), rr.uniform(0.17, 0.3), ROUGH, tuple(c * rr.uniform(0.8, 1.35) for c in VINE), 8 if high else 6, 3)
-        for k in range(16):
-            x, y, c = rr.uniform(x0 + 0.5, x1 - 0.5), rr.uniform(y0 + 0.3, y1 - 0.5), (0.45, 0.14, 0.45) if k % 3 else (0.72, 0.82, 0.3)
-            if high:
-                for j in range(8): ellipsoid(G, (x + rr.uniform(-0.1, 0.1), y + rr.uniform(-0.1, 0.1), 2.72 - j * 0.065), 0.11, 0.11, 0.11, ROUGH, c, 6, 3)
-            else: ellipsoid(G, (x, y, 2.5), 0.17, 0.17, 0.32, ROUGH, c, 6, 3)
-        # lagareta de pisar, cheia de uvas, e pipas por baixo da latada
-        lx, ly = (x0 + x1) / 2, y0 + 1.7
-        lathe(G, (lx, ly, 0), [(1.3, -0.1), (1.42, 0.85), (1.26, 0.87), (1.2, 0.6), (0.0, 0.6)], 14, WOOD, (0.62, 0.42, 0.25))
-        for z in (0.2, 0.65): lathe(G, (lx, ly, 0), [(1.345 + z * 0.14, z - 0.05), (1.37 + z * 0.14, z), (1.355 + z * 0.14, z + 0.05)], 14, METAL, IRON)
-        ellipsoid(G, (lx, ly, 0.56), 1.2, 1.2, 0.22, ROUGH, (0.4, 0.1, 0.32), 12, 3, bottom=0.0)
-        if high:
-            for k in range(46): a, r = rr.uniform(0, 6.28), 1.1 * math.sqrt(rr.random()); ellipsoid(G, (lx + math.cos(a) * r, ly + math.sin(a) * r, 0.76 - r * 0.06), 0.1, 0.1, 0.09, ROUGH, tuple(c * rr.uniform(0.7, 1.5) for c in (0.42, 0.12, 0.38)), 6, 3)
-        for x, y in ((x0 + 1.0, hy + 1.6), (x0 + 1.9, hy + 1.8), (x0 + 2.8, hy + 1.6)): barrel(G, (x, y, 0), 0.42, 1.0, (0.62, 0.38, 0.22))
-        for x in (x0 + 1.4, x0 + 2.4): barrel(G, (x, hy + 1.7, 1.0), 0.38, 0.9, (0.6, 0.36, 0.2))
-        # cestos de uvas à porta
-        for x, y, c in ((hx - 0.2, yf - 2.6, (0.42, 0.12, 0.38)), (hx + 0.8, yf - 2.9, (0.7, 0.8, 0.3))):
-            lathe(G, (x, y, 0), [(0.0, 0.0), (0.33, 0.0), (0.45, 0.45), (0.4, 0.45), (0.0, 0.3)], 11, ROUGH, (0.74, 0.55, 0.3)); ellipsoid(G, (x, y, 0.4), 0.38, 0.38, 0.22, ROUGH, c, 9, 3, bottom=0.0)
-        out = Geo(); merge(out, G, -0.6, 0.6)
         return out
 
     # ------------------------------------------------------------------ a vila bonita
@@ -336,8 +233,7 @@ def install(edif):
     deco = dict(wobble=0.0, lean=0.0, bevel=0.03)
     return [
         ('queijaria', queijaria, 1024, dict(smoke=chimney_top(V_QUEI, -2.6, 1.4))),
-        ('fumeiro', fumeiro, 1024, dict(smoke=(0.7, -1.15, 7.2))),
-        ('adega', adega, 1024, {}),
+        None, None,  # houve aqui um fumeiro e uma adega: os números dos outros ficam como estavam
         ('fonte', fonte, 1024, deco),
         ('pelourinho', pelourinho, 512, dict(deco, ao_samples=24)),
         ('cruzeiro', cruzeiro, 512, dict(deco, ao_samples=24)),

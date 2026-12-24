@@ -8,7 +8,7 @@ import { cellOf, CELL } from '../sim/grid';
 import { place, t, tk } from '../i18n';
 import { heads } from '../sim/bands';
 import { goods } from './alarm';
-import { bandName } from './captains';
+import { bandName } from './stands';
 import { SIDE_COLOR } from './frontier';
 import { UI } from './icons';
 import { GREENS, Relief } from './relief';
@@ -31,7 +31,7 @@ export interface MiniWorld {
 interface Mark extends Vec2 { name: string }
 
 const KIND: Partial<Record<BuildingType, string>> = {
-  camara: '#ffc145', casa: '#e8623c', igreja: '#ffffff', misericordia: '#ffffff', quinta: '#f2d23c', moinho: '#f2d23c', padaria: '#f2d23c', queijaria: '#f2d23c', fumeiro: '#f2d23c', adega: '#f2d23c', fonte: '#ffffff', pelourinho: '#ffffff', cruzeiro: '#ffffff', jardim: '#8fc23a', mercado: '#b56be0', lagar: '#8fc23a', corticeiro: '#b0733c',
+  camara: '#ffc145', casa: '#e8623c', igreja: '#ffffff', misericordia: '#ffffff', quinta: '#f2d23c', moinho: '#f2d23c', padaria: '#f2d23c', queijaria: '#f2d23c', fonte: '#ffffff', pelourinho: '#ffffff', cruzeiro: '#ffffff', jardim: '#8fc23a', mercado: '#b56be0', lagar: '#8fc23a', corticeiro: '#b0733c',
   quartel: '#3f7fe8', tiro: '#3f7fe8', cavalos: '#3f7fe8', torre: '#3f7fe8', armeiro: '#3f7fe8', polvorista: '#3f7fe8', fundicao: '#3f7fe8', baluarte: '#3f7fe8', castelo: '#ffc145'
 };
 const OURS = '#2f7de1', THEIRS = '#e5282a', FPS = 9;
@@ -225,9 +225,8 @@ export class Minimap {
       this.dot(b, b.ours ? OURS : THEIRS, 3.4);
       this.marks.push({ ...this.at(b), name: t(b.ours ? 'miniOurs' : 'miniTheirs', { n: b.men }) });
     }
-    if (s.orders?.mode === 'hold') { const q = this.edge(s.orders); g.fillStyle = OURS; g.strokeStyle = '#fff'; g.lineWidth = u; g.beginPath(); g.moveTo(q.x, q.y); g.lineTo(q.x, q.y - 10 * u); g.lineTo(q.x + 7 * u, q.y - 7 * u); g.lineTo(q.x, q.y - 4.5 * u); g.stroke(); g.fill(); }
     if (s.army && s.soldiers) { this.dot(s.army, OURS, 4.2); this.marks.push({ ...this.at(s.army), name: t('miniOurs', { n: s.soldiers }) }); }
-    for (const b of G.bands.away) { this.dot(b, OURS, 3.6); this.marks.push({ ...this.at(b), name: `${bandName(b, G.era)}: ${heads(b.men)}` }); if (b.orders?.mode === 'hold') this.dashed([b, b.orders], OURS); }
+    for (const b of G.bands.list) { this.dot(b, OURS, 3.6); this.marks.push({ ...this.at(b), name: `${bandName(b, G.era)}: ${heads(b.men)}` }); if (b.orders?.mode === 'hold') this.dashed([b, b.orders], OURS); }
     for (const r of s.raids) {
       if (r.path?.length && !r.fight) this.dashed([r, ...r.path], r.booty ? '#ffc145' : THEIRS);
       const R = r.siege?.relief;

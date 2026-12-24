@@ -35,10 +35,11 @@ export function playthrough(g: Game, path: PathId, limit: number): { log: string
     return !!p && typeof g.build(p) !== 'string';
   };
   let last = -1;
-  while (!g.s.won && g.s.time < limit) {
+  while (!g.s.won && !g.s.fallen && g.s.time < limit) {
     run(5);
     // Quem bate à porta tem resposta: a primeira escolha que se possa pagar.
     const ask = g.happenings.now;
+    // Um privilégio sempre que o prestígio o traz: o do caminho que se segue.
     const due = g.charters.due;
     if (due !== undefined) g.charters.choose(g.charters.options(due).find(c => c.path === path)!.id);
     if (ask) g.happenings.choose(ask.choices.findIndex(c => !g.happenings.error(c)));
@@ -47,7 +48,7 @@ export function playthrough(g: Game, path: PathId, limit: number): { log: string
     const goal = g.goals[g.s.goal];
     if (!goal) break;
     const tasks = [...goal.tasks, ...(goal.paths?.find(p => p.id === path)?.tasks ?? [])], open = (k: string) => tasks.some(t => t.kind === k && taskProgress(t, g) < t.n);
-    const drill = open('soldiers') || open('corps');
+    const drill = open('soldiers');
     const wants = (res: Resource) => tasks.some(t => t.kind === 'stock' && t.res === res && taskProgress(t, g) < t.n);
     if (open('trips') || open('helped') || (goal.paths && path !== 'guerra')) T.send(T.s.trips.some(q => q.deal === 'cortica') ? 'pao' : 'cortica');
     if (path === 'diplomacia' || open('helped')) T.help();
@@ -55,12 +56,8 @@ export function playthrough(g: Game, path: PathId, limit: number): { log: string
     if (path !== 'guerra' && !drill) for (const b of g.s.buildings) if (BUILDINGS[b.type].trains) b.paused = g.s.soldiers >= 8;
     if (path !== 'guerra' && goal.paths && g.s.stock.moeda > 120) T.makeTruce();
     if (open('era')) g.advance();
-    // As novidades: merenda para as oficinas, uma benfeitoria sempre que o prestígio a traz, e um capitão.
-    if (open('fed')) for (const b of g.s.buildings.filter(q => q.working && g.meals.serves(q)).slice(0, 3)) g.meals.set(b.id, 'pao');
-    if (g.pride.due) g.pride.choose(g.pride.options[0].id);
-    if (open('captains')) g.bands.hire(g.bands.free[0].id);
     // Sem moeda não há soldados: quem fica sem ela tira cortiça e põe um mercado a vendê-la.
-    if (drill && g.s.stock.moeda < (open('corps') ? 5 : 2)) for (const type of ['corticeiro', 'mercado'] as const) if (!g.count(type, false)) put(type);
+    if (drill && g.s.stock.moeda < 2) for (const type of ['corticeiro', 'mercado'] as const) if (!g.count(type, false)) put(type);
     // Uma vila de Castela: primeiro a atalaia de fora desse caminho, depois a tropa com os canhões.
     if (open('villages')) {
       const far = posts.filter(p => p.far).sort((a, b) => Number(C.post(b.id).side === 'nossa') - Number(C.post(a.id).side === 'nossa') || C.post(a.id).men - C.post(b.id).men)[0], v = C.sites.villages.find(q => q.lane === far.lane)!.id;
@@ -80,7 +77,7 @@ export function playthrough(g: Game, path: PathId, limit: number): { log: string
     // Faz o que os avisos mandam: toca o sino se vai perder, corre atrás do saque se o pode apanhar, e arranja o que ardeu.
     for (const a of advise(g)) for (const f of [a.fix]) {
       if (f?.kind === 'bell' && a.id === 'bell') g.havoc.ring(true);
-      if (f?.kind === 'chase' && a.why === 'chase') g.war.order('attack');
+      if (f?.kind === 'chase' && a.why === 'chase') g.bands.charge();
       if (f?.kind === 'mend') g.havoc.mendAll();
     }
     if (g.s.buildings.some(b => b.built < 1)) continue;
@@ -91,7 +88,7 @@ export function playthrough(g: Game, path: PathId, limit: number): { log: string
       else if (lack === 'pedra' && g.count('pedreira') < 3 && g.idle > 0) put('pedreira');
       else if (lack === 'madeira' && g.count('lenhador') < 2 && g.idle > 0) put('lenhador');
       else if (lack === 'moeda' && !g.count('mercado')) put(g.count('corticeiro') ? 'mercado' : 'corticeiro');
-    } else if (open('boons') && !g.pride.due) { const type = (['fonte', 'pelourinho', 'cruzeiro', 'jardim'] as const).find(q => g.pride.next(q) > 1 && g.affordable(BUILDINGS[q].cost)); if (type) put(type); else if (!g.count('mercado')) put(g.count('corticeiro') ? 'mercado' : 'corticeiro');
+    } else if (open('charter')) { const type = (['fonte', 'pelourinho', 'cruzeiro', 'jardim'] as const).find(q => g.pride.next(q) > 1 && g.affordable(BUILDINGS[q].cost)); if (type) put(type); else if (!g.count('mercado')) put(g.count('corticeiro') ? 'mercado' : 'corticeiro');
     } else if ((open('guns') || open('villages')) && !g.count('fundicao', false)) { if (!put('fundicao') && g.s.stock.madeira < 6 && g.count('lenhador') < 3) put('lenhador'); } else if (open('walled')) {
       if (g.walls.at.size) continue;
       const l = g.s.buildings.filter(b => b.lot).map(b => b.lot!), I = l.map(q => q[0]), J = l.map(q => q[1]);

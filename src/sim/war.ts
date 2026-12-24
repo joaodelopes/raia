@@ -5,7 +5,7 @@ import { SEASONS } from './seasons';
 import { HAVOC, amount, coming } from './havoc';
 import { PRESS } from './grit';
 import { levyMix, type Mix } from './corps';
-import { heads, inFight, type BandOrders, type Part } from './bands';
+import { heads, inFight, type Band, type BandOrders, type Part } from './bands';
 import { CELL, HUB, cellOf, findPath, keyOf, type Cell } from './grid';
 import type { Rng } from '../noise';
 
@@ -46,11 +46,9 @@ export interface Raid {
 /** Tropa na rua: sai do quartel quando vem uma incursão e volta no fim. */
 export interface Army { x: number; z: number; path: Vec2[]; to: string; /** Vantagem do terreno contra a incursão que avistaram. */ edge?: { raid: number; v: number } }
 
-/** Ordem do jogador à tropa: esperar num sítio, ou ir ao encontro de quem aí vem. Sem ordens, guarda a vila. */
-export type Orders = ({ mode: 'hold' } & Vec2) | { mode: 'attack' };
 /** O que se ganha (ou perde) em esperar por eles num sítio. */
 export interface Survey { force: number; foe: number; odds: number; /** Vantagem da altura, de -1 a 1. */ height: number; towers: number; /** Passam por aqui? */ onWay: boolean; seconds: number }
-export type OrderError = 'men' | 'siege' | 'none' | 'place' | 'fight' | 'out' | 'rest';
+export type OrderError = 'men' | 'siege' | 'none' | 'place' | 'fight' | 'out';
 
 /** Segundos que dura uma luta com `n` homens: tempo para o jogador dar por ela e lá chegar com a câmara. */
 export const battleTime = (n: number) => Math.min(40, 16 + n * 0.8);
@@ -127,8 +125,6 @@ export class War {
 
   // ---------- Ordens à tropa ----------
 
-  /** A luta em campo aberto em que a guarnição está metida. */
-  get skirmish(): Raid | undefined { return this.game.s.raids.find(r => r.fight?.field && inFight(r, 0)); }
   /** A luta em que está esta tropa (0 = a guarnição). */
   fighting(id: number): Raid | undefined { return this.game.s.raids.find(r => !r.fight?.relief && inFight(r, id)); }
   /** Por onde vêm: a incursão mais adiantada ou, se ainda não houver, a próxima (`true`: já vêm a caminho). */
@@ -154,10 +150,10 @@ export class War {
   fieldForce(at: Vec2, edge: number, still: boolean, rival = false, foe?: Mix, id = 0, men?: Mix) { return this.punch(id, edge, still, foe, men) + this.around(at, rival); }
   /** O que conta em campo aberto sem ser a tropa: as torres ali perto e os aliados. */
   private around(at: Vec2, rival: boolean) { return this.cover2(at) + (rival ? 0 : this.game.trade.allies); }
-  /** O que estes homens valem ali: a guarnição, uma companhia com o jeito do seu capitão, ou só estes (`men`). */
+  /** O que estes homens valem ali: a guarnição, uma companhia, ou só estes (`men`). */
   private punch(id: number, edge: number, still: boolean, foe?: Mix, men?: Mix) {
-    const g = this.game, b = id ? g.bands.of(id) : undefined, who = b && g.bands.leader(b), k = 1 + edge + (still ? FIELD.still + (who?.firm ?? 0) : who?.dash ?? 0);
-    return Math.round((men ? g.bands.might(men, foe) : b ? g.bands.might(g.bands.pick(b), foe) : g.might(foe, 'field')) * k);
+    const g = this.game, b = id ? g.bands.of(id) : undefined;
+    return Math.round((men ? g.bands.might(men, foe) : b ? g.bands.might(b.men, foe) : g.might(foe, 'field')) * (1 + edge + (still ? FIELD.still : 0)));
   }
   /** Hipótese de esta força vencer aquela (a sorte vale até um quarto, para cima ou para baixo). */
   chance(force: number, foe: number) { return force <= 0 ? 0 : Math.max(0, Math.min(1, (1.25 - foe / force) / 0.5)); }
@@ -174,7 +170,7 @@ export class War {
     return { force, foe, odds: this.chance(force, foe), height: edge > 0 ? edge / FIELD.high : -edge / FIELD.low, towers: this.cover2(at), onWay: !!first, seconds: Math.hypot(at.x - from.x, at.z - from.z) / this.speed(id) };
   }
   /** Onde está esta tropa (em casa, à porta do quartel). */
-  where(id: number): Vec2 { const b = id ? this.game.bands.of(id) : undefined; return (id ? b?.out ? b : undefined : this.game.s.army) ?? this.gate; }
+  where(id: number): Vec2 { return (id ? this.game.bands.of(id) : this.game.s.army) ?? this.gate; }
   /** A porta por onde a tropa sai. */
   get gate(): Vec2 { return this.game.grid.center(...this.barracks); }
   private speed(id: number) { const b = id ? this.game.bands.of(id) : undefined; return b ? this.game.bands.speed(b) : BALANCE.soldierSpeed; }
@@ -186,51 +182,33 @@ export class War {
     // Um acampamento de cerco só se ataca por fora se não houver mais ninguém a quem ir; a guarnição faz para isso uma surtida.
     return near(l.filter(r => !r.siege?.on)) ?? (id ? near(l) : undefined);
   }
-  /** Hipótese de vencer indo já ao encontro deles. */
+  /** Hipótese de vencer indo já ao encontro deles, com quem está em casa. */
   get advance(): Survey | null { return this.assess(0); }
-  assess(id: number, raid?: number): Survey | null {
+  assess(id: number, raid?: number, men?: Mix): Survey | null {
     const s = this.game.s, at = id ? this.where(id) : s.army ?? this.game.hall, r = this.quarry(at, id, raid);
     if (!r) return null;
-    const edge = this.rise(at, r), force = this.fieldForce(r, edge, false, !!r.from, r.mix, id) + (r.fight ? r.fight.defence - this.around(r, !!r.from) : 0), foe = this.force(r);
+    const edge = this.rise(at, r), force = this.fieldForce(r, edge, false, !!r.from, r.mix, id, men) + (r.fight ? r.fight.defence - this.around(r, !!r.from) : 0), foe = this.force(r);
     return { force, foe, odds: this.chance(force, foe), height: edge / FIELD.high, towers: this.cover2(r), onWay: true, seconds: Math.hypot(at.x - r.x, at.z - r.z) / (r.fight ? this.speed(id) : r.booty ? Math.max(1, this.speed(id) - this.pace(r)) : this.speed(id) + BALANCE.raiderSpeed) };
   }
 
-  orderError(mode: 'hold' | 'attack', at?: Vec2): OrderError | null {
-    const { s } = this.game;
-    if (s.soldiers < 1) return 'men';
-    if (this.fighting(0)) return 'fight';
-    if (this.besieged) return mode === 'attack' ? (this.sortieError() ? 'out' : null) : 'siege';
-    if (mode === 'attack') return s.raids.some(r => !r.fight?.relief) ? null : 'none';
-    return at && this.barred(at) ? 'place' : null;
-  }
   /** Não há onde a tropa se pôr aqui? */
   barred(at: Vec2): boolean {
     const { ground, streets, grid } = this.game;
     return !ground.inBounds(at.x, at.z) || this.game.ownerAt(at.x, at.z) !== null || (!streets.has(keyOf(...grid.cellAt(at.x, at.z))) && !!ground.blocked?.(at.x, at.z, 3)) || !!ground.castle?.(at.x, at.z);
   }
-  /** Manda a tropa para o campo. Com a vila cercada, avançar é fazer uma surtida. */
-  order(mode: 'hold' | 'attack', at?: Vec2): OrderError | null {
-    const e = this.orderError(mode, at), s = this.game.s;
-    if (e) return e;
-    if (this.besieged) { this.sortie(); return null; }
-    s.orders = mode === 'hold' ? { mode, x: at!.x, z: at!.z } : { mode };
-    return null;
-  }
-  /** Pode recuar: está fora da vila por ordem do jogador, ou a lutar numa surtida. */
-  get canRetreat() { const c = this.camp; return !!this.game.s.orders || !!this.skirmish || (!!c?.siege!.sortie && !c.fight?.relief); }
-  /** De volta à vila. A meio de uma luta perde-se mais um homem, mas os outros salvam-se; eles ficam com menos os que já caíram. */
+  /** A tropa anda lá fora numa surtida, e ainda se pode chamar para dentro. */
+  get sallying() { const c = this.camp; return !!c?.siege!.sortie && !c.fight?.relief; }
+  /** De volta à vila. A meio da luta perde-se mais um homem, mas os outros salvam-se; eles ficam com menos os que já caíram. */
   retreat() {
-    const s = this.game.s, r = this.skirmish ?? (this.camp?.siege!.sortie ? this.camp : undefined);
-    if (!this.canRetreat) return;
-    s.orders = undefined;
-    if (s.army) s.army.to = '';
+    const s = this.game.s, r = this.sallying ? this.camp! : undefined;
     if (!r) return;
-    if (r.siege) r.siege.sortie = false;
+    if (s.army) s.army.to = '';
+    r.siege!.sortie = false;
     const f = r.fight;
-    if (!f) return;
-    const lost = Math.min(s.soldiers, f.fallen + 1) - f.fallen;
-    this.game.lose(Math.max(0, lost), r.mix);
-    this.leave(r, 0, Math.max(0, lost));
+    if (!f || !inFight(r, 0)) return;
+    const lost = Math.max(0, Math.min(s.soldiers, f.fallen + 1) - f.fallen);
+    this.game.lose(lost, r.mix);
+    this.leave(r, 0, lost);
   }
   /** Uma companhia larga a luta em que está. */
   quit(id: number) { const r = this.fighting(id), b = this.game.bands.of(id); if (r && b) { this.game.bands.fall(b, r.mix); this.leave(r, id, 1); } }
@@ -264,10 +242,10 @@ export class War {
   engaged(parts: Part[] | undefined) { const { s, bands } = this.game; return (parts ?? [{ id: 0, force: 0 }]).reduce((n, p) => { const b = p.id ? bands.of(p.id) : undefined; return n + (b ? heads(b.men) : p.id ? 0 : s.soldiers); }, 0); }
   /** Cai um dos nossos: da tropa que lá tiver mais gente. */
   private casualty(r: Raid) {
-    const { s, bands } = this.game, l = (r.fight!.parts ?? [{ id: 0, force: 0 }]).map(p => ({ b: p.id ? bands.of(p.id) : undefined, id: p.id })).filter(q => !q.id || q.b?.out);
+    const { s, bands } = this.game, l = (r.fight!.parts ?? [{ id: 0, force: 0 }]).map(p => ({ b: p.id ? bands.of(p.id) : undefined, id: p.id })).filter(q => !q.id || q.b);
     const n = (q: typeof l[0]) => (q.b ? heads(q.b.men) : s.soldiers), who = l.length ? l.reduce((a, b) => (n(b) > n(a) ? b : a)) : undefined;
     if (!who || n(who) < 1) return;
-    if (who.b) { bands.fall(who.b, r.mix); if (!who.b.out || !bands.of(who.id)) r.fight!.parts = r.fight!.parts!.filter(p => p.id !== who.id); } else this.game.lose(1, r.mix);
+    if (who.b) { bands.fall(who.b, r.mix); if (!bands.of(who.id)) r.fight!.parts = r.fight!.parts!.filter(p => p.id !== who.id); } else this.game.lose(1, r.mix);
   }
   /** Baixas deles numa luta que não ganhámos. */
   private thin(r: Raid, n: number) {
@@ -275,16 +253,11 @@ export class War {
     r.strength = Math.max(1, was - n);
     if (r.men) r.men = Math.max(1, Math.round((r.men * r.strength) / was));
   }
-  /** A tropa está longe demais para acudir a esta luta. */
-  absent(r: Raid) { const s = this.game.s; return !!s.orders && !!s.army && Math.hypot(s.army.x - r.x, s.army.z - r.z) > FIELD.present; }
-
-  /** A guarnição segue as ordens que tem. */
-  private command(o: Orders, dt: number) { this.drive((this.game.s.army ??= { ...this.gate, path: [], to: '' }), o, dt, 0); }
-  /** Uma tropa segue ordens: vai para o sítio (ou atrás deles) e luta com quem lhe chegar perto. `id`: a companhia, ou 0 para a guarnição. */
-  drive(a: Army, o: BandOrders, dt: number, id: number) {
-    const g = this.game, s = g.s;
+  /** Uma companhia segue as ordens que tem: vai para o sítio (ou atrás deles) e luta com quem lhe chegar perto. */
+  drive(a: Band, o: BandOrders, dt: number) {
+    const g = this.game, { id } = a;
     if (this.fighting(id)) return;
-    const near = this.quarry(a, id, o.raid), open = near && { r: near, d: Math.hypot(near.x - a.x, near.z - a.z) };
+    const near = this.quarry(a, id, o.mode === 'attack' ? o.raid : undefined), open = near && { r: near, d: Math.hypot(near.x - a.x, near.z - a.z) };
     const post = o.mode === 'hold' ? `sitio.${o.x.toFixed(0)}.${o.z.toFixed(0)}` : '', foe = open?.r;
     // À vista deles: conta a altura a que cada um está agora.
     if (open && open.d < FIELD.reach && a.edge?.raid !== foe!.id) a.edge = { raid: foe!.id, v: this.rise(o.mode === 'hold' ? o : a, foe!) };
@@ -305,13 +278,8 @@ export class War {
     else if (a.to !== post) { a.to = post; a.path = [...this.march(a, g.grid.cellAt(o.x, o.z), false), { x: o.x, z: o.z }]; }
     walk(a, a.path, this.speed(id) * dt);
   }
-  /** Fica sem ordens: a guarnição volta a guardar a vila, uma companhia volta para casa. */
-  private free(id: number) {
-    const s = this.game.s, a = id ? this.game.bands.of(id) : s;
-    if (a) a.orders = undefined;
-    const who = id ? this.game.bands.of(id) : s.army;
-    if (who) who.to = '';
-  }
+  /** Fica sem ordens: volta para casa. */
+  private free(id: number) { const b = this.game.bands.of(id); if (b) { b.orders = undefined; b.to = ''; } }
   /** Começa uma luta: a força de cada um dos nossos, mais a que não é de ninguém, e a sorte. */
   private begin(r: Raid, parts: Part[], base: number, more: Partial<Fight> = {}) {
     const defence = base + parts.reduce((n, p) => n + p.force, 0), luck = 0.75 + this.rng.next() * 0.5, win = defence * luck >= this.force(r);
@@ -481,8 +449,6 @@ export class War {
       if (walk(r, r.path!, BALANCE.raiderSpeed * dt)) return;
       if (r.siege) {
         r.siege.on = true;
-        // Quem estava à espera no campo recolhe às muralhas antes que fechem o cerco.
-        if (this.game.s.orders) { this.retreat(); this.game.events.push({ kind: 'fellBack' }); }
         this.game.events.push({ kind: 'siege', strength: r.strength });
       } else this.engage(r);
       return;
@@ -622,9 +588,9 @@ export class War {
 
   /** Começa a luta: a defesa (soldados, torres, castelo, muralha) contra a força da incursão. */
   engage(r: Raid) {
-    const t = this.at(r.targetId) ?? this.game.hall, away = this.absent(r), force = away ? 0 : Math.round(this.game.might(r.mix, r.gate ? 'wall' : undefined));
+    const t = this.at(r.targetId) ?? this.game.hall, force = Math.round(this.game.might(r.mix, r.gate ? 'wall' : undefined));
     const base = this.game.hold(r.mix, !!r.gate, false) + (r.from ? 0 : this.game.trade.allies) + (r.gate ? this.game.rampart : 0) + (t.type === 'camara' ? BUILDINGS.camara.defence! : 0);
-    this.begin(r, away ? [] : [{ id: 0, force }], base);
+    this.begin(r, [{ id: 0, force }], base);
   }
 
   private settle(r: Raid) {
@@ -665,8 +631,6 @@ export class War {
   }
 
   private stepArmy(dt: number) {
-    if (this.game.s.orders && this.game.s.soldiers < 1) this.game.s.orders = undefined;
-    if (this.game.s.orders) { this.command(this.game.s.orders, dt); return; }
     const s = this.game.s, l = this.foes, foe = l.length ? l.reduce((a, b) => (this.eta(b) < this.eta(a) ? b : a)) : null;
     if (foe && s.soldiers > 0) {
       if (!s.army) { const c = this.game.grid.center(...this.barracks); s.army = { ...c, path: [], to: '' }; }

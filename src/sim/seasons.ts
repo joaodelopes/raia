@@ -14,10 +14,10 @@ export interface SeasonRules {
   threat: number;
 }
 export const SEASONS: SeasonRules[] = [
-  { id: 'primavera', work: { quinta: 1, corticeiro: 0.8, lagar: 0.6, queijaria: 1.7, fumeiro: 0.8, adega: 0.7 }, growth: 0.75, bread: 1, threat: 1.1 },
-  { id: 'verao', work: { quinta: 1.6, corticeiro: 1.8, lagar: 0.6, queijaria: 0.9, fumeiro: 0.5, adega: 0.8 }, growth: 1, bread: 0.9, threat: 1.2 },
-  { id: 'outono', work: { quinta: 0.9, corticeiro: 0.8, lagar: 1.4, queijaria: 0.7, fumeiro: 1, adega: 1.8 }, growth: 1, bread: 1, threat: 1 },
-  { id: 'inverno', work: { quinta: 0.5, corticeiro: 0.6, lagar: 1.4, queijaria: 0.7, fumeiro: 1.7, adega: 0.7 }, growth: 1.25, bread: 1.2, threat: 0.7 }
+  { id: 'primavera', work: { quinta: 1, corticeiro: 0.8, lagar: 0.6, queijaria: 1.4 }, growth: 0.75, bread: 1, threat: 1.1 },
+  { id: 'verao', work: { quinta: 1.6, corticeiro: 1.8, lagar: 0.6 }, growth: 1, bread: 0.9, threat: 1.2 },
+  { id: 'outono', work: { quinta: 0.9, corticeiro: 0.8, lagar: 1.4 }, growth: 1, bread: 1, threat: 1 },
+  { id: 'inverno', work: { quinta: 0.5, corticeiro: 0.6, lagar: 1.4 }, growth: 1.25, bread: 1.2, threat: 0.7 }
 ];
 /** Segundos de jogo de cada estação, e os últimos em que a paisagem já vai mudando para a seguinte. */
 export const YEAR = { season: 180, turn: 24 };

@@ -43,15 +43,15 @@ const dict = {
     wallShut: 'Fechada: {n} edifícios protegidos', wallDone: 'O traçado antigo já está completo', ev_walled: 'Muralha fechada! Edifícios lá dentro: {n}', walled: 'Edifícios dentro das muralhas',
     st_building: 'Em obra', st_working: 'A trabalhar', st_waiting: 'À espera de matéria-prima', st_noWorker: 'Sem colono livre', st_idle: 'Pronto', st_paused: 'Trabalho parado', st_full: 'Cheio: já não cabem mais',
     ev_raid: 'Incursão castelhana a caminho! Força: {n}', ev_repelled: 'Incursão repelida! Soldados perdidos: {n}.',
-    ev_lost: 'Os castelhanos entraram e deitaram fogo a: {b}. Eram {n}, a tua defesa era {d}', ev_lostHall: 'Os castelhanos saquearam a Casa da Câmara! Eram {n}, a tua defesa era {d}', ev_breach: 'Arrombaram uma porta da muralha! Eram {n}, a tua defesa era {d}. A reparação já está marcada', ev_fight: 'Começou a luta!', ev_moved: 'Um colono mudou-se: {a} → {b}', ev_goal: 'Objetivo cumprido: {g}', ev_built: 'Concluído: {b}',
-    ev_hunger: 'O povo passa fome: falta pão!', ev_recruit: 'Novo soldado ({n} no total)',
-    tapToPlace: 'Toca no mapa para escolher o sítio', clickToPlace: 'Clica para construir, arrasta para mover o mapa. R roda', clickToPlaceFixed: 'Clica para construir, arrasta para mover o mapa', noSpot: 'Não há espaço livre por aqui', tapAgain: 'Toca outra vez, ou em Construir', missing: 'Falta', newGameConfirm: 'O jogo atual perde-se. Tens a certeza?', sure: 'Tens a certeza?',
-    
+    ev_lost: 'Os castelhanos entraram e deitaram fogo a: {b}. Eram {n}, a tua defesa era {d}', ev_lostHall: 'Os castelhanos saquearam a Casa da Câmara! Eram {n}, a tua defesa era {d}', ev_breach: 'Arrombaram uma porta da muralha! Eram {n}, a tua defesa era {d}. A reparação já está marcada', ev_moved: 'Um colono mudou-se: {a} → {b}', ev_goal: 'Objetivo cumprido: {g}', ev_built: 'Concluído: {b}',
+    ev_hunger: 'O povo passa fome: falta pão!', 
+    tapToPlace: 'Toca no mapa para escolher o sítio', clickToPlace: 'Clica para construir, arrasta para mover o mapa. R roda', clickToPlaceFixed: 'Clica para construir, arrasta para mover o mapa', noSpot: 'Não há espaço livre por aqui', tapAgain: 'Confirma, ou arrasta-o para outro sítio', missing: 'Falta', newGameConfirm: 'O jogo atual perde-se. Tens a certeza?', sure: 'Tens a certeza?',
+
     stop: 'Parar', resume: 'Retomar', every: 'a cada {n} s', settings: 'Definições', menu: 'Menu', titleBack: 'Menu inicial', titleNote: 'Jogar sozinho, campanha ou sala de rivais. A partida fica guardada.', roomExitNote: 'Volta ao menu inicial. Enquanto a partida durar, podes regressar.', language: 'Língua', controls: 'Controlos',
     zoomIn: 'Aproximar', zoomOut: 'Afastar', home: 'Ir para a Casa da Câmara', showMe: 'Mostrar no menu', seeMap: 'Ver no mapa',
     landNone: 'Vila {l}', tab_vila: 'Vila', tab_comida: 'Comida', tab_comercio: 'Comércio', 
     caravans: 'Récuas', send: 'Mandar', tripCancel: 'Desistir', repeat: 'Repetir sempre', going: 'A caminho', coming: 'De volta', tripLoad: 'A carregar {n} de {of}', tripTime: 'Ida e volta: {m} min', needMarket: 'Precisa de um mercado', 
-    
+
     friendship: 'Amizade', gift: 'Presente', asks: 'Castelo de Vide pede', help: 'Ajudar', helped: 'Pedidos atendidos', trips: 'Récuas de volta',
     lv_0: 'Conhecidos', lv_1: 'Bons vizinhos', lv_2: 'Aliados', lv_3: 'Irmãos', perk_1: 'as récuas trazem mais um quarto', perk_2: 'mandam 6 homens em cada incursão', perk_3: 'chega gente mais depressa',
     truce: 'Tréguas com Castela', negotiate: 'Negociar', truceWhat: '{m} min sem novas incursões', truceLeft: 'Em paz mais {t}', truceRaid: 'Tarde demais: já vêm aí', truceNow: 'Tréguas',
@@ -62,12 +62,12 @@ const dict = {
     g_materiais: 'Madeira e pedra', gh_materiais: 'Tudo se constrói com madeira e pedra. Põe um lenhador e uma pedreira a trabalhar.',
     g_casas: 'Casas para o povo', gh_casas: 'Os colonos só chegam se houver casa e pão. Cada casa aloja 4.',
     g_pao: 'Pão na mesa', gh_pao: 'A quinta dá trigo e a padaria faz com ele o pão. Sem pão, a gente vai-se embora.',
-    g_comercio: 'Feira e moeda', gh_comercio: 'O corticeiro tira cortiça e o mercado vende-a. A moeda paga os soldados.',
-    g_defesa: 'Defender a raia', gh_defesa: 'Castela vai atacar. O armeiro faz armas e o quartel treina lanceiros sozinho, um de cada vez.',
+    g_comercio: 'Feira e moeda', gh_comercio: 'O corticeiro tira cortiça e o mercado vende-a. Em Trocas, manda também uma récua a Castelo de Vide com o que te sobra.',
+    g_defesa: 'Defender a raia', gh_defesa: 'Castela vai atacar. O armeiro faz armas e o quartel treina lanceiros sozinho, um de cada vez. Junta 5.',
     g_castelo: 'O castelo de Marvão', gh_castelo: 'Ergue o castelo no cume, em 3 fases. Dá 12 de defesa, mais território, lugar para mais soldados e água para mais gente.',
     g_muralhas: 'Vila muralhada', gh_muralhas: 'Desenha uma muralha que dê a volta à vila, ou usa o traçado antigo. Só protege quando fecha.',
-    g_vizinhos: 'A estrada de Castelo de Vide', gh_vizinhos: 'Abre as Trocas e manda as mulas a Castelo de Vide com o que te sobra. Cada viagem também faz amigos.',
-    g_vila: 'Marvão resiste', gh_vila: 'Faz a igreja e junta 24 colonos.',
+
+
     a_ask: 'Castelo de Vide pede {n} de {r}.', w_askHave: 'Ajudar dá 12 de amizade, e os aliados mandam homens quando Castela ataca.', w_askLack: 'Ainda não tens que chegue. Se juntares a tempo, ganhas 12 de amizade.', w_truce: 'Já não há tempo para obras. Tens {n} moedas para comprar tréguas.', a_raid: 'Vem aí uma incursão de força {n}. A tua defesa é {d}.', a_weak: 'A próxima incursão traz força {n} e a tua defesa é {d}.', a_hunger: 'Falta pão: a gente está a ir-se embora.', a_bread: 'O pão está a acabar.',
     a_houses: 'As casas estão cheias.', a_none: 'Quase não há {r}.', a_worker: '{b}: não há quem lá trabalhe.', a_starved: '{b}: parou por falta de {r}.', a_wallStone: 'A muralha espera por pedra.', a_wallOpen: 'A muralha ainda não protege ninguém.',
     w_none: 'Constrói: {b}.', w_lack: 'Para fazer {b} faltam {n} de {r}, que já estão a caminho.', w_twigs: 'A Câmara está a juntar lenha. Daqui a uns segundos já dá para um lenhador.', w_lackMaker: 'Para fazer {b} faltam {n} de {r}. Faz primeiro: {c}.',
@@ -103,7 +103,7 @@ const dict = {
     a_rival: '{p} vem atacar com força {n}. A tua defesa é {d}.', a_swap: '{p} propõe uma troca.', a_peace: '{p} propõe tréguas.', w_swap: 'Vê se te interessa antes que a proposta acabe.', w_peace: 'São {n} minutos sem ataques entre os dois.', fix_rivals: 'Ver a proposta', e_foreign: 'Esta terra é de outra vila', 
     posts: 'Torres da fronteira', occupy: 'Ocupar', manage: 'Abrir',
     p_sever: 'Torre do Sever', p_pitaranha: 'Torre da Pitaranha', p_portagem: 'Torre da Portagem', p_galegos: 'Torre dos Galegos', p_beira: 'Torre da Beirã', p_areias: 'Torre das Areias',
-    
+
     villageSize: 'tamanho {n}', 
     postFree: 'Livre', postOurs: '{n} homens, defesa {d}', postHit: 'Vêm aí {n} castelhanos!', postGoing: 'Vão a caminho {n} homens',
     postWhat: 'Esta torre não é de ninguém. Se não a ocupares, Castela ocupa-a mais cedo ou mais tarde.', postMine: 'É tua. Tens lá {n} homens, e cabem {of}. Defesa: {d}.', postFoe: 'É de Castela: tem lá {n} homens, com uma defesa de {d}. Enquanto for deles, os ataques vêm com mais 1 de força.',
@@ -114,7 +114,8 @@ const dict = {
     ev_siegeComes: 'Vem aí um exército para nos cercar! Força: {n}', ev_siege: 'Estamos cercados! Ninguém entra nem sai.', ev_storm: 'Assalto à porta! São {n}', ev_siegeOver: 'Levantaram o cerco e foram-se embora!', ev_sortie: 'Abriram-se as portas: a tropa vai ao acampamento!', ev_sortieWon: 'Acampamento tomado! Trouxemos {x}. Soldados perdidos: {n}.', ev_sortieLost: 'A surtida falhou. Soldados perdidos: {n}. Eles ainda são {m}.',
     ev_postSent: 'Partiram {n} homens: {o}. Chegam em {t}.', ev_recall: '{o}: voltam {n} homens. A torre fica sem dono.', ev_recallSome: '{o}: voltam {n} homens.', ev_postOurs: '{o} é nossa! O território cresce {m} m à volta.', ev_postJoin: '{o} reforçada: {n} homens.', ev_postTheirs: 'Castela ocupou a {o}. As incursões vêm mais fortes.', ev_postAttack: 'Castela ataca a {o}! Força: {n}', ev_postHeld: '{o} aguentou! Homens perdidos: {n}.', ev_postLost: 'Perdemos a {o}.', ev_postWon: '{o} tomada a Castela! Homens perdidos: {n}.', ev_postFail: 'O ataque à {o} falhou. Perdemos {n} homens e voltam {m}.',
     ev_grew: '{v} está a crescer do outro lado da raia. Uma torre tua desse lado trava-a.', ev_walls: '{v} já tem muralhas. As incursões vêm de lá mais fortes.', g_atalaia: 'Uma torre na fronteira', gh_atalaia: 'Castela vem por três caminhos, cada um com duas torres. Abre a Fronteira e manda 2 homens ocupar uma.',
-    win_guerra: 'Marvão está de pé!', win_comercio: 'Marvão, terra de mercadores!', win_diplomacia: 'Marvão, terra de amigos!', winText: 'Em {m} minutos ergueste o castelo e as muralhas, juntaste {c} colonos e repeliste {r} incursões.', keepPlaying: 'Continuar a jogar'
+    win_guerra: 'Marvão está de pé!', win_comercio: 'Marvão, terra de mercadores!', win_diplomacia: 'Marvão, terra de amigos!', winText: 'Em {m} minutos ergueste o castelo e as muralhas, juntaste {c} colonos e repeliste {r} incursões.', keepPlaying: 'Continuar a jogar',
+    offered: 'Aqui fica bem. Confirma, ou aponta para outro sítio', offeredTouch: 'Aqui fica bem. Confirma, ou arrasta-o para outro sítio'
   },
   en: {
     ...epocas.en, ...campanha.en, ...luta.en, ...ordens.en, ...guia.en, ...acontecimentos.en, ...privilegios.en, ...ataque.en, ...vila.en, ...rivais.en, ...missao.en, ...menus.en, ...tropa.en,
@@ -143,15 +144,15 @@ const dict = {
     wallShut: 'Closed: {n} buildings protected', wallDone: 'The old line is already complete', ev_walled: 'The wall is closed! Buildings inside: {n}', walled: 'Buildings inside the walls',
     st_building: 'Under construction', st_working: 'Working', st_waiting: 'Waiting for materials', st_noWorker: 'No free settler', st_idle: 'Ready', st_paused: 'Work stopped', st_full: 'Full: no more room',
     ev_raid: 'Castilian raid incoming! Strength: {n}', ev_repelled: 'Raid repelled! Soldiers lost: {n}.',
-    ev_lost: 'The Castilians broke in and set fire to: {b}. They were {n}, your defence was {d}', ev_lostHall: 'The Castilians plundered the town hall! They were {n}, your defence was {d}', ev_breach: 'They broke through a gate! They were {n}, your defence was {d}. The repair is already planned', ev_fight: 'The fight has begun!', ev_moved: 'A settler moved: {a} → {b}', ev_goal: 'Goal reached: {g}', ev_built: 'Completed: {b}',
-    ev_hunger: 'The people are hungry: no bread!', ev_recruit: 'New soldier ({n} in total)',
-    tapToPlace: 'Tap the map to choose a spot', clickToPlace: 'Click to build, drag to move the map. R rotates', clickToPlaceFixed: 'Click to build, drag to move the map', noSpot: 'No free space around here', tapAgain: 'Tap again, or press Build', missing: 'Missing', newGameConfirm: 'The current game will be lost. Are you sure?', sure: 'Are you sure?',
-    
+    ev_lost: 'The Castilians broke in and set fire to: {b}. They were {n}, your defence was {d}', ev_lostHall: 'The Castilians plundered the town hall! They were {n}, your defence was {d}', ev_breach: 'They broke through a gate! They were {n}, your defence was {d}. The repair is already planned', ev_moved: 'A settler moved: {a} → {b}', ev_goal: 'Goal reached: {g}', ev_built: 'Completed: {b}',
+    ev_hunger: 'The people are hungry: no bread!', 
+    tapToPlace: 'Tap the map to choose a spot', clickToPlace: 'Click to build, drag to move the map. R rotates', clickToPlaceFixed: 'Click to build, drag to move the map', noSpot: 'No free space around here', tapAgain: 'Confirm, or drag it somewhere else', missing: 'Missing', newGameConfirm: 'The current game will be lost. Are you sure?', sure: 'Are you sure?',
+
     stop: 'Stop', resume: 'Resume', every: 'every {n} s', settings: 'Settings', menu: 'Menu', titleBack: 'Main menu', titleNote: 'Play alone, campaign or rivals room. Your game is saved.', roomExitNote: 'Goes to the main menu. You can come back while the match lasts.', language: 'Language', controls: 'Controls',
     zoomIn: 'Zoom in', zoomOut: 'Zoom out', home: 'Go to the town hall', showMe: 'Show in the menu', seeMap: 'See on the map',
     landNone: 'Town {l}', tab_vila: 'Town', tab_comida: 'Food', tab_comercio: 'Trade', 
     caravans: 'Mule trains', send: 'Send', tripCancel: 'Cancel', repeat: 'Keep repeating', going: 'On the way', coming: 'Coming back', tripLoad: 'Loading {n} of {of}', tripTime: 'Round trip: {m} min', needMarket: 'Needs a market', 
-    
+
     friendship: 'Friendship', gift: 'Gift', asks: 'Castelo de Vide asks for', help: 'Help', helped: 'Requests answered', trips: 'Mule trains back',
     lv_0: 'Acquaintances', lv_1: 'Good neighbours', lv_2: 'Allies', lv_3: 'Brothers', perk_1: 'mule trains bring a quarter more', perk_2: 'they send 6 men in every raid', perk_3: 'settlers arrive faster',
     truce: 'Truce with Castile', negotiate: 'Negotiate', truceWhat: '{m} min without new raids', truceLeft: 'At peace for {t}', truceRaid: 'Too late: they are coming', truceNow: 'Truce',
@@ -162,12 +163,12 @@ const dict = {
     g_materiais: 'Wood and stone', gh_materiais: 'Everything is built with wood and stone. Set up a woodcutter and a quarry.',
     g_casas: 'Homes for the people', gh_casas: 'Settlers only come if there is a home and bread. Each house holds 4.',
     g_pao: 'Bread on the table', gh_pao: 'The farm gives wheat and the bakery turns it into bread. Without bread, people leave.',
-    g_comercio: 'Market and coin', gh_comercio: 'The cork harvester strips cork and the market sells it. Coin pays for soldiers.',
-    g_defesa: 'Defend the border', gh_defesa: 'Castile will attack. The armourer makes weapons and the barracks trains spearmen on its own, one at a time.',
+    g_comercio: 'Market and coin', gh_comercio: 'The cork harvester strips cork and the market sells it. In Trade, also send a mule train to Castelo de Vide with what you do not need.',
+    g_defesa: 'Defend the border', gh_defesa: 'Castile will attack. The armourer makes weapons and the barracks trains spearmen on its own, one at a time. Gather 5.',
     g_castelo: 'Marvão Castle', gh_castelo: 'Raise the castle on the summit, in 3 stages. It gives 12 defence, more territory, room for more soldiers and water for more people.',
     g_muralhas: 'Walled town', gh_muralhas: 'Draw a wall all the way around the town, or use the old line. It only protects once it is closed.',
-    g_vizinhos: 'The road to Castelo de Vide', gh_vizinhos: 'Open Trade and send the mules to Castelo de Vide with what you can spare. Every trip makes friends too.',
-    g_vila: 'Marvão stands firm', gh_vila: 'Build the church and gather 24 settlers.',
+
+
     a_ask: 'Castelo de Vide asks for {n} {r}.', w_askHave: 'Helping gives 12 friendship, and allies send men when Castile attacks.', w_askLack: 'You do not have enough yet. Gather it in time and you gain 12 friendship.', w_truce: 'There is no time left to build. You have {n} coins to buy a truce.', a_raid: 'A raid of strength {n} is coming. Your defence is {d}.', a_weak: 'The next raid brings strength {n} and your defence is {d}.', a_hunger: 'No bread: people are leaving.', a_bread: 'Bread is running out.',
     a_houses: 'The houses are full.', a_none: 'Almost no {r} left.', a_worker: '{b}: no one to work there.', a_starved: '{b}: stopped for lack of {r}.', a_wallStone: 'The wall is waiting for stone.', a_wallOpen: 'The wall does not protect anyone yet.',
     w_none: 'Build: {b}.', w_lack: '{b} needs {n} more {r}, already on the way.', w_twigs: 'The town hall is gathering firewood. In a few seconds you can afford a woodcutter.', w_lackMaker: '{b} needs {n} more {r}. First build: {c}.',
@@ -203,7 +204,7 @@ const dict = {
     a_rival: '{p} is coming to attack with strength {n}. Your defence is {d}.', a_swap: '{p} offers a swap.', a_peace: '{p} offers a truce.', w_swap: 'Have a look before the offer runs out.', w_peace: '{n} minutes with no attacks between you two.', fix_rivals: 'See the offer', e_foreign: 'This land belongs to another town', 
     posts: 'Border towers', occupy: 'Occupy', manage: 'Open',
     p_sever: 'Sever tower', p_pitaranha: 'Pitaranha tower', p_portagem: 'Portagem tower', p_galegos: 'Galegos tower', p_beira: 'Beirã tower', p_areias: 'Areias tower',
-    
+
     villageSize: 'size {n}', 
     postFree: 'Free', postOurs: '{n} men, defence {d}', postHit: '{n} Castilians are coming!', postGoing: '{n} men on their way',
     postWhat: 'This tower belongs to nobody. If you do not take it, Castile will sooner or later.', postMine: 'It is yours. You have {n} men there, with room for {of}. Defence: {d}.', postFoe: 'It is Castilian: {n} men there, with a defence of {d}. While they hold it, attacks come with 1 more strength.',
@@ -214,7 +215,8 @@ const dict = {
     ev_siegeComes: 'An army is coming to besiege us! Strength: {n}', ev_siege: 'We are under siege! Nobody gets in or out.', ev_storm: 'They are storming the gate! They are {n}', ev_siegeOver: 'They lifted the siege and went home!', ev_sortie: 'The gates are open: the troops head for the camp!', ev_sortieWon: 'Camp taken! We brought back {x}. Soldiers lost: {n}.', ev_sortieLost: 'The sortie failed. Soldiers lost: {n}. They are still {m}.',
     ev_postSent: '{n} men set out: {o}. They arrive in {t}.', ev_recall: '{o}: {n} men are coming home. The tower belongs to nobody now.', ev_recallSome: '{o}: {n} men are coming home.', ev_postOurs: '{o} is ours! Territory grows {m} m around it.', ev_postJoin: '{o} reinforced: {n} men.', ev_postTheirs: 'Castile took the {o}. Raids will be stronger.', ev_postAttack: 'Castile attacks the {o}! Strength: {n}', ev_postHeld: '{o} held! Men lost: {n}.', ev_postLost: 'We lost the {o}.', ev_postWon: '{o} taken from Castile! Men lost: {n}.', ev_postFail: 'The attack on the {o} failed. We lost {n} men and {m} are coming back.',
     ev_grew: '{v} is growing across the border. A tower of yours on that side stops it.', ev_walls: '{v} now has walls. Its raids will be stronger.', g_atalaia: 'A tower on the border', gh_atalaia: 'Castile comes by three roads, each with two towers. Open Border and send 2 men to occupy one.',
-    win_guerra: 'Marvão stands!', win_comercio: 'Marvão, town of merchants!', win_diplomacia: 'Marvão, town of friends!', winText: 'In {m} minutes you raised the castle and the walls, gathered {c} settlers and repelled {r} raids.', keepPlaying: 'Keep playing'
+    win_guerra: 'Marvão stands!', win_comercio: 'Marvão, town of merchants!', win_diplomacia: 'Marvão, town of friends!', winText: 'In {m} minutes you raised the castle and the walls, gathered {c} settlers and repelled {r} raids.', keepPlaying: 'Keep playing',
+    offered: 'This is a good spot. Confirm, or point somewhere else', offeredTouch: 'This is a good spot. Confirm, or drag it somewhere else'
   }
 } as const;
 

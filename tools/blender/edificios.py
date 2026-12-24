@@ -1670,7 +1670,7 @@ MODELS = []   # (nome, função, tamanho da textura, opções)
 DETAILED = {'igreja', 'cisterna', 'lenhador', 'pedreira', 'quinta', 'moinho', 'padaria', 'corticeiro', 'mercado', 'armeiro', 'quartel', 'torre', 'poco', 'camara',
             'lagar', 'misericordia', 'polvorista', 'fundicao', 'guarita',
             'casa_pobre', 'casa_colmo', 'solar', 'solar_torre', 'telheiro', 'armazem', 'pombal', 'cavalarica', 'torre_telhado',
-            'estalagem', 'comenda', 'paco', 'queijaria', 'fumeiro', 'adega', 'tiro', 'cavalos'}
+            'estalagem', 'comenda', 'paco', 'queijaria', 'tiro', 'cavalos'}
 
 
 def make(name, fn, size, o):
@@ -1711,7 +1711,9 @@ def main():
     path = os.path.join(OUT, 'edificios.json')
     info = json.load(open(path)) if os.path.exists(path) else []
     byname = {e['name']: e for e in info}
-    for i, (name, fn, size, o) in enumerate(MODELS):
+    for i, m in enumerate(MODELS):
+        if m is None: continue
+        name, fn, size, o = m
         if only is not None and name not in only.split(','): continue
         t0 = time.time()
         size = min(size, SIZE * size // 1024) if SIZE < 1024 else size

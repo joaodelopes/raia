@@ -17,7 +17,7 @@ export const GRIT = {
 /** O aperto de Castela numa partida a sós: a força cresce com os minutos e, de tantas em tantas, vem a hoste. */
 export const PRESS = {
   /** Minutos de folga antes de começarem a vir mais fortes. */
-  from: 9,
+  from: 7,
   /** Contra uma torre da fronteira só vem esta parte deles. */
   post: 0.6,
   /** De quantas em quantas incursões vem a hoste, e quantas vezes mais forte. */

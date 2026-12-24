@@ -1,7 +1,7 @@
 import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial, VertexData } from '@babylonjs/core';
 import { RAIA } from '../sim/castile';
 import { CORPS, headcount, type Corps, type Mix } from '../sim/corps';
-import { BALANCE, FIELD } from '../sim/data';
+import { BALANCE } from '../sim/data';
 import type { Game } from '../sim/game';
 import { heads, inFight, type Band as Company } from '../sim/bands';
 import { standing, type Raid, type Relief } from '../sim/war';
@@ -21,7 +21,7 @@ export interface Slot extends P { yaw: number; y?: number }
 /** Onde forma, em casa, o homem número `i` de cada tipo. */
 export type Yard = (k: Corps, i: number) => Slot;
 /** Um homem: onde está, para onde olha, a altura extra (em cima da muralha) e há quanto tempo caiu. */
-export interface Man extends P { /** Escolhido com o rato. */ picked?: boolean; yaw: number; up: number; down: number; pace: number; seed: number; cycle?: number; /** O tipo de tropa; o povo não tem nenhum. */ kind?: Corps; /** O capitão: a cavalo, à frente da coluna e atrás das linhas. */ boss?: boolean; /** Acabado de chegar: aparece já no seu lugar. */ fresh?: boolean }
+export interface Man extends P { /** Escolhido com o rato. */ picked?: boolean; yaw: number; up: number; down: number; pace: number; seed: number; cycle?: number; /** O tipo de tropa; o povo não tem nenhum. */ kind?: Corps; /** O chefe da incursão: a cavalo, à frente da coluna e atrás das linhas. */ boss?: boolean; /** Acabado de chegar: aparece já no seu lugar. */ fresh?: boolean }
 interface Arrow { ax: number; ay: number; az: number; bx: number; by: number; bz: number; t: number; dur: number }
 /** Homens que se vão embora: castelhanos para nascente, rivais (e os nossos que os atacam) pelo seu rumo. */
 interface Band { men: Man[]; dir: number; t: number; color?: RGB; ours?: boolean; /** Raio à volta da vila que contornam, e segundos até se irem de vista. */ clear?: number; gone?: number }
@@ -42,8 +42,8 @@ const MUZZLE = [0.24, 1.62, 1.5];
 export interface Squad extends P { key: string; ours: boolean; n: number; yaw: number; form: 'ring' | 'column' | 'line'; r?: number }
 /** Pendão dos homens de Castelo de Vide. */
 const GREEN: RGB = [0.2, 0.75, 0.3];
-/** O de cada capitão; os soldados soltos levam um azul claro. */
-export const BANNER: Record<string, RGB> = { lopo: [0.55, 0.85, 0.2], mem: [0.95, 0.95, 0.98], brites: [0.72, 0.3, 0.85], soltos: [0.35, 0.72, 1] };
+/** O pendão da nossa tropa que anda fora da vila. */
+export const BANNER: RGB = [0.35, 0.72, 1];
 /** E o dos terços que vêm de Estremoz. */
 const WHITE: RGB = [0.96, 0.96, 1];
 
@@ -77,8 +77,8 @@ export class Troops {
   private soldiers: Man[] = [];
   /** Soldados acabados de treinar, à porta do edifício deles: vão a pé para a formatura. */
   private born: (P & { kind: Corps })[] = [];
-  /** Quem anda com cada companhia (e onde ela estava), e os capitães que estão em casa. */
-  private troop = new Map<number, { men: Man[]; x: number; z: number }>(); private chiefs = new Map<string, Man>();
+  /** Quem anda com cada companhia (e onde ela estava). */
+  private troop = new Map<number, { men: Man[]; x: number; z: number }>();
   /** Na sala: de que cor é, e para que lado fica, cada lugar. */
   rival?: (seat: number) => { x: number; z: number; color: RGB };
   /** Tropa minha que já se viu sair. */
@@ -133,7 +133,7 @@ export class Troops {
     side.meshes.set(kind, q = { mesh, buf, n: 0 });
     return q;
   }
-  /** Homens de pé de cada tipo (o capitão não conta). */
+  /** Homens de pé de cada tipo (o chefe não conta). */
   private count(men: Man[]): Mix { const n: Mix = { lanca: 0, besta: 0, cavalo: 0 }; for (const m of men) if (!m.down && !m.boss) n[m.kind ?? 'lanca']++; return n; }
   /** Dá um tipo a quem ainda não o tem, pelo que falta; com `strict` acerta também os outros (não se faz a meio de uma luta). */
   private dress(men: Man[], mix: Mix, strict = false) {
@@ -143,7 +143,7 @@ export class Troops {
     for (const m of live) if (m.kind && (!strict || have[m.kind] < want[m.kind])) have[m.kind]++; else free.push(m);
     for (const m of free) have[m.kind = CORPS.reduce((a, b) => (want[b] - have[b] > want[a] - have[a] ? b : a))]++;
   }
-  /** Cada homem de pé no primeiro lugar vago do seu tipo; o capitão tem o dele. */
+  /** Cada homem de pé no primeiro lugar vago do seu tipo; o chefe tem o dele. */
   private seats(men: Man[], by: Record<Corps, Slot[]>, boss?: Slot): Slot[] {
     const i: Mix = { lanca: 0, besta: 0, cavalo: 0 };
     return men.filter(m => !m.down).map(m => { const k = m.kind ?? 'lanca'; return (m.boss ? boss : undefined) ?? by[k][i[k]++] ?? by[k][by[k].length - 1] ?? m; });
@@ -345,7 +345,7 @@ export class Troops {
       const men = this.raids.get(r.id) ?? [];
       if (!men.length) { this.raids.set(r.id, men); this.from.set(r.id, { ...(r.from ? { seat: r.seat } : { home: r.home }), crowd: this.crowd(r) }); }
       const from = this.from.get(r.id)!, many = Math.round(r.strength * from.crowd), R = r.siege?.relief;
-      const color = r.from ? this.toward(r.seat).color : CASTILE, raid = !r.from && !r.siege; // (`raid`: incursão de Castela, com capitão)
+      const color = r.from ? this.toward(r.seat).color : CASTILE, raid = !r.from && !r.siege; // (`raid`: incursão de Castela, com chefe)
       const mix = r.mix ?? SPEARS;
       this.muster(men, r, Math.min(MAX, Math.ceil(standing(r) * from.crowd) + Number(raid)), mix);
       if (raid && men[0]?.fresh && !men.some(m => m.boss)) men[0].boss = true;
@@ -423,8 +423,8 @@ export class Troops {
     const teams = this.syncBands(dt, gap, yard, leaving);
 
     // A nossa tropa: em casa forma no terreiro; na rua marcha; à porta da muralha divide-se entre as torres e o chão.
-    const n = Math.min(128, s.soldiers), help = this.game.war.foes.some(r => !r.from) ? this.game.trade.allies : 0, all = n + help, camp = s.raids.find(r => r.siege?.on && !r.fight && !r.siege.sortie), out = s.orders && army; // no campo, por ordem do jogador
-    const seenBy = (r?: Raid) => (r && out && Math.hypot(r.x - army.x, r.z - army.z) > FIELD.present ? undefined : r), foe = this.game.war.skirmish ?? seenBy(s.raids.find(r => r.fight && inFight(r, 0))) ?? s.raids.find(near) ?? seenBy(camp);
+    const n = Math.min(128, s.soldiers), help = this.game.war.foes.some(r => !r.from) ? this.game.trade.allies : 0, all = n + help, camp = s.raids.find(r => r.siege?.on && !r.fight && !r.siege.sortie);
+    const foe = s.raids.find(r => r.fight && inFight(r, 0)) ?? s.raids.find(near) ?? camp;
     let by: Record<Corps, Slot[]>, friends: Slot[] = [], archers: Slot[] = [];
     const post = foe && army && !army.path.length, mix = this.game.corps;
     // Quem se treinou agora sai pela porta; os outros que faltam (ao abrir o jogo) já estão no seu lugar.
@@ -440,10 +440,6 @@ export class Troops {
       archers = top.slice(0, N.besta).map(p => ({ x: p.x, z: p.z, y: p.y - this.ground(p.x, p.z), yaw: c.yaw + Math.PI }));
       const q = this.battle(c.mid, c.yaw + Math.PI, { ...N, besta: N.besta - archers.length }, gap, gate ? 5 : wide, gate ? 4.5 : gap * 0.8, gate, help);
       by = { ...q, besta: [...archers, ...q.besta] }; friends = q.more;
-    } else if (out && !army.path.length) {
-      // À espera no campo: em linhas viradas para o lado de onde eles vêm.
-      const r = s.raids[0], q = r ?? s.raidSpawn, l = this.battle(army, Math.atan2(q.x - army.x, q.z - army.z), N, gap, wide, 0, true, help);
-      by = l; friends = l.more;
     } else if (army) {
       const q = army.path[0], yaw = q ? Math.atan2(q.x - army.x, q.z - army.z) : this.soldiers[0]?.yaw ?? 0;
       by = this.march(army, yaw, N, gap); friends = this.column(army, yaw, all + N.cavalo * 2, gap).slice(-help);
@@ -455,7 +451,7 @@ export class Troops {
     for (const [r, men] of teams) { const c = this.face(r); this.steer(men, this.seats(men, this.battle(c.mid, c.yaw + Math.PI, this.count(men), gap, wide, gap * 0.8)), dt, BALANCE.soldierSpeed); }
     this.soldiers = this.soldiers.filter(m => m.down < FALL);
     // O povo larga o trabalho e acode atrás da tropa; acabada a luta, volta para a Câmara e some-se.
-    const hall = this.game.hall, riot = post && foe && !foe.from && !(out && s.orders) && !this.game.havoc.ringing, crowd = riot ? Math.min(FOLK.most, Math.round(n * FOLK.per), Math.floor(s.settlers * 0.7)) : 0;
+    const hall = this.game.hall, riot = post && foe && !foe.from && !this.game.havoc.ringing, crowd = riot ? Math.min(FOLK.most, Math.round(n * FOLK.per), Math.floor(s.settlers * 0.7)) : 0;
     if (crowd > this.folk.length && dt > 0) this.folk.push(this.spawn({ x: hall.x + (Math.random() - 0.5) * 12, z: hall.z + (Math.random() - 0.5) * 12, yaw: 0 }));
     if (this.folk.length) {
       const c = riot ? this.face(foe!) : undefined, across = foe?.gate && !(foe.siege && foe.fight) ? 5 : 7, back = (Math.ceil((N.lanca + N.besta + help - archers.length) / across) + (across < 7 && N.cavalo ? Math.ceil(N.cavalo / 3) * 2.3 : 0) + 1.4) * gap;
@@ -495,7 +491,6 @@ export class Troops {
     const men: Man[] = [];
     for (const k of CORPS) if (b.men[k]) men.push(...this.soldiers.filter(m => !m.down && m.kind === k).slice(-b.men[k]));
     this.soldiers = this.soldiers.filter(m => !men.includes(m));
-    if (b.who) { men.unshift(this.chiefs.get(b.who) ?? { ...this.spawn({ x: b.x, z: b.z, yaw: 0 }), boss: true, fresh: true }); this.chiefs.delete(b.who); }
     this.troop.set(b.id, { men, x: b.x, z: b.z });
   }
   /** Os homens que o jogador escolheu com o rato passam a ser estes, e não outros quaisquer. */
@@ -519,40 +514,30 @@ export class Troops {
   }
   /** As companhias em marcha, à espera ou a voltar. Devolve quem está a lutar, por incursão. */
   private syncBands(dt: number, gap: number, yard: Yard, draw: Group[]) {
-    const B = this.game.bands, s = this.game.s, away = B.away, teams = new Map<Raid, Man[]>(), gate = this.game.war.gate;
+    const B = this.game.bands, s = this.game.s, away = B.list, teams = new Map<Raid, Man[]>(), gate = this.game.war.gate;
     for (const b of away) if (!this.troop.has(b.id)) this.call(b);
     for (const [id, e] of this.troop) if (!away.some(b => b.id === id)) {
       // Chegaram a casa, ou caíram todos lá fora (ou juntaram-se a outros que estavam ali).
-      const into = away.find(b => this.troop.has(b.id) && b.id !== id && Math.hypot(b.x - e.x, b.z - e.z) < 12 && heads(b.men) > this.troop.get(b.id)!.men.filter(m => !m.down && !m.boss).length);
+      const into = away.find(b => this.troop.has(b.id) && b.id !== id && Math.hypot(b.x - e.x, b.z - e.z) < 12 && heads(b.men) > this.troop.get(b.id)!.men.filter(m => !m.down).length);
       if (into) { this.troop.get(into.id)!.men.push(...e.men); this.troop.delete(id); continue; }
-      const lost = Math.hypot(e.x - gate.x, e.z - gate.z) > 16, who = B.of(id)?.who;
+      const lost = Math.hypot(e.x - gate.x, e.z - gate.z) > 16;
       this.troop.delete(id);
-      for (const m of e.men) { m.picked = false; if (m.boss) { if (who) this.chiefs.set(who, m); } else { if (lost && !m.down) m.down = 0.01; this.soldiers.push(m); } }
+      for (const m of e.men) { m.picked = false; if (lost && !m.down) m.down = 0.01; this.soldiers.push(m); }
     }
     for (const b of away) {
       const e = this.troop.get(b.id)!, r = s.raids.find(q => q.fight && !q.fight.relief && inFight(q, b.id));
       e.x = b.x; e.z = b.z;
-      this.muster(e.men, b, heads(b.men) + Number(!!b.who), b.men); this.dress(e.men, b.men, !r);
+      this.muster(e.men, b, heads(b.men), b.men); this.dress(e.men, b.men, !r);
       e.men = e.men.filter(m => m.down < FALL);
-      draw.push([e.men, !!r, BANNER[b.who ?? 'soltos']]);
+      draw.push([e.men, !!r, BANNER]);
       if (r) {
-        // A lutar: os homens entram nas linhas com os outros, e o capitão fica atrás delas.
-        const c = this.face(r), k = [...teams.keys()].includes(r) ? 1 : 0;
-        teams.set(r, [...(teams.get(r) ?? []), ...e.men.filter(m => !m.boss)]);
-        this.steer(e.men.filter(m => m.boss), this.lines(c.mid, c.yaw + Math.PI, 3, gap * 3, 3, gap * 4.2).slice(k), dt, BALANCE.soldierSpeed);
+        teams.set(r, [...(teams.get(r) ?? []), ...e.men]); // a lutar, entram nas linhas com os outros
         continue;
       }
       const q = b.path[0], n = this.count(e.men), look = q ?? s.raids[0] ?? s.raidSpawn, yaw = Math.atan2(look.x - b.x, look.z - b.z);
-      const by = q ? this.march(b, yaw, n, gap) : this.battle(b, yaw, n, gap, 7, 0, true), boss = this.lines(b, yaw, 1, gap, 1, -gap * (q ? 2.4 : 1.8))[0];
-      this.steer(e.men, this.seats(e.men, by, boss), dt, B.speed(b));
+      const by = q ? this.march(b, yaw, n, gap) : this.battle(b, yaw, n, gap, 7, 0, true);
+      this.steer(e.men, this.seats(e.men, by), dt, B.speed(b));
     }
-    // Os capitães que estão em casa ficam à frente da formatura.
-    B.captains.filter(b => !b.out).forEach((b, i) => {
-      const y = yard('lanca', i * 10), at: Slot = { x: y.x + Math.sin(y.yaw) * 4.2, z: y.z + Math.cos(y.yaw) * 4.2, yaw: y.yaw };
-      if (!this.chiefs.has(b.who!)) this.chiefs.set(b.who!, { ...this.spawn(at), boss: true, fresh: true });
-      this.steer([this.chiefs.get(b.who!)!], [at], dt, BALANCE.soldierSpeed);
-    });
-    if (this.chiefs.size) draw.push([[...this.chiefs.values()], false]);
     return teams;
   }
 

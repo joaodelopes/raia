@@ -8,8 +8,8 @@ export const pt = {
   d_comenda: 'Casa da ordem militar. Treina só cavaleiros, até 6, e dá 3 de defesa.',
   d_paco: 'Aqui se recebe quem vem de fora: a amizade de Castelo de Vide sobe sozinha até 60. Aloja 8 pessoas e chama gente.',
 
-  kDue: 'El-rei concede um privilégio', kDueNote: 'Escolhe um de três', kTitle: 'Privilégio de el-rei', kLead: 'Podes pedir um, e só um, nesta época. Fica para sempre e decide por onde a vila cresce.',
-  kPick: 'Escolher', kSure: 'Carrega outra vez: é para sempre', kOpens: 'Passa a haver', kLater: 'Decidir mais tarde', kMine: 'Privilégios da vila', kNone: 'Por escolher', kPath_comercio: 'Comércio', kPath_guerra: 'Guerra', kPath_diplomacia: 'Diplomacia',
+  kDue: 'El-rei concede um privilégio', kDueNote: 'Escolhe um de três', kLead: 'El-rei concede um privilégio: escolhe um dos três. Fica para sempre.',
+  kPick: 'Escolher', kSure: 'Carrega outra vez: é para sempre', kOpens: 'Passa a haver', kMine: 'Privilégios da vila', kPath_comercio: 'Comércio', kPath_guerra: 'Guerra', kPath_diplomacia: 'Diplomacia',
   ev_charter: 'El-rei assinou: {k}!', ev_charterB: 'El-rei assinou: {k}! Já podes construir: {b}.',
 
   k_feira: 'Carta de feira', kh_feira: 'As feiras com carta de el-rei, como a de Castelo Mendo em 1229, chamavam mercadores de toda a parte e protegiam-nos no caminho.',
@@ -26,21 +26,22 @@ export const pt = {
   kx_militia: 'Cada {n} colonos valem 1 de defesa', kx_paid: 'Os recrutas não custam moeda', kx_walls: 'A mesma pedra faz o dobro da muralha', kx_rampart: '{n} de defesa com a muralha fechada', kx_guns: '{n} de defesa por canhão',
   kx_allies: '{n} homens acodem a cada incursão', kx_train: 'Treino {n} mais rápido', kx_riders: 'Cada cavaleiro custa menos {n} de moeda',
 
-  g_carta: 'O privilégio de el-rei', gh_carta: 'A vila já se vê de longe. Escolhe o primeiro privilégio: cada um abre um edifício só dele e um caminho próprio.',
-  g_via0_comercio: 'Casa cheia', gh_via0_comercio: 'Com a carta de feira, os almocreves precisam de onde dormir. Faz a estalagem e manda 3 récuas a Castelo de Vide.',
-  g_via0_guerra: 'Os cavaleiros da ordem', gh_via0_guerra: 'Faz a comenda e treina 2 cavaleiros. Eles alcançam os besteiros antes de eles armarem outra vez a besta.',
-  g_via0_diplomacia: 'Receber bem', gh_via0_diplomacia: 'Faz o paço, onde se recebe quem vem de fora, e chega aos 35 de amizade com Castelo de Vide.',
-  g_merce: 'Uma mercê de D. Manuel', gh_merce: 'Século novo, privilégio novo. Podes seguir o mesmo caminho ou mudar de rumo.',
-  g_via1_comercio: 'A alfândega da raia', gh_via1_comercio: 'Tudo o que passa a raia passa por ti. Manda 6 récuas ao todo e junta 45 moedas.',
-  g_via1_guerra: 'O povo em armas', gh_via1_guerra: 'Com as ordenanças, toda a gente ajuda a defender a vila. Toma 2 torres da fronteira e junta 10 soldados.',
-  g_via1_diplomacia: 'Amigos dos dois lados', gh_via1_diplomacia: 'Chega aos 60 de amizade e responde a um pedido de ajuda de Castelo de Vide.',
-  g_cortes: 'O pedido às Cortes', gh_cortes: 'Portugal está em guerra e el-rei precisa de ti. Pede o último privilégio.',
-  charters: 'Privilégios', men_lanca: 'Homens de lança', men_besta: 'Homens de tiro', men_cavalo: 'Cavaleiros',
+
+
+
+
+
+
+
+
+
+  charters: 'Privilégios de el-rei', 
 
   co_lanca_0: 'Lanceiros', co_lanca_1: 'Lanceiros', co_lanca_2: 'Piqueiros', co_besta_0: 'Besteiros', co_besta_1: 'Arcabuzeiros', co_besta_2: 'Mosqueteiros', co_cavalo_0: 'Cavaleiros', co_cavalo_1: 'Cavaleiros', co_cavalo_2: 'Cavaleiros',
   c1_lanca_0: 'lanceiro', c1_lanca_1: 'lanceiro', c1_lanca_2: 'piqueiro', c1_besta_0: 'besteiro', c1_besta_1: 'arcabuzeiro', c1_besta_2: 'mosqueteiro', c1_cavalo_0: 'cavaleiro', c1_cavalo_1: 'cavaleiro', c1_cavalo_2: 'cavaleiro',
-  coVs: 'Fortes contra {a}, fracos contra {b}', coWall: 'melhores atrás da muralha', coField: 'melhores em campo aberto', coOurs: 'Os teus homens', coTheirs: 'A próxima incursão', coHere: 'Os que aí vêm', coAnswer: 'Os {a} são os que melhor lhes fazem frente.', coMost: 'quase todos {a}',
+  coVs: 'Fortes contra {a}, fracos contra {b}', coWall: 'melhores atrás da muralha', coField: 'melhores em campo aberto', coTheirs: 'A próxima incursão', coHere: 'Os que aí vêm', coAnswer: 'Os {a} são os que melhor lhes fazem frente.', coMost: 'quase todos {a}',
   ev_raidAs: 'Incursão castelhana a caminho! Força {n}, quase todos {c}.', hotMostly: 'Quase todos {c}', a_counter: 'A próxima incursão traz sobretudo {c}.', w_counter: 'Os que lhes levam vantagem são os {c}. Treinam-se aqui: {b}.',
+  k_calcada: 'Ruas calçadas', kh_calcada: 'Pedra miúda no chão, e as carroças deixam de se atolar.', k_guarda: 'Casa da guarda', kh_guarda: 'Uma casa só para a tropa, com quem a ensine o dia inteiro.', k_fama: 'Terra com fama', kh_fama: 'Fala-se da vila até em Portalegre, e há quem faça as malas.', k_oficios: 'Casa dos ofícios', kh_oficios: 'Carpinteiros, ferreiros e pedreiros juntos na mesma casa, a ensinar uns aos outros.', k_mestres: 'Mestres pedreiros', kh_mestres: 'Os melhores oficiais querem trabalhar onde a obra se vê.', k_celeiro: 'Celeiro comum', kh_celeiro: 'O primeiro do reino abriu em Évora, em 1576: guardava trigo e emprestava-o a quem precisava.', a_charter: 'El-rei concede um privilégio à vila.', w_charter: 'Escolhe um de três. É uma vantagem que fica para sempre.', fix_charter: 'Escolher'
 };
 export const en: Record<keyof typeof pt, string> = {
   b_estalagem: 'Inn', b_comenda: 'Commandery', b_paco: 'Manor of the Crown',
@@ -48,8 +49,8 @@ export const en: Record<keyof typeof pt, string> = {
   d_comenda: 'House of the military order. Trains only knights, up to 6, and gives 3 defence.',
   d_paco: 'Guests from abroad are received here: friendship with Castelo de Vide grows by itself up to 60. Houses 8 people and draws newcomers.',
 
-  kDue: 'The king grants a privilege', kDueNote: 'Choose one of three', kTitle: 'A privilege from the king', kLead: 'You may ask for one, and only one, in this age. It lasts for ever and decides how the town grows.',
-  kPick: 'Choose', kSure: 'Press again: this is for ever', kOpens: 'You can now build', kLater: 'Decide later', kMine: 'Privileges of the town', kNone: 'Not chosen yet', kPath_comercio: 'Trade', kPath_guerra: 'War', kPath_diplomacia: 'Diplomacy',
+  kDue: 'The king grants a privilege', kDueNote: 'Choose one of three', kLead: 'The king grants a privilege: choose one of the three. It lasts for ever.',
+  kPick: 'Choose', kSure: 'Press again: this is for ever', kOpens: 'You can now build', kMine: 'Privileges of the town', kPath_comercio: 'Trade', kPath_guerra: 'War', kPath_diplomacia: 'Diplomacy',
   ev_charter: 'The king has signed: {k}!', ev_charterB: 'The king has signed: {k}! You can now build: {b}.',
 
   k_feira: 'Fair charter', kh_feira: 'Fairs with a royal charter, like the one at Castelo Mendo in 1229, drew merchants from everywhere and protected them on the road.',
@@ -66,19 +67,20 @@ export const en: Record<keyof typeof pt, string> = {
   kx_militia: 'Every {n} settlers give 1 defence', kx_paid: 'Recruits cost no coins', kx_walls: 'The same stone builds twice the wall', kx_rampart: '{n} defence with a closed wall', kx_guns: '{n} defence per cannon',
   kx_allies: '{n} men come to help in every raid', kx_train: 'Training {n} faster', kx_riders: 'Each knight costs {n} coins less',
 
-  g_carta: 'A privilege from the king', gh_carta: 'The town can be seen from afar now. Choose the first privilege: each one opens a building of its own and a path of its own.',
-  g_via0_comercio: 'A full house', gh_via0_comercio: 'With the fair charter, muleteers need a place to sleep. Build the inn and send 3 mule trains to Castelo de Vide.',
-  g_via0_guerra: 'Knights of the order', gh_via0_guerra: 'Build the commandery and train 2 knights. They reach the crossbowmen before they can load again.',
-  g_via0_diplomacia: 'A warm welcome', gh_via0_diplomacia: 'Build the manor, where guests are received, and reach 35 friendship with Castelo de Vide.',
-  g_merce: 'A favour from King Manuel', gh_merce: 'New century, new privilege. You can stay on the same path or change course.',
-  g_via1_comercio: 'Customs house of the border', gh_via1_comercio: 'Everything that crosses the border goes through you. Send 6 mule trains in total and gather 45 coins.',
-  g_via1_guerra: 'The people in arms', gh_via1_guerra: 'With the militia, everyone helps defend the town. Take 2 border towers and gather 10 soldiers.',
-  g_via1_diplomacia: 'Friends on both sides', gh_via1_diplomacia: 'Reach 60 friendship and answer one call for help from Castelo de Vide.',
-  g_cortes: 'A petition to the Cortes', gh_cortes: 'Portugal is at war and the king needs you. Ask for the last privilege.',
-  charters: 'Privileges', men_lanca: 'Spearmen', men_besta: 'Shooters', men_cavalo: 'Knights',
+
+
+
+
+
+
+
+
+
+  charters: 'Privileges from the king', 
 
   co_lanca_0: 'Spearmen', co_lanca_1: 'Spearmen', co_lanca_2: 'Pikemen', co_besta_0: 'Crossbowmen', co_besta_1: 'Arquebusiers', co_besta_2: 'Musketeers', co_cavalo_0: 'Knights', co_cavalo_1: 'Horsemen', co_cavalo_2: 'Horsemen',
   c1_lanca_0: 'spearman', c1_lanca_1: 'spearman', c1_lanca_2: 'pikeman', c1_besta_0: 'crossbowman', c1_besta_1: 'arquebusier', c1_besta_2: 'musketeer', c1_cavalo_0: 'knight', c1_cavalo_1: 'horseman', c1_cavalo_2: 'horseman',
-  coVs: 'Strong against {a}, weak against {b}', coWall: 'better behind a wall', coField: 'better in the open field', coOurs: 'Your men', coTheirs: 'The next raid', coHere: 'The ones on their way', coAnswer: '{a} are the best answer to them.', coMost: 'mostly {a}',
+  coVs: 'Strong against {a}, weak against {b}', coWall: 'better behind a wall', coField: 'better in the open field', coTheirs: 'The next raid', coHere: 'The ones on their way', coAnswer: '{a} are the best answer to them.', coMost: 'mostly {a}',
   ev_raidAs: 'Castilian raid incoming! Strength {n}, mostly {c}.', hotMostly: 'Mostly {c}', a_counter: 'The next raid brings mostly {c}.', w_counter: 'The {c} have the upper hand over them. They are trained here: {b}.',
+  k_calcada: 'Paved streets', kh_calcada: 'Small stones on the ground, and the carts no longer sink in the mud.', k_guarda: 'Guardhouse', kh_guarda: 'A house just for the troops, with someone to train them all day.', k_fama: 'A town of renown', kh_fama: 'People talk about the town as far as Portalegre, and some pack their bags.', k_oficios: 'House of crafts', kh_oficios: 'Carpenters, smiths and masons under one roof, teaching each other.', k_mestres: 'Master masons', kh_mestres: 'The best craftsmen want to work where the work is seen.', k_celeiro: 'Common granary', kh_celeiro: 'The first in the kingdom opened in Évora in 1576: it stored wheat and lent it to those in need.', a_charter: 'The king grants the town a privilege.', w_charter: 'Choose one of three. It is an advantage that lasts for ever.', fix_charter: 'Choose'
 };
