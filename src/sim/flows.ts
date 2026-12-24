@@ -5,7 +5,7 @@ import { maker, supply, type Cause } from './advice';
 
 const TYPES = Object.keys(BUILDINGS) as BuildingType[];
 
-/** Os edifícios que fazem um bem, do primeiro ao último: a farinha vem da quinta e do moinho. */
+/** Os edifícios que fazem um bem, do primeiro ao último: o pão vem da quinta e da padaria. */
 export function chain(r: Resource): BuildingType[] {
   const last = maker(r), first = Object.keys(BUILDINGS[last].inputs ?? {}) as Resource[];
   // Só a cadeia principal: a lenha e a moeda que também se gastam pelo caminho têm a sua própria folha.
@@ -18,7 +18,7 @@ export const users = (r: Resource): BuildingType[] => TYPES.filter(t => BUILDING
 /** Está a trabalhar, ou só à espera de matéria-prima? */
 const able = (g: Game, b: Building) => b.built >= 1 && !b.paused && b.workers >= BUILDINGS[b.type].workers && !g.cutOff(b) && g.speed(b) > 0;
 /** Voltas por minuto, se nada lhe faltar. */
-const turns = (g: Game, b: Building) => (able(g, b) ? (60 / Math.max(0.1, g.cycle(b))) * g.speed(b) * g.pace(b.type) : 0);
+const turns = (g: Game, b: Building) => (able(g, b) ? (60 / Math.max(0.1, g.cycle(b))) * g.speed(b) * g.pace(b.type) * g.milled(b) : 0);
 const total = (g: Game, type: BuildingType) => g.s.buildings.reduce((n, b) => (b.type === type ? n + turns(g, b) : n), 0);
 
 /** O que se faz por minuto, contando com o que falta às oficinas. */
@@ -37,7 +37,7 @@ export const eaten = (g: Game) => BALANCE.breadPerSettlerPerMinute * SEASONS[g.s
 export function used(g: Game, r: Resource): number {
   const work = g.s.buildings.reduce((n, b) => {
     const def = BUILDINGS[b.type], need = g.inputs(b)?.[r];
-    if (!need || (def.recruits && g.ranks >= g.garrison) || g.plenty(b.type)) return n;
+    if (!need || (def.trains && !g.room(def.trains)) || g.plenty(b.type)) return n;
     return n + turns(g, b) * need;
   }, 0);
   return work + (r === 'pao' ? eaten(g) : 0);
@@ -50,6 +50,9 @@ export function more(g: Game, r: Resource, depth = 0): Cause {
   const n = total(g, type);
   for (const [q, k] of Object.entries(BUILDINGS[type].inputs ?? {}) as [Resource, number][])
     if (depth < 3 && g.s.stock[q] < 10 && made(g, q) < n * k * 0.95) { const c = more(g, q, depth + 1); return c.why === 'another' ? { ...c, why: 'narrow', vars: { ...c.vars, r: q, c: type } } : c; }
+  // Uma oficina que um moinho pode ajudar anda mais depressa com ele do que com outra igual ao lado.
+  const mill = TYPES.find(t => BUILDINGS[t].boost?.type === type);
+  if (mill && !g.count(mill, false)) return { why: 'mill', vars: { b: mill, c: type }, fix: { kind: 'build', type: mill } };
   return { why: 'another', vars: { b: type, r }, fix: { kind: 'build', type } };
 }
 

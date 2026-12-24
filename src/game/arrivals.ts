@@ -7,7 +7,7 @@ import { troopFigures } from './troops';
 export const AHEAD = 240;
 
 /** O que cada edifício traz consigo, além do próprio modelo. */
-const WITH: Partial<Record<BuildingType, string[]>> = { moinho: ['moinho_velas'], quinta: ['horta', 'curral', 'porco', 'galinha', 'ovelha'], quartel: ['recruta', 'braco_lanca'], estalagem: ['mula'], mercado: ['mula'], fundicao: ['canhao'] };
+const WITH: Partial<Record<BuildingType, string[]>> = { moinho: ['moinho_velas'], quinta: ['horta', 'curral', 'porco', 'galinha', 'ovelha'], quartel: ['recruta', 'braco_lanca'], tiro: ['besteiro'], estalagem: ['mula'], mercado: ['mula'], fundicao: ['canhao'] };
 /** Quem trabalha, os adereços da rua e o que só se vê em perigo, por ordem. */
 const HANDS = ['obreiro', 'braco', 'braco_machado', 'braco_marreta', 'braco_martelo', 'braco_enxada', 'braco_pa'];
 const ALWAYS = ['mulher', 'lenha', 'barris', 'banco', 'estendal', 'poco', 'carroca', 'laranjeira', 'pano', 'porta', 'cubelo', 'torre', 'menagem', 'escombros'];

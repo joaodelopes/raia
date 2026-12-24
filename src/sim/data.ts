@@ -1,12 +1,14 @@
+import type { Corps } from './corps';
+
 // Dados do jogo: recursos e edifícios da fatia de Marvão. Tudo o que é "afinação" vive aqui.
 
-export const RESOURCES = ['madeira', 'pedra', 'cereal', 'farinha', 'pao', 'queijo', 'enchidos', 'vinho', 'cortica', 'azeite', 'moeda', 'armas', 'polvora', 'canhao'] as const;
+export const RESOURCES = ['madeira', 'pedra', 'cereal', 'pao', 'queijo', 'enchidos', 'vinho', 'cortica', 'azeite', 'moeda', 'armas', 'polvora', 'canhao'] as const;
 export type Resource = typeof RESOURCES[number];
 export type Stock = Record<Resource, number>;
 
 export type BuildingType =
   | 'camara' | 'castelo' | 'igreja' | 'casa' | 'lenhador' | 'pedreira' | 'quinta' | 'moinho' | 'padaria'
-  | 'corticeiro' | 'mercado' | 'armeiro' | 'quartel' | 'torre'
+  | 'corticeiro' | 'mercado' | 'armeiro' | 'quartel' | 'tiro' | 'cavalos' | 'torre'
   | 'lagar' | 'misericordia' | 'polvorista' | 'fundicao' | 'baluarte'
   | 'estalagem' | 'comenda' | 'paco'
   | 'queijaria' | 'fumeiro' | 'adega'
@@ -26,7 +28,9 @@ export interface BuildingDef {
   door?: number;                // quadrados entre o meio do lote e a porta
   territory?: number;           // alarga o território (m)
   defence?: number;             // força defensiva própria
-  recruits?: number;            // quartel: transforma colonos em soldados, até este número por quartel
+  recruits?: number;            // lugares para soldados: quem tem `trains` vai-os enchendo sozinho
+  trains?: Corps;               // o único tipo de soldado que aqui se treina
+  boost?: { type: BuildingType; by: number; serves: number }; // moinho: quanto mais depressa trabalham estas oficinas, e a quantas chega
   buildable: boolean;           // aparece no menu
   stages?: number;              // obra com sítio marcado no mapa, feita por fases (castelo)
   perks?: Partial<Pick<BuildingDef, 'territory' | 'recruits' | 'housing'>>[]; // o que cada fase traz, além da defesa
@@ -43,13 +47,16 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   casa:       { cost: { madeira: 3, pedra: 2 }, buildTime: 20, workers: 0, housing: 4, footprint: 7, lot: [3, 3, 0, 2.4], buildable: true },
   lenhador:   { cost: { madeira: 2 }, buildTime: 15, workers: 1, outputs: { madeira: 1 }, cycle: 10, footprint: 8, lot: [3, 3, -0.7, 3.2], buildable: true },
   pedreira:   { cost: { madeira: 3 }, buildTime: 20, workers: 1, outputs: { pedra: 1 }, cycle: 18, footprint: 9, lot: [3, 3, 0, 1.7], buildable: true },
-  quinta:     { cost: { madeira: 3, pedra: 1 }, buildTime: 25, workers: 1, outputs: { cereal: 2 }, cycle: 30, footprint: 16, lot: [5, 5, 0.35, 5.5], door: -1, buildable: true },
-  moinho:     { cost: { madeira: 2, pedra: 3 }, buildTime: 25, workers: 1, inputs: { cereal: 1 }, outputs: { farinha: 1 }, cycle: 12, footprint: 7, lot: [3, 3, 0, 2.3], buildable: true },
-  padaria:    { cost: { madeira: 3, pedra: 2 }, buildTime: 25, workers: 1, inputs: { farinha: 1 }, outputs: { pao: 2 }, cycle: 15, footprint: 8, lot: [3, 3, -0.5, 3.6], buildable: true },
+  quinta:     { cost: { madeira: 3, pedra: 1 }, buildTime: 25, workers: 1, outputs: { cereal: 3 }, cycle: 30, footprint: 16, lot: [5, 5, 0.35, 5.5], door: -1, buildable: true },
+  moinho:     { cost: { madeira: 2, pedra: 3 }, buildTime: 25, workers: 1, boost: { type: 'padaria', by: 0.5, serves: 2 }, footprint: 7, lot: [3, 3, 0, 2.3], buildable: true },
+  padaria:    { cost: { madeira: 3, pedra: 2 }, buildTime: 25, workers: 1, inputs: { cereal: 1 }, outputs: { pao: 2 }, cycle: 15, footprint: 8, lot: [3, 3, -0.5, 3.6], buildable: true },
   corticeiro: { cost: { madeira: 2, pedra: 1 }, buildTime: 20, workers: 1, outputs: { cortica: 1 }, cycle: 20, footprint: 9, lot: [3, 3, 0.7, 2.8], buildable: true },
   mercado:    { cost: { madeira: 4, pedra: 4 }, buildTime: 35, workers: 1, inputs: { cortica: 2 }, outputs: { moeda: 3 }, cycle: 20, footprint: 11, lot: [3, 3, 0, 4.2], buildable: true },
   armeiro:    { cost: { madeira: 3, pedra: 3 }, buildTime: 30, workers: 1, inputs: { madeira: 2 }, outputs: { armas: 1 }, cycle: 20, footprint: 8, lot: [3, 3, -0.2, 4.6], buildable: true },
-  quartel:    { cost: { madeira: 5, pedra: 6 }, buildTime: 40, workers: 0, inputs: { pao: 1, armas: 1, moeda: 2 }, cycle: 15, recruits: 8, footprint: 12, lot: [5, 3, 5, 2.7], buildable: true },
+  // Cada um treina só o seu tipo de soldado; o que custa e quanto demora cada homem está em corps.ts (DRILL).
+  quartel:    { cost: { madeira: 5, pedra: 6 }, buildTime: 40, workers: 0, trains: 'lanca', recruits: 8, footprint: 12, lot: [5, 3, 5, 2.7], buildable: true },
+  tiro:       { cost: { madeira: 7, pedra: 4 }, buildTime: 40, workers: 0, trains: 'besta', recruits: 8, footprint: 12, lot: [5, 3, 5, 2.7], buildable: true },
+  cavalos:    { cost: { madeira: 8, pedra: 10, moeda: 4 }, buildTime: 45, workers: 0, trains: 'cavalo', recruits: 8, footprint: 12, lot: [5, 3, 5, 2.7], buildable: true },
   torre:      { cost: { madeira: 2, pedra: 6 }, buildTime: 35, workers: 1, territory: 320, defence: 2, footprint: 6, lot: [3, 3, 0.7, 4], buildable: true },
   igreja:     { cost: { madeira: 6, pedra: 10, moeda: 10 }, buildTime: 60, workers: 0, growth: 0.6, beauty: 5, footprint: 15, lot: [5, 5, 0.1, 0.6], turn: 1, buildable: true },
   // Torre de menagem: vê-se longe, alarga o território; cerca: abriga mais tropa; torres e cisterna: água para mais gente.
@@ -63,7 +70,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   baluarte:     { cost: { madeira: 3, pedra: 16 }, buildTime: 50, workers: 0, defence: 2, guns: 2, footprint: 18, era: 2, buildable: true },
   // Dos privilégios: um por cada caminho. A estalagem põe mais uma récua na estrada, a comenda treina cavaleiros, e do paço cuida-se da amizade.
   estalagem:    { cost: { madeira: 6, pedra: 5 }, buildTime: 35, workers: 1, inputs: { pao: 1 }, outputs: { moeda: 2 }, cycle: 24, footprint: 11, lot: [5, 3, 0.7, 3.6], charter: 'comercio', buildable: true },
-  comenda:      { cost: { madeira: 6, pedra: 12 }, buildTime: 45, workers: 0, inputs: { pao: 1, armas: 1, moeda: 2 }, cycle: 15, recruits: 6, defence: 3, footprint: 13, lot: [5, 3, 5, 5], charter: 'guerra', buildable: true },
+  comenda:      { cost: { madeira: 6, pedra: 12 }, buildTime: 45, workers: 0, trains: 'cavalo', recruits: 6, defence: 3, footprint: 13, lot: [5, 3, 5, 5], charter: 'guerra', buildable: true },
   paco:         { cost: { madeira: 8, pedra: 12, moeda: 8 }, buildTime: 50, workers: 0, housing: 8, growth: 0.85, beauty: 4, footprint: 13, lot: [5, 3, 0, 4], charter: 'diplomacia', buildable: true },
   // Petiscos: cada um tem a sua estação, e servem para a merenda das oficinas.
   queijaria:    { cost: { madeira: 4, pedra: 3 }, buildTime: 25, workers: 1, outputs: { queijo: 1 }, cycle: 22, footprint: 9, lot: [3, 3, 0, 1.6], beauty: 2, buildable: true },
@@ -77,18 +84,25 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
 };
 
 /** Obras de melhorar um edifício: o que custam, quanto demoram e o que ele passa a ter (o que não vier aqui fica igual). */
-export interface Upgrade extends Partial<Pick<BuildingDef, 'housing' | 'recruits' | 'defence' | 'territory'>> { cost: Partial<Stock>; seconds: number; /** Quantas vezes mais depressa trabalha. */ speed?: number }
+export interface Upgrade extends Partial<Pick<BuildingDef, 'housing' | 'recruits' | 'defence' | 'territory'>> { cost: Partial<Stock>; seconds: number; /** Quantas vezes mais depressa trabalha. */ speed?: number; /** Moinho: a ajuda que passa a dar às padarias. */ boost?: number }
 const SHOP: [Upgrade, Upgrade] = [
   { cost: { madeira: 3, pedra: 4 }, seconds: 25, speed: 1.5 },
   { cost: { madeira: 5, pedra: 8, moeda: 6 }, seconds: 40, speed: 2 }
 ];
+const CAMP: [Upgrade, Upgrade] = [
+  { cost: { madeira: 5, pedra: 8, moeda: 4 }, seconds: 30, recruits: 12, speed: 1.3 },
+  { cost: { madeira: 8, pedra: 14, moeda: 10 }, seconds: 45, recruits: 16, speed: 1.6 }
+];
 /** O segundo e o terceiro nível de cada edifício. */
 export const LEVELS: Partial<Record<BuildingType, [Upgrade, Upgrade]>> = {
   casa: [{ cost: { madeira: 2, pedra: 3 }, seconds: 20, housing: 6 }, { cost: { madeira: 4, pedra: 7, moeda: 4 }, seconds: 35, housing: 9 }],
-  lenhador: SHOP, pedreira: SHOP, quinta: SHOP, moinho: SHOP, padaria: SHOP, corticeiro: SHOP, mercado: SHOP, armeiro: SHOP, lagar: SHOP, polvorista: SHOP, fundicao: SHOP, queijaria: SHOP, fumeiro: SHOP, adega: SHOP,
-  quartel: [{ cost: { madeira: 5, pedra: 8, moeda: 4 }, seconds: 30, recruits: 12, speed: 1.3 }, { cost: { madeira: 8, pedra: 14, moeda: 10 }, seconds: 45, recruits: 16, speed: 1.6 }],
+  lenhador: SHOP, pedreira: SHOP, quinta: SHOP, padaria: SHOP, corticeiro: SHOP, mercado: SHOP, armeiro: SHOP, lagar: SHOP, polvorista: SHOP, fundicao: SHOP, queijaria: SHOP, fumeiro: SHOP, adega: SHOP,
+  moinho: [{ cost: { madeira: 3, pedra: 4 }, seconds: 25, boost: 0.75 }, { cost: { madeira: 5, pedra: 8, moeda: 6 }, seconds: 40, boost: 1 }],
+  quartel: CAMP, tiro: CAMP, cavalos: CAMP,
   torre: [{ cost: { madeira: 2, pedra: 7 }, seconds: 30, defence: 3, territory: 370 }, { cost: { madeira: 4, pedra: 12, moeda: 5 }, seconds: 45, defence: 5, territory: 420 }]
 };
+/** Onde se treina cada tipo de soldado. */
+export const CAMPS: Record<Corps, BuildingType> = { lanca: 'quartel', besta: 'tiro', cavalo: 'cavalos' };
 /** Época a partir da qual se chega ao terceiro nível, nas partidas em que o tempo passa. */
 export const TOP_ERA = 1;
 

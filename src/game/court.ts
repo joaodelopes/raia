@@ -22,7 +22,7 @@ export function perks(c: CharterRules & { friend?: number }): HTMLElement[] {
   for (const [type, k] of Object.entries(c.work ?? {}) as [BuildingType, number][]) add(UI.hammer, t('sx_work', { b: tk('b_' + type), n: pct(k) }));
   if (c.paid) add(RES_ICON.moeda, t('kx_paid'));
   if (c.train) add(UI.time, t('kx_train', { n: `${Math.round((c.train - 1) * 100)}%` }));
-  if (c.riders) add(RES_ICON.soldado, t('kx_riders'));
+  if (c.riders) add(RES_ICON.soldado, t('kx_riders', { n: c.riders }));
   if (c.militia) add(UI.people, t('kx_militia', { n: c.militia }));
   if (c.walls) add(UI.wall, t('kx_walls'));
   if (c.rampart) add(UI.shield, t('kx_rampart', { n: `+${c.rampart}` }));

@@ -1,4 +1,4 @@
-import { Matrix, Mesh, Scene } from '@babylonjs/core';
+import { Color3, Matrix, Mesh, MeshBuilder, Scene, StandardMaterial } from '@babylonjs/core';
 import type { Look } from '../look';
 import type { RGB } from '../builder';
 import { kitRef } from '../models';
@@ -11,9 +11,9 @@ import { WorkFx, type Fx } from './sparks';
  * Cada um é um corpo (sem o braço direito) e um braço com a ferramenta, que roda à volta do ombro.
  * Quando o edifício está parado, ficam à espera (braço caído, a balançar o corpo).
  */
-type Body = 'obreiro' | 'recruta' | 'mulher';
+type Body = 'obreiro' | 'recruta' | 'mulher' | 'besteiro';
 type Arm = 'braco' | 'braco_machado' | 'braco_marreta' | 'braco_martelo' | 'braco_enxada' | 'braco_pa' | 'braco_lanca';
-type Anim = 'chop' | 'slow' | 'hammer' | 'dig' | 'push' | 'thrust' | 'idle' | 'patrol';
+type Anim = 'chop' | 'slow' | 'hammer' | 'dig' | 'push' | 'thrust' | 'idle' | 'patrol' | 'shoot';
 
 /** Posto de trabalho em coordenadas locais do edifício (x, z), a olhar para (tx, tz); y = altura acima da base. */
 export interface Spot { x: number; z: number; tx: number; tz: number; body: Body; arm?: Arm; anim: Anim; tint?: RGB; y?: number; ground?: boolean; fx?: Fx; fy?: number }
@@ -32,6 +32,9 @@ export const SPOTS: Partial<Record<BuildingType, Spot[]>> = {
   corticeiro: [S(4.3, -3.15, 4.3, -1.8, 'obreiro', 'braco_machado', 'chop', TEAL, { fx: 'cortica', fy: 0.5 }), S(-2.65, -4.3, -1.0, -4.3, 'obreiro', 'braco_pa', 'push', BLUE)],
   armeiro: [S(-3.4, -4.1, -3.4, -3.3, 'obreiro', 'braco_martelo', 'hammer', BROWN, { fx: 'faiscas', fy: 0.85 }), S(-5.5, 1.15, -5.4, 2.0, 'obreiro', 'braco', 'push', OCHRE)],
   quartel: [S(2.35, -7.05, 2.35, -5.75, 'recruta', 'braco_lanca', 'thrust', WHITE), S(1.8, -2.3, 1.8, -6, 'recruta', 'braco_lanca', 'idle', WHITE)],
+  // Os besteiros atiram aos alvos do meio e do lado; na cavalariça vira-se o feno e escova-se o cavalo do cercado.
+  tiro: [S(4.0, -1.5, 4.0, 2.65, 'besteiro', undefined, 'shoot', WHITE, { fx: 'palha', fy: 2.2 }), S(6.9, -1.7, 7.2, 3.05, 'besteiro', undefined, 'shoot', WHITE, { fx: 'palha', fy: 1.7 }), S(-1.6, -1.8, 0.9, 3.05, 'besteiro', undefined, 'shoot', WHITE, { fx: 'palha', fy: 1.7 })],
+  cavalos: [S(5.9, -1.6, 7.0, -2.2, 'obreiro', 'braco_pa', 'push', OCHRE), S(-2.6, -3.4, -4.2, -4.2, 'obreiro', 'braco', 'push', BLUE)],
   mercado: [
     S(-5.6, -1.75, -5.6, -4, 'obreiro', 'braco', 'idle', RED), S(5.6, -1.75, 5.6, -4, 'obreiro', 'braco', 'idle', GREEN),
     S(-5.6, 1.75, -5.6, 4, 'mulher', undefined, 'idle', BLUE), S(5.6, 1.75, 5.6, 4, 'obreiro', 'braco', 'idle', OCHRE),
@@ -54,6 +57,8 @@ export const SPOTS: Partial<Record<BuildingType, Spot[]>> = {
 /** Ombro direito no corpo (coordenadas do Babylon). */
 const SHOULDER = [0.34, 1.45, 0];
 const SCALE = 0.95;
+/** Em que altura da volta sai o tiro (o resto dela é o voo). */
+const FLY = 0.9;
 
 interface Live { bx: number; by: number; bz: number; rot: number; spots: Spot[]; working: () => boolean; here: () => boolean; phase: number }
 
@@ -72,7 +77,7 @@ export class Workers {
     this.fx = new WorkFx(scene);
     const edif = kitRef.edif;
     if (!edif) return;
-    const names = ['obreiro', 'recruta', 'mulher', 'braco', 'braco_machado', 'braco_marreta', 'braco_martelo', 'braco_enxada', 'braco_pa', 'braco_lanca'];
+    const names = ['obreiro', 'recruta', 'mulher', 'besteiro', 'braco', 'braco_machado', 'braco_marreta', 'braco_martelo', 'braco_enxada', 'braco_pa', 'braco_lanca'];
     for (const name of names) {
       const k = edif.index(name);
       if (k < 0) continue;
@@ -87,6 +92,10 @@ export class Workers {
       look.addCaster(mesh);
       this.meshes.set(name, { mesh, buf, tint, n: 0 });
     }
+    const bolt = MeshBuilder.CreateBox('virotes', { width: 0.09, height: 0.09, depth: 1.1 }, scene), m = new StandardMaterial('virotes', scene), buf = new Float32Array(16 * 128);
+    m.diffuseColor = new Color3(0.4, 0.24, 0.12); m.emissiveColor = new Color3(0.2, 0.12, 0.06); m.specularColor = Color3.Black();
+    bolt.material = m; bolt.isPickable = false; bolt.alwaysSelectAsActiveMesh = true; bolt.thinInstanceSetBuffer('matrix', buf, 16, false); bolt.thinInstanceCount = 0;
+    this.meshes.set('virote', { mesh: bolt, buf, n: 0 });
   }
 
   /** Põe os trabalhadores de um edifício pronto (base em bx, by, bz, rodado de rot). */
@@ -106,7 +115,7 @@ export class Workers {
   }
 
   /** Golpes por segundo de cada animação de golpe (o golpe acerta no fim de cada ciclo). */
-  private static SPEED: Partial<Record<Anim, number>> = { chop: 0.9, slow: 0.6, hammer: 1.6, dig: 0.7 };
+  private static SPEED: Partial<Record<Anim, number>> = { chop: 0.9, slow: 0.6, hammer: 1.6, dig: 0.7, shoot: 0.36 };
 
   /** Ângulo do braço (radianos; -π/2 = esticado para a frente, -π = para cima) e avanço do corpo. */
   private pose(anim: Anim, t: number, on: boolean): [number, number, number] {
@@ -126,6 +135,7 @@ export class Workers {
       case 'hammer': return [strike(-150 * D, -78 * D, Workers.SPEED.hammer!), 0, 0];
       case 'dig': return [strike(-140 * D, -40 * D, Workers.SPEED.dig!), 0, 0];
       case 'push': return [-72 * D + Math.sin(t * 2.2) * 6 * D, Math.sin(t * 2.2) * 0.28, 0];
+      case 'shoot': { const p = cyc(Workers.SPEED.shoot!), k = p > FLY ? 1 - (p - FLY) / (1 - FLY) * 0.4 : p < 0.2 ? 0.6 * (1 - p / 0.2) : 0; return [0, -0.22 * k, 0]; }
       case 'thrust': { const p = cyc(0.8); const f = p < 0.25 ? p / 0.25 : 1 - (p - 0.25) / 0.75; return [-88 * D, f * 0.55 - 0.15, 0]; }
     }
     return [0, 0, 0];
@@ -164,6 +174,12 @@ export class Workers {
             this.onStrike?.(sp.fx, hx, hz);
           }
           this.beats.set(key, beat);
+        }
+        // O virote a voar até ao alvo, onde chega no fim da volta.
+        const p = sp.anim === 'shoot' && on ? (t * sp_!) % 1 : 0;
+        if (p > FLY) {
+          const k = (p - FLY) / (1 - FLY), x = sp.x + (sp.tx - sp.x) * k, z = sp.z + (sp.tz - sp.z) * k, X = L.bx + x * cr + z * sr, Z = L.bz - x * sr + z * cr;
+          Matrix.RotationYToRef(L.rot + face, this.t2); this.t2.setTranslationFromFloats(X, wy + 1.5 + (sp.fy! - 1.5) * k, Z); this.push('virote', this.t2);
         }
         // corpo
         Matrix.ScalingToRef(SCALE, SCALE, SCALE, this.t1);

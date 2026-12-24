@@ -40,7 +40,7 @@ export interface Neighbour { id: string; seat: number; here: boolean; points: nu
 export interface Mind { t: number; hit: number; ask: number; swap: number; wall: number; seed: number; /** Contas por ajustar com quem os atacou. */ sore: Record<string, number>; /** Trocas feitas com cada um: não se aceita outra logo a seguir. */ deals: Record<string, number>; /** Quando se responde a cada proposta. */ mull: Record<string, number> }
 
 /** O que vale cada bem, para saber se uma troca é boa. */
-const PRICE: Record<Resource, number> = { madeira: 1, pedra: 1.3, cereal: 0.6, farinha: 0.9, pao: 1.1, queijo: 2, enchidos: 2, vinho: 2, cortica: 1.5, azeite: 2, moeda: 1.6, armas: 3, polvora: 2, canhao: 9 };
+const PRICE: Record<Resource, number> = { madeira: 1, pedra: 1.3, cereal: 0.6, pao: 1.1, queijo: 2, enchidos: 2, vinho: 2, cortica: 1.5, azeite: 2, moeda: 1.6, armas: 3, polvora: 2, canhao: 9 };
 type Wish = { type: BuildingType; at: number };
 
 /**
@@ -88,7 +88,6 @@ export class Brain {
       else if (f?.kind === 'chase' && a.why === 'chase') g.war.order('attack');
       else if (f?.kind === 'mend') g.havoc.mendAll();
       else if (f?.kind === 'move') g.reassign(f.id);
-      else if (f?.kind === 'drill' && this.skill.clever) for (const b of g.s.buildings) if (BUILDINGS[b.type].recruits && b.lot) g.setDrill(b.id, f.corps);
     }
     if (g.pride.due) { const o = g.pride.options; g.pride.choose((this.lord.boons.map(id => o.find(b => b.id === id)).find(Boolean) ?? o[0]).id); }
   }
@@ -103,12 +102,14 @@ export class Brain {
   /** Quem trabalha e quem descansa: não se fazem armas sem lenha, nem soldados a mais. */
   private staff() {
     const g = this.game, { stock } = g.s, full = g.ranks >= this.wanted && g.war.next.seconds > 90, arms = stock.armas > 4;
+    // Quem sabe olha para quem aí vem: os que lhe fazem frente treinam primeiro, e os outros só com moeda de sobra.
+    const k = this.skill.clever && !g.s.raids.length && stock.moeda > 14 ? answerTo(g.war.next.mix) : undefined, first = !!k && g.room(k) && g.camps(k).length > 0;
     for (const b of g.s.buildings) {
-      if (b.type === 'quartel') b.paused = full || stock.moeda < 4;
+      const kind = BUILDINGS[b.type].trains;
+      if (kind) b.paused = full || stock.moeda < (kind === 'lanca' ? 4 : 9) || (first && kind !== k && stock.moeda < 32);
       if (b.type === 'armeiro') b.paused = stock.madeira < 10 || (arms && full);
       if (b.type === 'fumeiro') b.paused = stock.madeira < 12;
     }
-    if (this.skill.clever && !g.s.raids.length) { const k = answerTo(g.war.next.mix); for (const b of g.s.buildings) if (b.type === 'quartel' && g.drills(b, k)) g.setDrill(b.id, stock.moeda > 20 ? k : 'lanca'); }
   }
 
   // ---------- Récuas, presentes e merendas ----------
@@ -186,7 +187,7 @@ export class Brain {
     const want = (type: BuildingType, most: number, at: number) => { if (n(type) < most) out.push({ type, at: at - n(type) * 0.4 }); };
     const next = g.war.next, weak = Math.max(0, Math.min(1, (next.strength * 1.2 - next.defence) / Math.max(4, next.strength)));
     want('lenhador', 1, 100); want('pedreira', 1, 98); want('lenhador', 2, 96);
-    want('quinta', 1, 94); want('moinho', 1, 93); want('padaria', 1, 92);
+    want('quinta', 1, 94); want('padaria', 1, 92);
     if (room <= 1 + P / 14 && stock.pao > 2) out.push({ type: 'casa', at: 95 - Math.max(0, room) * 2 });
     want('corticeiro', 1, 88); want('mercado', 1, 86);
     if (P > 11) { want('pedreira', 2, 84); want('corticeiro', 2, 80); }
@@ -194,8 +195,8 @@ export class Brain {
     if (P > 15) { want('castelo', 1, 74 + 6 * L.guard + 8 * weak); want('igreja', 1, 70 + 6 * L.folk + 3 * L.pride); want('lenhador', 3, 72); }
     if (P > 18) { want('mercado', 1 + Math.round(1 + 1.4 * L.trade), 62 + 14 * L.trade); want('corticeiro', 2 * n('mercado'), 60 + 10 * L.trade); want('pedreira', 3, 66); }
     if (P > 18) { want('fonte', 1, 58 + 16 * L.pride); want('pelourinho', 1, 56 + 16 * L.pride); want('cruzeiro', 1, 54 + 16 * L.pride); want('castelo', 3, 60 + 12 * L.guard); }
-    if (P > 22) { want('jardim', 1, 52 + 16 * L.pride); want('queijaria', 1, 54 + 8 * L.pride); want('adega', 1, 50 + 8 * L.pride); want('torre', 1 + Math.round(2 * L.guard), 48 + 16 * L.guard); want('quartel', Math.ceil(this.wanted / 11), 56 + 14 * L.bold); want('armeiro', 2, 50 + 12 * L.bold); }
-    if (P > 30) { want('quinta', 2, 60); want('padaria', 2, 58); want('fumeiro', 1, 46); want('lenhador', 4, 48); if (L.pride > 0.5) { want('jardim', 2, 44); want('fonte', 2, 42); } }
+    if (P > 22) { want('jardim', 1, 52 + 16 * L.pride); want('queijaria', 1, 54 + 8 * L.pride); want('adega', 1, 50 + 8 * L.pride); want('torre', 1 + Math.round(2 * L.guard), 48 + 16 * L.guard); want('quartel', Math.max(1, Math.ceil(this.wanted / 11) - 2), 56 + 14 * L.bold); want('tiro', 1, 57 + 14 * L.bold); if (this.wanted > 20) want('cavalos', 1, 54 + 14 * L.bold); want('armeiro', 2, 50 + 12 * L.bold); }
+    if (P > 30) { want('moinho', 1, 61); want('quinta', 2, 60); want('padaria', 2, 58); want('fumeiro', 1, 46); want('lenhador', 4, 48); if (L.pride > 0.5) { want('jardim', 2, 44); want('fonte', 2, 42); } }
     // Quem está de braços cruzados serve para alguma coisa: casas dão gente, e gente dá pontos.
     if (room < 4) out.push({ type: 'casa', at: 64 });
     return out.sort((a, b) => b.at - a.at);
@@ -226,7 +227,7 @@ export class Brain {
   private improve(lack: Set<Resource>) {
     const g = this.game, full = g.housing - this.people < 5, short = (b: Building) => { const o = BUILDINGS[b.type].outputs; return !!o && (Object.keys(o) as Resource[]).some(r => lack.has(r)); };
     const l = g.s.buildings.filter(b => STAGES[b.type] && b.built >= 1 && g.upgradeError(b) === null && this.has(g.nextLevel(b)!.cost, 4));
-    const rate = (b: Building) => (short(b) ? 5 : b.type === 'casa' ? (full ? 4 : 1) : b.type === 'mercado' ? 2 + 2 * this.lord.trade : b.type === 'quartel' ? 3 * this.lord.bold : b.type === 'torre' ? 3 * this.lord.guard : 1.5) - (b.level ?? 1);
+    const rate = (b: Building) => (short(b) ? 5 : b.type === 'casa' ? (full ? 4 : 1) : b.type === 'mercado' ? 2 + 2 * this.lord.trade : BUILDINGS[b.type].trains ? 3 * this.lord.bold : b.type === 'torre' ? 3 * this.lord.guard : 1.5) - (b.level ?? 1);
     const b = l.sort((x, y) => rate(y) - rate(x))[0];
     if (b && rate(b) > 0) g.upgrade(b.id);
   }

@@ -1670,7 +1670,7 @@ MODELS = []   # (nome, função, tamanho da textura, opções)
 DETAILED = {'igreja', 'cisterna', 'lenhador', 'pedreira', 'quinta', 'moinho', 'padaria', 'corticeiro', 'mercado', 'armeiro', 'quartel', 'torre', 'poco', 'camara',
             'lagar', 'misericordia', 'polvorista', 'fundicao', 'guarita',
             'casa_pobre', 'casa_colmo', 'solar', 'solar_torre', 'telheiro', 'armazem', 'pombal', 'cavalarica', 'torre_telhado',
-            'estalagem', 'comenda', 'paco', 'queijaria', 'fumeiro', 'adega'}
+            'estalagem', 'comenda', 'paco', 'queijaria', 'fumeiro', 'adega', 'tiro', 'cavalos'}
 
 
 def make(name, fn, size, o):
@@ -1781,12 +1781,13 @@ MODELS += [
 ]
 
 # épocas seguintes (sempre no fim da lista: o jogo guarda os modelos pelo número)
-import epocas, cerco, niveis, privilegios, beleza
+import epocas, cerco, niveis, privilegios, beleza, tropa
 MODELS += epocas.install(globals())
 MODELS += cerco.install(globals())
 MODELS += niveis.install(globals())
 MODELS += privilegios.install(globals())
 MODELS += beleza.install(globals())
+MODELS += tropa.install(globals())
 
 if __name__ == '__main__':
     main()

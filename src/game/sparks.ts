@@ -1,7 +1,7 @@
 import { Color4, DynamicTexture, ParticleSystem, Scene, Vector3 } from '@babylonjs/core';
 
-/** Efeitos de trabalho: faíscas da bigorna, lascas de lenha e de cortiça, pó e lascas de pedra, torrões de terra. */
-export type Fx = 'faiscas' | 'lascas' | 'cortica' | 'pedra' | 'terra';
+/** Efeitos de trabalho: faíscas da bigorna, lascas de lenha e de cortiça, pó e lascas de pedra, torrões de terra, palha dos alvos. */
+export type Fx = 'faiscas' | 'lascas' | 'cortica' | 'pedra' | 'terra' | 'palha';
 
 interface Burst { x: number; y: number; z: number; n: number }
 
@@ -18,6 +18,7 @@ const DEFS: Record<Fx, FxDef> = {
   lascas: { n: 10, cap: 240, c1: [0.98, 0.82, 0.55, 1], c2: [0.82, 0.62, 0.38, 1], dead: [0.7, 0.52, 0.32, 0], size: [0.18, 0.32], life: [0.5, 0.8], power: [1.6, 3], d1: [-1, 1.5, -1], d2: [1, 2.8, 1], g: -9.8 },
   cortica: { n: 9, cap: 240, c1: [0.82, 0.45, 0.26, 1], c2: [0.62, 0.36, 0.2, 1], dead: [0.5, 0.3, 0.18, 0], size: [0.18, 0.32], life: [0.5, 0.8], power: [1.5, 2.8], d1: [-1, 1.5, -1], d2: [1, 2.8, 1], g: -9.8 },
   pedra: { n: 6, cap: 300, c1: [0.86, 0.84, 0.8, 1], c2: [0.66, 0.64, 0.6, 1], dead: [0.6, 0.58, 0.55, 0], size: [0.1, 0.22], life: [0.45, 0.7], power: [1.5, 3], d1: [-1, 1.2, -1], d2: [1, 2.4, 1], g: -9.8, dust: 5 },
+  palha: { n: 8, cap: 160, c1: [0.98, 0.86, 0.45, 1], c2: [0.86, 0.68, 0.3, 1], dead: [0.8, 0.62, 0.3, 0], size: [0.12, 0.26], life: [0.45, 0.75], power: [1, 2.2], d1: [-1, 0.8, -1], d2: [1, 2.2, 1], g: -8 },
   terra: { n: 6, cap: 200, c1: [0.62, 0.42, 0.26, 1], c2: [0.48, 0.32, 0.2, 1], dead: [0.45, 0.3, 0.2, 0], size: [0.12, 0.24], life: [0.4, 0.65], power: [1.2, 2.4], d1: [-0.8, 1.2, -0.8], d2: [0.8, 2.4, 0.8], g: -9.8, dust: 2 }
 };
 

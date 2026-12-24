@@ -1,6 +1,6 @@
 import { Scene, PointerEventTypes, Mesh, Vector3 } from '@babylonjs/core';
 import { Game, GameState } from '../sim/game';
-import { BUILDINGS, BuildingType, RESOURCES, START_STOCK } from '../sim/data';
+import { BALANCE, BUILDINGS, BuildingType, RESOURCES, START_STOCK } from '../sim/data';
 import { Terrain } from '../terrain';
 import { insidePoly } from '../vegetation';
 import { BuildZone } from './zone';
@@ -16,6 +16,7 @@ import { Door } from './door';
 import { Court } from './court';
 import { Prestige } from './prestige';
 import { bandName } from './captains';
+import { standText, type StandAct } from './stands';
 import { Command, canCommand } from './command';
 import { AHEAD, arrivals, partsOf } from './arrivals';
 import { seen, showSeason } from '../season-look';
@@ -148,7 +149,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   /** Edifício já feito que está na mão, para mudar de sítio. */
   let lifting: number | null = null;
   /** A escolher onde a tropa espera: o sítio apontado. */
-  let posting: { at: { x: number; z: number } | null; ok: boolean; who: number } | null = null;
+  let posting: { at: { x: number; z: number } | null; ok: boolean; who: number; /** É para este tipo de tropa ficar sempre ali. */ corps?: Corps } | null = null;
   /** Encaixe que já está à vista (não se refaz enquanto o rato anda no mesmo lote). */
   let shown = '';
   /** Ferramenta de desenhar no chão (estradas ou muralhas): fazer ou apagar, e o quadrado onde o traço começa. */
@@ -302,7 +303,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
       if (e) hud.toast(tk('ue_' + e), 'bad'); else if (b) sound.play('pousar', b.x, b.z);
       save();
     },
-    onDrill(id, k) { drill(id, k); },
+    onStand: (k, what) => stand(k, what),
     onOrder: (what, id) => order(what, id),
     onHire(who) { const e = game.bands.hire(who); if (e) hud.toast(tk('hr_' + e), 'bad'); else sound.play('grito', vila.hall.x, vila.hall.z, 0.7); save(); hud.update(); },
     onBand(id, set) { if (set.size) game.bands.setSize(id, set.size); if (set.prefer !== undefined) game.bands.prefer(id, set.prefer ?? undefined); save(); hud.update(); },
@@ -387,12 +388,6 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     else if (f.kind === 'bell') ring(true);
     else if (f.kind === 'chase') order('attack');
     else if (f.kind === 'mend') mend(f.id);
-    else if (f.kind === 'drill') {
-      // Muda já o quartel indicado; sem ele, mostra onde se treina este tipo, ou o que falta construir.
-      const camp = f.id === undefined ? game.s.buildings.find(q => BUILDINGS[q.type].cycle && BUILDINGS[q.type].recruits && game.drills(q, f.corps)) ?? game.s.buildings.find(q => q.type === 'quartel') : undefined;
-      if (f.id !== undefined) { drill(f.id, f.corps); hud.update(); }
-      else if (camp) { hud.select(camp.id); rig.flyTo(new Vector3(camp.x, terrain.heightAt(camp.x, camp.z), camp.z), 90); } else hud.suggest(game.charters.has('guerra') ? 'comenda' : 'quartel');
-    }
     else {
       const b = game.s.buildings.find(q => q.id === f.id);
       if (!b) return;
@@ -419,8 +414,25 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     sound.play('martelo', cam.target.x, cam.target.z, 0.7);
     save(); hud.update();
   };
-  /** Passa a treinar outro tipo de soldado num quartel. */
-  const drill = (id: number, k: Corps) => { game.setDrill(id, k); hud.toast(t('ev_drill', { c: corpsName(k, game.era).toLowerCase() }), 'good'); save(); };
+  /** Um tipo de tropa: escolher onde espera, chamá-lo de volta, ou ir vê-lo. */
+  const stand = (k: Corps, what: StandAct) => {
+    const { bands } = game, at = bands.standOf(k), c = corpsName(k, game.era).toLowerCase();
+    if (what === 'move') { startPost(0, k); return; }
+    if (what === 'back') { bands.setStand(k); hud.toast(t('ev_standBack', { c }), 'good'); save(); hud.update(); return; }
+    const band = bands.list.find(b => b.stand === k), camp = game.camps(k)[0] ?? game.camps()[0] ?? game.hall, p = band ?? at ?? camp;
+    if (!matchMedia('(min-width: 1024px)').matches) { hud.select(null); hud.closeTroops(); }
+    rig.flyTo(new Vector3(p.x, terrain.heightAt(p.x, p.z), p.z), 70);
+  };
+  /** Tipos de tropa de que já se explicou, nesta partida, onde ficam os soldados novos. */
+  const met = new Set<Corps>();
+  /** Saiu um soldado novo: vai a pé da porta até ao seu lugar, e da primeira vez diz-se onde fica e como se muda. */
+  const recruited = (k: Corps, id: number) => {
+    const b = game.s.buildings.find(q => q.id === id), c = corpsName(k, game.era, true), n = game.enlisted(k), first = !met.has(k) && n <= (k === 'lanca' ? BALANCE.startSoldiers + 1 : 1);
+    met.add(k);
+    if (b?.lot) view.troops.hatch(k, game.grid.center(...game.grid.lot(b.type, ...b.lot).door));
+    if (first && b) hud.toast(t('ev_recruitFirst', { c, w: standText(game, k) }), 'good', { why: '', fix: { kind: 'look', id: b.id } });
+    else hud.toast(t('ev_recruitAs', { c, n, p: corpsName(k, game.era).toLowerCase(), w: standText(game, k) }));
+  };
   /** Pausa enquanto uma janela pede atenção; depois volta à velocidade que estava. */
   const setSpeed = (v: number) => { speed = v; hud.setSpeed(v); };
 
@@ -441,7 +453,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     const { war, bands } = game, band = bands.of(id);
     if (what === 'hold') { startPost(id); return; }
     if (band) {
-      const c = bandName(band);
+      const c = bandName(band, game.era);
       if (what === 'back') { bands.recall(id); hud.toast(t('ev_bandHome', { c })); }
       else { const e = bands.order(id, 'attack'); if (e) hud.toast(tk('oe_' + e), 'bad'); else { hud.toast(t('ev_bandAttack', { c }), 'gold'); sound.play('grito', vila.hall.x, vila.hall.z, 0.8); } }
     } else if (what === 'back') {
@@ -461,37 +473,48 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     if (!parts.length || game.war.skirmish) order('back'); else { save(); hud.update(); }
   };
   /** Mostra por onde eles vêm e deixa escolher onde a tropa os espera. */
-  const startPost = (who = 0) => {
-    const e = who ? game.bands.orderError(who, 'hold') : game.war.orderError('hold');
+  const startPost = (who = 0, corps?: Corps) => {
+    const e = corps ? null : who ? game.bands.orderError(who, 'hold') : game.war.orderError('hold');
     if (e) { hud.toast(tk('oe_' + e), 'bad'); return; }
     stopPlacing();
     hud.select(null); hud.closeTroops();
-    posting = { at: null, ok: false, who };
+    posting = { at: null, ok: false, who, corps };
     rig.holding = true; rig.setCursor('crosshair');
     const f = game.war.foresee();
     orders.plan(f?.path ?? []);
-    // A câmara recua até se ver o último troço do caminho deles.
-    if (f) {
+    // A câmara recua até se ver o último troço do caminho deles (um tipo de tropa quase sempre se põe ao pé da vila).
+    if (f && !corps) {
       let left = 260, k = f.path.length - 1;
       for (; k > 0 && left > 0; k--) left -= Math.hypot(f.path[k].x - f.path[k - 1].x, f.path[k].z - f.path[k - 1].z);
       const a = f.path[k], b = f.path[f.path.length - 1], x = (a.x + b.x) / 2, z = (a.z + b.z) / 2;
       rig.flyTo(new Vector3(x, terrain.heightAt(x, z), z), Math.max(cam.radius, 330));
     }
-    hud.posting(null, null, matchMedia('(hover: hover) and (pointer: fine)').matches);
+    hud.posting(null, null, matchMedia('(hover: hover) and (pointer: fine)').matches, corps && { corps, town: true, left: 0 });
   };
   const movePost = (x: number, z: number, mouse: boolean) => {
     if (!posting) return;
-    const at = { x, z }, { who } = posting, e = who ? game.bands.orderError(who, 'hold', at) : game.war.orderError('hold', at), v = game.war.survey(at, who);
-    posting = { at, ok: !e, who };
+    const at = { x, z }, { who, corps } = posting, e = corps ? game.bands.standError(corps, at) : who ? game.bands.orderError(who, 'hold', at) : game.war.orderError('hold', at);
+    // Um tipo de tropa: conta só com os homens dele, e com o que a vila perde se saírem.
+    const men = corps && { lanca: 0, besta: 0, cavalo: 0, [corps]: game.enlisted(corps) }, v = game.war.survey(at, who, men), town = !!corps && game.bands.inTown(at);
+    posting = { at, ok: !e, who, corps };
     orders.point(at, v, !e);
-    hud.posting(v, e, mouse);
+    hud.posting(v, e, mouse, corps && { corps, town, left: Math.max(0, Math.floor(game.defence - game.corps[corps] * game.arms)) });
   };
   const confirmPost = () => {
     if (!posting?.at) return;
-    const { at, who } = posting, v = game.war.survey(at, who), e = who ? game.bands.order(who, 'hold', at) : game.war.order('hold', at);
+    const { at, who, corps } = posting;
+    if (corps) {
+      const e = game.bands.setStand(corps, at);
+      if (e) { hud.toast(tk('oe_' + e), 'bad'); hud.nudge(); return; }
+      stopPlacing();
+      hud.toast(t(game.bands.inTown(at) ? 'ev_standTown' : 'ev_standOut', { c: corpsName(corps, game.era).toLowerCase() }), 'good'); sound.play('pousar', at.x, at.z);
+      save(); hud.update();
+      return;
+    }
+    const v = game.war.survey(at, who), e = who ? game.bands.order(who, 'hold', at) : game.war.order('hold', at);
     if (e) { hud.toast(tk('oe_' + e), 'bad'); hud.nudge(); return; }
     stopPlacing();
-    hud.toast(who ? t('ev_bandHold', { c: bandName(game.bands.of(who)), t: clock(v.seconds) }) : t('ev_hold', { t: clock(v.seconds) }), 'good'); sound.play('pousar', at.x, at.z);
+    hud.toast(who ? t('ev_bandHold', { c: bandName(game.bands.of(who), game.era), t: clock(v.seconds) }) : t('ev_hold', { t: clock(v.seconds) }), 'good'); sound.play('pousar', at.x, at.z);
     save(); hud.update();
   };
 
@@ -780,7 +803,8 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
         case 'truceOver': hud.toast(t('ev_truceOver'), 'bad'); break;
         case 'walled': hud.toast(t('ev_walled', { n: e.n }), 'gold'); break;
         case 'built': if (!guide) hud.toast(t('ev_built', { b: name(e.type) }), 'good'); break;
-        case 'recruited': hud.toast(t('ev_recruitAs', { c: corpsName(e.corps, game.era, true), n: e.soldiers })); break;
+        case 'recruited': recruited(e.corps, e.buildingId); break;
+        case 'standLost': hud.toast(t('ev_standLost', { c: corpsName(e.corps, game.era).toLowerCase() }), 'bad'); break;
         case 'charterDue': court.update(); hud.toast(t('kDue'), 'gold', undefined, CHARTER_MEDAL[game.charters.options(e.era)[0].id]); break;
         case 'charter': court.update(); hud.charter(); hud.toast(court.news(e.id), 'gold', undefined, CHARTER_MEDAL[e.id]); sound.play('pousar', vila.hall.x, vila.hall.z); view.troops.cheer(3); break;
         case 'prideDue': fame.update(); hud.toast(t('ev_prideDue'), 'gold', { why: '', fix: { kind: 'pride' } }); break;

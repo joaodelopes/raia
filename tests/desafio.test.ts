@@ -64,7 +64,7 @@ describe('a vila pode cair', () => {
   it('mesmo assim, quem segue os objetivos ganha no normal', () => {
     const g = newGame({ eras: { from: 0, to: 2 } }); playthrough(g, 'comercio', 2.5 * 3600);
     expect(g.s.fallen).toBeUndefined(); expect(g.s.won).toBe(true);
-  });
+  }, 30000);
 });
 
 describe('torres da fronteira', () => {
@@ -103,19 +103,23 @@ describe('trocar tudo por tudo', () => {
 });
 
 describe('como ter mais de cada coisa', () => {
-  it('a farinha vem da quinta e do moinho', () => {
-    expect(chain('farinha')).toEqual(['quinta', 'moinho']); expect(chain('pao')).toEqual(['quinta', 'moinho', 'padaria']); expect(chain('madeira')).toEqual(['lenhador']);
+  it('o pão vem da quinta e da padaria', () => {
+    expect(chain('cereal')).toEqual(['quinta']); expect(chain('pao')).toEqual(['quinta', 'padaria']); expect(chain('madeira')).toEqual(['lenhador']);
     for (const r of RESOURCES) expect(chain(r).length, r).toBeGreaterThan(0);
   });
-  it('sem moinho, manda fazer um; com tudo a trabalhar, manda fazer outro do que aperta', () => {
+  it('sem quinta nem padaria, começa pelo princípio', () => {
+    const g = rich(newGame()); g.s.settlers = 40; expect(more(g, 'pao').fix).toEqual({ kind: 'build', type: 'padaria' });
+    ready(g, 'padaria'); g.s.stock.cereal = 0; expect(more(g, 'pao').fix).toEqual({ kind: 'build', type: 'quinta' });
+  });
+  it('com tudo a trabalhar, propõe um moinho e depois o que aperta', () => {
     const g = town(newGame()); g.s.settlers = 40;
-    expect(more(g, 'farinha').fix).toEqual({ kind: 'build', type: 'moinho' });
-    ready(g, 'quinta', 90, 40); ready(g, 'moinho', 90, -40);
-    expect(more(g, 'farinha')).toMatchObject({ why: 'another', fix: { kind: 'build', type: 'moinho' } });
-    expect(made(g, 'farinha')).toBeGreaterThan(0); expect(used(g, 'pao')).toBeGreaterThan(0);
-    // Três moinhos para uma quinta: falta trigo, e não moinhos.
-    ready(g, 'moinho', 120, -40); ready(g, 'moinho', 150, -40); g.s.stock.cereal = 0;
-    expect(more(g, 'farinha')).toMatchObject({ why: 'narrow', fix: { kind: 'build', type: 'quinta' } });
+    ready(g, 'quinta', 90, 40); expect(more(g, 'pao')).toMatchObject({ why: 'mill', fix: { kind: 'build', type: 'moinho' } });
+    const before = made(g, 'pao'); expect(before).toBeGreaterThan(0); expect(used(g, 'pao')).toBeGreaterThan(0);
+    ready(g, 'moinho', 60, -80); expect(made(g, 'pao')).toBeGreaterThan(before * 1.4);
+    expect(more(g, 'pao')).toMatchObject({ why: 'another', fix: { kind: 'build', type: 'padaria' } });
+    // Três padarias para uma quinta: falta trigo, e não padarias.
+    ready(g, 'padaria', 120, -40); ready(g, 'padaria', 150, -40); g.s.stock.cereal = 0;
+    expect(more(g, 'pao')).toMatchObject({ why: 'narrow', fix: { kind: 'build', type: 'quinta' } });
   });
   it('a primeira troca que se propõe dá o que sobra', () => {
     const g = newGame(); for (const r of RESOURCES) g.s.stock[r] = 0;

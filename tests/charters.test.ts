@@ -79,8 +79,8 @@ describe('o que cada privilégio dá', () => {
   });
   it('guerra: cavaleiros, ordenanças e fortificação', () => {
     const [a, b] = pair('ordem'), q = [a, b].map(g => ready(g, 'quartel'));
-    expect(a.drills(q[0], 'cavalo')).toBe(false); expect(b.drills(q[1], 'cavalo')).toBe(true); expect(b.pace('quartel')).toBeGreaterThan(a.pace('quartel'));
-    expect(b.drill(ready(b, 'comenda'))).toBe('cavalo');
+    expect(b.inputs(q[1])).toEqual(a.inputs(q[0])); expect(b.pace('quartel')).toBeGreaterThan(a.pace('quartel'));
+    expect(a.inputs(ready(a, 'cavalos'))!.moeda).toBe(5); expect(b.inputs(ready(b, 'comenda'))!.moeda).toBe(3);
     const [c, d] = pair('ordenancas'); c.s.settlers = d.s.settlers = 26; expect(d.defence).toBe(c.defence + 5);
     const [e, f] = pair('fortificacao'); expect(f.rampart).toBe(e.rampart + 5); expect(f.walls.perStone).toBe(e.walls.perStone * 2);
   });

@@ -100,7 +100,7 @@ describe('gravações e textos', () => {
     const g = newGame(), old = JSON.parse(g.serialize()); delete old.boons; delete old.bands;
     for (const [n, id] of [[5, 'defesa'], [6, 'castelo'], [7, 'muralhas']] as const) {
       const h = new Game({ x: 0, z: 0 }, { x: 1300, z: 0 }, land, { ...old, version: 8, goal: n });
-      expect([h.s.version, h.goals[h.s.goal].id]).toEqual([9, id === 'defesa' ? h.goals.filter(q => !q.since)[5].id : h.goals.filter(q => !q.since)[n].id]);
+      expect([h.s.version, h.goals[h.s.goal].id]).toEqual([10, id === 'defesa' ? h.goals.filter(q => !q.since)[5].id : h.goals.filter(q => !q.since)[n].id]);
     }
   });
   it('tudo tem nome, explicação e medalhão nas duas línguas', () => {

@@ -27,6 +27,8 @@ export function playthrough(g: Game, path: PathId, limit: number): { log: string
     }
     throw new Error('não há onde fechar a muralha');
   };
+  /** Mais lugares para soldados: um edifício de cada tipo de tropa, e depois outra vez o quartel. */
+  const camp = () => put((['quartel', 'tiro', 'cavalos'] as const).find(t => !g.count(t, false)) ?? 'quartel');
   const put = (type: BuildingType) => {
     if (g.canPlace(type, 0, 0) === null && BUILDINGS[type].stages) return !!g.place(type, 0, 0);
     const p = g.findSpot(type, g.hall.x + 60, g.hall.z, 500);
@@ -46,12 +48,11 @@ export function playthrough(g: Game, path: PathId, limit: number): { log: string
     if (!goal) break;
     const tasks = [...goal.tasks, ...(goal.paths?.find(p => p.id === path)?.tasks ?? [])], open = (k: string) => tasks.some(t => t.kind === k && taskProgress(t, g) < t.n);
     const drill = open('soldiers') || open('corps');
-    for (const b of g.s.buildings) if (BUILDINGS[b.type].recruits && b.type !== 'castelo') g.setDrill(b.id, open('corps') ? 'cavalo' : 'lanca');
     const wants = (res: Resource) => tasks.some(t => t.kind === 'stock' && t.res === res && taskProgress(t, g) < t.n);
     if (open('trips') || open('helped') || (goal.paths && path !== 'guerra')) T.send(T.s.trips.some(q => q.deal === 'cortica') ? 'pao' : 'cortica');
     if (path === 'diplomacia' || open('helped')) T.help();
     if ((path === 'diplomacia' && goal.paths || open('friend')) && g.s.stock.pao > 25) T.gift();
-    if (path !== 'guerra' && !drill) for (const b of g.s.buildings) if (b.type === 'quartel') b.paused = g.s.soldiers >= 8;
+    if (path !== 'guerra' && !drill) for (const b of g.s.buildings) if (BUILDINGS[b.type].trains) b.paused = g.s.soldiers >= 8;
     if (path !== 'guerra' && goal.paths && g.s.stock.moeda > 120) T.makeTruce();
     if (open('era')) g.advance();
     // As novidades: merenda para as oficinas, uma benfeitoria sempre que o prestígio a traz, e um capitão.
@@ -65,7 +66,7 @@ export function playthrough(g: Game, path: PathId, limit: number): { log: string
       const far = posts.filter(p => p.far).sort((a, b) => Number(C.post(b.id).side === 'nossa') - Number(C.post(a.id).side === 'nossa') || C.post(a.id).men - C.post(b.id).men)[0], v = C.sites.villages.find(q => q.lane === far.lane)!.id;
       if (C.post(far.id).side !== 'nossa') { const men = C.post(far.id).side === 'livre' ? 2 : Math.ceil((C.defence(C.post(far.id)) * 1.3) / C.force(1)); if (g.s.soldiers >= men + 2) C.send(far.id, men); }
       else if (g.s.stock.canhao >= 2 && C.odds(g.s.soldiers - 2, v) >= 0.9) C.send(v, g.s.soldiers - 2);
-      if (g.s.soldiers >= g.garrison - 1 && g.count('quartel', false) < 3 && g.count('fundicao', false)) put('quartel');
+      if (g.s.soldiers >= g.garrison - 1 && g.s.buildings.filter(b => BUILDINGS[b.type].trains).length < 4 && g.count('fundicao', false)) camp();
     }
     // Atalaias: ocupa as que os objetivos pedem, com homens que cheguem para as tomar.
     const named = tasks.find(t => t.kind === 'post' && taskProgress(t, g) < t.n);
@@ -73,7 +74,7 @@ export function playthrough(g: Game, path: PathId, limit: number): { log: string
       const id = named?.kind === 'post' ? named.id : posts.map(p => p.id).filter(i => C.post(i).side !== 'nossa').sort((a, b) => C.post(a).men - C.post(b).men)[0];
       const men = C.post(id).side === 'livre' ? 2 : Math.ceil((C.defence(C.post(id)) * 1.3) / RAIA.force);
       if (g.s.soldiers >= men + 1) C.send(id, men);
-      else if (g.s.soldiers >= g.garrison && !g.s.buildings.some(b => b.built < 1)) put('quartel');
+      else if (g.s.soldiers >= g.garrison && !g.s.buildings.some(b => b.built < 1)) camp();
     }
     if (g.war.camp && g.war.sortieOdds > 0.8) g.war.sortie();
     // Faz o que os avisos mandam: toca o sino se vai perder, corre atrás do saque se o pode apanhar, e arranja o que ardeu.
@@ -97,7 +98,7 @@ export function playthrough(g: Game, path: PathId, limit: number): { log: string
       box(I, J);
     } else if (path === 'comercio' && (goal.paths || open('trips')) && g.idle > 1 && g.count('mercado') < 2) put(g.count('corticeiro') < 2 ? 'corticeiro' : 'mercado');
     else if (g.s.settlers + g.s.soldiers >= g.housing) put('casa');
-    else if (drill && g.s.soldiers >= g.garrison) put('quartel');
+    else if (drill && g.s.soldiers >= g.garrison) camp();
     else if (g.idle > 1 && drill && g.s.stock.armas < 1 && g.count('armeiro') < 2) put('armeiro');
     else if (g.idle > 1 && (wants('pao') || g.s.stock.pao < 8) && g.count('padaria') < 3) put(g.count('quinta') <= g.count('padaria') ? 'quinta' : 'padaria');
     else if (g.idle > 1 && wants('polvora') && g.count('polvorista') < 2) put('polvorista');

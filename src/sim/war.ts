@@ -151,18 +151,18 @@ export class War {
   /** Defesa das torres com gente que ficam perto deste sítio. */
   private cover2(at: Vec2) { return this.game.s.buildings.reduce((n, b) => n + (b.type === 'torre' && b.workers >= BUILDINGS.torre.workers && Math.hypot(b.x - at.x, b.z - at.z) < FIELD.tower ? this.game.perk(b, 'defence') : 0), 0); }
   /** Força da tropa em campo aberto: os homens e a pólvora, o terreno e as torres ali perto; a muralha e o castelo não contam. */
-  fieldForce(at: Vec2, edge: number, still: boolean, rival = false, foe?: Mix, id = 0) { return this.punch(id, edge, still, foe) + this.around(at, rival); }
+  fieldForce(at: Vec2, edge: number, still: boolean, rival = false, foe?: Mix, id = 0, men?: Mix) { return this.punch(id, edge, still, foe, men) + this.around(at, rival); }
   /** O que conta em campo aberto sem ser a tropa: as torres ali perto e os aliados. */
   private around(at: Vec2, rival: boolean) { return this.cover2(at) + (rival ? 0 : this.game.trade.allies); }
-  /** O que estes homens valem ali (a guarnição, ou uma companhia com o jeito do seu capitão). */
-  private punch(id: number, edge: number, still: boolean, foe?: Mix) {
+  /** O que estes homens valem ali: a guarnição, uma companhia com o jeito do seu capitão, ou só estes (`men`). */
+  private punch(id: number, edge: number, still: boolean, foe?: Mix, men?: Mix) {
     const g = this.game, b = id ? g.bands.of(id) : undefined, who = b && g.bands.leader(b), k = 1 + edge + (still ? FIELD.still + (who?.firm ?? 0) : who?.dash ?? 0);
-    return Math.round((b ? g.bands.might(g.bands.pick(b), foe) : g.might(foe, 'field')) * k);
+    return Math.round((men ? g.bands.might(men, foe) : b ? g.bands.might(g.bands.pick(b), foe) : g.might(foe, 'field')) * k);
   }
   /** Hipótese de esta força vencer aquela (a sorte vale até um quarto, para cima ou para baixo). */
   chance(force: number, foe: number) { return force <= 0 ? 0 : Math.max(0, Math.min(1, (1.25 - foe / force) / 0.5)); }
-  /** O que acontece se a tropa esperar neste sítio. */
-  survey(at: Vec2, id = 0): Survey {
+  /** O que acontece se a tropa (ou só estes homens) esperar neste sítio. */
+  survey(at: Vec2, id = 0, men?: Mix): Survey {
     const f = this.foresee(), s = this.game.s, near = this.foes.find(r => !r.fight && !r.siege?.on), foe = near?.strength ?? this.next.strength;
     let first: Vec2 | null = null;
     // O primeiro ponto do caminho deles à distância a que a tropa lhes sai.
@@ -170,7 +170,7 @@ export class War {
       const a = f.path[k - 1], b = f.path[k], l = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(l / 12));
       for (let i = 0; i <= n && !first; i++) { const p = { x: a.x + ((b.x - a.x) * i) / n, z: a.z + ((b.z - a.z) * i) / n }; if (Math.hypot(p.x - at.x, p.z - at.z) < FIELD.reach) first = p; }
     }
-    const edge = first ? this.rise(at, first) : 0, force = this.fieldForce(at, edge, true, !!near?.from, near ? near.mix : this.omen, id), from = this.where(id);
+    const edge = first ? this.rise(at, first) : 0, force = this.fieldForce(at, edge, true, !!near?.from, near ? near.mix : this.omen, id, men), from = this.where(id);
     return { force, foe, odds: this.chance(force, foe), height: edge > 0 ? edge / FIELD.high : -edge / FIELD.low, towers: this.cover2(at), onWay: !!first, seconds: Math.hypot(at.x - from.x, at.z - from.z) / this.speed(id) };
   }
   /** Onde está esta tropa (em casa, à porta do quartel). */
@@ -658,9 +658,9 @@ export class War {
     this.game.touch();
   }
 
-  /** De onde sai a tropa: do quartel ou, enquanto não há, da Câmara. */
+  /** De onde sai a tropa: do quartel (ou de onde se treine outra) e, enquanto não há, da Câmara. */
   private get barracks(): Cell {
-    const b = this.game.s.buildings.find(q => q.type === 'quartel' && q.built >= 1);
+    const b = this.game.camps('lanca')[0] ?? this.game.camps()[0];
     return b?.lot ? this.game.grid.lot(b.type, ...b.lot).door : cellOf(HUB);
   }
 

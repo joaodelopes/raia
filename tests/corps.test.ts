@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { Game } from '../src/sim/game';
 import { MARVAO } from '../src/sim/castile';
-import type { BuildingType } from '../src/sim/data';
-import { BEATS, CORPS, answerTo, headcount, levyMix, mainOf, worth, type Corps, type Mix } from '../src/sim/corps';
+import { CAMPS, type BuildingType } from '../src/sim/data';
+import { stuck } from '../src/sim/advice';
+import { BEATS, CORPS, DRILL, answerTo, headcount, levyMix, mainOf, worth, type Corps, type Mix } from '../src/sim/corps';
 import { around } from './bot';
 
 type G = ConstructorParameters<typeof Game>[2];
@@ -40,11 +41,30 @@ describe('tipos de tropa', () => {
   it('parte homens em tipos sem perder nenhum', () => {
     for (let n = 0; n < 30; n++) expect(sum(headcount({ lanca: 0.55, besta: 0.35, cavalo: 0.1 }, n))).toBe(n);
   });
-  it('o quartel treina quem se lhe disser, com o seu preço', () => {
-    const g = newGame(), b = ready(g, 'quartel'); g.s.settlers = 20;
-    g.setDrill(b.id, 'cavalo'); expect(g.drill(b)).toBe('lanca'); // é preciso a cavalariça do segundo nível
-    g.setDrill(b.id, 'besta'); run(g, 40); expect(g.corps.besta).toBeGreaterThan(0); expect(g.corps.lanca).toBe(2);
-    b.level = 2; g.setDrill(b.id, 'cavalo'); expect(g.inputs(b)).toMatchObject({ moeda: 5 }); run(g, 60); expect(g.corps.cavalo).toBeGreaterThan(0);
+  it('cada edifício treina só o seu tipo, com o seu preço', () => {
+    for (const k of CORPS) {
+      const g = newGame(), b = ready(g, CAMPS[k]), had = g.corps; g.s.settlers = 20; expect(g.inputs(b)).toEqual(DRILL[k].cost);
+      run(g, 60); for (const q of CORPS) if (q === k) expect(g.corps[q]).toBeGreaterThan(had[q]); else expect(g.corps[q]).toBe(had[q]);
+      expect(g.drainEvents().find(e => e.kind === 'recruited')).toMatchObject({ corps: k, buildingId: b.id });
+    }
+  });
+  it('cada um só se enche com os seus, e juntos dão os lugares todos', () => {
+    const g = newGame(); for (const t of ['quartel', 'tiro', 'cavalos'] as const) ready(g, t);
+    expect(CORPS.reduce((n, k) => n + g.beds(k), 0)).toBe(g.garrison);
+    g.s.settlers = 60; g.s.corps = { besta: 0, cavalo: 0 };
+    run(g, 400); expect(g.corps).toEqual({ lanca: g.beds('lanca'), besta: 8, cavalo: 8 }); expect(g.room('besta')).toBe(false);
+    expect(stuck(g, g.camps('besta')[0])?.why).toMatch(/^garrison/);
+  });
+  it('jogos de antes: cada quartel fica com o tipo que treinava, e a farinha volta a ser trigo', () => {
+    const g = newGame(), b = ready(g, 'quartel'), c = ready(g, 'quartel'); g.s.soldiers = 6; g.s.corps = { besta: 3, cavalo: 1 };
+    const old = JSON.parse(g.serialize()); old.version = 9; old.stock.farinha = 7; old.stock.cereal = 2; old.buildings.find((q: { id: number }) => q.id === b.id).trains = 'besta'; old.buildings.find((q: { id: number }) => q.id === c.id).pupil = 'lanca';
+    old.carriers.push({ id: 999, from: { x: 0, z: 0 }, to: { x: 0, z: 0 }, t: 0, dur: 5, cargo: 'farinha', amount: 1 });
+    const n = newGame({}, JSON.stringify(old));
+    expect(n.s.buildings.find(q => q.id === b.id)!.type).toBe('tiro'); expect(n.s.buildings.find(q => q.id === c.id)!.type).toBe('quartel');
+    expect(n.s.stock.cereal).toBe(9); expect(n.serialize()).not.toContain('farinha'); expect(n.s.carriers.at(-1)!.cargo).toBe('cereal'); expect(n.corps).toEqual(g.corps);
+  });
+  it('as contas dos homens batem certo depois de gravar', () => {
+    const g = newGame(), b = ready(g, 'tiro'); g.s.settlers = 20; expect(b.built).toBe(1); run(g, 60);
     expect(sum(g.corps)).toBe(g.s.soldiers);
     expect(newGame({}, g.serialize()).corps).toEqual(g.corps);
   });
@@ -61,5 +81,40 @@ describe('tipos de tropa', () => {
     const g = newGame(); g.s.soldiers = 6; g.s.corps = { besta: 2, cavalo: 2 };
     expect(g.castile!.send('sever', 2)).toBeNull(); g.step(0.25); expect(g.corps).toEqual({ lanca: 0, besta: 2, cavalo: 2 });
     g.s.soldiers = 0; g.castile!.s.bands = []; g.step(0.25); expect(g.s.corps).toEqual({ besta: 0, cavalo: 0 });
+  });
+});
+
+describe('onde a tropa espera', () => {
+  const town = () => {
+    const g = newGame(); for (const t of ['quartel', 'tiro', 'cavalos'] as const) ready(g, t).paused = true;
+    g.s.soldiers = 12; g.s.corps = { besta: 4, cavalo: 2 }; g.s.trade.truce = 1e9; g.touch(); return g;
+  };
+  const far = { x: 0, z: 400 };
+  it('dentro da vila só muda o sítio onde formam', () => {
+    const g = town(), before = g.garrison, b = g.camps('besta')[0], near = [8, 14, 20, 26].flatMap(d => [{ x: b.x + d, z: b.z }, { x: b.x, z: b.z + d }]).find(p => g.bands.standError('besta', p) === null)!;
+    expect(g.bands.inTown(near)).toBe(true); expect(g.bands.setStand('besta', near)).toBe(null); run(g, 5);
+    expect(g.bands.standOf('besta')).toBeDefined(); expect(g.bands.standing('besta')).toBe(0);
+    expect(g.corps.besta).toBe(4); expect(g.garrison).toBe(before); expect(g.bands.list).toHaveLength(0);
+  });
+  it('longe da vila vão para lá, e os novos vão lá ter', () => {
+    const g = town(), post = () => g.bands.list.filter(b => b.stand === 'besta');
+    expect(g.bands.inTown(far)).toBe(false); expect(g.bands.setStand('besta', far)).toBe(null);
+    expect([g.corps.besta, g.bands.standing('besta'), g.s.soldiers]).toEqual([0, 4, 8]);
+    run(g, 200); expect(Math.hypot(post()[0].x - far.x, post()[0].z - far.z)).toBeLessThan(6);
+    g.camps('besta')[0].paused = false; g.s.settlers = 20; Object.assign(g.s.stock, { armas: 20, pao: 200, moeda: 200, madeira: 200 }); run(g, 260);
+    expect(g.corps.besta).toBe(0); expect(g.bands.standing('besta')).toBeGreaterThan(4); expect(g.bands.standing('besta')).toBeLessThanOrEqual(g.beds('besta'));
+    run(g, 200); expect(post()).toHaveLength(1); // os que chegam juntam-se aos outros
+  });
+  it('voltam para casa quando se pede, e o sítio guarda-se com a partida', () => {
+    const g = town(); g.bands.setStand('cavalo', far); run(g, 60);
+    const h = newGame({}, g.serialize()); expect(h.bands.standOf('cavalo')).toEqual(far); expect(h.bands.standing('cavalo')).toBe(2);
+    expect(h.bands.setStand('cavalo')).toBe(null); run(h, 200);
+    expect(h.bands.standOf('cavalo')).toBeUndefined(); expect([h.corps.cavalo, h.bands.list.length, h.s.soldiers]).toEqual([2, 0, 12]);
+  });
+  it('se caírem todos, os novos já não vão para lá um a um', () => {
+    const g = town(); g.bands.setStand('cavalo', far); run(g, 5); g.drainEvents();
+    const b = g.bands.list.find(q => q.stand === 'cavalo')!; g.bands.fall(b); g.bands.fall(b);
+    expect(g.bands.standOf('cavalo')).toBeUndefined(); expect(g.drainEvents().some(e => e.kind === 'standLost')).toBe(true);
+    expect(g.corps).toEqual({ lanca: 6, besta: 4, cavalo: 0 });
   });
 });

@@ -17,7 +17,9 @@ import type { Ramparts } from './ramparts';
 import type { Quarter } from './siege';
 
 type P = { x: number; z: number };
-interface Slot extends P { yaw: number; y?: number }
+export interface Slot extends P { yaw: number; y?: number }
+/** Onde forma, em casa, o homem número `i` de cada tipo. */
+export type Yard = (k: Corps, i: number) => Slot;
 /** Um homem: onde está, para onde olha, a altura extra (em cima da muralha) e há quanto tempo caiu. */
 export interface Man extends P { /** Escolhido com o rato. */ picked?: boolean; yaw: number; up: number; down: number; pace: number; seed: number; cycle?: number; /** O tipo de tropa; o povo não tem nenhum. */ kind?: Corps; /** O capitão: a cavalo, à frente da coluna e atrás das linhas. */ boss?: boolean; /** Acabado de chegar: aparece já no seu lugar. */ fresh?: boolean }
 interface Arrow { ax: number; ay: number; az: number; bx: number; by: number; bz: number; t: number; dur: number }
@@ -73,6 +75,8 @@ export class Troops {
   private arrows: Arrow[] = [];
   private raids = new Map<number, Man[]>();
   private soldiers: Man[] = [];
+  /** Soldados acabados de treinar, à porta do edifício deles: vão a pé para a formatura. */
+  private born: (P & { kind: Corps })[] = [];
   /** Quem anda com cada companhia (e onde ela estava), e os capitães que estão em casa. */
   private troop = new Map<number, { men: Man[]; x: number; z: number }>(); private chiefs = new Map<string, Man>();
   /** Na sala: de que cor é, e para que lado fica, cada lugar. */
@@ -145,6 +149,8 @@ export class Troops {
     return men.filter(m => !m.down).map(m => { const k = m.kind ?? 'lanca'; return (m.boss ? boss : undefined) ?? by[k][i[k]++] ?? by[k][by[k].length - 1] ?? m; });
   }
 
+  /** Acabou de se treinar um homem deste tipo: sai por esta porta. */
+  hatch(kind: Corps, at: P) { this.born.push({ kind, x: at.x, z: at.z }); }
   /** Vitória: saltam de contentes. */
   cheer(seconds = 4) { this.cheerT = seconds; }
 
@@ -245,7 +251,7 @@ export class Troops {
   }
 
   /** Cada um corre para o seu lugar. */
-  private steer(men: Man[], slots: Slot[], dt: number, speed: number, jump = true) {
+  private steer(men: Man[], slots: Slot[], dt: number, speed: number, jump = true, far = 60) {
     let n = 0;
     for (const m of men) {
       if (m.down) { m.down += dt; continue; }
@@ -254,7 +260,7 @@ export class Troops {
       if (m.fresh) { m.x = q.x; m.z = q.z; m.yaw = q.yaw; m.up = q.y ?? 0; m.fresh = false; }
       const dx = q.x - m.x, dz = q.z - m.z, d = Math.hypot(dx, dz), up = q.y ?? 0;
       m.up += Math.max(-14 * dt, Math.min(14 * dt, up - m.up)); // sobe e desce a escada da torre
-      if (jump && d > 60) { m.x = q.x; m.z = q.z; m.up = up; } // acabado de carregar o jogo
+      if (jump && d > far) { m.x = q.x; m.z = q.z; m.up = up; } // acabado de carregar o jogo
       const step = Math.min(d, speed * (d > 6 ? 1.9 : 1.15) * dt);
       if (d > 0.02) { m.x += (dx / d) * step; m.z += (dz / d) * step; }
       m.pace = dt > 0 ? m.pace * 0.8 + (d > 0.35 ? 0.2 : 0) : m.pace;
@@ -328,7 +334,7 @@ export class Troops {
   }
 
   /** `scale`: tamanho das figuras (maiores vistas de longe); `yard`: onde a tropa forma quando está em casa (`after`: a cavalo, ao lado de tantos homens a pé). */
-  sync(size: number, yard: (i: number, after?: number) => Slot) {
+  sync(size: number, yard: Yard) {
     const scale = size * TALL.ours, s = this.game.s, dt = this.last < 0 ? 0 : Math.max(0, Math.min(1.5, s.time - this.last)), gap = 1.55 * Math.max(1, scale / 1.15);
     this.last = s.time; this.time += Math.min(dt, 0.12);
     this.cheerT = Math.max(0, this.cheerT - dt);
@@ -421,7 +427,9 @@ export class Troops {
     const seenBy = (r?: Raid) => (r && out && Math.hypot(r.x - army.x, r.z - army.z) > FIELD.present ? undefined : r), foe = this.game.war.skirmish ?? seenBy(s.raids.find(r => r.fight && inFight(r, 0))) ?? s.raids.find(near) ?? seenBy(camp);
     let by: Record<Corps, Slot[]>, friends: Slot[] = [], archers: Slot[] = [];
     const post = foe && army && !army.path.length, mix = this.game.corps;
-    this.muster(this.soldiers, army ?? yard(0), n, mix);
+    // Quem se treinou agora sai pela porta; os outros que faltam (ao abrir o jogo) já estão no seu lugar.
+    for (const b of this.born.splice(0)) if (this.soldiers.filter(m => !m.down).length < n) this.soldiers.push({ ...this.spawn({ x: b.x, z: b.z, yaw: 0 }), kind: b.kind });
+    this.muster(this.soldiers, army ?? yard('lanca', 0), n, mix);
     this.dress(this.soldiers, mix, !post);
     // Na mesma luta, as companhias formam com a guarnição.
     const mates = (post && teams.get(foe!)) || []; teams.delete(foe!);
@@ -440,10 +448,10 @@ export class Troops {
       const q = army.path[0], yaw = q ? Math.atan2(q.x - army.x, q.z - army.z) : this.soldiers[0]?.yaw ?? 0;
       by = this.march(army, yaw, N, gap); friends = this.column(army, yaw, all + N.cavalo * 2, gap).slice(-help);
     } else {
-      const foot = Array.from({ length: N.lanca + N.besta + help }, (_, i) => yard(i));
-      by = { ...this.any(foot, { ...N, cavalo: 0 }), cavalo: Array.from({ length: N.cavalo }, (_, i) => yard(i, foot.length)) }; friends = foot.slice(N.lanca + N.besta);
+      const row = (k: Corps, from: number, m: number) => Array.from({ length: m }, (_, i) => yard(k, from + i));
+      by = { lanca: row('lanca', 0, N.lanca), besta: row('besta', 0, N.besta), cavalo: row('cavalo', 0, N.cavalo) }; friends = row('lanca', N.lanca, help);
     }
-    this.steer(team, this.seats(team, by), dt, BALANCE.soldierSpeed);
+    this.steer(team, this.seats(team, by), dt, BALANCE.soldierSpeed, true, 260); // (de um terreiro ao outro vão a pé)
     for (const [r, men] of teams) { const c = this.face(r); this.steer(men, this.seats(men, this.battle(c.mid, c.yaw + Math.PI, this.count(men), gap, wide, gap * 0.8)), dt, BALANCE.soldierSpeed); }
     this.soldiers = this.soldiers.filter(m => m.down < FALL);
     // O povo larga o trabalho e acode atrás da tropa; acabada a luta, volta para a Câmara e some-se.
@@ -510,11 +518,13 @@ export class Troops {
     return id;
   }
   /** As companhias em marcha, à espera ou a voltar. Devolve quem está a lutar, por incursão. */
-  private syncBands(dt: number, gap: number, yard: (i: number, after?: number) => Slot, draw: Group[]) {
+  private syncBands(dt: number, gap: number, yard: Yard, draw: Group[]) {
     const B = this.game.bands, s = this.game.s, away = B.away, teams = new Map<Raid, Man[]>(), gate = this.game.war.gate;
     for (const b of away) if (!this.troop.has(b.id)) this.call(b);
     for (const [id, e] of this.troop) if (!away.some(b => b.id === id)) {
-      // Chegaram a casa, ou caíram todos lá fora.
+      // Chegaram a casa, ou caíram todos lá fora (ou juntaram-se a outros que estavam ali).
+      const into = away.find(b => this.troop.has(b.id) && b.id !== id && Math.hypot(b.x - e.x, b.z - e.z) < 12 && heads(b.men) > this.troop.get(b.id)!.men.filter(m => !m.down && !m.boss).length);
+      if (into) { this.troop.get(into.id)!.men.push(...e.men); this.troop.delete(id); continue; }
       const lost = Math.hypot(e.x - gate.x, e.z - gate.z) > 16, who = B.of(id)?.who;
       this.troop.delete(id);
       for (const m of e.men) { m.picked = false; if (m.boss) { if (who) this.chiefs.set(who, m); } else { if (lost && !m.down) m.down = 0.01; this.soldiers.push(m); } }
@@ -538,7 +548,7 @@ export class Troops {
     }
     // Os capitães que estão em casa ficam à frente da formatura.
     B.captains.filter(b => !b.out).forEach((b, i) => {
-      const y = yard(i * 10), at: Slot = { x: y.x + Math.sin(y.yaw) * 4.2, z: y.z + Math.cos(y.yaw) * 4.2, yaw: y.yaw };
+      const y = yard('lanca', i * 10), at: Slot = { x: y.x + Math.sin(y.yaw) * 4.2, z: y.z + Math.cos(y.yaw) * 4.2, yaw: y.yaw };
       if (!this.chiefs.has(b.who!)) this.chiefs.set(b.who!, { ...this.spawn(at), boss: true, fresh: true });
       this.steer([this.chiefs.get(b.who!)!], [at], dt, BALANCE.soldierSpeed);
     });

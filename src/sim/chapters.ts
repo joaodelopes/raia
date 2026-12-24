@@ -30,7 +30,7 @@ export interface Chapter {
 
 const byId = (id: string) => GOALS.find(g => g.id === id)!;
 const trades: Goal = { id: 'oficios', tasks: [{ kind: 'build', type: 'lenhador', n: 1 }, { kind: 'build', type: 'pedreira', n: 1 }, { kind: 'build', type: 'casa', n: 2 }], reward: { pao: 8 } };
-const bread: Goal = { id: 'pao', tasks: [{ kind: 'build', type: 'quinta', n: 1 }, { kind: 'build', type: 'moinho', n: 1 }, { kind: 'build', type: 'padaria', n: 1 }], reward: { madeira: 12, pedra: 8 } };
+const bread: Goal = { id: 'pao', tasks: [{ kind: 'build', type: 'quinta', n: 1 }, { kind: 'build', type: 'padaria', n: 1 }], reward: { madeira: 12, pedra: 8 } };
 
 /**
  * As vilas de Castela têm nomes verdadeiros do outro lado, mas ficam na beira do mapa, que acaba antes da fronteira.
@@ -119,7 +119,7 @@ export const CHAPTERS: Chapter[] = [
     finale: { men: 46, guns: 6, seconds: 300, warn: 150, relief: { men: 52, dir: { x: -1, z: -0.1 }, from: 520 } },
     goals: [
       trades,
-      { id: 'celeiros', tasks: [{ kind: 'build', type: 'quinta', n: 2 }, { kind: 'build', type: 'moinho', n: 1 }, { kind: 'build', type: 'padaria', n: 2 }], reward: { madeira: 15, pedra: 15 } },
+      { id: 'celeiros', tasks: [{ kind: 'build', type: 'quinta', n: 2 }, { kind: 'build', type: 'padaria', n: 2 }], reward: { madeira: 15, pedra: 15 } },
       { id: 'praca', tasks: [{ kind: 'walled', n: 8 }], reward: { moeda: 20 } },
       { id: 'tiro', tasks: [{ kind: 'build', type: 'armeiro', n: 1 }, { kind: 'build', type: 'quartel', n: 1 }, { kind: 'build', type: 'polvorista', n: 1 }, { kind: 'build', type: 'fundicao', n: 1 }, { kind: 'soldiers', n: 10 }], reward: { pedra: 25, moeda: 15 } },
       { id: 'luzia', tasks: [{ kind: 'post', id: 'luzia', n: 1 }], reward: { polvora: 10 } },

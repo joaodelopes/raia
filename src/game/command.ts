@@ -7,6 +7,7 @@ import type { OrderError } from '../sim/war';
 import { button, el, icon } from './dom';
 import type { Hud } from './hud';
 import { CORPS_ICON, UI } from './icons';
+import { BUILDINGS } from '../sim/data';
 import type { Man } from './troops';
 import type { GameView } from './view';
 
@@ -124,7 +125,7 @@ export class Command {
     if (!p) return;
     const foe = view.troops.foeAt(p, FOE), b = g.s.buildings.find(q => q.id === view.buildingAt(p.x, p.z));
     if (foe !== null) this.order('attack', p, foe);
-    else if (b && ['camara', 'quartel', 'comenda'].includes(b.type)) this.home();
+    else if (b && (b.type === 'camara' || BUILDINGS[b.type].trains)) this.home();
     else this.order('hold', p);
     hud.update();
   }

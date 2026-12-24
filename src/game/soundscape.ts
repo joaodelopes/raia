@@ -6,7 +6,7 @@ import type { Animals } from './animals';
 import type { Fx } from './sparks';
 import type { GameView } from './view';
 
-const TOOL: Record<Fx, string> = { lascas: 'machado', cortica: 'cortica', pedra: 'pedra', faiscas: 'bigorna', terra: 'enxada' };
+const TOOL: Record<Fx, string> = { lascas: 'machado', cortica: 'cortica', pedra: 'pedra', faiscas: 'bigorna', terra: 'enxada', palha: 'seta' };
 /** Segundos entre toques das horas na igreja. */
 const HOUR = 170;
 

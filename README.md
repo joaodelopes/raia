@@ -4,8 +4,8 @@ Jogo de estratégia e construção de reino passado na Raia Alentejana. PWA para
 
 Estado: **passo 3 — Marvão e a campanha pela raia** (em curso). Por cima do protótipo técnico (relevo real, vegetação, vilas amuralhadas, PWA offline) já há:
 
-- 11 edifícios: casa, lenhador, pedreira, monte e seara, moinho de vento, padaria, corticeiro, mercado, armeiro, quartel e torre de vigia
-- cadeias de produção (trigo → farinha → pão; cortiça → moeda; madeira → armas) com colonos a levar os bens pelas estradas
+- 13 edifícios de base: casa, lenhador, pedreira, monte e seara, moinho de vento, padaria, corticeiro, mercado, armeiro, quartel, campo de tiro, cavalariça e torre de vigia
+- cadeias de produção (trigo → pão, e o moinho, que é opcional, põe as padarias a trabalhar mais depressa; cortiça → moeda; madeira → armas) com colonos a levar os bens pelas estradas
 - população que cresce com casas e pão, e passa fome sem ele
 - pressão de Castela: medidor de ameaça e incursões vindas de nascente; a tropa sai do quartel, forma à porta da muralha ou à frente do alvo e a luta vê-se homem a homem
 - muralhas desenhadas antes de as fazer: a ferramenta abre com um retângulo à volta da vila, em transparente, e puxam-se os lados pelas setas, traça-se a direito ou usa-se o traçado antigo; diz se fecha, quem fica dentro, as portas e a pedra. Durante a obra pode-se cancelar o resto ou apagar com a pedra toda de volta. As torres ficam nos cantos e longe umas das outras
@@ -28,6 +28,7 @@ Estado: **passo 3 — Marvão e a campanha pela raia** (em curso). Por cima do p
 - quatro troféus que se disputam nas partidas com rivais (maior exército, arca mais cheia, mais gente, vila mais bonita): valem 6 pontos cada, são de quem tem mais e perdem-se quando outro passa à frente por uma décima parte. Ganha quem chegar aos 120 pontos e os aguentar 2 minutos
 - merenda para as oficinas: com pão trabalham 1,5 vezes mais depressa, com petiscos (queijo, enchidos ou vinho, da queijaria, do fumeiro e da adega) duas vezes; escolhe-se oficina a oficina, e o pão da gente nunca se gasta nisso
 - prestígio: fonte, pelourinho, cruzeiro, jardim, igreja e castelo tornam a vila mais bonita (o segundo igual conta metade), e em cada degrau escolhe-se uma de nove benfeitorias que ficam para sempre
+- um tipo de soldado por edifício: o quartel treina lanceiros, o campo de tiro besteiros e a cavalariça cavaleiros. Os novos saem da porta e formam ao pé do edifício; cada tipo pode ser posto noutro sítio da vila ou fora dela, e quem se treinar depois vai lá ter
 - capitães: dois (três com a Capitania), cada um com a sua habilidade e a sua parte da tropa, que esperam num sítio, vão ao encontro do inimigo ou voltam, enquanto o resto guarda a vila
 - só em computadores com rato: escolher soldados com uma caixa ou um clique e mandá-los com o botão direito
 - desfazer a última obra com os materiais todos de volta (até 2 minutos de jogo depois) e mudar um edifício de sítio (metade da obra faz-se outra vez)

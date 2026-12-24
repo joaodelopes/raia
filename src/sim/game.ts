@@ -1,4 +1,4 @@
-import { BALANCE, BUILDINGS, BuildingType, ENOUGH, LEVELS, MOVE, POWDER, RESOURCES, TOP_ERA, WALL, type Upgrade, Resource, START_STOCK, Stock, emptyStock } from './data';
+import { BALANCE, BUILDINGS, BuildingType, CAMPS, ENOUGH, LEVELS, MOVE, POWDER, RESOURCES, TOP_ERA, WALL, type Upgrade, Resource, START_STOCK, Stock, emptyStock } from './data';
 import { GOALS, GOALS_V7, follow, goalDone, pathDone, taskProgress, type Goal, type Task } from './goals';
 import { Charters, type CharterEvent } from './charters';
 import { Pride, type PrideEvent } from './pride';
@@ -36,8 +36,6 @@ export interface Building {
   cells?: number[];       // baluarte: os quadrados que ocupa…
   back?: [number, number]; // …e onde a muralha passa em cada ponta
   guns?: number;          // canhões montados
-  trains?: Corps;         // quartel: quem treina (sem isto, o costume da casa)…
-  pupil?: Corps;          // …e quem está lá dentro a treinar agora
   level?: number;         // nível (sem isto, 1)
   up?: number;            // 0..1: obras para o nível seguinte (entretanto continua a trabalhar)
   hurt?: number;          // 0..1: estragos de um assalto (sem isto, está inteiro)
@@ -70,7 +68,7 @@ export type GameEvent =
   | { kind: 'askGone' | 'truceOver' }
   | { kind: 'built'; buildingId: number; type: BuildingType }
   | { kind: 'upgraded'; buildingId: number; type: BuildingType; level: number }
-  | { kind: 'recruited'; soldiers: number; corps: Corps }
+  | { kind: 'recruited'; soldiers: number; corps: Corps; buildingId: number }
   | { kind: 'goal'; index: number }
   | { kind: 'victory' }
   | GritEvent
@@ -129,7 +127,7 @@ export interface Start { settlers?: number; soldiers?: number; stock?: Partial<S
 export interface Finale { men: number; guns: number; seconds: number; warn: number; relief?: { men: number; dir: Vec2; from: number } }
 
 export interface GameState {
-  version: 9;
+  version: 10;
   era: number;            // época em que se está (índice em ERAS)
   level?: Level;          // dificuldade (sem isto, normal)
   advance?: number;       // 0..1: obras para passar à época seguinte
@@ -150,6 +148,7 @@ export interface GameState {
   carriers: Carrier[];
   raids: Raid[];
   army?: Army;            // a tropa, quando está fora do quartel
+  stands?: Partial<Record<Corps, Vec2>>; // onde espera cada tipo de tropa, se o jogador escolheu um sítio
   bands?: Band[];         // os capitães, e quem anda destacado da guarnição
   bell?: number;          // segundos desde que o sino tocou (sem isto, o povo anda ao trabalho)
   orders?: Orders;        // ordens do jogador à tropa (sem isto, guarda a vila)
@@ -177,9 +176,21 @@ export interface GameState {
 const SHORT = GOALS.filter(g => !g.solo), PLAIN = GOALS.filter(g => !g.charter);
 
 /** A cadeia do pão, do campo ao forno. */
-export const FOOD: BuildingType[] = ['quinta', 'moinho', 'padaria'];
+export const FOOD: BuildingType[] = ['quinta', 'padaria'];
+/** Jogos gravados de quando havia farinha: volta a ser trigo, onde quer que esteja (armazém, carregos, saques, propostas). */
+function noFlour(v: unknown) {
+  if (!v || typeof v !== 'object') return;
+  const o = v as Record<string, unknown>;
+  if (typeof o.farinha === 'number') o.cereal = ((o.cereal as number) ?? 0) + o.farinha;
+  delete o.farinha;
+  for (const k of Object.keys(o)) if (o[k] === 'farinha') o[k] = 'cereal'; else noFlour(o[k]);
+}
+/** E de quando um quartel treinava os três tipos: o que treinava besteiros passa a campo de tiro, e o dos cavaleiros a cavalariça. */
+function oneDrill(list: (Building & { trains?: Corps; pupil?: Corps })[]) {
+  for (const b of list) { if (b.type === 'quartel' && b.trains) b.type = CAMPS[b.trains]; delete b.trains; delete b.pupil; }
+}
 /** De onde se tira gente primeiro, quando falta para o pão. */
-const SPARE: BuildingType[] = ['adega', 'fumeiro', 'queijaria', 'mercado', 'corticeiro', 'lagar', 'fundicao', 'polvorista', 'armeiro', 'torre', 'pedreira', 'lenhador'];
+const SPARE: BuildingType[] = ['moinho', 'adega', 'fumeiro', 'queijaria', 'mercado', 'corticeiro', 'lagar', 'fundicao', 'polvorista', 'armeiro', 'torre', 'pedreira', 'lenhador'];
 
 /** Declive máximo (1 = 45°): os edifícios fazem socalcos; a seara pede encosta mais mansa. */
 export const MAX_SLOPE = { building: 0.72, field: 0.5 };
@@ -238,10 +249,11 @@ export class Game {
   constructor(private seat: Vec2 & { rot?: number }, raidSpawn: Vec2, public ground: Ground, state?: GameState) {
     this.grid = new Grid(seat);
     this.fixed = new Set([...PLAZA, ...(ground.streets ?? [])]);
+    if (state && (state.version as number) < 10) noFlour(state);
     const from = ground.start?.stock ? { ...emptyStock(), ...ground.start.stock } : { ...START_STOCK }, { start } = RULES[ground.level ?? 'normal'];
     if (start !== 1) for (const r of RESOURCES) from[r] = Math.round(from[r] * start);
     const fresh: GameState = {
-      version: 9, era: ground.eras?.from ?? 0, level: ground.level, time: 0, stock: from, settlers: ground.start?.settlers ?? BALANCE.startSettlers, soldiers: ground.start?.soldiers ?? BALANCE.startSoldiers,
+      version: 10, era: ground.eras?.from ?? 0, level: ground.level, time: 0, stock: from, settlers: ground.start?.settlers ?? BALANCE.startSettlers, soldiers: ground.start?.soldiers ?? BALANCE.startSoldiers,
       buildings: [], streets: [], walls: [], wallQueue: [], wallWork: 0, wallStone: 0, carriers: [], raids: [], trade: freshTrade(), threat: 0, raidsSurvived: 0, raidCount: 0, nextId: 1,
       growthTimer: 0, hungerTimer: 0, seed: 20261221, raidSpawn, goal: 0, won: false
     };
@@ -259,7 +271,7 @@ export class Game {
     this.happenings = new Happenings(this, new Rng(this.s.seed + 211 + Math.floor(this.s.time)));
     if (ground.raia) { this.s.castile ??= freshCastile(ground.raia, this.s.time); this.castile = new Castile(this, ground.raia, new Rng(this.s.seed + 131 + Math.floor(this.s.time))); this.castile.newEra(); }
     const was = this.s.version as number;
-    this.s.version = 9;
+    this.s.version = 10;
     if (was < 5 && this.s.goal >= 4) this.s.goal++; // entrou um objetivo novo: as récuas
     if (was < 6 && this.castile && this.s.goal >= 6) this.s.goal++; // e outro: a primeira atalaia
     // As épocas vieram depois: quem estava a acabar (ou já tinha ganhado) segue para o século XVI.
@@ -271,6 +283,7 @@ export class Game {
     // Muralhas de antes de se desenharem à mão: eram "edifícios" em quatro lanços.
     const old = this.s.buildings as (Omit<Building, 'type'> & { type: string })[], sections = old.filter(b => b.type === 'muralha').length;
     if (sections) this.s.buildings = old.filter(b => b.type !== 'muralha') as Building[];
+    if (was < 10) oneDrill(this.s.buildings);
     if (was < 3) this.regrid(this.s.buildings); else this.touch();
     if (sections) this.walls.inherit(sections);
     this.pride = new Pride(this);
@@ -838,29 +851,32 @@ export class Game {
       if (k !== 'lanca' && s.corps) s.corps[k]--;
     }
   }
-  /** Pode-se treinar este tipo neste quartel? */
-  drills(b: Building, k: Corps) { return (b.level ?? 1) >= (DRILL[k].level ?? 1) || b.type === 'comenda' || this.charters.any('riders'); }
-  /** O que o quartel está a treinar (ou vai treinar a seguir). */
-  drill(b: Building): Corps { const k = b.trains ?? (b.type === 'comenda' ? 'cavalo' : 'lanca'); return this.drills(b, k) ? k : 'lanca'; }
-  /** Manda este quartel treinar outro tipo; o homem que já lá está acaba como começou. */
-  setDrill(id: number, k: Corps) { const b = this.s.buildings.find(q => q.id === id); if (b && BUILDINGS[b.type].recruits && this.drills(b, k)) b.trains = k; }
+  /** Os edifícios prontos onde se treinam soldados (de um tipo, ou todos). */
+  camps(k?: Corps): Building[] { return this.s.buildings.filter(b => { const t = BUILDINGS[b.type].trains; return b.built >= 1 && !!t && (!k || t === k); }); }
+  /** Lugares para soldados deste tipo. Os da Câmara e os da cerca do castelo são dos lanceiros. */
+  beds(k: Corps): number { return this.s.buildings.reduce((n, b) => n + ((BUILDINGS[b.type].trains ?? 'lanca') === k ? this.perk(b, 'recruits') : 0), k === 'lanca' ? BALANCE.startSoldiers : 0); }
+  /** Ainda cabe mais um deste tipo? */
+  room(k: Corps): boolean { return this.ranks < this.garrison && this.housed(k) < this.beds(k); }
+  /** Os que ocupam lugar: quem está em casa ou anda com os capitães. Quem foi para as torres da fronteira já deixou o seu vago. */
+  housed(k: Corps): number { return this.corps[k] + this.bands.count(k); }
   /** Gastos por ciclo deste edifício: nos quartéis, conforme quem se treina. */
   inputs(b: Building): Partial<Stock> | undefined {
     const def = BUILDINGS[b.type];
-    if (!def.recruits || !def.cycle) return def.inputs;
-    const cost = { ...DRILL[this.drill(b)].cost };
+    if (!def.trains) return def.inputs;
+    const cost = { ...DRILL[def.trains].cost };
+    if (def.trains === 'cavalo') cost.moeda = Math.max(1, cost.moeda! - this.charters.sum('riders'));
     if (this.charters.any('paid')) delete cost.moeda;
     return cost;
   }
   /** Segundos de um ciclo. */
-  cycle(b: Building): number { const def = BUILDINGS[b.type]; return def.recruits && def.cycle ? DRILL[(b.working && b.pupil) || this.drill(b)].seconds : def.cycle ?? 0; }
+  cycle(b: Building): number { const def = BUILDINGS[b.type]; return def.trains ? DRILL[def.trains].seconds : def.cycle ?? 0; }
 
   // ---------- Estações ----------
 
   /** A estação do ano, tirada do tempo de jogo. */
   get season() { return seasonAt(this.s.time, this.ground.season); }
   /** O ritmo a que esta oficina trabalha agora: a estação e o que estiver a acontecer. */
-  pace(type: BuildingType) { return (SEASONS[this.season.index].work[type] ?? 1) * this.happenings.work(type) * this.charters.work(type) * (BUILDINGS[type].recruits ? this.charters.times('train') : 1); }
+  pace(type: BuildingType) { return (SEASONS[this.season.index].work[type] ?? 1) * this.happenings.work(type) * this.charters.work(type) * (BUILDINGS[type].trains ? this.charters.times('train') : 1); }
 
   // ---------- Épocas, pólvora e canhões ----------
 
@@ -1035,6 +1051,20 @@ export class Game {
   /** Com a vila cercada, o que ficou fora das muralhas não trabalha. */
   cutOff(b: Building) { return this.war.besieged && !this.walls.shelters(b.lot); }
 
+  /** Este moinho tem quem lá trabalhe e pode ajudar? */
+  helps(b: Building) { return !!BUILDINGS[b.type].boost && b.built >= 1 && !b.paused && b.workers >= BUILDINGS[b.type].workers && !b.fire && !this.cutOff(b) && !this.havoc.idle(b) && this.havoc.stage(b) < 3 && this.pace(b.type) > 0; }
+  /** A ajuda que um moinho dá (0,5 = mais metade). */
+  boost(b: Building) { return (LEVELS[b.type]?.[(b.level ?? 1) - 2]?.boost ?? BUILDINGS[b.type].boost?.by ?? 0) * HAVOC.speed[this.havoc.stage(b)] * this.pace(b.type); }
+  /** O moinho que ajuda esta oficina: os melhores primeiro, e cada um chega a duas. */
+  millOf(b: Building): Building | undefined {
+    const mills = this.s.buildings.filter(q => BUILDINGS[q.type].boost?.type === b.type && this.helps(q));
+    if (!mills.length) return;
+    const at = this.s.buildings.filter(q => q.type === b.type && q.built >= 1 && !q.paused && q.workers > 0).indexOf(b);
+    return at < 0 ? undefined : mills.sort((p, q) => this.boost(q) - this.boost(p))[Math.floor(at / BUILDINGS[mills[0].type].boost!.serves)];
+  }
+  /** Quantas vezes mais depressa trabalha por causa do moinho. */
+  milled(b: Building) { const m = this.millOf(b); return m ? 1 + this.boost(m) : 1; }
+
   /** Já há que chegue do que esta oficina faz? */
   plenty(type: BuildingType) { const o = BUILDINGS[type].outputs; return !!o && (Object.keys(o) as Resource[]).every(r => this.s.stock[r] >= (ENOUGH[r] ?? Infinity)); }
 
@@ -1043,27 +1073,27 @@ export class Game {
     for (const b of this.s.buildings) {
       const def = BUILDINGS[b.type];
       if (b.built >= 1 && def.guns) this.mount(b, dt);
-      if (b.built < 1 || !def.cycle || b.workers < def.workers || b.fire || this.cutOff(b) || this.havoc.idle(b) || this.havoc.stage(b) > 2) continue;
+      // O moinho não gasta nem faz nada: gira enquanto houver uma padaria a trabalhar, e ela anda mais depressa.
+      if (def.boost) { b.working = this.helps(b) && s.buildings.some(q => q.type === def.boost!.type && q.working); continue; }
+      if (b.built < 1 || !this.cycle(b) || b.workers < def.workers || b.fire || this.cutOff(b) || this.havoc.idle(b) || this.havoc.stage(b) > 2) continue;
       if (!b.working) {
-        if (b.paused || (def.recruits && (this.idle <= 0 || this.ranks >= this.garrison || s.stock.pao < BALANCE.recruitBread))) continue; // um soldado é um colono armado, e não come o último pão da vila
+        if (b.paused || (def.trains && (this.idle <= 0 || !this.room(def.trains) || s.stock.pao < BALANCE.recruitBread))) continue; // um soldado é um colono armado, e não come o último pão da vila
         const inputs = this.inputs(b);
         if (this.plenty(b.type) || (inputs && !this.affordable(inputs))) continue;
         if (inputs) {
           for (const r of Object.keys(inputs) as Resource[]) this.s.stock[r] -= inputs[r]!;
           this.dispatch(this.hall, b, undefined, 0, true);
         }
-        if (def.recruits) b.pupil = this.drill(b);
         b.working = true; b.progress = 0;
       }
       this.meals.step(b, dt);
-      b.progress += dt * this.speed(b) * this.pace(b.type) * this.meals.pace(b);
+      b.progress += dt * this.speed(b) * this.pace(b.type) * this.meals.pace(b) * this.milled(b);
       if (b.progress >= this.cycle(b)) {
-        const pupil = b.pupil ?? 'lanca';
         b.working = false; b.progress = 0;
-        if (def.recruits) {
-          b.pupil = undefined;
-          if (this.idle > 0) { this.s.settlers--; this.s.soldiers++; if (pupil !== 'lanca') (this.s.corps ??= { besta: 0, cavalo: 0 })[pupil]++; }
-          this.events.push({ kind: 'recruited', soldiers: this.ranks, corps: pupil });
+        if (def.trains && this.idle > 0) {
+          this.s.settlers--; this.s.soldiers++;
+          if (def.trains !== 'lanca') (this.s.corps ??= { besta: 0, cavalo: 0 })[def.trains]++;
+          this.events.push({ kind: 'recruited', soldiers: this.ranks, corps: def.trains, buildingId: b.id });
         }
         if (def.outputs) for (const r of Object.keys(def.outputs) as Resource[]) this.dispatch(b, this.hall, r, def.outputs[r]!);
       }

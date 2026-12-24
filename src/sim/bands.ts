@@ -15,6 +15,8 @@ export const CAPTAIN = {
   rest: 60,                // segundos que um capitão leva a recompor-se quando perde os homens todos
   riders: 1.35             // pressa de quem vai todo a cavalo
 };
+/** Até esta distância (m) de um edifício nosso ainda se está na vila: quem lá forma continua a contar para a defesa dela. */
+export const TOWN = 45;
 
 /**
  * Homens destacados da guarnição: a companhia de um capitão, ou uns quantos escolhidos a dedo com o rato. Enquanto
@@ -29,6 +31,7 @@ export interface Band extends Army {
   men: Mix;                // quem lá vai
   orders?: BandOrders;     // sem ordens e fora, vem a caminho de casa
   rest?: number;           // segundos que ainda está a recompor-se
+  stand?: Corps;           // são os homens deste tipo que o jogador mandou esperar longe da vila (`GameState.stands`)
 }
 /** `raid`: a incursão que se apontou; sem isso, a que estiver mais perto. */
 export type BandOrders = Orders & { raid?: number };
@@ -60,7 +63,7 @@ export class Bands {
     const g = this.game;
     if (who && !this.free.some(l => l.id === who)) return 'none';
     if (this.captains.length >= this.limit) return 'limit';
-    if (!g.count('quartel') && !g.count('comenda')) return 'barracks';
+    if (!g.camps().length) return 'barracks';
     return g.affordable(this.cost) ? null : 'cost';
   }
   hire(who: string): HireError | null {
@@ -113,6 +116,52 @@ export class Bands {
     if (src) { for (const k of CORPS) src.men[k] -= take[k]; Object.assign(b, { men: take, out: true, x: src.x, z: src.z }); } else this.leave(b, take);
     return b.id;
   }
+  // ---------- Onde cada tipo de tropa espera ----------
+
+  /** Este sítio ainda é da vila? (as torres de vigia ficam longe, e não contam) */
+  inTown(at: Vec2) { const { s, walls, grid } = this.game; return walls.shelters([...grid.cellAt(at.x, at.z), 0]) || s.buildings.some(b => b.lot && b.type !== 'torre' && Math.hypot(b.x - at.x, b.z - at.z) < TOWN); }
+  /** O sítio que o jogador escolheu para este tipo de tropa (sem nada, formam ao pé do edifício onde treinam). */
+  standOf(k: Corps): Vec2 | undefined { return this.game.s.stands?.[k]; }
+  /** Esse sítio, se for fora da vila. */
+  private outpost(k: Corps): Vec2 | undefined { const at = this.standOf(k); return at && !this.inTown(at) ? at : undefined; }
+  /** Quantos deste tipo estão, ou vão a caminho, do sítio longe da vila. */
+  standing(k: Corps) { return this.list.reduce((n, b) => n + (b.stand === k ? heads(b.men) : 0), 0); }
+  standError(k: Corps, at: Vec2): OrderError | null {
+    const { war } = this.game;
+    return war.barred(at) ? 'place' : war.besieged && !this.inTown(at) ? 'siege' : this.list.some(b => b.stand === k && war.fighting(b.id)) ? 'fight' : null;
+  }
+  /** Este tipo de tropa passa a esperar aqui, e os que se treinarem a seguir vão lá ter. Sem sítio, voltam para casa. */
+  setStand(k: Corps, at?: Vec2): OrderError | null {
+    const s = this.game.s, e = at ? this.standError(k, at) : null;
+    if (e) return e;
+    if (at) (s.stands ??= {})[k] = { x: at.x, z: at.z }; else delete s.stands?.[k];
+    for (const b of this.list) if (b.stand === k) { if (at && !this.inTown(at)) b.orders = { mode: 'hold', x: at.x, z: at.z }; else { delete b.stand; this.recall(b.id); } }
+    this.post(k);
+    return null;
+  }
+  /** Quem deste tipo está em casa vai para o sítio que lhe marcaram, se for fora da vila. */
+  private post(k: Corps) {
+    const at = this.outpost(k), n = at ? this.game.corps[k] : 0;
+    if (!at || !n || this.game.war.besieged) return;
+    const id = this.detach({ ...NOBODY, [k]: n }), b = id === null ? undefined : this.of(id);
+    if (!b) return;
+    const camp = this.game.camps(k)[0], door = camp?.lot && this.game.grid.center(...this.game.grid.lot(camp.type, ...camp.lot).door);
+    Object.assign(b, { stand: k, orders: { mode: 'hold', x: at.x, z: at.z } }, door);
+  }
+  private stepStands() {
+    const { s, war } = this.game;
+    if (!s.stands) return;
+    const calm = !s.raids.length && !s.army && !s.orders;
+    for (const k of CORPS) {
+      if (calm) this.post(k);
+      const at = this.outpost(k), there = this.list.filter(b => b.stand === k && b.out && !war.fighting(b.id));
+      for (const b of there) if (!at) { delete b.stand; this.recall(b.id); } else b.orders ??= { mode: 'hold', x: at.x, z: at.z }; // acabada uma perseguição, voltam ao seu posto
+      // Os que vão chegando juntam-se aos que lá estão.
+      const here = there.filter(b => at && b.orders?.mode === 'hold' && Math.hypot(b.x - at.x, b.z - at.z) < 8);
+      for (const b of here.slice(1)) this.merge(b.id, here[0].id);
+    }
+  }
+
   /** Junta soldados soltos a outra companhia que esteja ao pé. */
   merge(id: number, into: number) {
     const a = this.of(id), b = this.of(into);
@@ -134,10 +183,12 @@ export class Bands {
     return at && war.barred(at) ? 'place' : null;
   }
   order(id: number, mode: 'hold' | 'attack', at?: Vec2, raid?: number): OrderError | null {
-    const e = this.orderError(id, mode, at), b = this.of(id);
+    const e = this.orderError(id, mode, at), b = this.of(id), { s } = this.game;
     if (e || !b) return e;
     if (!b.out) this.leave(b, this.pick(b));
     b.orders = mode === 'hold' ? { mode, x: at!.x, z: at!.z } : { mode, raid };
+    // Mandados para outro sítio, é lá que passam a esperar.
+    if (b.stand && mode === 'hold') s.stands = { ...s.stands, [b.stand]: { x: at!.x, z: at!.z } };
     b.edge = undefined;
     return null;
   }
@@ -146,6 +197,7 @@ export class Bands {
     const b = this.of(id);
     if (!b?.out) return;
     this.game.war.quit(id);
+    if (b.stand) { const k = b.stand; for (const q of this.list) if (q.stand === k) { delete q.stand; q.orders = undefined; q.to = ''; } delete this.game.s.stands?.[k]; }
     b.orders = undefined; b.to = '';
   }
 
@@ -160,11 +212,14 @@ export class Bands {
     if (k !== 'lanca' && s.corps) s.corps[k]--;
     if (heads(c) > 0) return;
     this.enter(b);
+    // Caíram todos no posto: os que vierem a seguir já não vão para lá um a um.
+    if (b.stand && !this.standing(b.stand)) { delete s.stands?.[b.stand]; this.game.events.push({ kind: 'standLost', corps: b.stand }); }
     if (b.who) { b.rest = CAPTAIN.rest; this.game.events.push({ kind: 'captainHurt', who: b.who }); }
   }
 
   step(dt: number) {
     const { war } = this.game;
+    this.stepStands();
     for (const b of [...this.list]) {
       if (b.rest && (b.rest -= dt) <= 0) delete b.rest;
       if (!b.out) continue;
@@ -176,7 +231,7 @@ export class Bands {
   }
 }
 
-export type BandEvent = { kind: 'hired' | 'captainHurt'; who: string };
+export type BandEvent = { kind: 'hired' | 'captainHurt'; who: string } | { kind: 'standLost'; corps: Corps };
 /** Quem está nesta luta: as companhias (a guarnição é o 0) e a força que cada uma lá pôs. */
 export interface Part { id: number; force: number }
 export const inFight = (r: Raid, id: number) => !!r.fight && (r.fight.parts ? r.fight.parts.some(p => p.id === id) : id === 0);

@@ -25,7 +25,7 @@ export const GUIDE: GuideStep[] = [
   { id: 'pedreira', build: [['pedreira', 1]] },
   { id: 'casas', build: [['casa', 2]] },
   { id: 'estrada', later: true },
-  { id: 'pao', build: [['quinta', 1], ['moinho', 1], ['padaria', 1]], show: 'food' },
+  { id: 'pao', build: [['quinta', 1], ['padaria', 1]], show: 'food' },
   { id: 'castela', read: true, show: 'castile' },
   { id: 'objetivos', read: true, show: 'goals' }
 ];

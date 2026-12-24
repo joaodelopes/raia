@@ -34,7 +34,7 @@ const STUCK = 12, BRAVO = 1.1;
 
 /** Onde fica bem cada edifício, em quadrados a contar da Câmara: à frente dela, com espaço para as ruas entre uns e outros. */
 const PLACES: Partial<Record<BuildingType, [number, number][]>> = {
-  lenhador: [[-9, -5]], pedreira: [[9, -5]], casa: [[-5, -10], [5, -10]], quinta: [[12, -15]], moinho: [[-12, -13]], padaria: [[0, -15]]
+  lenhador: [[-9, -5]], pedreira: [[9, -5]], casa: [[-5, -10], [5, -10]], quinta: [[12, -15]], padaria: [[0, -15]]
 };
 
 /** Mestre Vasco: chapéu de aba larga, bigode e lenço ao pescoço. */

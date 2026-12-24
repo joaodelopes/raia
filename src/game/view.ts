@@ -6,6 +6,7 @@ import type { Settlement, Stage } from '../settlement';
 import type { Vegetation } from '../vegetation';
 import { Game, type Building, type Carrier } from '../sim/game';
 import { BUILDINGS, BuildingType, type Resource } from '../sim/data';
+import { CORPS, type Corps } from '../sim/corps';
 import { Terrain } from '../terrain';
 import { ANNEXES, ATTACHED, buildingModel, scaffoldModel, figureModel, cargoModel, playerHouses, rankHouses, type Home } from './models';
 import { kitRef, GustPlugin, SwayPlugin, twin } from '../models';
@@ -17,7 +18,7 @@ import { Pads, type Pad, type Rect } from './pads';
 import { CELL } from '../sim/grid';
 import { idleMatrix, popScale, walkMatrix } from './motion';
 import { Puffs, ResourcePops, puffTexture } from './pops';
-import { Troops } from './troops';
+import { Troops, type Slot, type Yard } from './troops';
 import { Caravans } from './caravans';
 import { Bastions } from './bastions';
 import { Cannons } from './cannons';
@@ -435,11 +436,11 @@ export class GameView {
         else { const sc = e.scaffold = this.scaffold.clone(`melhoria_${b.id}`)!; sc.setEnabled(true); sc.position.copyFrom(e.body.position); sc.rotation.y = b.rot; if (b.type === 'torre') sc.scaling.y = 2; this.look.addCaster(sc); }
       }
       // Fumo só quando há lume: casas sempre, oficinas enquanto trabalham.
-      if (e.smoke) e.smoke.emitRate = b.type === 'casa' ? 2.4 : b.working ? 3.6 : 0;
+      if (e.smoke) e.smoke.emitRate = b.type === 'casa' || BUILDINGS[b.type].trains ? 2.4 : b.working ? 3.6 : 0;
       // Velas do moinho a rodar quando trabalha.
       if (b.type === 'moinho' && b.built >= 1) {
         const sails = e.body.getChildMeshes()[0];
-        if (sails) sails.rotation.z += realDt * (b.working ? 1.7 : 0.35); // sem trigo, só o vento
+        if (sails) sails.rotation.z += realDt * (b.working ? 1.7 : 0.35); // sem padarias a trabalhar, só o vento
       }
       if (e.built && e.pop < 2) {
         e.pop += realDt;
@@ -448,7 +449,7 @@ export class GameView {
       }
       // Ciclo acabado: salta um balão com o que se produziu.
       if (e.built && b.progress < e.prog - 0.01) {
-        const def = BUILDINGS[b.type], out = def.recruits ? 'soldado' : def.outputs && (Object.keys(def.outputs)[0] as Resource);
+        const def = BUILDINGS[b.type], out = def.trains ? 'soldado' : def.outputs && (Object.keys(def.outputs)[0] as Resource);
         if (out) this.pops.pop(out, b.x, e.body.position.y + (b.type === 'moinho' ? 15 : 8.5), b.z);
       }
       e.prog = b.progress;
@@ -545,14 +546,29 @@ export class GameView {
 
     this.caravans.sync(this.dtFig, this.figScale);
 
-    // Em casa, a tropa forma ao lado do quartel; enquanto não há, ao lado da Câmara.
-    const c = s.buildings.find(b => b.type === 'quartel' && b.built >= 1) ?? s.buildings.find(b => b.type === 'comenda' && b.built >= 1) ?? this.game.hall;
-    const yard = this.bounds.get(c.type)!, cr = Math.cos(c.rot), sr = Math.sin(c.rot);
-    this.troops.sync(this.figScale, (i, after) => {
-      const side = yard.cx + yard.hx + 3, front = yard.cz - yard.hz + 2;
-      const lx = after === undefined ? side + Math.floor(i / 5) * 2.6 : side + Math.ceil(after / 5) * 2.6 + 0.6 + Math.floor(i / 3) * 3.2, lz = after === undefined ? front + (i % 5) * 2.6 : front + 0.6 + (i % 3) * 4.6;
-      return { x: c.x + lx * cr + lz * sr, z: c.z - lx * sr + lz * cr, yaw: c.rot + Math.PI };
-    });
+    this.troops.sync(this.figScale, this.yards());
+  }
+
+  /**
+   * Em casa, cada tipo de tropa forma ao lado do edifício onde treina ou, dentro da vila, onde o jogador quis. Quem não tem
+   * edifício seu fica no do lado, a seguir aos outros; e, enquanto não há nenhum, é ao lado da Câmara.
+   */
+  private yards(): Yard {
+    const g = this.game, men = g.corps, taken = new Map<number, number>(), spots = {} as Record<Corps, (i: number) => Slot>;
+    for (const k of CORPS) {
+      const ride = k === 'cavalo', deep = ride ? 3 : 5, gapX = ride ? 3.2 : 2.6, gapZ = ride ? 4.6 : 2.6, at = g.bands.standOf(k), h = g.hall;
+      if (at && g.bands.inTown(at)) {
+        // Num sítio à escolha: em linhas viradas para fora da vila.
+        const yaw = Math.hypot(at.x - h.x, at.z - h.z) > 12 ? Math.atan2(at.x - h.x, at.z - h.z) : h.rot + Math.PI, s = Math.sin(yaw), c = Math.cos(yaw);
+        spots[k] = i => { const u = ((i % 5) - 2) * gapX, v = -Math.floor(i / 5) * gapZ; return { x: at.x + c * u + s * v, z: at.z - s * u + c * v, yaw }; };
+        continue;
+      }
+      const b = g.camps(k)[0] ?? g.camps()[0] ?? h, yard = this.bounds.get(b.type)!, cr = Math.cos(b.rot), sr = Math.sin(b.rot), off = taken.get(b.id) ?? 0;
+      taken.set(b.id, off + (men[k] ? Math.ceil(men[k] / deep) * gapX + 0.6 : 0));
+      const side = yard.cx + yard.hx + 3 + off, front = yard.cz - yard.hz + 2 + (ride ? 0.6 : 0);
+      spots[k] = i => { const lx = side + Math.floor(i / deep) * gapX, lz = front + (i % deep) * gapZ; return { x: b.x + lx * cr + lz * sr, z: b.z - lx * sr + lz * cr, yaw: b.rot + Math.PI }; };
+    }
+    return (k, i) => spots[k](i);
   }
 
   /** Avisa a cada golpe de ferramenta (som). */

@@ -11,7 +11,7 @@ export const pt = {
   gd_pedreira: 'Agora uma Pedreira', gx_pedreira: 'Tudo o que constróis custa madeira e pedra. Lá em cima vês quanto tens.',
   gd_casas: 'Faz duas Casas', gx_casas: 'Tens {p} pessoas e {h} lugares. Só vem mais gente se houver onde dormir.',
   gd_estrada: 'Desenha uma estrada', gx_estrada: 'As portas ligam-se sozinhas, mas as ruas também podem ser como tu quiseres. É de graça.', go_estrada: 'Carrega no chão e arrasta', go_estrada_t: 'Arrasta um dedo pelo chão',
-  gd_pao: 'Pão para todos', gx_quinta: 'O pão começa na seara. Sem pão, a gente vai-se embora.', gx_moinho: 'O moinho faz do trigo farinha.', gx_padaria: 'E a padaria faz da farinha pão.',
+  gd_pao: 'Pão para todos', gx_quinta: 'O pão começa na seara. Sem pão, a gente vai-se embora.', gx_padaria: 'E a padaria faz pão com o trigo.',
   gd_castela: 'Castela fica ali ao lado', gx_castela: 'Este relógio diz quanto falta para a próxima incursão. Até lá, arranja tropa e uma torre.', gx_castelaMapa: 'No mapa pequeno vês por onde eles vêm.',
   gd_objetivos: 'O que fazer a seguir', gx_objetivos: 'Os objetivos dizem sempre o próximo passo. Carrega num deles e mostro-te o que construir.', gx_objetivos1: 'Já cumpriste {n}. Os objetivos dizem sempre o próximo passo: carrega num deles e mostro-te o que construir.',
 
@@ -30,7 +30,7 @@ export const en: Record<keyof typeof pt, string> = {
   gd_pedreira: 'Now a Quarry', gx_pedreira: 'Everything you build costs wood and stone. The top bar shows how much you have.',
   gd_casas: 'Build two Houses', gx_casas: 'You have {p} people and {h} places. More will only come if they have somewhere to sleep.',
   gd_estrada: 'Draw a road', gx_estrada: 'Doors connect by themselves, but the streets can also go where you want. They are free.', go_estrada: 'Hold the ground and drag', go_estrada_t: 'Drag one finger along the ground',
-  gd_pao: 'Bread for everyone', gx_quinta: 'Bread starts in the field. Without bread, people leave.', gx_moinho: 'The mill turns wheat into flour.', gx_padaria: 'And the bakery turns flour into bread.',
+  gd_pao: 'Bread for everyone', gx_quinta: 'Bread starts in the field. Without bread, people leave.', gx_padaria: 'And the bakery makes bread from the wheat.',
   gd_castela: 'Castile is right next door', gx_castela: 'This clock shows how long until the next raid. By then, get some soldiers and a tower.', gx_castelaMapa: 'The small map shows where they come from.',
   gd_objetivos: 'What to do next', gx_objetivos: 'The goals always tell you the next step. Press one and I will show you what to build.', gx_objetivos1: 'You have already met {n}. The goals always tell you the next step: press one and I will show you what to build.',
 

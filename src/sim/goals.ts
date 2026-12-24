@@ -29,7 +29,7 @@ const toEra = (n: number): Task[] => [...ERAS[n].need, { kind: 'era', n }];
 export const GOALS: Goal[] = [
   { id: 'materiais', tasks: [{ kind: 'build', type: 'lenhador', n: 1 }, { kind: 'build', type: 'pedreira', n: 1 }], reward: { madeira: 6 } },
   { id: 'casas', tasks: [{ kind: 'build', type: 'casa', n: 2 }, { kind: 'settlers', n: 11 }], reward: { pao: 10 } },
-  { id: 'pao', tasks: [{ kind: 'build', type: 'quinta', n: 1 }, { kind: 'build', type: 'moinho', n: 1 }, { kind: 'build', type: 'padaria', n: 1 }], reward: { madeira: 10, pedra: 8 } },
+  { id: 'pao', tasks: [{ kind: 'build', type: 'quinta', n: 1 }, { kind: 'build', type: 'padaria', n: 1 }], reward: { madeira: 10, pedra: 8 } },
   { id: 'carta', solo: true, charter: true, tasks: [{ kind: 'charter', n: 1 }], reward: { madeira: 6, pedra: 6 } },
   { id: 'comercio', tasks: [{ kind: 'build', type: 'corticeiro', n: 1 }, { kind: 'build', type: 'mercado', n: 1 }, { kind: 'stock', res: 'moeda', n: 15 }], reward: { pedra: 10 } },
   { id: 'vizinhos', tasks: [{ kind: 'trips', n: 1 }], reward: { moeda: 10 } },

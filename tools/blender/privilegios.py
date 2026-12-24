@@ -338,6 +338,7 @@ def install(edif):
             return G
         return f
 
+    edif.update(standing_horse=standing_horse)  # também serve à cavalariça
     men = dict(ext=0.05, ray=0.15, float=True, ao_samples=16)
     return [
         ('estalagem', estalagem, 1024, dict(smoke=chimney_top(V_EST, -4.2, 2.3))),

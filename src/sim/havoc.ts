@@ -34,7 +34,7 @@ export const coming = (r: Raid) => !r.booty;
 export const amount = (l: Partial<Stock>) => Object.values(l).reduce((n, v) => n + (v ?? 0), 0);
 
 /** O que há para roubar em cada sítio: o que lá se faz ou, se não se faz nada, isto. */
-const GOODS: Partial<Record<BuildingType, Resource[]>> = { casa: ['pao', 'moeda'], quartel: ['armas', 'moeda'], comenda: ['armas', 'moeda'], torre: ['armas'], quinta: ['cereal', 'pao'], igreja: ['moeda'], misericordia: ['moeda', 'azeite'], paco: ['moeda', 'azeite'] };
+const GOODS: Partial<Record<BuildingType, Resource[]>> = { casa: ['pao', 'moeda'], quartel: ['armas', 'moeda'], tiro: ['armas', 'madeira'], cavalos: ['armas', 'moeda'], moinho: ['cereal'], comenda: ['armas', 'moeda'], torre: ['armas'], quinta: ['cereal', 'pao'], igreja: ['moeda'], misericordia: ['moeda', 'azeite'], paco: ['moeda', 'azeite'] };
 
 export type HavocEvent =
   | { kind: 'hurt'; buildingId: number; type: BuildingType; stage: number }
@@ -101,7 +101,7 @@ export class Havoc {
   }
   /** Arranja tudo o que se puder pagar, primeiro o que faz mais falta: a comida, a madeira, a guerra. Devolve quantas obras começaram. */
   mendAll(): number {
-    const first = (b: Building) => { const d = BUILDINGS[b.type]; return d.outputs?.pao || d.outputs?.farinha || d.outputs?.cereal ? 0 : d.outputs?.madeira || d.outputs?.pedra ? 1 : d.recruits || d.defence ? 2 : 3; };
+    const first = (b: Building) => { const d = BUILDINGS[b.type]; return d.outputs?.pao || d.outputs?.cereal ? 0 : d.outputs?.madeira || d.outputs?.pedra ? 1 : d.recruits || d.defence ? 2 : 3; };
     return this.wounded.sort((a, b) => first(a) - first(b)).filter(b => this.mend(b.id) === null).length;
   }
 
@@ -113,7 +113,7 @@ export class Havoc {
     if (b.type === 'camara' || !rules.raze) b.hurt = Math.min(0.9, b.hurt);
     if (b.hurt >= 1) { this.game.s.buildings = this.game.s.buildings.filter(q => q !== b); this.game.touch(); return 4; }
     const now = this.stage(b);
-    if (now >= 3) { b.workers = 0; b.working = false; b.pupil = undefined; }
+    if (now >= 3) { b.workers = 0; b.working = false; }
     return Math.max(was, now);
   }
   /** Os castelhanos entraram: estragos e fogo. `half`: a muralha ainda os travou. */

@@ -20,7 +20,7 @@ export const DEALS: Deal[] = [
  * Quanto vale cada coisa em Castelo de Vide, em moedas por unidade. Com isto troca-se tudo por tudo; eles ficam com uma
  * parte, por isso não se ganha nada em andar com a mesma coisa para trás e para diante.
  */
-export const WORTH: Record<Resource, number> = { madeira: 0.5, pedra: 0.7, cereal: 0.5, farinha: 0.7, pao: 0.95, queijo: 1.5, enchidos: 1.7, vinho: 1.8, cortica: 1.8, azeite: 2.5, moeda: 1, armas: 2.3, polvora: 1.5, canhao: 14 };
+export const WORTH: Record<Resource, number> = { madeira: 0.5, pedra: 0.7, cereal: 0.5, pao: 0.95, queijo: 1.5, enchidos: 1.7, vinho: 1.8, cortica: 1.8, azeite: 2.5, moeda: 1, armas: 2.3, polvora: 1.5, canhao: 14 };
 /** O que uma récua carrega, em valor, e a parte que nos devolvem. */
 const LOAD = { worth: 13, keep: 0.8, most: 30 };
 /** De que época é cada coisa. */

@@ -26,7 +26,7 @@ export class Prestige {
   }
   /** O cartão que abre o separador dos enfeites: quanto há, quanto falta, e a porta para a janela. */
   deal() {
-    const box = el('div', 'deal fame'), top = el('div', 'top2'), n = el('b', 'n'), bar = el('div'), next = el('small', 'st'), go = button('', t('hSee'), () => this.show(), UI.star);
+    const box = el('div', 'deal fame'), top = el('div', 'top2'), n = el('b', 'n'), bar = el('div'), next = el('small', 'st'), go = button('', t('hSee'), () => this.show(), UI.laurel);
     top.append(el('b', '', t('prideTitle')), n); box.append(top, bar, next, go);
     let key = '';
     return { box, live: () => {
@@ -48,7 +48,7 @@ export class Prestige {
         if (sure) { this.hud.closeModal(); this.choose(b.id); return; }
         sure = true; go.lastElementChild!.textContent = t('kSure'); go.classList.add('armed');
         setTimeout(() => { sure = false; go.lastElementChild!.textContent = t('kPick'); go.classList.remove('armed'); }, 4000);
-      }, UI.star);
+      }, UI.laurel);
       box.append(go);
     }
     return box;
@@ -58,8 +58,8 @@ export class Prestige {
     const p = this.game.pride, { due, mine, options } = p, head = el('div', 'head'), sum = el('div', 'fsum'), from = el('span', 'fxs'), grid = el('div', 'boons');
     head.append(el('h2', '', t('prideTitle')), button('icon', '', () => this.hud.closeModal(), UI.close, t('close')));
     const words = el('div'); words.append(el('b', 'n', String(p.value)), el('small', '', this.ahead ? t('prideNext', { n: this.ahead }) : t('prideTop')));
-    sum.append(icon(UI.star, 'ic star'), words, this.track());
-    from.append(...p.parts.map(q => { const name = q.id === 'solar' || q.id === 'cerca' ? tk('pr_' + q.id) : tk('b_' + q.id); return chip(UI.star, `+${q.worth} ${name}${q.n > 1 ? ` ×${q.n}` : ''}`, q.worth > 0 || undefined); }));
+    sum.append(icon(UI.laurel, 'ic star'), words, this.track());
+    from.append(...p.parts.map(q => { const name = q.id === 'solar' || q.id === 'cerca' ? tk('pr_' + q.id) : tk('b_' + q.id); return chip(UI.laurel, `+${q.worth} ${name}${q.n > 1 ? ` ×${q.n}` : ''}`, q.worth > 0 || undefined); }));
     grid.append(...options.map(b => this.option(b, due)));
     const have = el('section', 'kmine'); have.append(el('h3', '', t('prideMine')));
     for (const b of mine) { const row = el('div', 'krow'), text = el('div'), fx = el('span', 'fxs'); fx.append(...perks(b)); text.append(el('b', '', tk('bo_' + b.id)), fx); row.append(icon(BOON_MEDAL[b.id], 'medal'), text); have.append(row); }
@@ -76,6 +76,6 @@ export class Prestige {
     this.key = key; this.card.classList.toggle('hidden', !due);
     if (!due) return;
     const text = el('span', 'words'); text.append(el('small', '', t('prideDueNote')), el('b', '', t('prideDue')));
-    this.card.replaceChildren(icon(UI.star, 'medal'), text, el('span', 'go', t('hSee')));
+    this.card.replaceChildren(icon(UI.laurel, 'medal'), text, el('span', 'go', t('hSee')));
   }
 }

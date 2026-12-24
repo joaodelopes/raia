@@ -5,7 +5,7 @@
 export const pt = {
   b_estalagem: 'Estalagem', b_comenda: 'Comenda', b_paco: 'Paço',
   d_estalagem: 'Dá cama e mesa a quem anda na estrada: gasta pão e rende moeda, e põe mais uma récua a caminho.',
-  d_comenda: 'Casa da ordem militar. Treina cavaleiros, abriga 6 soldados e dá 3 de defesa.',
+  d_comenda: 'Casa da ordem militar. Treina só cavaleiros, até 6, e dá 3 de defesa.',
   d_paco: 'Aqui se recebe quem vem de fora: a amizade de Castelo de Vide sobe sozinha até 60. Aloja 8 pessoas e chama gente.',
 
   kDue: 'El-rei concede um privilégio', kDueNote: 'Escolhe um de três', kTitle: 'Privilégio de el-rei', kLead: 'Podes pedir um, e só um, nesta época. Fica para sempre e decide por onde a vila cresce.',
@@ -24,7 +24,7 @@ export const pt = {
 
   kx_mules: 'Mais uma récua na estrada', kx_gain: 'Cada récua traz {n}', kx_friend: 'Amizade {n}', kx_gift: 'Presentes e ajudas valem {n}', kx_truce: 'Tréguas a metade do preço', kx_toll: 'Portagens das torres {n}',
   kx_militia: 'Cada {n} colonos valem 1 de defesa', kx_paid: 'Os recrutas não custam moeda', kx_walls: 'A mesma pedra faz o dobro da muralha', kx_rampart: '{n} de defesa com a muralha fechada', kx_guns: '{n} de defesa por canhão',
-  kx_allies: '{n} homens acodem a cada incursão', kx_train: 'Treino {n} mais rápido', kx_riders: 'Qualquer quartel treina cavaleiros',
+  kx_allies: '{n} homens acodem a cada incursão', kx_train: 'Treino {n} mais rápido', kx_riders: 'Cada cavaleiro custa menos {n} de moeda',
 
   g_carta: 'O privilégio de el-rei', gh_carta: 'A vila já se vê de longe. Escolhe o primeiro privilégio: cada um abre um edifício só dele e um caminho próprio.',
   g_via0_comercio: 'Casa cheia', gh_via0_comercio: 'Com a carta de feira, os almocreves precisam de onde dormir. Faz a estalagem e manda 3 récuas a Castelo de Vide.',
@@ -39,13 +39,13 @@ export const pt = {
 
   co_lanca_0: 'Lanceiros', co_lanca_1: 'Lanceiros', co_lanca_2: 'Piqueiros', co_besta_0: 'Besteiros', co_besta_1: 'Arcabuzeiros', co_besta_2: 'Mosqueteiros', co_cavalo_0: 'Cavaleiros', co_cavalo_1: 'Cavaleiros', co_cavalo_2: 'Cavaleiros',
   c1_lanca_0: 'lanceiro', c1_lanca_1: 'lanceiro', c1_lanca_2: 'piqueiro', c1_besta_0: 'besteiro', c1_besta_1: 'arcabuzeiro', c1_besta_2: 'mosqueteiro', c1_cavalo_0: 'cavaleiro', c1_cavalo_1: 'cavaleiro', c1_cavalo_2: 'cavaleiro',
-  coTrain: 'O que se treina aqui', coVs: 'Fortes contra {a}, fracos contra {b}', coWall: 'melhores atrás da muralha', coField: 'melhores em campo aberto', coLevel: 'Só num quartel de nível 2 ou numa comenda', coOurs: 'Os teus homens', coTheirs: 'A próxima incursão', coHere: 'Os que aí vêm', coAnswer: 'Os {a} são os que melhor lhes fazem frente.', coMost: 'quase todos {a}',
-  ev_recruitAs: 'Novo {c} ({n} soldados no total)', ev_raidAs: 'Incursão castelhana a caminho! Força {n}, quase todos {c}.', ev_drill: 'A partir de agora treinam-se aqui: {c}.', hotMostly: 'Quase todos {c}', a_counter: 'A próxima incursão traz sobretudo {c}.', w_counter: 'Treina {c}, que lhes levam vantagem.', fix_drill: 'Treinar {c}'
+  coVs: 'Fortes contra {a}, fracos contra {b}', coWall: 'melhores atrás da muralha', coField: 'melhores em campo aberto', coOurs: 'Os teus homens', coTheirs: 'A próxima incursão', coHere: 'Os que aí vêm', coAnswer: 'Os {a} são os que melhor lhes fazem frente.', coMost: 'quase todos {a}',
+  ev_raidAs: 'Incursão castelhana a caminho! Força {n}, quase todos {c}.', hotMostly: 'Quase todos {c}', a_counter: 'A próxima incursão traz sobretudo {c}.', w_counter: 'Os que lhes levam vantagem são os {c}. Treinam-se aqui: {b}.',
 };
 export const en: Record<keyof typeof pt, string> = {
   b_estalagem: 'Inn', b_comenda: 'Commandery', b_paco: 'Manor of the Crown',
   d_estalagem: 'Bed and board for people on the road: uses bread, earns coins, and puts one more mule train on the way.',
-  d_comenda: 'House of the military order. Trains knights, shelters 6 soldiers and gives 3 defence.',
+  d_comenda: 'House of the military order. Trains only knights, up to 6, and gives 3 defence.',
   d_paco: 'Guests from abroad are received here: friendship with Castelo de Vide grows by itself up to 60. Houses 8 people and draws newcomers.',
 
   kDue: 'The king grants a privilege', kDueNote: 'Choose one of three', kTitle: 'A privilege from the king', kLead: 'You may ask for one, and only one, in this age. It lasts for ever and decides how the town grows.',
@@ -64,7 +64,7 @@ export const en: Record<keyof typeof pt, string> = {
 
   kx_mules: 'One more mule train on the road', kx_gain: 'Each mule train brings {n}', kx_friend: 'Friendship {n}', kx_gift: 'Gifts and help count {n}', kx_truce: 'Truces at half the price', kx_toll: 'Border tower tolls {n}',
   kx_militia: 'Every {n} settlers give 1 defence', kx_paid: 'Recruits cost no coins', kx_walls: 'The same stone builds twice the wall', kx_rampart: '{n} defence with a closed wall', kx_guns: '{n} defence per cannon',
-  kx_allies: '{n} men come to help in every raid', kx_train: 'Training {n} faster', kx_riders: 'Any barracks can train knights',
+  kx_allies: '{n} men come to help in every raid', kx_train: 'Training {n} faster', kx_riders: 'Each knight costs {n} coins less',
 
   g_carta: 'A privilege from the king', gh_carta: 'The town can be seen from afar now. Choose the first privilege: each one opens a building of its own and a path of its own.',
   g_via0_comercio: 'A full house', gh_via0_comercio: 'With the fair charter, muleteers need a place to sleep. Build the inn and send 3 mule trains to Castelo de Vide.',
@@ -79,6 +79,6 @@ export const en: Record<keyof typeof pt, string> = {
 
   co_lanca_0: 'Spearmen', co_lanca_1: 'Spearmen', co_lanca_2: 'Pikemen', co_besta_0: 'Crossbowmen', co_besta_1: 'Arquebusiers', co_besta_2: 'Musketeers', co_cavalo_0: 'Knights', co_cavalo_1: 'Horsemen', co_cavalo_2: 'Horsemen',
   c1_lanca_0: 'spearman', c1_lanca_1: 'spearman', c1_lanca_2: 'pikeman', c1_besta_0: 'crossbowman', c1_besta_1: 'arquebusier', c1_besta_2: 'musketeer', c1_cavalo_0: 'knight', c1_cavalo_1: 'horseman', c1_cavalo_2: 'horseman',
-  coTrain: 'Who is trained here', coVs: 'Strong against {a}, weak against {b}', coWall: 'better behind a wall', coField: 'better in the open field', coLevel: 'Only in a level 2 barracks or in a commandery', coOurs: 'Your men', coTheirs: 'The next raid', coHere: 'The ones on their way', coAnswer: '{a} are the best answer to them.', coMost: 'mostly {a}',
-  ev_recruitAs: 'New {c} ({n} soldiers in total)', ev_raidAs: 'Castilian raid incoming! Strength {n}, mostly {c}.', ev_drill: 'From now on, trained here: {c}.', hotMostly: 'Mostly {c}', a_counter: 'The next raid brings mostly {c}.', w_counter: 'Train {c}: they have the upper hand.', fix_drill: 'Train {c}'
+  coVs: 'Strong against {a}, weak against {b}', coWall: 'better behind a wall', coField: 'better in the open field', coOurs: 'Your men', coTheirs: 'The next raid', coHere: 'The ones on their way', coAnswer: '{a} are the best answer to them.', coMost: 'mostly {a}',
+  ev_raidAs: 'Castilian raid incoming! Strength {n}, mostly {c}.', hotMostly: 'Mostly {c}', a_counter: 'The next raid brings mostly {c}.', w_counter: 'The {c} have the upper hand over them. They are trained here: {b}.',
 };

@@ -7,8 +7,8 @@ import type { HudCallbacks, OrderAct } from './hud';
 import { CORPS_ICON, RES_ICON, UI } from './icons';
 import { LEADER_MEDAL } from './medals';
 
-/** O nome de uma tropa destacada: o do capitão ou, sem ele, «soldados soltos». */
-export const bandName = (b?: Band) => (b?.who ? tk('cap_' + b.who) : t('bandLoose'));
+/** O nome de uma tropa destacada: o do capitão; sem ele, o do tipo que está de posto ou «soldados soltos». */
+export const bandName = (b?: Band, era = 0) => (b?.who ? tk('cap_' + b.who) : b?.stand ? tk(`co_${b.stand}_${era}`) : t('bandLoose'));
 /** O jeito de um capitão, com o número que está nas regras. */
 export const trait = (l: Leader) => tk('capx_' + l.id, { n: `${Math.round((l.pace ? l.pace - 1 : l.firm ?? l.dash ?? 0) * 100)}%` });
 /** Um botão de ordem: o que é, o que faz e, se houver contra quem, as hipóteses. */
@@ -21,8 +21,11 @@ export class Captains {
   constructor(private game: Game, private cb: HudCallbacks, private redo: () => void) {}
 
   private get band(): Band | undefined { return typeof this.who === 'number' ? this.game.bands.of(this.who) : undefined; }
-  /** Os que têm retrato: os capitães e os soldados soltos que andam lá fora. */
-  private get shown() { return this.game.bands.list.filter(b => b.who || b.out); }
+  /** Os que têm retrato: os capitães e os soldados soltos que andam lá fora. Os de posto no mesmo sítio têm um só, que os novos vão lá ter um a um. */
+  private get shown() {
+    const all = this.game.bands.list.filter(b => b.who || b.out), first = (b: Band) => all.filter(q => q.stand === b.stand).reduce((x, y) => (heads(y.men) > heads(x.men) ? y : x));
+    return all.filter(b => !b.stand || first(b) === b || this.game.war.fighting(b.id));
+  }
   private get hiring() { const B = this.game.bands, e = B.hireError(); return e !== 'limit' && e !== 'barracks'; }
   /** Há mais alguma coisa para ver além da guarnição? */
   private get any() { return this.shown.length > 0 || this.hiring || this.who === 'mais'; }
@@ -47,7 +50,7 @@ export class Captains {
     };
     add(0, 'vila', t('bandTown'), () => String(Math.floor(g.s.soldiers)));
     for (const q of this.shown) {
-      const b = add(q.id, q.who ?? 'soltos', bandName(q), () => (q.out ? String(heads(q.men)) : q.rest ? '…' : ''));
+      const b = add(q.id, q.who ?? 'soltos', bandName(q, g.era), () => (q.out ? String(heads(q.men)) : q.rest ? '…' : ''));
       b.classList.toggle('out', q.out); b.classList.toggle('fight', !!g.war.fighting(q.id));
     }
     if (this.hiring || this.who === 'mais') add('mais', 'mais', t('bandHire'));
@@ -96,7 +99,7 @@ export class Captains {
       return [head, ...(e === 'limit' ? [] : list), ...(B.limit < LEADERS.length ? [el('small', 'dim', t('bandMore', { n: CAPTAIN.most }))] : [])];
     }
     const lead = B.leader(b), out = b.out, fight = !!g.war.fighting(b.id), cap = b.who ?? 'soltos';
-    text.append(el('h3', '', bandName(b)), sub); head.append(icon(LEADER_MEDAL[cap], 'medal'), text, close);
+    text.append(el('h3', '', bandName(b, g.era)), sub); head.append(icon(LEADER_MEDAL[cap], 'medal'), text, close);
     live.push(() => { sub.textContent = this.stateText(b); });
     const kids: HTMLElement[] = [head];
     if (lead) kids.push(el('small', 'trait', trait(lead)));

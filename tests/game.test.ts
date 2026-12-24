@@ -38,7 +38,7 @@ describe('colocação', () => {
   });
   it('não deixa fechar o largo da Câmara: a última saída fica livre e continua a haver onde construir', () => {
     const g = newGame();
-    for (const type of ['lenhador', 'pedreira', 'casa', 'casa', 'quinta', 'moinho', 'padaria'] as const) {
+    for (const type of ['lenhador', 'pedreira', 'casa', 'casa', 'quinta', 'padaria'] as const) {
       g.s.stock.madeira = g.s.stock.pedra = 50;
       expect(typeof g.build(g.findSpot(type, g.hall.x, g.hall.z, 300)!)).not.toBe('string');
     }
@@ -193,7 +193,7 @@ describe('grelha e ruas', () => {
     old.buildings.push({ id: 50, type: 'casa', x: 60, z: 33, rot: 0.4, built: 1, progress: 0, working: false, workers: 0 }, { id: 51, type: 'quinta', x: 75, z: 40, rot: 2, built: 0.5, progress: 0, working: false, workers: 0 },
       { id: 52, type: 'muralha', x: 200, z: 0, rot: 0, built: 1, progress: 0, working: false, workers: 0 });
     const g = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { ...flat, trace: ring(30) }, old);
-    expect(g.s.version).toBe(9);
+    expect(g.s.version).toBe(10);
     expect(g.s.buildings.map(b => b.id).sort((a, b) => a - b)).toEqual([1, 50, 51]);
     expect(g.s.walls.length).toBeGreaterThan(40); // um lanço em quatro do traçado antigo
     for (const id of [50, 51]) expect(g.way(id).length).toBeGreaterThan(1);
@@ -292,10 +292,10 @@ describe('economia', () => {
     expect(b.workers).toBe(1);
     expect(g.s.stock.madeira).toBeGreaterThan(before);
   });
-  it('cadeia do pão: quinta → moinho → padaria', () => {
+  it('cadeia do pão: quinta → padaria', () => {
     const g = newGame();
     g.s.stock.madeira = 50; g.s.stock.pedra = 50;
-    g.place('quinta', 150, 0); g.place('moinho', 0, 150); g.place('padaria', -150, 0);
+    g.place('quinta', 150, 0); g.place('padaria', -150, 0);
     const pao0 = g.s.stock.pao;
     run(g, 400);
     expect(g.s.stock.pao).toBeGreaterThan(pao0 - 10); // produz mais do que a fome come
