@@ -4,6 +4,8 @@ import { Builder, v, RGB } from './builder';
 import { Terrain, smoothstep } from './terrain';
 import { fbm, Rng } from './noise';
 import type { TreeKit, HouseKit } from './models';
+import { zone } from './poly';
+import { boundsOf, stamp } from './stamp';
 
 /** Espécies da Raia em S. Mamede. Modelos de poucos polígonos, desenhados por instâncias. */
 type Species = 'sobreiro' | 'azinheira' | 'oliveira' | 'castanheiro' | 'freixo' | 'esteva' | 'rocha';
@@ -113,14 +115,14 @@ function liteModel(sp: Species, scene: Scene): Mesh {
  * Tira-se do modelo leve, por isso a árvore não muda de feitio nem de cor ao passar de um para o outro.
  */
 function tinyModel(src: Mesh, name: string, scene: Scene): Mesh {
-  const P = src.getVerticesData('position')!, N = src.getVerticesData('normal')!, C = src.getVerticesData('color')!, first = (src.metadata?.leaf as number) ?? 0;
+  const P = src.getVerticesData('position')!, N = src.getVerticesData('normal')!, C = src.getVerticesData('color')!, leaves = src.getIndices()!.slice((src.metadata?.leaf as number) ?? 0);
   let lo = Infinity, hi = -Infinity;
-  for (let i = first; i < P.length / 3; i++) { lo = Math.min(lo, P[i * 3 + 1]); hi = Math.max(hi, P[i * 3 + 1]); }
+  for (const i of leaves) { lo = Math.min(lo, P[i * 3 + 1]); hi = Math.max(hi, P[i * 3 + 1]); }
   // Raio e cor de uma faixa da copa; contam sobretudo as faces viradas para cima, que é de onde se olha.
   const band = (f0: number, f1: number) => {
     const y0 = lo + (hi - lo) * f0, y1 = lo + (hi - lo) * f1, rs: number[] = [], c = [0, 0, 0];
     let w = 0;
-    for (let i = first; i < P.length / 3; i++) {
+    for (const i of leaves) {
       const y = P[i * 3 + 1];
       if (y < y0 || y > y1) continue;
       rs.push(Math.hypot(P[i * 3], P[i * 3 + 2]));
@@ -154,18 +156,6 @@ function tinyModel(src: Mesh, name: string, scene: Scene): Mesh {
 }
 
 export interface Exclusion { x: number; z: number; r: number; }
-
-export function insidePoly(poly: { x: number; z: number }[], x: number, z: number, margin: number) {
-  let c = false, d = Infinity;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i], b = poly[j];
-    if ((a.z > z) !== (b.z > z) && x < ((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x) c = !c;
-    const dx = b.x - a.x, dz = b.z - a.z;
-    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
-    d = Math.min(d, Math.hypot(x - a.x - t * dx, z - a.z - t * dz));
-  }
-  return c || d < margin;
-}
 
 export interface VegetationOptions {
   density: number;       // 1 = alta, 0.5 = telemóvel fraco
@@ -268,8 +258,9 @@ export class Vegetation {
       else carr.push(tint * (1 + warm), tint, tint * (1 - warm), 1);
       this.count++;
     };
+    const inside = (o.walls ?? []).map(w => zone(w, 30));
     const excluded = (x: number, z: number) => o.exclusions.some(e => (x - e.x) ** 2 + (z - e.z) ** 2 < e.r * e.r)
-      || (o.walls ?? []).some(w => insidePoly(w, x, z, 30))
+      || inside.some(w => w(x, z))
       || (o.rivers ? o.rivers.distToWater(x, z) < 15 : false)
       || (o.cultivated ? o.cultivated(x, z) : false);
     const range = t.meta.maxH - t.meta.minH;
@@ -363,19 +354,14 @@ export class Vegetation {
       const mats = new Float32Array(arr), cols = new Float32Array(colorBuckets.get(key)!);
       let info: BoundingInfo | undefined;
       const make = (src: Mesh, name: string, mm: Float32Array, cc: Float32Array, fixed: boolean) => {
-        const m = src.clone(name)!;
-        // Geometria própria por quadrícula: partilhada, o WebGL reutilizava os buffers
-        // de instâncias da primeira quadrícula e as restantes árvores não apareciam.
-        m.makeGeometryUnique();
-        m.setEnabled(true);
-        m.isPickable = false;
+        const m = stamp(src, name);
         m.doNotSyncBoundingInfo = true;
         // Buffer estático, mas recriado quando se cortam árvores (clearAround); sem isto a atualização era ignorada.
         m.thinInstanceAllowAutomaticStaticBufferRecreation = fixed;
         m.thinInstanceSetBuffer('matrix', mm, 16, fixed);
         m.thinInstanceSetBuffer('color', cc, 4, fixed);
-        if (!info) { m.thinInstanceRefreshBoundingInfo(false); info = m.getBoundingInfo(); }
-        else m.setBoundingInfo(new BoundingInfo(info.minimum, info.maximum));
+        info ??= boundsOf(src, mm);
+        m.setBoundingInfo(new BoundingInfo(info.minimum, info.maximum));
         m.isVisible = false;
         return m;
       };

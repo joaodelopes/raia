@@ -85,7 +85,7 @@ const dict = {
     tPan: 'Um dedo|mover o mapa', tZoom: 'Dois dedos|aproximar e rodar', tTap: 'Toque|escolher', tRoad: 'Estrada|arrastar no chão',
     level: 'Dificuldade', lv_facil: 'Fácil', lv_normal: 'Normal', lv_dificil: 'Difícil',
     lh_facil: 'Castela traz menos um terço dos homens e demora mais a atacar. Ninguém do povo morre e nenhum edifício vem abaixo. Começas com mais materiais.', lh_normal: 'Castela aperta, mas dá tempo de preparar a defesa.', lh_dificil: 'Castela traz mais um terço dos homens e ataca mais vezes. Começas com menos materiais.',
-    tagline: 'Ergue uma vila na raia alentejana, entre castelos, sobreiros e Castela.', solo: 'Jogar sozinho', soloGo: 'Continuar sozinho', soloNote: 'Marvão. Funciona sem internet', room: 'Sala de rivais', roomNote: 'Até 8 jogadores. Precisa de internet', roomBack: 'Voltar à partida', roomLeft: 'Faltam {t}',
+    tagline: 'Ergue uma vila na raia alentejana, entre castelos, sobreiros e Castela.', solo: 'Jogar em Marvão', room: 'Sala de rivais', roomNote: 'Até 8 jogadores. Precisa de internet', roomLeft: 'Faltam {t}',
     roomWait: 'A entrar na sala…', roomNone: 'Não consegui abrir a sala. Ela só existe no link do jogo no Claude, com a sessão iniciada e com internet.', roomServer: 'Não consegui ligar à sala. Confirma que tens internet e que o servidor do jogo está ligado, e tenta outra vez.', roomCode: 'Falta o código da sala, ou não é este. Abre o jogo pelo link que te mandaram.', roomFull: 'A sala está cheia. Tenta outra vez daqui a pouco.', back: 'Voltar', yourName: 'O teu nome', yourLand: 'Nome da terra', someone: 'Alcaide', you: 'Tu', duration: 'Duração',
     roomHere: 'Na sala: {n}', roomAlone: 'Por agora só estás tu', seatFree: 'Livre', seatKept: 'Guardado', roomStart: 'Começar a partida', roomEnter: 'Entrar na partida', roomDrop: 'Ligação perdida. A tentar outra vez…', roomRejoin: 'Ligação de volta.', seatLost: 'Alguém chegou primeiro a esse sítio. Escolhe outro.', roomRunning: 'A partida começou há {t}, de {m} minutos. Quem entra a meio recebe materiais e proteção.',
     seatPick: 'Escolhe o sítio da tua vila.', roomReady: 'Prontos: {n}. Qualquer um pode começar, e começa para todos.', roomFirst: 'Podes esperar pelos outros ou começar já: também se entra a meio.', roomTwice: 'Abriste a sala noutra janela. Esta ficou parada.',
@@ -118,7 +118,8 @@ const dict = {
     win_guerra: 'A raia é tua!', win_comercio: 'Marvão, terra de mercadores!', win_diplomacia: 'Marvão, terra de amigos!', winText: 'Em {m} minutos ergueste o castelo e as muralhas, juntaste {c} colonos e repeliste {r} incursões.', keepPlaying: 'Continuar a jogar',
     offered: 'Aqui fica bem. Confirma, ou aponta para outro sítio', offeredTouch: 'Aqui fica bem. Confirma, ou arrasta-o para outro sítio',
     winRaia: 'Em {m} minutos tomaste todas as vilas de Castela, juntaste {c} colonos e repeliste {r} incursões. A guerra acabou.',
-    win_vila: 'Marvão está de pé!'
+    win_vila: 'Marvão está de pé!',
+    play: 'Jogar', goNew: 'Começa uma vila em Marvão', goSolo: 'Continuas em Marvão, com {m} min de jogo', goFallen: 'Marvão caiu: volta atrás ou recomeça', goRoom: 'Voltas à sala dos rivais, faltam {t}', goMesa: 'Continuas contra o computador, faltam {t}', goChapter: 'Continuas em {town}, {y}', newSolo: 'Nova partida em Marvão', newSoloNote: 'A vila que tens a meio perde-se'
   },
   en: {
     ...epocas.en, ...campanha.en, ...luta.en, ...ordens.en, ...guia.en, ...acontecimentos.en, ...privilegios.en, ...ataque.en, ...vila.en, ...rivais.en, ...missao.en, ...menus.en, ...tropa.en, ...gente.en,
@@ -188,7 +189,7 @@ const dict = {
     tPan: 'One finger|move the map', tZoom: 'Two fingers|zoom and rotate', tTap: 'Tap|select', tRoad: 'Road|drag on the ground',
     level: 'Difficulty', lv_facil: 'Easy', lv_normal: 'Normal', lv_dificil: 'Hard',
     lh_facil: 'Castile brings a third fewer men and takes longer to attack. No settler dies and no building collapses. You start with more goods.', lh_normal: 'Castile presses hard, but leaves you time to prepare.', lh_dificil: 'Castile brings a third more men and attacks more often. You start with fewer goods.',
-    tagline: 'Raise a town on the Alentejo border, among castles, cork oaks and Castile.', solo: 'Play alone', soloGo: 'Continue alone', soloNote: 'Marvão. Works offline', room: 'Rivals room', roomNote: 'Up to 8 players. Needs internet', roomBack: 'Back to the match', roomLeft: '{t} left',
+    tagline: 'Raise a town on the Alentejo border, among castles, cork oaks and Castile.', solo: 'Play in Marvão', room: 'Rivals room', roomNote: 'Up to 8 players. Needs internet', roomLeft: '{t} left',
     roomWait: 'Entering the room…', roomNone: 'I could not open the room. It only exists in the game link on Claude, when you are signed in and online.', roomServer: 'I could not reach the room. Check that you are online and that the game server is running, then try again.', roomCode: 'The room code is missing or wrong. Open the game with the link you were sent.', roomFull: 'The room is full. Try again in a moment.', back: 'Back', yourName: 'Your name', yourLand: 'Town name', someone: 'Mayor', you: 'You', duration: 'Length',
     roomHere: 'In the room: {n}', roomAlone: 'Only you for now', seatFree: 'Free', seatKept: 'Kept', roomStart: 'Start the match', roomEnter: 'Join the match', roomDrop: 'Connection lost. Trying again…', roomRejoin: 'Back online.', seatLost: 'Someone got to that place first. Pick another.', roomRunning: 'The match started {t} ago and lasts {m} minutes. Late players get materials and protection.',
     seatPick: 'Pick the place for your town.', roomReady: 'Ready: {n}. Anyone can start, and it starts for everyone.', roomFirst: 'You can wait for the others or start now: people can also join later.', roomTwice: 'You opened the room in another window. This one has stopped.',
@@ -221,7 +222,8 @@ const dict = {
     win_guerra: 'The border is yours!', win_comercio: 'Marvão, town of merchants!', win_diplomacia: 'Marvão, town of friends!', winText: 'In {m} minutes you raised the castle and the walls, gathered {c} settlers and repelled {r} raids.', keepPlaying: 'Keep playing',
     offered: 'This is a good spot. Confirm, or point somewhere else', offeredTouch: 'This is a good spot. Confirm, or drag it somewhere else',
     winRaia: 'In {m} minutes you took every Castilian town, gathered {c} settlers and repelled {r} raids. The war is over.',
-    win_vila: 'Marvão stands!'
+    win_vila: 'Marvão stands!',
+    play: 'Play', goNew: 'Start a town in Marvão', goSolo: 'Carry on in Marvão, {m} min played', goFallen: 'Marvão fell: go back or start over', goRoom: 'Back to the rivals room, {t} left', goMesa: 'Carry on against the computer, {t} left', goChapter: 'Carry on in {town}, {y}', newSolo: 'New game in Marvão', newSoloNote: 'The town you have now is lost'
   }
 } as const;
 

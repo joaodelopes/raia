@@ -4,7 +4,7 @@ import { createTerrainMaterial } from './terrainMaterial';
 import { buildStreets, onStreet } from './streets';
 import { Roads } from './roads';
 import { Fields, FieldWalls } from './fields';
-import { insidePoly } from './vegetation';
+import { zone } from './poly';
 import { setBuilderQuality } from './builder';
 import { Terrain } from './terrain';
 import { GroundClutter } from './clutter';
@@ -20,6 +20,7 @@ import { store } from './store';
 import { NoGraphics, openEngine, restWhenHidden, trouble, watchLoss } from './graphics';
 import { startGame } from './game/play';
 import { again, idle, openTitle } from './game/lobby';
+import { LAST_KEY } from './game/going';
 import { chapterOf } from './sim/chapters';
 import { aqueduct } from './game/landmarks';
 import { CHAPTER_MAPS, homeMap, loadMap } from './maps';
@@ -71,7 +72,7 @@ async function main() {
   if (chapter) setChapter(chapter.id, map.home.name, map.neighbour.name);
   const { terrain: full, rivers } = await (map.file ? loadMap(base, map) : marvao);
   // As torres e as casas próprias destas terras (castles.ts).
-  await Promise.all([...new Set([map.home, map.neighbour].map(d => d.style))].flatMap(id => id && STYLES[id].sets ? [fort?.add(scene, base, high, `fortes_${id}`, 'forte', 'fortes'), kit?.add(scene, base, high, `casas_${id}`, 'casa', 'casas')] : [])).catch(e => console.warn('castelos', e));
+  await Promise.all([...new Set([map.home, map.neighbour].map(d => d.style))].flatMap(id => id && STYLES[id].sets ? [fort?.add(scene, base, high, `fortes_${id}`, 'forte', 'fortes', id), kit?.add(scene, base, high, `casas_${id}`, 'casa', 'casas', id)] : [])).catch(e => console.warn('castelos', e));
   await new Promise(ok => setTimeout(ok, 30)); // deixa pintar a mensagem de espera
   rivers.carve(full); // leito do Sever e das ribeiras escavado no relevo real
   const terrain = full.decimate(high ? 1 : 2);
@@ -105,11 +106,12 @@ async function main() {
   tmesh.material = createTerrainMaterial(scene, high, { tex: fields.texture(scene), grid: fields.grid, size: fields.size });
   const outer = towns.flatMap(tw => tw.outer);
   const canal = map.aqueduct && aqueduct(scene, look, map.aqueduct.map(p => terrain.lonLatToWorld(...p)), terrain, high);
+  const [bx0, bx1, bz0, bz1] = [Math.min(...outer.map(o => o.x)) - 11, Math.max(...outer.map(o => o.x)) + 11, Math.min(...outer.map(o => o.z)) - 11, Math.max(...outer.map(o => o.z)) + 11];
+  const beside = (x: number, z: number) => x > bx0 && x < bx1 && z > bz0 && z < bz1 && outer.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < 110);
+  const within = [...towns.map(tw => zone(tw.wall, 25)), ...keeps.map(k => zone(k, 0))];
   const fwalls = new FieldWalls(scene, terrain, fields, (x, z) =>
-    towns.some(tw => insidePoly(tw.wall, x, z, 25)) || keeps.some(k => insidePoly(k, x, z, 0)) || rivers.distToWater(x, z) < 10 || roads.near(x, z) || (canal?.near(x, z) ?? 99) < 4 || outer.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < 110));
+    within.some(w => w(x, z)) || rivers.distToWater(x, z) < 10 || roads.near(x, z) || (canal?.near(x, z) ?? 99) < 4 || beside(x, z), (m, far) => { look.addReceiver(m); if (far) look.addCaster(m); });
   for (const s of mine.stages) for (const m of s.mesh.getChildMeshes()) { look.addCaster(m); look.addReceiver(m); }
-  for (const c of fwalls.casters) look.addCaster(c);
-  for (const c of fwalls.receivers) look.addReceiver(c);
   for (const tw of towns) for (const m of [tw.mesh, tw.housesNear, ...tw.housesNear.getChildMeshes(), tw.housesFar, ...(tw.fort?.getChildMeshes() ?? []), ...(tw.landmarks?.getChildMeshes() ?? [])]) { look.addCaster(m); look.addReceiver(m); }
 
   const veg = new Vegetation(scene, terrain, {
@@ -155,6 +157,7 @@ async function main() {
   });
 
   const back = choice.room?.table ? 'mesa' : choice.room ? 'sala' : chapter ? `cap:${chapter.id}` as const : 'solo';
+  store.set(LAST_KEY, back); // é o que o botão "Jogar" continua da próxima vez
   const { hud, ...play } = startGame(scene, rig, terrain, mine, towns.slice(1), look, roads, veg, fort, {
     quality: auto ? 'auto' : quality, high,
     setQuality(q) { store.set('raia.q', q); store.remove('raia.leve'); again(back); },

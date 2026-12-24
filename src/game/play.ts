@@ -2,7 +2,7 @@ import { Matrix, Scene, PointerEventTypes, Mesh, Vector3 } from '@babylonjs/core
 import { Game, GameState } from '../sim/game';
 import { BALANCE, BUILDINGS, BuildingType, RESOURCES, START_STOCK } from '../sim/data';
 import { Terrain } from '../terrain';
-import { insidePoly } from '../vegetation';
+import { insidePoly } from '../poly';
 import { BuildZone } from './zone';
 import { WallPlan } from './wallplan';
 import { Bastions } from './bastions';

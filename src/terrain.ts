@@ -1,4 +1,4 @@
-import { loadBinary } from './assets';
+import { loadPack } from './assets';
 import { Mesh, VertexData, Scene, StandardMaterial, Color3, SubMesh } from '@babylonjs/core';
 import { fbm } from './noise';
 
@@ -23,11 +23,11 @@ export class Terrain {
   }
 
   static async load(base: string): Promise<Terrain> {
-    const [meta, buf] = await Promise.all([
+    const [meta, pack] = await Promise.all([
       fetch(`${base}data/terrain.json`).then(r => r.json()),
-      loadBinary(`${base}data/terrain.f32`)
+      loadPack('relevo')
     ]);
-    return new Terrain(meta, new Float32Array(buf));
+    return new Terrain(meta, pack.numbers('relevo'));
   }
 
   /** Reduz a resolução (step 2 = 256²) para que o terreno desenhado e heightAt coincidam. */

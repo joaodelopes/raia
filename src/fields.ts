@@ -1,7 +1,8 @@
-import { Color3, Matrix, Mesh, Quaternion, RawTexture, Scene, StandardMaterial, Texture, Vector3, VertexData } from '@babylonjs/core';
+import { BoundingInfo, Color3, Matrix, Mesh, Quaternion, RawTexture, Scene, StandardMaterial, Texture, Vector3, VertexData } from '@babylonjs/core';
 import type { Terrain } from './terrain';
 import { fbm, hash2 } from './noise';
-import { insidePoly } from './vegetation';
+import { zone } from './poly';
+import { boundsOf, stamp } from './stamp';
 import { tex, texQuality } from './textures';
 import { SHADOW_ONLY } from './look';
 
@@ -23,7 +24,11 @@ export function warp(x: number, z: number): [number, number] {
 }
 function unwarp(qx: number, qz: number): [number, number] {
   let x = qx, z = qz;
-  for (let k = 0; k < 8; k++) { const [wx, wz] = warp(x, z); x += qx - wx; z += qz - wz; }
+  // (a conta de `warp` por extenso: são centenas de milhares de vezes a abrir o jogo)
+  for (let k = 0; k < 8; k++) {
+    const wx = x + 9 * Math.sin(z / 41 + 1.3) + 3.2 * Math.sin(x / 13 + z / 17), wz = z + 9 * Math.sin(x / 37 + 0.7) + 3.2 * Math.sin(z / 11 - x / 15);
+    x += qx - wx; z += qz - wz;
+  }
   return [x, z];
 }
 
@@ -42,8 +47,12 @@ export class Fields {
   /** Por célula: desvio x, desvio z (0..255), tipo*16 + tom, ângulo (0..255 = 0..π). */
   readonly data: Uint8Array;
 
+  /** À volta das vilas não há lavouras. */
+  private close: ((x: number, z: number) => boolean)[];
+
   constructor(private terrain: Terrain, private opt: FieldOptions) {
     const t = terrain;
+    this.close = opt.towns.map(w => zone(w, 70));
     this.x0 = t.xMin; this.z0 = t.zMin;
     this.nx = Math.ceil(t.meta.widthM / this.C) + 1;
     this.nz = Math.ceil(t.meta.depthM / this.C) + 1;
@@ -74,7 +83,7 @@ export class Fields {
     for (const [dx, dz] of [[0, 0], [30, 0], [-30, 0], [0, 30], [0, -30]]) slope = Math.max(slope, t.slopeAt(px + dx, pz + dz));
     const hn = t.heightAt(px, pz) / range;
     if (slope > 0.3 || hn > 0.66) return FieldType.None;
-    if (this.opt.towns.some(w => insidePoly(w, px, pz, 70))) return FieldType.None;
+    if (this.close.some(w => w(px, pz))) return FieldType.None;
     if (this.opt.water && this.opt.water.distToWater(px, pz) < 30) return FieldType.Pasto;
     const cover = fbm(px / 700, pz / 700, 4, 21); // a mesma mancha de montado da vegetação
     const r = hash2(i, j, 303);
@@ -219,15 +228,17 @@ function wallModel(scene: Scene, lite: boolean, mat: StandardMaterial): Mesh {
   return m;
 }
 
+/** Os muros de uma quadrícula. `far` leva todos os troços e faz a sombra; `near` só aparece ao pé da câmara. */
+interface Chunk { key: string; near?: Mesh; far?: Mesh; mats: Float32Array; box: BoundingInfo; cx: number; cz: number; c: Vector3 }
+
 /** Muros de pedra seca entre parcelas, por quadrículas que se escondem ao longe. */
 export class FieldWalls {
-  /** `far` leva todos os troços e faz a sombra; `near` só aparece ao pé da câmara. */
-  private chunks: { near: Mesh; far: Mesh; mats: Float32Array; cx: number; cz: number; c: Vector3 }[] = [];
+  private chunks: Chunk[] = [];
   count = 0;
   /** Pontos encostados aos muros para a vegetação pôr sebes. */
   hedges: { x: number; z: number }[] = [];
 
-  constructor(scene: Scene, terrain: Terrain, fields: Fields, blocked: (x: number, z: number) => boolean, readonly casters: Mesh[] = [], readonly receivers: Mesh[] = []) {
+  constructor(scene: Scene, terrain: Terrain, fields: Fields, blocked: (x: number, z: number) => boolean, made: (m: Mesh, far: boolean) => void) {
     const mat = new StandardMaterial('muro', scene);
     mat.diffuseTexture = tex('pedra', scene);
     if (texQuality.high) { mat.bumpTexture = tex('pedra_n', scene); mat.bumpTexture.level = 0.9; }
@@ -235,7 +246,7 @@ export class FieldWalls {
     mat.specularColor = Color3.Black();
     const base = wallModel(scene, false, mat), lite = wallModel(scene, true, mat);
     const CS = 400;
-    const buckets = new Map<string, number[]>();
+    const buckets = new Map<string, { list: Float32Array; n: number }>();
     const m = new Matrix(), q = new Quaternion(), s = new Vector3(), p = new Vector3();
     for (const seg of fields.wallSegments()) {
       // a fronteira é reta no plano deformado: parte-se em troços e cada ponta volta ao mundo
@@ -268,38 +279,38 @@ export class FieldWalls {
           this.hedges.push({ x: mx + nx * 1.3 * side, z: mz + nz * 1.3 * side });
         }
         const key = `${Math.floor(mx / CS)}:${Math.floor(mz / CS)}`;
-        let arr = buckets.get(key);
-        if (!arr) { arr = []; buckets.set(key, arr); }
-        for (const v of m.asArray()) arr.push(v);
+        let to = buckets.get(key);
+        if (!to) buckets.set(key, to = { list: new Float32Array(4096), n: 0 });
+        if (to.n === to.list.length) { const more = new Float32Array(to.n * 2); more.set(to.list); to.list = more; }
+        m.copyToArray(to.list, to.n); to.n += 16;
         this.count++;
       }
     }
-    for (const [key, arr] of buckets) {
-      const [cx, cz] = key.split(':').map(Number);
-      const mats = new Float32Array(arr);
-      const [near, far] = [base, lite].map((src, k) => {
-        const mesh = src.clone(`${k ? 'muroslonge' : 'muros'}_${key}`)!;
-        mesh.makeGeometryUnique();
-        mesh.setEnabled(true);
-        mesh.isVisible = false;
-        mesh.thinInstanceAllowAutomaticStaticBufferRecreation = true;
-        mesh.thinInstanceSetBuffer('matrix', mats, 16, true);
-        mesh.thinInstanceRefreshBoundingInfo(false);
-        receivers.push(mesh);
-        return mesh;
-      });
-      casters.push(far);
-      this.chunks.push({ near, far, mats, cx: (cx + 0.5) * CS, cz: (cz + 0.5) * CS, c: far.getBoundingInfo().boundingSphere.centerWorld.clone() });
+    for (const [key, { list, n }] of buckets) {
+      const [cx, cz] = key.split(':').map(Number), mats = list.slice(0, n), box = boundsOf(lite, mats);
+      this.chunks.push({ key, mats, box, cx: (cx + 0.5) * CS, cz: (cz + 0.5) * CS, c: box.boundingSphere.center.clone() });
     }
+    // São mais de meio milhão de troços no mapa todo: só se passam à placa gráfica os das quadrículas a que a câmara chega.
+    this.make = (c, far) => {
+      const mesh = stamp(far ? lite : base, `${far ? 'muroslonge' : 'muros'}_${c.key}`);
+      mesh.doNotSyncBoundingInfo = true; // (a caixa de todas as instâncias já está calculada)
+      mesh.thinInstanceAllowAutomaticStaticBufferRecreation = true;
+      mesh.thinInstanceSetBuffer('matrix', c.mats, 16, true);
+      mesh.setBoundingInfo(new BoundingInfo(c.box.minimum, c.box.maximum));
+      made(mesh, far);
+      return mesh;
+    };
   }
+  private make: (c: Chunk, far: boolean) => Mesh;
 
   /** Só as quadrículas perto da câmara (os muros são baixos: ao longe não se veem). */
   cull(eye: Vector3, target: Vector3, maxDist: number) {
     for (const c of this.chunks) {
       const vis = Math.hypot(c.cx - target.x, c.cz - target.z) < maxDist + 290, near = vis && Vector3.Distance(c.c, eye) - 290 < 170;
-      c.near.isVisible = near;
-      c.far.isVisible = vis;
-      c.far.layerMask = near ? SHADOW_ONLY : 0x0fffffff;
+      if (vis) c.far ??= this.make(c, true);
+      if (near) c.near ??= this.make(c, false);
+      if (c.near) c.near.isVisible = near;
+      if (c.far) { c.far.isVisible = vis; c.far.layerMask = near ? SHADOW_ONLY : 0x0fffffff; }
     }
   }
 
@@ -313,7 +324,7 @@ export class FieldWalls {
         for (const k of [0, 1, 2, 4, 5, 6, 8, 9, 10]) c.mats[i + k] = 0;
         changed = true;
       }
-      if (changed) { c.near.thinInstanceBufferUpdated('matrix'); c.far.thinInstanceBufferUpdated('matrix'); }
+      if (changed) { c.near?.thinInstanceBufferUpdated('matrix'); c.far?.thinInstanceBufferUpdated('matrix'); }
     }
   }
 }

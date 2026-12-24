@@ -24,7 +24,7 @@ const TYPES: Record<string, string> = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2'
 };
 /** O que vale a pena comprimir (as imagens já vêm comprimidas). */
-const SQUEEZE = new Set(['.html', '.js', '.css', '.json', '.webmanifest', '.svg', '.bin', '.f32']);
+const SQUEEZE = new Set(['.html', '.js', '.css', '.json', '.webmanifest', '.svg']);
 interface File { type: string; etag: string; cache: string; body: Buffer; br?: Buffer; gzip?: Buffer }
 
 // Fica tudo em memória (uns 45 MB): só se entrega o que está nesta lista, por isso não há caminhos para fora de dist/.

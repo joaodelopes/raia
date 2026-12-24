@@ -2,7 +2,7 @@ import { Color3, Matrix, Mesh, Quaternion, Scene, StandardMaterial, Vector3, Ver
 import type { Terrain } from './terrain';
 import type { Settlement, Gate } from './settlement';
 import type { Look } from './look';
-import { insidePoly } from './vegetation';
+import { zone } from './poly';
 import { castleDistance, wallDistance } from './settlement';
 import { CELL as GRID, Grid, PLAZA, cellOf, findPath, keyOf, lotCells, type Cell } from './sim/grid';
 import { HALF, RoadEdgePlugin, RoadTiles } from './roadtiles';
@@ -40,8 +40,9 @@ const LIFT = 0.24;
 /** Do centro da Casa da Câmara ao fim dos degraus da porta (m). */
 const HALL_FRONT = 7;
 
-const near2 = (x: number, z: number) => `${Math.floor(x / 2)},${Math.floor(z / 2)}`;
-const nodeOf = (x: number, z: number) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
+const spot = (x: number, z: number, side: number) => (Math.floor(x / side) + 16384) * 32768 + Math.floor(z / side) + 16384;
+const near2 = (x: number, z: number) => spot(x, z, 2);
+const nodeOf = (x: number, z: number) => spot(x, z, CELL);
 
 /** Porta de um edifício: ponto no chão e direção para fora. */
 export interface Door { x: number; z: number; nx: number; nz: number }
@@ -62,8 +63,8 @@ export class Roads {
   readonly grid: Grid;
   /** Quadrados de rua que já lá estão no começo do jogo. */
   readonly streets: number[];
-  private marks = new Set<string>();
-  private nodes = new Set<string>();
+  private marks = new Set<number>();
+  private nodes = new Set<number>();
   private bridges: Bridge[] = [];
   private laid = new Set<Mesh>();
   private tiles: RoadTiles;
@@ -256,7 +257,7 @@ export class Roads {
   /** Traçado largo pelo relevo entre dois pontos, por fora das muralhas. */
   private wide(A: P, B: P): P[] | null {
     const water = this.terrain.water;
-    const wall = (x: number, z: number) => this.towns.some(t => Math.hypot(x - t.center.x, z - t.center.z) < t.radius + 60 && insidePoly(t.wall, x, z, 24));
+    const walls = this.towns.map(t => zone(t.wall, 24)), wall = (x: number, z: number) => this.towns.some((t, i) => Math.hypot(x - t.center.x, z - t.center.z) < t.radius + 60 && walls[i](x, z));
     return this.search([{ ...A, g: 0 }], B, COARSE, 1500, (x, z) => {
       if (Math.hypot(x - A.x, z - A.z) > 40 && Math.hypot(x - B.x, z - B.z) > 40 && wall(x, z)) return Infinity;
       return 1 + (water && water.distToWater(x, z) < 12 ? 7 : 0) + (this.nodes.has(nodeOf(x, z)) ? -0.5 : 0);
@@ -274,8 +275,8 @@ export class Roads {
     let pts = this.wide(A, B);
     if (!pts) return;
     // Perto das portas, um traçado mais fino, para não bater nas casas.
-    const fineCost = (x: number, z: number) => {
-      if (this.towns.some(t => Math.hypot(x - t.center.x, z - t.center.z) < t.radius + 60 && insidePoly(t.wall, x, z, 5))) return Infinity;
+    const walls = this.towns.map(t => zone(t.wall, 5)), fineCost = (x: number, z: number) => {
+      if (this.towns.some((t, i) => Math.hypot(x - t.center.x, z - t.center.z) < t.radius + 60 && walls[i](x, z))) return Infinity;
       for (const o of houses) if ((o.x - x) ** 2 + (o.z - z) ** 2 < 100) return Infinity;
       return this.nodes.has(nodeOf(x, z)) ? 0.6 : 1 + (water && water.distToWater(x, z) < 4 ? 12 : 0);
     };

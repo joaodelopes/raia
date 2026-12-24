@@ -1,37 +1,18 @@
 import { Color3, Material, MaterialPluginBase, Matrix, Mesh, MultiMaterial, Quaternion, Scene, StandardMaterial, SubMesh, Texture, UniformBuffer, Vector3, VertexData } from '@babylonjs/core';
 import type { RGB } from './builder';
-import { loadBinary } from './assets';
+import { loadPack } from './assets';
 import { caricature, shapeOf, warpPoint } from './caricature';
 import { hour } from './daylight';
 import { LEAF_KIND, LeafSeasonPlugin, SnowPlugin } from './season-look';
+import type { Geo } from './pack';
 import { skins } from './skins';
 
-/**
- * Modelos feitos no Blender (tools/blender): malha leve com a cor, a sombra (oclusão) e o relevo
- * já cozidos nas texturas. Formato .bin: uint32 n.º de vértices, depois posições, normais e UV
- * (float32) em triângulos soltos, já em coordenadas do Babylon.
- */
-export interface ModelGeo { positions: Float32Array; normals: Float32Array; uvs: Float32Array }
-
-export async function loadBin(url: string): Promise<ModelGeo> {
-  const buf = await loadBinary(url);
-  const n = new DataView(buf).getUint32(0, true);
-  return {
-    positions: new Float32Array(buf, 4, n * 3),
-    normals: new Float32Array(buf, 4 + n * 12, n * 3),
-    uvs: new Float32Array(buf, 4 + n * 24, n * 2)
-  };
-}
-
-function geoMesh(name: string, g: ModelGeo, scene: Scene): Mesh {
-  const m = new Mesh(name, scene);
-  const vd = new VertexData();
-  vd.positions = g.positions; vd.normals = g.normals; vd.uvs = g.uvs;
-  const n = g.positions.length / 3;
+/** Modelos feitos no Blender (tools/blender), já em coordenadas do Babylon: a cor, a sombra (oclusão) e o relevo vêm cozidos nas texturas. */
+function geoMesh(name: string, g: Geo, scene: Scene): Mesh {
+  const m = new Mesh(name, scene), vd = new VertexData();
   // A troca y/z (Blender de mão direita → Babylon de mão esquerda) já deixa os triângulos no sentido certo.
-  const idx = new Uint32Array(n);
-  for (let i = 0; i < n; i++) idx[i] = i;
-  vd.indices = idx;
+  vd.positions = g.positions; vd.normals = g.normals; vd.uvs = g.uvs; vd.indices = g.indices;
+  if (g.colors) vd.colors = g.colors;
   vd.applyToMesh(m, false);
   return m;
 }
@@ -129,7 +110,7 @@ export interface KitPool { meshes: Mesh[]; set(list: HouseInstance[]): void }
  * alentejanas (casas.json, casa_<i>) e os módulos das muralhas e do castelo (fortes.json, forte_<i>).
  */
 export class HouseKit {
-  private constructor(readonly variants: HouseVariant[], private geos: ModelGeo[], private mats: StandardMaterial[]) {}
+  private constructor(readonly variants: HouseVariant[], private geos: Geo[], private mats: StandardMaterial[]) {}
 
   static async load(scene: Scene, base: string, high: boolean, set = 'casas', prefix = 'casa'): Promise<HouseKit> {
     const kit = new HouseKit([], [], []);
@@ -137,15 +118,16 @@ export class HouseKit {
     return kit;
   }
 
-  /** Junta ao conjunto os modelos de mais um ficheiro (`shapes`: de que conjunto são as proporções). */
-  async add(scene: Scene, base: string, high: boolean, set: string, prefix: string, shapes = set) {
-    const res = await fetch(`${base}models/${set}.json`);
+  /** Junta ao conjunto os modelos de mais um ficheiro, com as malhas do pacote `pack` (`shapes`: de que conjunto são as proporções). */
+  async add(scene: Scene, base: string, high: boolean, set: string, prefix: string, shapes = set, pack = 'modelos') {
+    const coming = loadPack(pack), res = await fetch(`${base}models/${set}.json`);
+    coming.catch(() => {}); // (quem espera por ele, mais abaixo, é que trata da falha)
     if (!res.ok) throw new Error(`${set}.json: ${res.status}`);
     const info = (await res.json() as HouseVariant[]).filter(v => !v.name || this.index(v.name) < 0);
     const mats = info.map(v => {
       const m = new StandardMaterial(`${prefix}_${v.i}`, scene), file = `${base}models/${prefix}_${v.i}`;
       // As imagens chegam quando fazem falta (skins.ts).
-      skins.add(m, v.name ?? m.name, `${file}${high ? '' : '_s'}.webp`, high ? `${file}_n.jpg` : undefined, high ? 8 : 4);
+      skins.add(m, v.name ?? m.name, `${file}${high ? '' : '_s'}.webp`, high ? `${file}_n.jpg` : undefined, high ? 8 : 4, high ? `${file}_s.webp` : undefined);
       m.specularColor = new Color3(0.05, 0.05, 0.05);
       // Mapa de normais do Blender (convenção OpenGL) numa cena de mão esquerda.
       m.invertNormalMapX = m.invertNormalMapY = high;
@@ -155,7 +137,7 @@ export class HouseKit {
       return m;
     });
     void skins.need(FIRST);
-    const geos = await Promise.all(info.map(v => loadBin(`${base}models/${prefix}_${v.i}.bin`)));
+    const geo = await coming, geos = info.map(v => geo.mesh(`${prefix}_${v.i}`));
     info.forEach((v, i) => {
       v.storeys = v.h > 5.2 ? 2 : 1;
       // Proporções de desenho animado; o fumo e as velas do moinho acompanham.
@@ -345,22 +327,6 @@ float guNoise(vec2 p) {
   }
 }
 
-/** Árvore do Blender (formato RAI2): casca e folhas, com a oclusão na cor dos vértices. */
-interface TreeGeo extends ModelGeo { colors: Float32Array; nBark: number; nLeaf: number }
-
-async function loadTree(url: string): Promise<TreeGeo> {
-  const buf = await loadBinary(url);
-  const dv = new DataView(buf);
-  if (dv.getUint32(0, true) !== 0x32494152) throw new Error(`${url}: formato`);
-  const nBark = dv.getUint32(4, true), nLeaf = dv.getUint32(8, true), n = nBark + nLeaf;
-  let o = 12;
-  const f = (k: number) => { const a = new Float32Array(buf, o, n * k); o += n * k * 4; return a; };
-  const positions = f(3), normals = f(3), uvs = f(2), rgb = f(3);
-  const colors = new Float32Array(n * 4);
-  for (let i = 0; i < n; i++) { colors[i * 4] = rgb[i * 3]; colors[i * 4 + 1] = rgb[i * 3 + 1]; colors[i * 4 + 2] = rgb[i * 3 + 2]; colors[i * 4 + 3] = 1; }
-  return { positions, normals, uvs, colors, nBark, nLeaf };
-}
-
 export const TREE_SPECIES = ['sobreiro', 'azinheira', 'oliveira', 'castanheiro', 'freixo'] as const;
 
 /** Árvores modeladas: um modelo de perto e outro de longe por espécie, com casca e cachos de folhas. */
@@ -388,34 +354,29 @@ export class TreeKit {
     mm.subMaterials.push(bark, leaf);
     // Ao longe o tronco usa o material das folhas (metade dos desenhos), com a cor média da casca nos vértices.
     const BARK = [138 / 209 * 1.12 / 1.18, 129 / 216 / 1.18, 118 / 198 * 0.9 / 1.05];
-    const mk = (name: string, sp: string, g: TreeGeo, lite = false) => {
-      for (let i = g.nBark; i < g.nBark + g.nLeaf; i++) g.colors[i * 4 + 3] = LEAF_KIND[sp] ?? 0.9; // que árvore é
-      if (lite) for (let i = 0; i < g.nBark; i++) for (let j = 0; j < 3; j++) g.colors[i * 4 + j] *= BARK[j];
-      const m = new Mesh(name, scene);
-      const vd = new VertexData();
-      const n = g.nBark + g.nLeaf;
-      const idx = new Uint32Array(n);
-      for (let i = 0; i < n; i++) idx[i] = i;
-      vd.positions = g.positions; vd.normals = g.normals; vd.uvs = g.uvs; vd.colors = g.colors; vd.indices = idx;
-      vd.applyToMesh(m, false);
+    const mk = (name: string, sp: string, g: Geo, lite = false) => {
+      const n = g.positions.length / 3, [bark, cut] = g.bark!, c = g.colors!; // (primeiro a casca, depois as folhas)
+      for (let i = bark; i < n; i++) c[i * 4 + 3] = LEAF_KIND[sp] ?? 0.9; // que árvore é
+      if (lite) for (let i = 0; i < bark; i++) for (let j = 0; j < 3; j++) c[i * 4 + j] *= BARK[j];
+      const m = geoMesh(name, g, scene);
       if (!lite) {
         m.subMeshes = [];
-        new SubMesh(0, 0, n, 0, g.nBark, m);
-        new SubMesh(1, 0, n, g.nBark, g.nLeaf, m);
+        new SubMesh(0, 0, n, 0, cut, m);
+        new SubMesh(1, 0, n, cut, g.indices.length - cut, m);
       }
-      m.metadata = { leaf: g.nBark };
+      m.metadata = { leaf: cut };
       m.material = lite ? leaf : mm;
       m.isPickable = false;
       m.setEnabled(false);
       return m;
     };
     const near = new Map<string, Mesh>(), far = new Map<string, Mesh>();
-    await Promise.all(TREE_SPECIES.map(async sp => {
-      // Em qualidade baixa o modelo de perto tem menos cartões (maiores) e só as pernadas.
-      const [a, b] = await Promise.all([loadTree(`${base}models/arv_${sp}${high ? '' : '_m'}.bin`), loadTree(`${base}models/arv_${sp}_l.bin`)]);
-      near.set(sp, mk(`arv_${sp}`, sp, a));
-      far.set(sp, mk(`arv_${sp}_l`, sp, b, true));
-    }));
+    // Em qualidade baixa o modelo de perto tem menos cartões (maiores) e só as pernadas.
+    const geo = await loadPack(high ? 'arvores' : 'arvores-leves');
+    for (const sp of TREE_SPECIES) {
+      near.set(sp, mk(`arv_${sp}`, sp, geo.mesh(`arv_${sp}${high ? '' : '_m'}`)));
+      far.set(sp, mk(`arv_${sp}_l`, sp, geo.mesh(`arv_${sp}_l`), true));
+    }
     return new TreeKit(near, far);
   }
 

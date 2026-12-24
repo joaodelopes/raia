@@ -11,6 +11,7 @@ export interface RiverPoint { x: number; z: number; y: number; w: number; }
 export class Rivers {
   readonly lines: RiverPoint[][];
   private grid = new Map<number, [RiverPoint, RiverPoint][]>();
+  private around = new Map<number, [RiverPoint, RiverPoint][]>();
   private static CELL = 200;
 
   constructor(lines: number[][][], halfW = 6900, halfD = 5000) {
@@ -37,21 +38,24 @@ export class Rivers {
 
   private key(x: number, z: number) { return Math.floor(x / Rivers.CELL) * 100003 + Math.floor(z / Rivers.CELL); }
 
+  /** Os troços desta quadrícula e das oito à volta. */
+  private close(x: number, z: number) {
+    const k = this.key(x, z);
+    let near = this.around.get(k);
+    if (!near) { near = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) near.push(...(this.grid.get(k + i * 100003 + j) ?? [])); this.around.set(k, near); }
+    return near;
+  }
+
   /** Segmento mais próximo: distância ao eixo, nível e largura da água ali. */
   nearest(x: number, z: number): { d: number; y: number; w: number } {
-    let best = { d: Infinity, y: 0, w: 0 };
-    const cx = Math.floor(x / Rivers.CELL), cz = Math.floor(z / Rivers.CELL);
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-      const segs = this.grid.get((cx + i) * 100003 + cz + j);
-      if (!segs) continue;
-      for (const [a, b] of segs) {
-        const dx = b.x - a.x, dz = b.z - a.z, L = dx * dx + dz * dz || 1;
-        const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / L));
-        const d = Math.hypot(x - a.x - t * dx, z - a.z - t * dz);
-        if (d < best.d) best = { d, y: a.y + (b.y - a.y) * t, w: a.w + (b.w - a.w) * t };
-      }
+    let min = Infinity, y = 0, w = 0; // (distâncias ao quadrado: isto pergunta-se centenas de milhares de vezes a abrir)
+    for (const [a, b] of this.close(x, z)) {
+      const dx = b.x - a.x, dz = b.z - a.z, L = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / L));
+      const ex = x - a.x - t * dx, ez = z - a.z - t * dz, d = ex * ex + ez * ez;
+      if (d < min) { min = d; y = a.y + (b.y - a.y) * t; w = a.w + (b.w - a.w) * t; }
     }
-    return best;
+    return { d: Math.sqrt(min), y, w };
   }
 
   /** Distância à margem (negativa dentro de água). */

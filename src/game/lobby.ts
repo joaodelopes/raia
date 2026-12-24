@@ -13,6 +13,7 @@ import { level, setLevel, wonLevels } from '../level';
 import { store } from '../store';
 import type { Terrain } from '../terrain';
 import { RES_ICON, UI } from './icons';
+import { LAST_KEY, resumes, type Where } from './going';
 import { levelRow } from './level-row';
 import { LORD_MEDAL } from './medals';
 import { Relief } from './relief';
@@ -70,6 +71,11 @@ function pausedTable(): TableGame | null {
 /** Os sítios dos rivais: os mais perto do meu, para se verem uns aos outros. */
 const nearest = (seat: number) => SEATS.map((q, k) => ({ k, d: Math.hypot(q.x - SEATS[seat].x, q.z - SEATS[seat].z) })).filter(q => q.k !== seat).sort((a, b) => a.d - b.d).map(q => q.k);
 
+/** O que se diz da partida a sós que ficou a meio. */
+function soloNote(raw: string): string {
+  try { const s = JSON.parse(raw) as GameState; return s.fallen ? t('goFallen') : t('goSolo', { m: Math.max(1, Math.round(s.time / 60)) }); } catch { return t('goNew'); /* gravação estragada: começa de novo */ }
+}
+
 /** Está no menu de abertura, sem sala nem partida: fechar e abrir outra vez não estraga nada a ninguém. */
 export const idle = () => !!document.querySelector('.title.idle');
 
@@ -89,17 +95,42 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
     document.getElementById('loading')!.hidden = true;
     const go = (c: Choice) => { root.remove(); const l = document.getElementById('loading')!; l.hidden = false; resolve(c); };
 
+    /** As partidas que ficaram a meio, e como se volta a cada uma. */
+    const open = () => {
+      const list = new Map<Where, { note: string; go(): void }>(), room = unfinished(), table = pausedTable(), solo = SOLO_KEYS.map(k => store.get(k)).find(Boolean), done = won();
+      if (room) list.set('sala', { note: t('goRoom', { t: clock(room.ticket.minutes * 60 - room.ticket.elapsed - (Date.now() - room.ticket.at) / 1000) }), go: () => void connect(room) });
+      if (solo) list.set('solo', { note: soloNote(solo), go: () => alone() });
+      if (table) list.set('mesa', { note: t('goMesa', { t: clock(table.table.me.minutes * 60 - table.table.me.elapsed) }), go: () => sit(table) });
+      for (const c of CHAPTERS) if (!done[c.id] && store.get(chapterSave(c.id))) list.set(`cap:${c.id}`, { note: t('goChapter', { town: t(`${c.id}.town` as Key), y: c.year }), go: () => alone(c.id) });
+      return list;
+    };
+    const alone = (chapter?: ChapterId) => { clearInterval(beat); session?.close(); go({ seat: 0, chapter }); };
+
+    /** A entrada: um só botão, que continua a partida ou começa uma. O resto está em "Mais". */
     const front = () => {
-      const solo = SOLO_KEYS.some(k => store.get(k)), back = unfinished(), box = el('div', 'front');
-      const acts = el('div', 'choices');
-      if (back) acts.append(button('primary big', t('roomBack'), UI.again, () => connect(back), t('roomLeft', { t: clock(back.ticket.minutes * 60 - back.ticket.elapsed - (Date.now() - back.ticket.at) / 1000) })));
-      acts.append(button(back ? 'ghost big' : 'primary big', solo ? t('soloGo') : t('solo'), UI.flag, () => { clearInterval(beat); session?.close(); go({ seat: 0 }); }, t('soloNote')));
+      const games = open(), at = resumes([...games.keys()], store.get(LAST_KEY)), game = at && games.get(at)!, box = el('div', 'front'), acts = el('div', 'choices');
+      const play = button('primary big play', t('play'), UI.play, game ? game.go : () => alone(), game ? game.note : t('goNew'));
+      acts.append(play, button('ghost more', t('more'), null, () => more()));
+      box.append(el('h1', '', 'Raia'), el('p', 'lead', t('tagline')), acts);
+      root.replaceChildren(box); root.classList.add('idle');
+    };
+
+    /** As outras maneiras de jogar, a dificuldade e a língua. */
+    const more = () => {
+      const games = open(), at = resumes([...games.keys()], store.get(LAST_KEY)), solo = games.get('solo'), box = el('div', 'front rest'), acts = el('div', 'choices'), head = el('div', 'head'), opts = el('div', 'opts');
+      head.append(el('h2', '', t('more')), button('ghost', t('back'), null, () => front()));
+      if (at === 'solo') {
+        const fresh = button('ghost big', t('newSolo'), UI.flag, () => { if (fresh.dataset.sure) { for (const k of [...SOLO_KEYS, `${SOLO_KEYS[0]}.antes`]) store.remove(k); alone(); } else { fresh.dataset.sure = '1'; fresh.classList.add('armed'); fresh.querySelector('small')!.textContent = t('sure'); } }, t('newSoloNote'));
+        acts.append(fresh);
+      } else if (at) acts.append(button('ghost big', t('solo'), UI.flag, () => alone(), solo ? solo.note : t('goNew')));
       acts.append(button('ghost big', t('campaign'), UI.crown, () => campaign(), t('campaignNote')));
-      acts.append(button('ghost big', t('mesa'), UI.swords, () => mesa(), t(pausedTable() ? 'mesaBack' : 'mesaNote')));
+      acts.append(button('ghost big', t('mesa'), UI.swords, () => mesa(), t('mesaNote')));
       acts.append(button('ghost big', t('room'), UI.people, () => connect(), t('roomNote')));
-      const lang = el('div', 'seg');
-      for (const [l, name] of [['pt', 'Português'], ['en', 'English']] as const) lang.append(button(l === getLang() ? 'on' : '', name, null, () => { setLang(l); applyI18n(); front(); }));
-      box.append(el('h1', '', 'Raia'), el('p', 'lead', t('tagline')), acts, levelRow(level(), setLevel), lang);
+      const lang = el('div', 'row'), seg = el('div', 'seg');
+      for (const [l, name] of [['pt', 'Português'], ['en', 'English']] as const) seg.append(button(l === getLang() ? 'on' : '', name, null, () => { setLang(l); applyI18n(); more(); }));
+      lang.append(el('span', '', t('language')), seg);
+      opts.append(levelRow(level(), setLevel), lang);
+      box.append(head, acts, opts);
       root.replaceChildren(box); root.classList.add('idle');
     };
 
@@ -107,7 +138,7 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
     /** Liga-se à sala (só uma vez) e mostra a entrada, ou volta à partida que ficou a meio. */
     const connect = async (back?: RoomSave) => {
       const box = el('div', 'front'), msg = el('p', 'lead', t('roomWait'));
-      box.append(el('h2', '', t('room')), msg, button('ghost', t('back'), null, () => { gone = true; front(); }));
+      box.append(el('h2', '', t('room')), msg, button('ghost', t('back'), null, () => { gone = true; more(); }));
       let gone = false;
       root.replaceChildren(box); root.classList.remove('idle');
       if (!session) {
@@ -143,7 +174,7 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
       const name = el('input'); name.type = 'text'; name.maxLength = 16; name.placeholder = t('yourName'); name.value = s.name; name.autocomplete = 'off'; name.setAttribute('aria-label', t('yourName'));
       const land = el('input'); land.type = 'text'; land.maxLength = LAND_MAX; land.value = s.land; land.autocomplete = 'off'; land.setAttribute('aria-label', t('yourLand'));
       const head = el('div', 'head'), count = el('small');
-      head.append(el('h2', '', t('room')), count, button('ghost', t('back'), null, () => { s.sit(-1); clearInterval(timer); front(); }));
+      head.append(el('h2', '', t('room')), count, button('ghost', t('back'), null, () => { s.sit(-1); clearInterval(timer); more(); }));
       const list = el('div', 'seats'), hint = el('p', 'hint'), dur = el('div', 'row'), seg = el('div', 'seg'), start = button('primary big', '…', UI.flag, () => {
         keep(cleanName(name.value) || t('someone'));
         if (s.running) s.enter(); else s.start(minutes);
@@ -204,7 +235,7 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
       let seat = SEATS[last?.seat ?? 0] ? last?.seat ?? 0 : 0, minutes = last?.minutes ?? 45;
       const foes = new Set((last?.foes ?? ['urraca', 'gil', 'briolanja']).filter(id => LORDS.some(l => l.id === id)));
       const box = el('div', 'lobby mesa'), map = el('div', 'map'), side = el('div', 'side'), head = el('div', 'head'), hint = el('p', 'hint'), seg = el('div', 'seg'), dur = el('div', 'row'), list = el('div', 'lords');
-      head.append(el('h2', '', t('mesa')), el('small'), button('ghost', t('back'), null, () => front()));
+      head.append(el('h2', '', t('mesa')), el('small'), button('ghost', t('back'), null, () => more()));
       const mine = LORDS.map(l => {
         const b = el('button', 'lord'), face = el('i', 'ic'), text = el('span');
         face.innerHTML = LORD_MEDAL[l.id]; text.append(el('b', '', t(`ld_${l.id}` as Key)), el('small', '', t(`lx_${l.id}` as Key))); b.append(face, text);
@@ -253,7 +284,7 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
       let at = pick ?? CHAPTERS.find(c => open(c.id) && !done[c.id])?.id ?? CHAPTERS.find(c => !done[c.id])?.id ?? 'marvao';
       const box = el('div', 'lobby campaign'), map = el('div', 'map'), land = el('div', 'land'), side = el('div', 'side'), head = el('div', 'head'), text = el('div', 'chapter');
       map.append(land);
-      head.append(el('h2', '', t('campaign')), el('small'), button('ghost', t('back'), null, () => front()));
+      head.append(el('h2', '', t('campaign')), el('small'), button('ghost', t('back'), null, () => more()));
       map.style.backgroundImage = `url(${import.meta.env.BASE_URL}ui/raia.webp)`;
       const pins = CHAPTERS.map((c, k) => {
         const b = el('button', 'pin chap'), d = CHAPTER_MAPS[c.id].home, i = el('i', '', String(k + 1)), label = el('div');
@@ -279,7 +310,7 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
         if (Object.keys(c.legacy).length) kids.push(goods(t('legacyGives'), c.legacy));
         if (Object.keys(gift).length) kids.push(goods(t('legacyHas'), gift));
         text.replaceChildren(...kids);
-        const go1 = () => { clearInterval(beat); session?.close(); go({ seat: 0, chapter: at }); };
+        const go1 = () => alone(at);
         const main = button('primary big', going ? t('chapterGo') : t('chapterStart'), UI.flag, go1, best ? t('chapterDone', { m: best, l: t(`lv_${wonLevels()[at] ?? 'normal'}`).toLowerCase() }) : going ? t('chapterOpen') : t('chapterTime', { m: c.minutes }));
         const redo = button('ghost', t('chapterAgain'), UI.again, () => { if (redo.dataset.sure) { store.remove(chapterSave(at)); go1(); } else { redo.dataset.sure = '1'; redo.lastElementChild!.textContent = t('sure'); } });
         const list = el('div', 'steps4');

@@ -1,22 +1,21 @@
+import { Pack } from './pack';
+
 /**
- * Ficheiros binários (relevo e malhas dos modelos). Na versão para jogar num link só se servem tipos
- * conhecidos da web, por isso a construção (vite.config.ts) junta-os num JSON em base64; aqui escolhe-se.
+ * Os pacotes de malhas e de relevo (tools/pacotes.ts), cada um descarregado uma vez, quando o pedem. Na versão para
+ * jogar num link só se servem tipos conhecidos da web, por isso lá vêm em base64 dentro de um JSON; aqui escolhe-se.
  */
 const LINK = import.meta.env.MODE === 'link';
-let pack: Promise<Map<string, string>> | undefined;
+const open = new Map<string, Promise<Pack>>();
 
-export async function loadBinary(url: string): Promise<ArrayBuffer> {
-  if (!LINK) {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`${url}: ${res.status}`);
-    return res.arrayBuffer();
-  }
-  pack ??= fetch(`${import.meta.env.BASE_URL}data/binarios.json`)
-    .then(r => { if (!r.ok) throw new Error(`binarios.json: ${r.status}`); return r.json(); })
-    .then((rows: { path: string; data: string }[]) => new Map(rows.map(r => [r.path, r.data])));
-  const key = url.replace(/^\.\//, ''), b64 = (await pack).get(key);
-  if (!b64) throw new Error(`${key}: não está em binarios.json`);
-  const raw = atob(b64), out = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
-  return out.buffer;
+export function loadPack(id: string): Promise<Pack> {
+  let p = open.get(id);
+  if (!p) open.set(id, p = fetchPack(id).catch(e => { open.delete(id); throw e; }));
+  return p;
+}
+
+async function fetchPack(id: string): Promise<Pack> {
+  const url = `${import.meta.env.BASE_URL}data/${id}.${LINK ? 'json' : 'bin'}`, res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  const zipped = new Blob([LINK ? Uint8Array.from(atob((await res.json() as { gzip: string }).gzip), c => c.charCodeAt(0)) : await res.arrayBuffer()]);
+  return new Pack(new Uint8Array(await new Response(zipped.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
 }
