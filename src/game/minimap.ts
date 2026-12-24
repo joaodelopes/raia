@@ -5,7 +5,7 @@ import type { Terrain } from '../terrain';
 import type { BuildingType } from '../sim/data';
 import type { Game, Vec2 } from '../sim/game';
 import { cellOf, CELL } from '../sim/grid';
-import { place, t, tk } from '../i18n';
+import { clock, place, t, tk } from '../i18n';
 import { heads } from '../sim/bands';
 import { goods } from './alarm';
 import { bandName } from './stands';
@@ -227,6 +227,8 @@ export class Minimap {
     }
     if (s.army && s.soldiers) { this.dot(s.army, OURS, 4.2); this.marks.push({ ...this.at(s.army), name: t('miniOurs', { n: s.soldiers }) }); }
     for (const b of G.bands.list) { this.dot(b, OURS, 3.6); this.marks.push({ ...this.at(b), name: `${bandName(b, G.era)}: ${heads(b.men)}` }); if (b.orders?.mode === 'hold') this.dashed([b, b.orders], OURS); }
+    const next = G.war.column;
+    if (next) { this.dashed([next, next.to], THEIRS); this.dot(next, THEIRS, 5, next.men); this.marks.push({ ...this.at(next), name: `${t('miniTheirs', { n: next.men })}, ${t('columnIn', { t: clock(next.seconds) })}` }); }
     for (const r of s.raids) {
       if (r.path?.length && !r.fight) this.dashed([r, ...r.path], r.booty ? '#ffc145' : THEIRS);
       const R = r.siege?.relief;

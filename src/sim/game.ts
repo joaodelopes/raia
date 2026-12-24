@@ -145,7 +145,7 @@ export interface GameState {
   army?: Army;            // a tropa, quando está fora do quartel
   stands?: Partial<Record<Corps, Vec2>>; // onde espera cada tipo de tropa, se o jogador escolheu um sítio
   bands?: Band[];         // quem anda fora da vila
-  bell?: number;          // segundos desde que o sino tocou (sem isto, o povo anda ao trabalho)
+  bell?: number;          // segundos desde que o povo começou a fugir (sem isto, anda ao trabalho)
   trade: TradeState;      // Castelo de Vide e Castela
   happenings?: HappeningState; // acontecimentos: o que está à espera de resposta e o que ainda dura
   castile?: CastileState; // as vilas de Castela e as atalaias da raia
@@ -976,6 +976,8 @@ export class Game {
   /** Objetivo cumprido: entrega a recompensa e passa ao seguinte; no fim, a vila está de pé. */
   private stepGoals() {
     const s = this.s, list = this.goals, g = list[s.goal];
+    // Com as vilas de Castela todas na mão, está ganho, falte o que faltar.
+    if (this.castile?.s.over && !s.won) { s.goal = list.length; s.won = true; s.path = 'raia'; this.events.push({ kind: 'victory' }); return; }
     if (!g || !goalDone(g, this)) return;
     for (const r of Object.keys(g.reward ?? {}) as Resource[]) s.stock[r] += g.reward![r]!;
     this.events.push({ kind: 'goal', index: s.goal });
@@ -985,9 +987,9 @@ export class Game {
 
   private stepConstruction(dt: number) {
     let ready = false;
-    if (this.havoc.ringing) return; // os pedreiros também fugiram
     const fast = dt * this.charters.times('build');
     for (const b of this.s.buildings) {
+      if (this.havoc.idle(b)) continue; // os pedreiros também fugiram
       if (b.up !== undefined && (b.up += fast / this.nextLevel(b)!.seconds) >= 1) {
         b.up = undefined; b.level = (b.level ?? 1) + 1; ready = true;
         this.events.push({ kind: 'upgraded', buildingId: b.id, type: b.type, level: b.level });
@@ -1097,9 +1099,12 @@ export class Game {
     });
   }
 
+  /** Este carregador escondeu-se: vai ou vem de um sítio de onde a gente fugiu. */
+  hides(c: Carrier, away = this.havoc.deserted) { return away.some(b => (b.x === c.to.x && b.z === c.to.z) || (b.x === c.from.x && b.z === c.from.z)); }
   private stepCarriers(dt: number) {
-    const done: Carrier[] = [];
+    const done: Carrier[] = [], away = this.havoc.deserted;
     for (const c of this.s.carriers) {
+      if (away.length && this.hides(c, away)) continue;
       c.t += dt / c.dur;
       if (c.t >= 1) done.push(c);
     }

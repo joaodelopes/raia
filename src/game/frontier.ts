@@ -1,8 +1,9 @@
 import type { Mesh } from '@babylonjs/core';
-import { place, t } from '../i18n';
+import { clock, place, t } from '../i18n';
 import { kitRef, type HouseInstance } from '../models';
 import { hash2 } from '../noise';
 import { RAIA, upright, type Castile, type Side } from '../sim/castile';
+import type { Mix } from '../sim/corps';
 import type { BuildingType } from '../sim/data';
 import { Game, type Ground, type Vec2 } from '../sim/game';
 import { keyOf, type Cell } from '../sim/grid';
@@ -12,6 +13,8 @@ import { Towns, type Label, type Mirror, type RGB, type TownScene } from './town
 import type { Pad } from './pads';
 import type { Squad } from './troops';
 
+/** Por este nome se conhece a vila vizinha entre as etiquetas do mapa. */
+export const FRIEND = 'vizinha';
 const RED: RGB = [0.78, 0.13, 0.1], TINT: Record<Side, RGB> = { nossa: [0.12, 0.35, 0.8], deles: RED, livre: [0.62, 0.58, 0.5] };
 export const SIDE_COLOR: Record<Side, string> = { nossa: '#2f7de1', deles: '#e5484d', livre: '#b9b3a4' };
 /** Número das vilas e das atalaias nos terreiros (os lugares da sala são de 0 a 7). */
@@ -35,7 +38,7 @@ export class Frontier extends Towns {
   private flags = new Map<string, { key: string; lower: () => void }>();
   private siege: SiegeView;
 
-  constructor(c: TownScene, private game: Game, private onPick: (id: string) => void) {
+  constructor(c: TownScene, private game: Game, private onPick: (id: string) => void, private friend?: Vec2 & { name: string }) {
     super(c, 'castela');
     this.C = game.castile!;
     this.siege = new SiegeView(c, game);
@@ -127,7 +130,20 @@ export class Frontier extends Towns {
       const q = b.path[0];
       out.push({ key: `b${b.id}`, ours: b.ours, n: b.men, x: b.x, z: b.z, yaw: q ? Math.atan2(q.x - b.x, q.z - b.z) : 0, form: 'column' });
     }
+    const c = this.front;
+    if (c && this.near(c, 1400)) out.push({ key: 'coluna', ours: false, n: c.n, x: c.x, z: c.z, yaw: c.yaw, form: 'column', wide: c.n > 40 ? 6 : c.n > 18 ? 5 : c.n > 8 ? 4 : 3, mix: c.mix });
     return out;
+  }
+  /** O próximo exército de Castela, que já vem pela estrada desde a vila dele. */
+  private front?: Vec2 & { from: string; yaw: number; n: number; mix: Mix; men: number; seconds: number };
+  private advance(dt: number) {
+    const w = this.game.war, q = w.column, was = this.front;
+    if (!q) { this.front = undefined; return; }
+    const n = w.next.kind === 'post' ? q.men : Math.ceil(q.men * this.c.view.troops.crowd({ strength: q.men, siege: w.next.kind === 'siege' }));
+    const last = was?.from === q.from ? was : { x: q.x, z: q.z }, dx = q.x - last.x, dz = q.z - last.z, d = Math.hypot(dx, dz), k = d > 400 ? 1 : Math.min(1, (45 * dt) / Math.max(0.01, d)), ahead = Math.atan2(q.to.x - q.x, q.to.z - q.z);
+    // Se o ataque se atrasa (tréguas, espias), voltam para trás.
+    const back = d > 4 && dx * Math.sin(ahead) + dz * Math.cos(ahead) < 0;
+    this.front = { from: q.from, x: last.x + dx * k, z: last.z + dz * k, yaw: back ? ahead + Math.PI : ahead, n, mix: q.mix, men: q.men, seconds: q.seconds };
   }
 
   // ---------- Tudo ----------
@@ -157,7 +173,7 @@ export class Frontier extends Towns {
       for (const [k, q] of C.sites.villages.entries()) { const m = this.mirrors.get(VILLAGE + k); this.raise(q.id, m?.shown ? { x: q.x, z: q.z } : null, this.c.view.ground(q.x, q.z) + 9, this.side(q.id)); }
       this.siege.update();
     }
-    this.siege.sync(dt);
+    this.siege.sync(dt); this.advance(dt);
     this.label(this.names());
   }
 
@@ -165,13 +181,16 @@ export class Frontier extends Towns {
   private side(id: string): Side { return this.C.s.posts.find(p => p.id === id)?.side ?? 'deles'; }
 
   private names(): Label[] {
-    const C = this.C, r = this.c.rig.cam.radius, far = r > 480, out: Label[] = [];
+    const C = this.C, r = this.c.rig.cam.radius, far = r > 480, out: Label[] = [], f = this.friend;
+    if (f && (far || this.near(f, 800))) out.push({ id: FRIEND, color: '#36a852', land: f.name, name: t('friendTag'), points: '', at: f, near: 160, lift: 40 });
     for (const p of C.sites.posts) {
       const q = C.post(p.id), hit = C.assault?.band.post === p.id;
       if (!far && !hit && !this.near(p, 420)) continue; // ao pé da vila, os nomes do horizonte só atrapalhavam
       out.push({ id: p.id, color: SIDE_COLOR[q.side], land: place(p.id), name: q.side === 'livre' ? t('postFree') : '', points: q.men ? String(q.men) : '', at: p, near: 120, lift: 26, cls: hit ? 'hot' : '' });
     }
     for (const q of C.sites.villages) if (far || this.near(q, 500)) out.push({ id: q.id, color: SIDE_COLOR[this.side(q.id)], land: q.name, name: t('villageSize', { n: C.s.villages.find(o => o.id === q.id)!.size }), points: '', at: q, near: 200, lift: 34 });
+    const c = this.front;
+    if (c && (far || this.near(c, 700))) out.push({ id: 'coluna', color: SIDE_COLOR.deles, land: t('columnName'), name: t('columnIn', { t: clock(c.seconds) }), points: String(c.men), at: c, near: 30, lift: 16, cls: 'hot' });
     return out;
   }
 }

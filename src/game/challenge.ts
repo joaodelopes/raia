@@ -31,6 +31,7 @@ export function challenge(g: Game, on: PanelHooks): { node: HTMLElement; live():
   head.append(icon(UI.swords), title, left); node.append(head, body);
   return { node, live: () => {
     const { war, castile: C } = g, s = g.s, raid = war.foes.find(r => !r.from), hit = C?.assault, next = war.next, truce = s.trade.truce;
+    if (war.over) { if (key !== 'paz') { key = 'paz'; node.dataset.k = '4'; title.textContent = t('peaceNow'); left.textContent = ''; body.replaceChildren(el('p', '', t('peaceWhy'))); } return; }
     const now = !!raid || !!hit, foe = raid ? raid.strength : hit ? hit.band.men : next.strength, post = raid ? undefined : hit ? hit.band.post : next.post;
     const us = post ? C!.defence(C!.post(post)) : war.defence, k = verdict(g, us, foe), kind = raid ? (raid.siege ? 'siege' : 'raid') : hit ? 'post' : next.kind;
     left.textContent = now ? clock(war.arrives ?? 0) : clock(next.seconds);

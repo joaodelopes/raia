@@ -427,7 +427,7 @@ export class GameView {
           this.look.addCaster(m); this.look.addReceiver(m);
           e.extras.push(m);
         }
-        this.workers.add(b.id, b.type, b.x, e.body.position.y, b.z, b.rot, () => b.working, () => !b.fire && !this.game.havoc.ringing && this.game.havoc.stage(b) < 3);
+        this.workers.add(b.id, b.type, b.x, e.body.position.y, b.z, b.rot, () => b.working, () => !b.fire && !this.game.havoc.idle(b) && this.game.havoc.stage(b) < 3);
       }
       if (b.hurt || e.harm) this.syncHarm(b, e);
       // Obras para o nível seguinte, ou para reparar estragos: andaimes à volta, e o edifício a trabalhar na mesma.
@@ -534,8 +534,10 @@ export class GameView {
     this.workers.sync(this.dtFig);
     const s = this.game.s;
     let n = 0, k = 0;
+    const away = this.game.havoc.deserted;
     for (const c of s.carriers) {
       if (n >= 1024) break;
+      if (away.length && this.game.hides(c, away)) continue;
       const { x, z, yaw } = this.carrierAt(c);
       this.tunics.set(TUNICS[c.id % TUNICS.length], n * 3);
       this.compose(this.buf.car, n++, x, z, yaw, this.figScale, c.id);

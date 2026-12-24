@@ -56,7 +56,11 @@ export const pt = {
   hpStore: 'Armazém|Clica num recurso para ver como se faz mais.', hpPeople: 'Gente|A que tens e a que cabe nas casas.', hpStar: 'Prestígio|Coisas bonitas dão privilégios de el-rei.', hpShield: 'Defesa|Soldados, torres, castelo e muralha.', hpGrit: 'Resistência|Se chegar a zero, perdes.', hpRaid: 'Próximo ataque|Quanto falta. Clica para ver se aguentas.',
   hpEra: 'Época e estação|O tempo passa até ao século XVII.', hpGoals: 'Objetivo|O próximo passo para ganhar.', hpAdvice: 'Aviso|Um problema e o botão que o resolve.', hpDoor: 'Decisão|Alguém espera a tua resposta.', hpSpeed: 'Tempo|Pausa e velocidade.', hpTools: 'Desfazer|Volta atrás na última obra.', hpCam: 'Mapa|Aproximar, rodar e voltar à vila.', hpMini: 'Mapa pequeno|Clica para ir a um sítio.',
   hpBuild: 'Construir|Casas, oficinas, muralhas, enfeites.', hpTrade: 'Trocas|Dá o que sobra, traz o que falta.', hpTroop: 'Tropa|Ver os soldados e mandá-los.', hpBorder: 'Fronteira|As torres que travam Castela.', hpRivals: 'Rivais|Atacar, tréguas e trocas.',
-  rs_petiscos: 'As oficinas comem-nos sozinhas e trabalham mais depressa. Fazem-se na queijaria.'
+  rs_petiscos: 'As oficinas comem-nos sozinhas e trabalham mais depressa. Fazem-se na queijaria.',
+  peaceNow: 'Em paz', peaceWhy: 'As vilas de Castela são tuas. A guerra acabou e já ninguém te ataca.', aimTitle: 'Vilas de Castela tomadas', aimLater: 'No século XVII podes tomar as vilas deles. Cada uma que tomes é um caminho a menos. Com todas na mão, ganhas e a guerra acaba.', aimNow: 'Cada vila que tomes é um caminho a menos por onde te atacam. Com todas na mão, ganhas e a guerra acaba.', aimDone: 'São todas tuas: a guerra acabou.', laneOver: 'A vila é tua: por aqui já não vem ninguém.', ev_conquest: 'As vilas de Castela são todas nossas! Já não há quem nos ataque.',
+  msWinRaia: 'Ou, sem precisares de mais nada, toma as vilas todas de Castela:',
+  columnName: 'Exército de Castela', columnIn: 'à vista em {t}',
+  friendTag: 'vila amiga, toca para trocar', friendWhat: 'É uma vila portuguesa, nossa vizinha. Compra e vende tudo e, com amizade, manda homens ajudar-te contra Castela.'
 };
 export const en: Record<keyof typeof pt, string> = {
   // When 3D does not open
@@ -107,5 +111,9 @@ export const en: Record<keyof typeof pt, string> = {
   hpStore: 'Store|Click a resource to see how to make more.', hpPeople: 'People|How many you have and how many fit in the houses.', hpStar: 'Prestige|Beautiful things bring privileges from the king.', hpShield: 'Defence|Soldiers, towers, castle and wall.', hpGrit: 'Resistance|If it reaches zero, you lose.', hpRaid: 'Next attack|Time left. Click to see if you can hold.',
   hpEra: 'Era and season|Time goes on until the 17th century.', hpGoals: 'Goal|The next step to win.', hpAdvice: 'Warning|A problem and the button that solves it.', hpDoor: 'Decision|Someone is waiting for your answer.', hpSpeed: 'Time|Pause and speed.', hpTools: 'Undo|Takes back your last work.', hpCam: 'Map|Zoom, rotate and go back to town.', hpMini: 'Small map|Click to go somewhere.',
   hpBuild: 'Build|Houses, workshops, walls, ornaments.', hpTrade: 'Trade|Give what you can spare, get what you need.', hpTroop: 'Troops|See the soldiers and send them.', hpBorder: 'Border|The towers that stop Castile.', hpRivals: 'Rivals|Attack, truces and swaps.',
-  rs_petiscos: 'Workshops eat them on their own and work faster. The cheese dairy makes them.'
+  rs_petiscos: 'Workshops eat them on their own and work faster. The cheese dairy makes them.',
+  peaceNow: 'At peace', peaceWhy: 'The towns of Castile are yours. The war is over and nobody attacks you any more.', aimTitle: 'Castilian towns taken', aimLater: 'In the 17th century you can take their towns. Each one you take closes a road. Take them all and you win, and the war is over.', aimNow: 'Each town you take is one road less for their attacks. Take them all and you win, and the war is over.', aimDone: 'They are all yours: the war is over.', laneOver: 'The town is yours: nobody comes this way any more.', ev_conquest: 'All the towns of Castile are ours! There is nobody left to attack us.',
+  msWinRaia: 'Or, with nothing else needed, take every Castilian town:',
+  columnName: 'Army of Castile', columnIn: 'in sight in {t}',
+  friendTag: 'friendly town, tap to trade', friendWhat: 'A Portuguese town, our neighbour. It buys and sells everything and, once you are friends, sends men to help you against Castile.'
 };

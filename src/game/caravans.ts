@@ -40,12 +40,15 @@ export class Caravans {
   sync(dt: number, scale: number) {
     this.time += dt;
     let m = 0, h = 0;
+    const foes = this.game.s.raids;
     this.game.s.trade.trips.forEach((q, i) => {
       const back = q.t >= 0.5, { d, L } = this.lead(q.t), wait = !q.ready, k = Math.max(1, scale / 1.4);
       for (let j = 0; j <= MULES && m < MAX && h < MAX; j++) {
         // Quem vem atrás está mais perto de casa à ida e mais longe à volta; as récuas à espera ficam em fila.
         const at = Math.max(0.5, d + (back ? 1 : -1) * j * GAP * k + (wait ? (MULES - 1) * GAP * k + i * 18 : 0)), p = this.route.at(at / this.route.length), yaw = back ? p.yaw + Math.PI : p.yaw;
-        const s = scale * Math.max(0, Math.min(1, (L - at) / 22)), y = this.ground(p.x, p.z), side = j ? 0 : 0.6;
+        // Com inimigos na estrada, saem do caminho e escondem-se.
+        const foe = foes.reduce((n, r) => Math.min(n, Math.hypot(r.x - p.x, r.z - p.z)), Infinity);
+        const s = scale * Math.max(0, Math.min(1, (L - at) / 22, (foe - 60) / 30)), y = this.ground(p.x, p.z), side = j ? 0 : 0.6;
         if (s <= 0.01) continue;
         const x = p.x + Math.cos(yaw) * side, z = p.z - Math.sin(yaw) * side, phase = this.time * 8.5 + j * 1.7 + q.id;
         const buf = j ? this.muleBuf : this.manBuf, n = j ? m++ : h++;

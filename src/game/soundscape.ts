@@ -60,7 +60,7 @@ export class Soundscape {
       case 'siegeOver': case 'sortieWon': case 'fieldWon': sound.play('viva', this.cam.target.x, this.cam.target.z); sound.cue('goal'); break;
       case 'gunLost': sound.play('desabar', r.x, r.z, 0.7); break;
       case 'townWon': sound.play('viva', this.cam.target.x, this.cam.target.z); sound.cue('goal'); break;
-      case 'townLost': sound.cue('lost'); break;
+      case 'conquest': sound.cue('victory'); break;
       case 'goal': case 'walled': sound.cue('goal'); break;
       case 'victory': sound.cue('victory'); for (let i = 0; i < 6; i++) sound.play('sino', this.cam.target.x, this.cam.target.z, 0.7, 0.4 + i * 1.3); break;
     }

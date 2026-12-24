@@ -33,11 +33,15 @@ export class Border {
     // As tréguas ficam ao pé do ataque que adiam.
     const peace = el('div', 'peace'), pt = el('small'), go = button('', t('negotiate'), () => { this.on.truce(); this.on.update(); }, UI.flag), price = el('span'); let cost = -1;
     peace.append(el('b', '', t('truce')), price, pt, go); next.node.append(peace);
+    // Como se acaba com isto de vez: as três vilas deles.
+    const aim = el('div', 'aim'), got = el('b', 'n'), why = el('small'); aim.append(icon(UI.flag), el('b', '', t('aimTitle')), got, why);
     live.push(() => {
       const T = g.trade, e = T.truceError();
+      peace.classList.toggle('hidden', g.war.over); got.textContent = `${C.conquered.length}/${C.sites.villages.length}`; why.textContent = t(g.war.over ? 'aimDone' : g.era < 2 && !C.s.posts.some(p => p.town) ? 'aimLater' : 'aimNow');
       if (cost !== T.truceCost) { cost = T.truceCost; price.replaceChildren(this.on.cost({ moeda: cost })); }
       pt.textContent = e === 'truce' ? t('truceLeft', { t: clock(T.s.truce) }) : e === 'raid' ? t('truceRaid') : t('truceWhat', { m: TRADE.truce.seconds / 60 }); go.disabled = e !== null;
     });
+    lanes.append(aim);
     for (const v of C.sites.villages) lanes.append(this.lane(v.lane, live));
     for (const f of live) f();
     return { nodes: [next.node, lanes], live };
@@ -63,7 +67,7 @@ export class Border {
       const n = C.s.villages.find(q => q.id === v.id)!.size, town = C.s.posts.find(p => p.id === v.id), bar = C.barrier(lane), ours = town?.side === 'nossa';
       size.textContent = ours ? t('townOurs') : t(C.watched(lane) ? 'laneStill' : n >= RAIA.sizeMax ? 'laneFull' : 'laneGrows', { n, of: RAIA.sizeMax });
       head.classList.toggle('foe', !!town && !ours);
-      state.textContent = bar ? t('laneShut', { o: place(bar.id) }) : t('laneOpen'); box.classList.toggle('shut', !!bar); box.classList.toggle('next', C.lane === lane && this.game.war.arrives === null);
+      state.textContent = ours ? t('laneOver') : bar ? t('laneShut', { o: place(bar.id) }) : t('laneOpen'); box.classList.toggle('shut', ours || !!bar); box.classList.toggle('next', !this.game.war.over && C.lane === lane && this.game.war.arrives === null);
     });
     box.append(head, ...rows, state);
     return box;

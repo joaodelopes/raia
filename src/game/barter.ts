@@ -97,7 +97,7 @@ export class Barter {
     const gift = button('', '…', () => { this.on.act('gift'); redraw(); }, UI.gift);
     text.append(el('b', '', t('neighbour')), lv); top.append(this.on.pic(), text);
     bar.append(fill, ...TRADE.levels.map(n => { const i = el('i', 'tick'); i.style.left = `${n}%`; return i; }));
-    side.append(top, bar, next);
+    side.append(top, el('p', 'what', t('friendWhat')), bar, next);
     live.push(() => {
       lv.textContent = `${tk('lv_' + T.level)} · ${Math.floor(S.friend)}`; fill.style.width = `${S.friend}%`;
       next.textContent = T.level < 3 ? t('friendNext', { n: TRADE.levels[T.level], x: tk('perk_' + (T.level + 1)) }) : tk('perk_3');

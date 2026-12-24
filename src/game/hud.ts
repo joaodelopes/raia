@@ -122,7 +122,7 @@ const words = (v: Vars = {}) => {
 /** O nome de um tipo de tropa numa época: lanceiros, e mais tarde piqueiros. */
 export const corpsName = (k: Corps, era: number, one = false) => tk(`${one ? 'c1' : 'co'}_${k}_${era}`);
 export const reason = (c: Cause) => (c.why ? tk('w_' + c.why, words(c.vars)) : '');
-const FIX_ICON: Record<Fix['kind'], string> = { scores: UI.flag, build: UI.hammer, look: UI.home, resume: UI.play, move: UI.people, wall: UI.wall, raid: UI.swords, relief: UI.flag, trade: UI.hands, truce: UI.flag, rivals: UI.people, raia: UI.flag, sortie: UI.swords, era: UI.crown, orders: UI.flag, improve: UI.up, bell: UI.bell, chase: UI.swords, mend: UI.hammer, home: UI.back, charter: UI.crown, mission: UI.heart };
+const FIX_ICON: Record<Fix['kind'], string> = { scores: UI.flag, build: UI.hammer, look: UI.home, resume: UI.play, move: UI.people, wall: UI.wall, raid: UI.swords, relief: UI.flag, trade: UI.hands, truce: UI.flag, rivals: UI.people, raia: UI.flag, sortie: UI.swords, era: UI.crown, orders: UI.flag, improve: UI.up, chase: UI.swords, mend: UI.hammer, home: UI.back, charter: UI.crown, mission: UI.heart };
 /** Um número com uma casa decimal, à maneira de cada língua. */
 const num = (v: number) => (Math.round(v * 10) / 10).toLocaleString(getLang());
 /** Hipóteses de ganhar, em palavras e em cor. */
@@ -755,7 +755,7 @@ export class Hud {
     }
     return null;
   }
-  private pathGo(id: string) { if (id !== 'guerra') this.openTrade(); else if (this.game.castile) this.openRaia(); else this.suggest('quartel'); }
+  private pathGo(id: string) { if (id !== 'guerra' && id !== 'raia') this.openTrade(); else if (this.game.castile) this.openRaia(); else this.suggest('quartel'); }
 
   private renderGoals() {
     const goals = this.game.goals, i = this.game.s.goal, g = goals[i];
@@ -1144,7 +1144,7 @@ export class Hud {
 
   private controls() {
     const c = el('div', 'controls'), touch = matchMedia('(pointer: coarse)').matches;
-    for (const k of touch ? ['tPan', 'tZoom', 'tTap', 'tRoad'] : ['cPan', 'cZoom', 'cRot', 'cKeys', 'cEdge', 'cTurn', 'cRoad', 'cFight', 'cBell', 'cTroop', ...(this.pick ? ['cPick', 'cSend'] : []), 'cUndo', 'cMap', 'cHelp']) { const [a, b] = tk(k).split('|'), r = el('div'); r.append(el('b', '', a), el('span', '', b)); c.append(r); }
+    for (const k of touch ? ['tPan', 'tZoom', 'tTap', 'tRoad'] : ['cPan', 'cZoom', 'cRot', 'cKeys', 'cEdge', 'cTurn', 'cRoad', 'cFight', 'cTroop', ...(this.pick ? ['cPick', 'cSend'] : []), 'cUndo', 'cMap', 'cHelp']) { const [a, b] = tk(k).split('|'), r = el('div'); r.append(el('b', '', a), el('span', '', b)); c.append(r); }
     return c;
   }
 
@@ -1170,7 +1170,7 @@ export class Hud {
         button('primary big', c.next ? t('chapterNext', { c: c.next.name }) : t('campaignBack'), () => c.go(c.next?.id), UI.flag), ...(c.next ? [button('ghost', t('campaignBack'), () => c.go())] : []), button('ghost', t('keepPlaying'), () => { this.closeModal(); after(); }));
       return;
     }
-    this.open('intro', el('h1', '', tk('win_' + (s.path ?? 'guerra'))), el('p', 'lead', t(this.game.lastEra ? 'winEras' : 'winText', { m: Math.round(s.time / 60), c: s.settlers, r: s.raidsSurvived })),
+    this.open('intro', el('h1', '', tk('win_' + (s.path ?? 'guerra'))), el('p', 'lead', t(s.path === 'raia' ? 'winRaia' : this.game.lastEra ? 'winEras' : 'winText', { m: Math.round(s.time / 60), c: s.settlers, r: s.raidsSurvived })),
       button('primary big', t('keepPlaying'), () => { this.closeModal(); after(); }, UI.play), button('ghost', t('titleBack'), () => this.cb.onTitle(), UI.home), button('ghost', t('newGame'), () => this.cb.onNewGame()));
   }
 
@@ -1226,7 +1226,7 @@ export class Hud {
     this.def.textContent = String(Math.floor(defence));
     const f = s.raids.find(r => r.fight), camp = g.war.camp, hit = g.castile?.assault;
     const truce = s.trade.truce;
-    this.raid.textContent = truce > 0 && eta === null ? `${t('truceNow')} ${clock(truce)}` : f ? t('fightNow', { a: standing(f), b: Math.floor(f.siege ? f.fight!.defence : defence) }) : camp ? `${t('siegeNow')} ${clock(camp.siege!.left / (g.trade.allies ? RAIA.siege.helped : 1))}` : eta !== null ? `${t('raidNow')} ${clock(eta)}` : clock(next.seconds);
+    this.raid.textContent = g.war.over && eta === null ? t('peaceNow') : truce > 0 && eta === null ? `${t('truceNow')} ${clock(truce)}` : f ? t('fightNow', { a: standing(f), b: Math.floor(f.siege ? f.fight!.defence : defence) }) : camp ? `${t('siegeNow')} ${clock(camp.siege!.left / (g.trade.allies ? RAIA.siege.helped : 1))}` : eta !== null ? `${t('raidNow')} ${clock(eta)}` : clock(next.seconds);
     this.raidChip.classList.toggle('now', g.war.foes.length > 0 || !!hit || !!s.rivals?.marches.length);
     this.raidChip.classList.toggle('low', !g.war.foes.length && next.seconds < 90 && next.strength > next.defence);
     if (camp && g.war.wallLeft < camp.siege!.left) this.raid.textContent += ` · ${t('siegeWall', { t: clock(g.war.wallLeft) })}`;

@@ -23,7 +23,10 @@ Estado: **passo 3 — Marvão e a campanha pela raia** (em curso). Por cima do p
 - três níveis de dificuldade (fácil, normal e difícil) no jogo livre e na campanha, que se podem mudar a meio
 - mapa pequeno ao canto, com o relevo, a vila, as atalaias, as vilas de Castela e quem vem a caminho; carregar leva a câmara para lá, e um botão troca entre a vila e a raia toda; o traço minimiza-o e fica uma etiqueta «Mapa» para o voltar a abrir (a escolha fica guardada)
 - a época, o século e o ano sempre à vista, ao cimo à esquerda; carregar mostra as épocas da partida e o que falta para a seguinte
-- ataques com consequências: uma luta perdida deixa o edifício a arder e em três fases de estragos (chamuscado, muito estragado, em ruínas), cada uma a render menos, até ser reparado por uma parte do que custou; os castelhanos carregam o saque numa carroça e, apanhados antes da fronteira, devolve-se tudo; o sino chama o povo para dentro, e quem fica de fora pode morrer. No fácil não morre ninguém nem cai nenhum edifício
+- ataques com consequências: uma luta perdida deixa o edifício a arder e em três fases de estragos (chamuscado, muito estragado, em ruínas), cada uma a render menos, até ser reparado por uma parte do que custou; os castelhanos carregam o saque numa carroça e, apanhados antes da fronteira, devolve-se tudo; quando os inimigos se aproximam o povo larga o trabalho e foge para dentro sozinho, e quem não chega a tempo pode morrer. No fácil não morre ninguém nem cai nenhum edifício
+- portões de madeira em cada porta da muralha: fecham-se quando os castelhanos chegam e abrem-se para a tua tropa. Ninguém atravessa a pedra: tropa, inimigos e povo passam pelos portões ou por uma brecha
+- os exércitos de Castela saem de uma vila deles e vê-se todo o caminho que fazem até cá. Cada vila que tomes fecha um caminho; com todas na mão a guerra acaba, ninguém volta a atacar e a partida está ganha
+- tocar em Castelo de Vide abre as trocas, e tocar numa vila ou torre de Castela abre a fronteira
 - vilas rivais do computador, sem internet: de uma a sete, com feitios diferentes (Dona Urraca ataca cedo, Mestre Gil vive do mercado, Dona Briolanja quer a vila mais bonita…), três níveis, pausa e velocidades, e partida que se guarda e continua. Jogam com as mesmas regras de toda a gente
 - quatro troféus que se disputam nas partidas com rivais (maior exército, arca mais cheia, mais gente, vila mais bonita): valem 6 pontos cada, são de quem tem mais e perdem-se quando outro passa à frente por uma décima parte. Ganha quem chegar aos 120 pontos e os aguentar 2 minutos
 - petiscos: a queijaria faz queijo, e as oficinas comem-no sozinhas e trabalham uma vez e meia mais depressa
@@ -39,7 +42,7 @@ Estado: **passo 3 — Marvão e a campanha pela raia** (em curso). Por cima do p
 - qualidade que se ajusta sozinha ao aparelho (ou à mão, nas definições)
 - território com fronteira, colocação com fantasma (verde/vermelho), menu tátil, pausa e velocidades, gravação automática no dispositivo
 
-Atalhos de teclado: `B` construir, `Espaço` pausa, `Enter` confirmar, `Esc` cancelar ou, sem nada na mão, abrir o menu (continuar, menu inicial, definições), `F` ver a luta, `T` tropa, `H` o que é cada coisa, `N` tocar ou calar o sino, `M` minimizar ou abrir o mapa pequeno, `C` (ou `Shift` a arrastar) escolher soldados com o rato e botão direito para os mandar, `Ctrl+Z` desfazer, `R` rodar o edifício. Com um edifício na mão, arrastar move o mapa e um clique constrói; com uma estrada ou muralha, desenha-se com o botão esquerdo e move-se o mapa com o direito. Encostar o rato à borda do ecrã também anda com o mapa.
+Atalhos de teclado: `B` construir, `Espaço` pausa, `Enter` confirmar, `Esc` cancelar ou, sem nada na mão, abrir o menu (continuar, menu inicial, definições), `F` ver a luta, `T` tropa, `H` o que é cada coisa, `M` minimizar ou abrir o mapa pequeno, `C` (ou `Shift` a arrastar) escolher soldados com o rato e botão direito para os mandar, `Ctrl+Z` desfazer, `R` rodar o edifício. Com um edifício na mão, arrastar move o mapa e um clique constrói; com uma estrada ou muralha, desenha-se com o botão esquerdo e move-se o mapa com o direito. Encostar o rato à borda do ecrã também anda com o mapa.
 
 ## Correr
 
@@ -78,10 +81,11 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade; `?cap=vide` (ou `m
 | `src/sim/meals.ts`, `src/sim/bands.ts` | Os petiscos das oficinas; e onde está cada tipo de tropa: na vila, à espera num sítio ou a caminho do inimigo |
 | `src/game/stands.ts`, `src/game/command.ts`, `src/textos-vila.ts` | As linhas do painel da tropa, os soldados mandados com o rato (só com rato) e os textos |
 | `src/sim/score.ts`, `src/sim/brain.ts`, `src/net/table.ts`, `src/textos-rivais.ts` | Os pontos e os troféus; quem joga pelas vilas do computador (feitios e níveis); a mesa que junta as vilas numa partida sem rede; os textos |
-| `src/sim/havoc.ts`, `src/textos-ataque.ts` | O que um ataque deixa: os estragos por fases, o fogo, a reparação e o que custa, o saque que se leva e se recupera, o sino, e quem não chega a tempo; todos os números estão em `HAVOC` |
+| `src/sim/havoc.ts`, `src/textos-ataque.ts` | O que um ataque deixa: os estragos por fases, o fogo, a reparação e o que custa, o saque que se leva e se recupera, o alarme e a fuga do povo, e quem não chega a tempo; todos os números estão em `HAVOC` |
 | `src/char-look.ts` | O aspeto queimado dos edifícios: fuligem, buracos nos telhados e o escuro lá dentro, por cima das mesmas imagens |
 | `src/season-look.ts`, `src/game/weather.ts` | As estações na paisagem: cor da erva, folhas que douram e caem, flor na primavera, neve nos telhados das terras altas; e o que anda no ar (pétalas, folhas, neve, chuva) |
 | `src/game/troops.ts` | As colunas de tropa: quantos homens se desenham por cada um que conta, o boneco de cada tipo em cada época, os lugares de cada um (lanças à frente, atiradores atrás ou nas torres, cavalos nas alas), o chefe da incursão a cavalo, os pendões, o pó e o povo que acode com forquilhas |
+| `src/game/gates.ts`, `src/game/passage.ts` | Os portões de madeira; e o andar das filas e do povo, que seguem o chefe pelos portões sem atravessar a pedra |
 | `src/sim/undo.ts` | As últimas obras e como se desfaz cada uma: construir, mudar, melhorar, demolir, estradas e muralhas |
 | `src/game/minimap.ts`, `src/game/relief.ts` | O mapa pequeno e o relevo pintado visto de cima (que serve também à sala de espera) |
 | `src/game/ordersfx.ts` | As ordens vistas no chão: o estandarte onde a tropa espera, o círculo até onde sai ao caminho e as setas por onde o inimigo vem |

@@ -1,4 +1,4 @@
-import type { Building, Game } from './game';
+import type { Building, Game, Vec2 } from './game';
 import { BUILDINGS, RESOURCES, type BuildingType, type Resource, type Stock } from './data';
 import type { Raid } from './war';
 
@@ -16,14 +16,17 @@ export const HAVOC = {
   speed: [1, 0.8, 0.5, 0],
   /** Arranjar custa esta parte da madeira e da pedra que lá estão, e demora esta parte da obra, conforme os estragos. */
   mend: { cost: 0.5, time: 0.8, least: 14 },
-  /** Saque: a parte do que está guardado que levam, e quanto pode cada homem. O sino dá tempo de esconder metade. */
+  /** Saque: a parte do que está guardado que levam, e quanto pode cada homem. Quem foge a tempo ainda esconde metade. */
   loot: { share: 1 / 3, perMan: 4, hidden: 0.5 },
   /** Carregados andam mais devagar e lutam pior; a fronteira fica a estes metros. */
   laden: { pace: 0.7, force: 0.5, border: 850 },
   /** Gente em perigo: quem trabalha a estes metros do assalto, e quantos caem por cada homem deles. */
   folk: { near: 45, perMan: 0.12, least: 4 },
-  /** Segundos que o povo demora a chegar à muralha depois de o sino tocar. */
-  run: 14
+  /**
+   * O povo foge sozinho: quando os inimigos estão a estes segundos da vila, ou a estes metros de um edifício. Leva `run`
+   * segundos a recolher-se; sem muralha fechada só parte se safa (`open`), e só larga o trabalho quem está perto deles.
+   */
+  flee: { seconds: 26, metres: 95, run: 14, open: 0.5 }
 };
 
 /** De intacto (0) a em ruínas (3). */
@@ -46,29 +49,36 @@ export type HavocEvent =
 
 /**
  * As consequências de um ataque: edifícios que ardem e se reparam, saque que vai às costas dos castelhanos até à fronteira,
- * e o sino que chama o povo para dentro das muralhas.
+ * e o povo, que foge para dentro das muralhas quando os inimigos se aproximam.
  */
 export class Havoc {
   constructor(private game: Game) {}
 
-  // ---------- O sino ----------
+  // ---------- O alarme ----------
 
-  /** O sino tocou: ninguém trabalha, está toda a gente a caminho das muralhas ou já lá dentro. */
+  /** O sino toca a rebate: quem está fora das muralhas foge para dentro, e os portões fecham-se. */
   get ringing() { return this.game.s.bell !== undefined; }
   /** Parte do povo que já está a salvo (0..1). */
-  get safe() { return Math.min(1, (this.game.s.bell ?? 0) / HAVOC.run); }
-  /** Há inimigos a caminho da vila, ou já nela? Num cerco parado o povo já está todo cá dentro. */
-  get danger() { const s = this.game.s; return s.raids.some(r => coming(r) && !r.siege?.on && !r.fight?.relief) || !!s.rivals?.marches.length; }
-  /** Toca o sino, ou manda toda a gente de volta ao trabalho. Devolve false se não houver perigo nenhum. */
-  ring(on = !this.ringing): boolean {
-    const s = this.game.s;
-    if (!on) { s.bell = undefined; return true; }
-    if (!this.danger) return false;
-    s.bell ??= 0;
-    return true;
+  get safe() { return Math.min(1, (this.game.s.bell ?? 0) / HAVOC.flee.run) * (this.shut ? 1 : HAVOC.flee.open); }
+  /** Já chegou toda a gente a um abrigo? */
+  get hidden() { return (this.game.s.bell ?? 0) >= HAVOC.flee.run; }
+  /** A vila tem uma muralha fechada onde o povo se possa abrigar? */
+  private get shut() { return this.game.walls.shelters(this.game.hall.lot); }
+  private close(p: Vec2, d: number) { return this.game.s.buildings.some(b => Math.hypot(b.x - p.x, b.z - p.z) < d); }
+  /** Quem mete medo ao povo agora: os que estão quase a chegar, os que nos cercam, os que lutam ao pé da vila e os que ainda por ali andam com o saque. */
+  get near(): Raid[] {
+    const { s, war } = this.game, { seconds, metres } = HAVOC.flee;
+    return s.raids.filter(r => (r.siege?.on || r.fight?.relief ? true : r.booty || r.fight ? this.close(r, metres) : war.eta(r) < seconds || this.close(r, metres)));
   }
-  /** Com o sino a tocar só se trabalha no que é da guerra. */
-  idle(b: Building) { return this.ringing && !BUILDINGS[b.type].recruits && !BUILDINGS[b.type].defence; }
+  /** Este edifício está parado porque a gente dele fugiu. O que é da guerra nunca para. */
+  idle(b: Building) { return this.ringing && !BUILDINGS[b.type].recruits && !BUILDINGS[b.type].defence && this.fled(b); }
+  /** Com a muralha fechada para tudo o que está de fora; sem ela, só o que está perto dos inimigos ou de onde eles vão bater. */
+  private fled(b: Building) {
+    if (this.shut) return !this.game.walls.shelters(b.lot);
+    return this.near.some(r => { const t = this.game.s.buildings.find(q => q.id === r.targetId), d = HAVOC.flee.metres; return Math.hypot(r.x - b.x, r.z - b.z) < d || (!!t && Math.hypot(t.x - b.x, t.z - b.z) < d * 0.7); });
+  }
+  /** Quem leva ou traz carga destes edifícios também se escondeu. */
+  get deserted(): Building[] { return this.ringing ? this.game.s.buildings.filter(b => b.type !== 'camara' && this.idle(b)) : []; }
 
   // ---------- Estragos ----------
 
@@ -179,20 +189,18 @@ export class Havoc {
 
   step(dt: number) {
     const { s } = this.game;
-    if (this.ringing) {
-      s.bell = s.bell! + dt;
-      if (!this.danger) { s.bell = undefined; this.game.events.push({ kind: 'allClear' }); }
-    }
+    if (this.near.length) s.bell = (s.bell ?? 0) + dt;
+    else if (this.ringing) { s.bell = undefined; this.game.events.push({ kind: 'allClear' }); }
     for (const b of [...s.buildings]) {
       if (!b.hurt) continue;
       if (b.fire) {
         // Há sempre quem leve água, se não andarem castelhanos ali e o povo não estiver recolhido.
-        const near = s.raids.some(r => coming(r) && Math.hypot(r.x - b.x, r.z - b.z) < 60), water = !this.ringing && !near && this.game.idle > 0 ? HAVOC.fire.water : 1;
+        const near = s.raids.some(r => coming(r) && Math.hypot(r.x - b.x, r.z - b.z) < 60), water = !near && !this.idle(b) && this.game.idle > 0 ? HAVOC.fire.water : 1;
         const t = Math.min(b.fire, dt * water);
         const stage = this.harm(b, (HAVOC.fire.harm * this.game.rules.havoc * Math.min(dt, t)) / HAVOC.fire.seconds);
         b.fire = b.fire - t > 0.001 ? b.fire - t : undefined;
         if (stage === 4) this.game.events.push({ kind: 'hurt', buildingId: b.id, type: b.type, stage });
-      } else if (b.mending && !this.ringing && !this.game.cutOff(b)) {
+      } else if (b.mending && !this.idle(b) && !this.game.cutOff(b)) {
         b.hurt -= dt / Math.max(HAVOC.mend.least, BUILDINGS[b.type].buildTime * HAVOC.mend.time);
         if (b.hurt > 0.001) continue;
         b.hurt = b.mending = undefined;

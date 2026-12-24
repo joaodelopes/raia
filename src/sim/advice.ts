@@ -23,7 +23,6 @@ export type Fix =
   | { kind: 'truce' }
   | { kind: 'orders' }
   | { kind: 'home' }
-  | { kind: 'bell' }
   | { kind: 'chase' }
   | { kind: 'charter' }
   | { kind: 'scores' }
@@ -60,7 +59,7 @@ export function stuck(g: Game, b: Building, depth = 0): Cause | null {
   if (g.cutOff(b)) return { why: 'siege', vars: v, fix: { kind: 'raid' } };
   if (b.fire) return { why: 'fire', vars: v };
   if (g.havoc.stage(b) > 2) { const c = mending(g, b); return b.mending ? { why: 'mending', vars: v } : c.why === 'mend' ? { ...c, why: 'ruin' } : c; }
-  if (g.havoc.idle(b)) return { why: 'bell', vars: v, fix: { kind: 'bell' } };
+  if (g.havoc.idle(b)) return { why: 'fled', vars: v };
   if (b.paused && !b.working) return { why: 'paused', vars: v, fix: { kind: 'resume', id: b.id } };
   if (b.workers < def.workers) {
     if (FOOD.includes(b.type) && g.spare(b)) return { why: 'move', vars: v, fix: { kind: 'move', id: b.id } };
@@ -152,11 +151,6 @@ export function advise(g: Game): Advice[] {
     // Há gente nossa longe da vila que fazia cá falta?
     const how: Cause = sure ? { why: 'raidOk', fix: raid && { kind: 'raid' } } : away && (d + away * g.arms) * 0.9 >= n ? { why: 'callHome', vars: { n: away }, fix: { kind: 'home' } } : stronger(g);
     out.push(from ? { id: 'rival', title: { n, d, p: g.rivals?.name(from) }, bad: !sure, ...how } : { id: 'raid', title: { n, d }, bad: !sure, ...how, also: raid && !raid.fight && s.soldiers >= 1 ? { kind: 'orders' } : undefined });
-  }
-  // Vão ganhar e há gente na rua: que toque o sino.
-  if (raid && !g.havoc.ringing && g.havoc.danger && !raid.siege && !raid.fight && war.eta(raid) < 60 && (raid.from ? war.guard : war.defence) * 0.75 < raid.strength) {
-    const n = g.rules.toll ? g.havoc.exposed(g.s.buildings.find(b => b.id === raid.targetId) ?? raid) : 0;
-    out.push({ id: 'bell', bad: true, why: n ? 'bellFolk' : 'bellGoods', fix: { kind: 'bell' } });
   }
   const no = g.bands.chargeError();
   if (thief && no !== 'siege') {

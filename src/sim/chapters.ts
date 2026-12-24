@@ -37,7 +37,6 @@ const bread: Goal = { id: 'pao', tasks: [{ kind: 'build', type: 'quinta', n: 1 }
  * As atalaias estão em cabeços a sério do relevo de cada sítio.
  */
 const VIDE: RaiaSites = {
-  back: { x: 0.2, z: 1 },
   posts: [
     { id: 'coureleiros', lane: 0, far: false, x: -1066, z: 1563 }, { id: 'meada', lane: 0, far: true, x: -2140, z: 2495 },
     { id: 'paianes', lane: 1, far: false, x: -456, z: 1423 }, { id: 'melrica', lane: 1, far: true, x: 290, z: 2383 },

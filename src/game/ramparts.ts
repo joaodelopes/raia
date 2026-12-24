@@ -9,6 +9,7 @@ import { towers, wallLinks } from '../sim/walls';
 import { STYLES, type TownStyle } from '../castles';
 import type { Vegetation } from '../vegetation';
 import type { Debris, Plumes } from './debris';
+import { Gates } from './gates';
 import type { Puffs } from './pops';
 
 type P = { x: number; z: number };
@@ -47,6 +48,10 @@ export class Ramparts {
   private rubble?: KitPool; private ruins = new Map<number, number>();
   /** Quadrados a que os canhões do cerco estão a atirar e quanto já os estragaram (0..1). */
   private hit = { cells: [] as number[], k: 0 }; private look = 0; private clock = 0;
+  /** As folhas de madeira, a grade e o telheiro de cada porta. */
+  private doors?: Gates;
+  /** Quem precisa que esta porta se abra agora: a nossa tropa e o povo que ainda vem a correr. */
+  passing?: (p: P) => boolean;
   /** Modelo das torres que ladeiam as portas (na terra de cada um é diferente). */
   private gate: number;
 
@@ -60,6 +65,7 @@ export class Ramparts {
       this.later = this.glass(fort.pool('muralha_marcada', scene), 'later', scene);
       this.sketch = this.glass(fort.pool('muralha_desenho', scene), 'good', scene);
       this.fall = fort.pool('muralha_queda', scene);
+      this.doors = new Gates(scene, look);
       const k = kitRef.edif?.index('escombros') ?? -1;
       if (k >= 0) this.rubble = kitRef.edif!.pool('escombros', scene, [k]);
     }
@@ -189,6 +195,7 @@ export class Ramparts {
       if (!this.cleared.has(k)) { this.cleared.add(k); const c = this.mid(k); this.veg?.clearAround(c.x, c.z, 6.5); }
     }
     this.done!.set(list);
+    this.doors?.set([...built].flatMap(k => this.cells.get(k)!.filter(m => m.variant === FORT.porta).map(m => ({ k, x: m.x, y: m.y, z: m.z, rot: m.rot }))));
     // Alicerces do que falta fazer.
     const queue = new Set(wallQueue);
     this.foot = wallQueue.slice(1).flatMap(k => this.modules(k, n => built.has(n) || (queue.has(n) && n < k), 0.13));
@@ -260,6 +267,12 @@ export class Ramparts {
     this.lower = this.flags.add(spots);
   }
 
+  /** Os portões fecham-se quando o povo já se recolheu ou os inimigos estão mesmo a chegar; para a nossa tropa abrem-se sempre. */
+  private guard(dt: number) {
+    const { s, havoc, war } = this.game, near = (p: P, d: number) => s.raids.some(r => !r.booty && Math.hypot(r.x - p.x, r.z - p.z) < d);
+    this.doors?.sync(dt, this.clock, p => (havoc.ringing && (havoc.hidden || war.besieged || near(p, 60))) && !this.passing?.(p), p => s.raids.some(r => !!r.fight && !!r.gate && !r.siege && Math.hypot(r.x - p.x, r.z - p.z) < 14));
+  }
+
   sync(dt: number) {
     if (!this.done) return;
     const g = this.game, key = `${g.version},${g.walls.version}`, worn = this.battered(dt);
@@ -274,6 +287,7 @@ export class Ramparts {
     this.work!.set([...this.foot, ...up]);
     if (f > 0 && (this.dust += dt) > 0.4) { this.dust = 0; const c = this.mid(g.s.wallQueue[0]); this.puffs.ring(c.x, this.ground(c.x, c.z), c.z, 2.4, 4); }
     this.stepFall(dt);
+    this.guard(dt);
     for (const [k, at] of this.ruins) if (this.clock - at > SMOULDER) this.fx!.plumes.set(`brecha${k}`, null);
   }
 }

@@ -100,6 +100,8 @@ export interface PathOptions {
   axis?(i: number, j: number): number;
   /** Também anda na diagonal (muralhas e gente a pé, não as ruas). */
   diagonal?: boolean;
+  /** Quadrados de pedra: nem de esquina se lhes toca. */
+  hard?: (i: number, j: number) => boolean;
 }
 
 /**
@@ -135,6 +137,7 @@ export function findPath(a: Cell, b: Cell, o: PathOptions): Cell[] | null {
     if (!Number.isNaN(M[c])) return M[c];
     return (M[c] = o.cost(...at(c)));
   };
+  const stone = (c: number) => mult(c) === Infinity && o.hard!(...at(c));
   /** Pode-se entrar (ou sair) deste quadrado com o rumo e? */
   const straight = (c: number, e: number) => {
     if (!o.axis) return true;
@@ -168,6 +171,7 @@ export function findPath(a: Cell, b: Cell, o: PathOptions): Cell[] | null {
       if (w === Infinity || !straight(t, e) || !straight(c, e)) continue;
       // Na diagonal não se passa entre dois cantos tapados.
       if (e > 3 && mult(cj * W + ni) === Infinity && mult(nj * W + ci) === Infinity) continue;
+      if (e > 3 && o.hard && (stone(cj * W + ni) || stone(nj * W + ci))) continue;
       const len = e > 3 ? 1.414 : 1, grade = Math.abs(y(t) - y(c)) / (n * CELL * len);
       const bend = e === d || c === start ? 0 : AROUND[d][0] * di + AROUND[d][1] * dj > 0 ? 0.5 : 1; // (45° custa metade)
       const g = G[q] + n * w * len * (1 + (grade / 0.16) ** 2) + bend * o.turn;

@@ -66,9 +66,8 @@ const SOON = 60;
 export class Alarm {
   private panel = el('div', 'battle hidden');
   private fleeBtn = el('button', 'go flee hidden') as HTMLButtonElement;
-  /** O sino: chama o povo para dentro, ou manda-o de volta ao trabalho. */
-  private toll = el('span', 'toll hidden'); private tollBtn = el('button', 'go') as HTMLButtonElement; private tollText = el('small');
-  bell: { on: boolean; text: string } | null = null;
+  /** O que está a fazer o povo: a fugir, ou já a salvo. */
+  private toll = el('small', 'toll hidden'); folk = '';
   private title = el('b'); private text = el('small'); private more = el('small'); private go = el('span', 'go');
   private ours = el('i', 'ours'); private theirs = el('i', 'theirs'); private bar = el('span', 'tug'); private fill = el('span');
   private pinBox = el('div', 'pins'); private siren = el('div', 'siren');
@@ -81,26 +80,22 @@ export class Alarm {
   /** O que está agora no painel. */
   top: Hot | null = null;
 
-  constructor(private scene: Scene, private root: HTMLElement, toasts: HTMLElement, private height: (x: number, z: number) => number, private see: (h: Hot) => void, flee: (h: Hot | null) => void, bell: () => void) {
+  constructor(private scene: Scene, private root: HTMLElement, toasts: HTMLElement, private height: (x: number, z: number) => number, private see: (h: Hot) => void, flee: (h: Hot | null) => void) {
     const ic = el('span', 'ic'); ic.innerHTML = UI.swords;
     const head = el('span', 'head'), words = el('span', 'words'); words.append(this.title, this.text, this.more); head.append(ic, words, this.fleeBtn, this.go);
     this.panel.setAttribute('role', 'button'); this.panel.tabIndex = 0;
     this.fleeBtn.onclick = e => { e.stopPropagation(); flee(this.top); };
     this.bar.append(this.fill); const row = el('span', 'row'); row.append(this.ours, this.bar, this.theirs);
-    const ring = el('span', 'ic'); ring.innerHTML = UI.bell; this.tollBtn.append(ring, el('span')); this.tollBtn.onclick = e => { e.stopPropagation(); bell(); }; this.toll.append(this.tollText, this.tollBtn);
     this.panel.append(head, row, this.toll);
     this.panel.onclick = () => { if (this.top) this.see(this.top); };
     toasts.append(this.panel); root.append(this.siren, this.pinBox);
   }
 
-  /** O painel está aberto com um ataque à vila: diz ele se o sino toca. */
-  get telling() { return !!this.top?.home && this.result <= 0; }
-
   /** Quatro vezes por segundo: o que há de novo. */
   update() {
     const { hots } = this;
     if (this.result > 0) return;
-    const h = hots.find(q => q.kind !== 'loot' && (q.kind !== 'march' || q.eta! < SOON || (q.home && this.bell?.on))) ?? null, fight = h?.kind === 'fight';
+    const h = hots.find(q => q.kind !== 'loot' && (q.kind !== 'march' || q.eta! < SOON || (q.home && this.folk))) ?? null, fight = h?.kind === 'fight';
     this.top = h;
     this.panel.classList.toggle('hidden', !h);
     this.root.classList.toggle('fighting', !!fight); // em ecrãs pequenos, os painéis saem da frente da luta
@@ -112,9 +107,8 @@ export class Alarm {
     this.fleeBtn.classList.toggle('hidden', !h.flee); this.fleeBtn.textContent = t('retreat');
     this.count('ours', this.ours, h.ours === undefined ? -1 : h.ours, t('hotOurs')); this.count('theirs', this.theirs, h.theirs, t('hotTheirs'));
     this.fill.style.width = `${Math.round((h.push ?? 0) * 100)}%`;
-    const b = h.home ? this.bell : null;
-    this.toll.classList.toggle('hidden', !b); this.toll.classList.toggle('on', !!b?.on);
-    if (b) { this.tollText.textContent = b.text; this.tollBtn.lastElementChild!.textContent = t(b.on ? 'bellOff' : 'bell'); }
+    const say = h.home ? this.folk : '';
+    this.toll.classList.toggle('hidden', !say); if (this.toll.textContent !== say) this.toll.textContent = say;
   }
   /** Número de homens de um lado; quando cai alguém, dá um salto. */
   private count(side: 'ours' | 'theirs', e: HTMLElement, n: number, label: string) {

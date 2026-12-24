@@ -80,13 +80,12 @@ export class Brain {
 
   // ---------- Aflições ----------
 
-  /** O que os avisos mandam fazer já: o sino, o saque, os estragos, gente mal posta. */
+  /** O que os avisos mandam fazer já: o saque, os estragos, gente mal posta. */
   private urgent() {
     const g = this.game;
     for (const a of advise(g)) {
       const f = a.fix;
-      if (f?.kind === 'bell' && a.id === 'bell') g.havoc.ring(true);
-      else if (f?.kind === 'chase' && a.why === 'chase') g.bands.charge();
+      if (f?.kind === 'chase' && a.why === 'chase') g.bands.charge();
       else if (f?.kind === 'mend') g.havoc.mendAll();
       else if (f?.kind === 'move') g.reassign(f.id);
     }

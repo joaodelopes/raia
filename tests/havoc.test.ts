@@ -163,58 +163,59 @@ describe('saque', () => {
   });
 });
 
-describe('o sino', () => {
+describe('o alarme', () => {
   const town = (level: Level = 'normal') => { const g = newGame(level); g.s.settlers = 14; g.s.soldiers = 0; const l = (['lenhador', 'corticeiro', 'pedreira', 'casa'] as const).map((t, k) => put(g, t, 230, -30 + k * 20)); run(g, 3); return { g, b: l[0] }; };
-  it('só toca quando há perigo, e cala-se sozinho quando passa', () => {
+  /** Uma muralha à volta da vila, com uma rua a sair por ela. */
+  const wall = (g: Game, n: number) => {
+    g.s.stock.pedra = 900;
+    for (const [a, b] of [[[-n, -n], [n, n]], [[n, n], [-n, -n]]] as [[number, number], [number, number]][]) g.walls.add(g.walls.plan(a, b).cells);
+    g.pave(g.roadPlan([0, -3], [0, -n - 3]).cells);
+    g.s.walls = [...g.s.walls, ...g.s.wallQueue]; g.s.wallQueue = []; g.touch(); g.drainEvents();
+  };
+  it('o povo só foge quando eles estão perto, e volta sozinho quando o perigo passa', () => {
     const { g, b } = town();
-    expect(g.havoc.ring(true)).toBe(false);
-    raid(g, b, 4).x += 300; g.s.raids[0].path = undefined;
-    expect(g.havoc.ring(true)).toBe(true);
+    raid(g, b, 4).x += 600; g.s.raids[0].path = undefined;
     run(g, 5);
-    expect(g.havoc.ringing).toBe(true);
+    expect(g.havoc.ringing).toBe(false);
+    expect(until(g, 200, () => g.havoc.ringing)).toBe(true);
+    expect(g.war.eta(g.s.raids[0])).toBeGreaterThan(8);
     g.s.soldiers = 20;
     const seen = run(g, 150);
     expect(kinds(seen)).toContain('allClear');
     expect(g.havoc.ringing).toBe(false);
   });
-  it('enquanto toca ninguém trabalha, a não ser nas coisas da guerra', () => {
-    const { g, b } = town(), wood = g.s.stock.madeira;
-    raid(g, b, 4).x += 900; g.s.raids[0].path = undefined;
-    g.havoc.ring(true);
-    run(g, 12); const was = g.s.stock.madeira; run(g, 40);
-    expect(g.s.stock.madeira).toBe(was);
-    expect(was - wood).toBeLessThan(3);
-    expect(stuck(g, b)).toMatchObject({ why: 'bell' });
-    g.havoc.ring(false);
-    run(g, 80);
-    expect(g.s.stock.madeira).toBeGreaterThan(was);
+  it('sem muralha para quem está perto deles; com ela, para tudo o que está de fora e mais nada', () => {
+    const { g, b } = town(), far = put(g, 'lenhador', -230, 40);
+    raid(g, b, 4);
+    run(g, 1);
+    expect(g.havoc.idle(b)).toBe(true); expect(g.havoc.idle(far)).toBe(false);
+    expect(stuck(g, b)).toMatchObject({ why: 'fled' });
+    const q = town(), inside = put(q.g, 'padaria', 40, 40);
+    wall(q.g, 14);
+    raid(q.g, q.b, 4);
+    run(q.g, 1);
+    expect(q.g.havoc.idle(q.b)).toBe(true); expect(q.g.havoc.idle(inside)).toBe(false);
   });
-  it('quem não fugiu pode morrer; quem ouviu o sino a tempo, não; no nível fácil, ninguém', () => {
-    const dead = (level: Level, bell: boolean) => {
+  it('sem muralha fechada só metade do povo e das coisas fica a salvo', () => {
+    const { g, b } = town();
+    raid(g, b, 4);
+    run(g, HAVOC.flee.run + 1);
+    expect(g.havoc.safe).toBe(HAVOC.flee.open);
+    wall(g, 14); g.havoc.step(0.1);
+    expect(g.havoc.safe).toBe(1);
+  });
+  it('quem não chega a fugir pode morrer; no nível fácil, ninguém', () => {
+    const dead = (level: Level) => {
       const { g, b } = town(level), was = g.s.settlers;
       raid(g, b, 20);
-      if (bell) g.havoc.ring(true);
-      const seen = run(g, 34);
+      const seen = run(g, 34), e = seen.find(q => q.kind === 'killed');
       expect(kinds(seen)).toContain('raidWon');
-      const e = seen.find(q => q.kind === 'killed');
       expect(e ? (e as { n: number }).n : 0).toBeGreaterThanOrEqual(was - g.s.settlers - 1);
       return e ? (e as { n: number }).n : 0;
     };
-    expect(dead('normal', false)).toBeGreaterThan(0);
-    expect(dead('dificil', false)).toBeGreaterThanOrEqual(dead('normal', false));
-    expect(dead('normal', true)).toBe(0);
-    expect(dead('facil', false)).toBe(0);
-  });
-  it('dá tempo de esconder metade do que levariam', () => {
-    const take = (bell: boolean) => { const g = newGame(); g.s.soldiers = 0; const r = raid(g, g.hall, 60); if (bell) g.havoc.ring(true); until(g, 60, () => !!r.booty); return amount(r.booty!); };
-    expect(take(true)).toBeLessThan(take(false) * 0.6);
-  });
-  it('o aviso manda tocá-lo quando vamos perder', () => {
-    const { g, b } = town();
-    raid(g, b, 25).x += 120; g.s.raids[0].path = undefined;
-    expect(advise(g).find(a => a.id === 'bell')).toMatchObject({ why: 'bellFolk', fix: { kind: 'bell' } });
-    g.s.soldiers = 60; g.havoc.ring(false);
-    expect(advise(g).some(a => a.id === 'bell')).toBe(false);
+    expect(dead('normal')).toBeGreaterThan(0);
+    expect(dead('dificil')).toBeGreaterThanOrEqual(dead('normal'));
+    expect(dead('facil')).toBe(0);
   });
   it('ficam sempre uns poucos vivos para recomeçar', () => {
     const { g, b } = town('dificil');

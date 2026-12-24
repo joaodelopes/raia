@@ -74,9 +74,8 @@ export function playthrough(g: Game, path: PathId, limit: number): { log: string
       else if (g.s.soldiers >= g.garrison && !g.s.buildings.some(b => b.built < 1)) camp();
     }
     if (g.war.camp && g.war.sortieOdds > 0.8) g.war.sortie();
-    // Faz o que os avisos mandam: toca o sino se vai perder, corre atrás do saque se o pode apanhar, e arranja o que ardeu.
+    // Faz o que os avisos mandam: corre atrás do saque se o pode apanhar, e arranja o que ardeu.
     for (const a of advise(g)) for (const f of [a.fix]) {
-      if (f?.kind === 'bell' && a.id === 'bell') g.havoc.ring(true);
       if (f?.kind === 'chase' && a.why === 'chase') g.bands.charge();
       if (f?.kind === 'mend') g.havoc.mendAll();
     }

@@ -115,7 +115,8 @@ const dict = {
     ev_postSent: 'Partiram {n} homens: {o}. Chegam em {t}.', ev_recall: '{o}: voltam {n} homens. A torre fica sem dono.', ev_recallSome: '{o}: voltam {n} homens.', ev_postOurs: '{o} é nossa! O território cresce {m} m à volta.', ev_postJoin: '{o} reforçada: {n} homens.', ev_postTheirs: 'Castela ocupou a {o}. As incursões vêm mais fortes.', ev_postAttack: 'Castela ataca a {o}! Força: {n}', ev_postHeld: '{o} aguentou! Homens perdidos: {n}.', ev_postLost: 'Perdemos a {o}.', ev_postWon: '{o} tomada a Castela! Homens perdidos: {n}.', ev_postFail: 'O ataque à {o} falhou. Perdemos {n} homens e voltam {m}.',
     ev_grew: '{v} está a crescer do outro lado da raia. Uma torre tua desse lado trava-a.', ev_walls: '{v} já tem muralhas. As incursões vêm de lá mais fortes.', g_atalaia: 'Uma torre na fronteira', gh_atalaia: 'Castela vem por três caminhos, cada um com duas torres. Abre a Fronteira e manda 2 homens ocupar uma.',
     win_guerra: 'Marvão está de pé!', win_comercio: 'Marvão, terra de mercadores!', win_diplomacia: 'Marvão, terra de amigos!', winText: 'Em {m} minutos ergueste o castelo e as muralhas, juntaste {c} colonos e repeliste {r} incursões.', keepPlaying: 'Continuar a jogar',
-    offered: 'Aqui fica bem. Confirma, ou aponta para outro sítio', offeredTouch: 'Aqui fica bem. Confirma, ou arrasta-o para outro sítio'
+    offered: 'Aqui fica bem. Confirma, ou aponta para outro sítio', offeredTouch: 'Aqui fica bem. Confirma, ou arrasta-o para outro sítio',
+    win_raia: 'A raia é tua!', winRaia: 'Em {m} minutos tomaste todas as vilas de Castela, juntaste {c} colonos e repeliste {r} incursões. A guerra acabou.', path_raia: 'Conquistar a raia'
   },
   en: {
     ...epocas.en, ...campanha.en, ...luta.en, ...ordens.en, ...guia.en, ...acontecimentos.en, ...privilegios.en, ...ataque.en, ...vila.en, ...rivais.en, ...missao.en, ...menus.en, ...tropa.en,
@@ -216,7 +217,8 @@ const dict = {
     ev_postSent: '{n} men set out: {o}. They arrive in {t}.', ev_recall: '{o}: {n} men are coming home. The tower belongs to nobody now.', ev_recallSome: '{o}: {n} men are coming home.', ev_postOurs: '{o} is ours! Territory grows {m} m around it.', ev_postJoin: '{o} reinforced: {n} men.', ev_postTheirs: 'Castile took the {o}. Raids will be stronger.', ev_postAttack: 'Castile attacks the {o}! Strength: {n}', ev_postHeld: '{o} held! Men lost: {n}.', ev_postLost: 'We lost the {o}.', ev_postWon: '{o} taken from Castile! Men lost: {n}.', ev_postFail: 'The attack on the {o} failed. We lost {n} men and {m} are coming back.',
     ev_grew: '{v} is growing across the border. A tower of yours on that side stops it.', ev_walls: '{v} now has walls. Its raids will be stronger.', g_atalaia: 'A tower on the border', gh_atalaia: 'Castile comes by three roads, each with two towers. Open Border and send 2 men to occupy one.',
     win_guerra: 'Marvão stands!', win_comercio: 'Marvão, town of merchants!', win_diplomacia: 'Marvão, town of friends!', winText: 'In {m} minutes you raised the castle and the walls, gathered {c} settlers and repelled {r} raids.', keepPlaying: 'Keep playing',
-    offered: 'This is a good spot. Confirm, or point somewhere else', offeredTouch: 'This is a good spot. Confirm, or drag it somewhere else'
+    offered: 'This is a good spot. Confirm, or point somewhere else', offeredTouch: 'This is a good spot. Confirm, or drag it somewhere else',
+    win_raia: 'The border is yours!', winRaia: 'In {m} minutes you took every Castilian town, gathered {c} settlers and repelled {r} raids. The war is over.', path_raia: 'Conquer the border'
   }
 } as const;
 

@@ -16,7 +16,7 @@ export interface MissionHooks extends PanelHooks {
 }
 /** O que se pode fazer depois de a vila cair. */
 export interface FallHooks { back?: { minutes: number; go(): void }; again(): void; easy?(): void; title(): void }
-export const PATH_ICON = { guerra: UI.swords, comercio: UI.again, diplomacia: UI.hands };
+export const PATH_ICON = { guerra: UI.swords, comercio: UI.again, diplomacia: UI.hands, raia: UI.flag };
 
 /** A barra da Resistência. */
 export function gritBar(value: number) {
@@ -57,12 +57,14 @@ export class Mission {
     // Ganhar.
     const end = g.goals[g.goals.length - 1], win = el('section', 'mswin');
     win.append(el('p', '', t(end.finale ? 'msWinLast' : end.paths ? 'msWinPaths' : 'msWinGoals', { n: g.goals.length })));
-    for (const p of end.paths ?? []) {
+    const way = (id: keyof typeof PATH_ICON, what: string, done: number) => {
       const row = el('button', 'path go'), text = el('div'), bar = el('span', 'track'), fill = el('span', 'fill');
-      fill.style.width = `${(100 * p.tasks.reduce((n, k) => n + taskProgress(k, g) / k.n, 0)) / p.tasks.length}%`; bar.append(fill);
-      text.append(el('b', '', tk('path_' + p.id)), el('small', '', p.tasks.map(k => `${this.on.label(k)} ${taskProgress(k, g)}/${k.n}`).join(' · ')), bar);
-      row.append(icon(PATH_ICON[p.id]), text); row.onclick = () => { this.on.close(); this.on.path(p.id); }; win.append(row);
-    }
+      fill.style.width = `${100 * done}%`; bar.append(fill); text.append(el('b', '', tk('path_' + id)), el('small', '', what), bar);
+      row.append(icon(PATH_ICON[id]), text); row.onclick = () => { this.on.close(); this.on.path(id); }; win.append(row);
+    };
+    for (const p of end.paths ?? []) way(p.id, p.tasks.map(k => `${this.on.label(k)} ${taskProgress(k, g)}/${k.n}`).join(' · '), p.tasks.reduce((n, k) => n + taskProgress(k, g) / k.n, 0) / p.tasks.length);
+    // Ou acabar com a guerra de vez, sem precisar de mais nada.
+    if (end.paths && g.castile) { const n = g.castile.conquered.length, of = g.castile.sites.villages.length; win.append(el('p', '', t('msWinRaia'))); way('raia', `${t('aimTitle')} ${n}/${of}`, n / of); }
     kids.push(el('h3', '', t('msWin')), win);
     // Perder.
     if (g.grit.on) {

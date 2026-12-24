@@ -86,6 +86,7 @@ export class War {
   /** A próxima incursão: segundos até lá (ao ritmo atual), a força que trará, o que vem fazer e a defesa que vai encontrar. */
   get next(): { seconds: number; strength: number; kind: 'raid' | 'siege' | 'post'; post?: string; defence: number; mix: Mix; host?: boolean } {
     const s = this.game.s, C = this.game.castile, f = this.finale;
+    if (this.over) return { seconds: Infinity, strength: 0, kind: 'raid', defence: this.defence, mix: this.omen };
     if (f && s.last) return { seconds: Math.max(0, s.last.in), strength: f.men, kind: this.game.walls.shelters(this.game.hall.lot) ? 'siege' : 'raid', defence: this.defence, mix: this.omen };
     const host = this.host, post = host ? undefined : C?.barrier(), siege = !post && this.willSiege, more = this.swell, part = post && this.game.grit.on ? PRESS.post : 1;
     return {
@@ -94,13 +95,22 @@ export class War {
       kind: post ? 'post' : siege ? 'siege' : 'raid', post: post?.id, defence: post ? C!.defence(post) : this.defence, mix: this.omen
     };
   }
+  /** Já não há quem nos ataque: as vilas de Castela são todas nossas. */
+  get over() { return !!this.game.castile?.s.over; }
+  /** O próximo exército, já na estrada: sai da vila dele a tempo de chegar ao sítio do alarme quando a incursão começa. */
+  get column(): { x: number; z: number; to: Vec2; from: string; seconds: number; men: number; mix: Mix; host?: boolean } | null {
+    const C = this.game.castile;
+    if (!C || this.over) return null;
+    const n = this.next, v = C.source, to = n.post ? C.sight(n.post) : this.game.s.raidSpawn, d = Math.hypot(v.x - to.x, v.z - to.z), k = (n.seconds * RAIA.road) / Math.max(1, d);
+    return k < 1 ? { x: to.x + (v.x - to.x) * k, z: to.z + (v.z - to.z) * k, to, from: v.id, seconds: n.seconds, men: n.strength, mix: n.mix, host: n.host } : null;
+  }
   /** De que gente será a próxima incursão: os espias sabem-no de antemão. */
   get omen(): Mix { const s = this.game.s; return levyMix(s.salt ?? 0, s.raidCount, !!this.finale || ((this.host || !this.game.castile?.barrier()) && this.willSiege)); }
   private get strength() { return this.game.castile?.strength() ?? BALANCE.raidBase + BALANCE.raidGrowth * this.game.s.raidCount; }
   /** Com a vila bem fechada não vale a pena vir às casas: cercam-na, vez sim, vez não. */
   private get willSiege() {
     const { s, castile: C, walls, hall } = this.game;
-    return !!C && s.raidCount >= RAIA.siege.from && walls.shelters(hall.lot) && !!walls.gateFrom(s.raidSpawn) && (!C.s.sieges || s.raidCount % 2 === 0);
+    return !!C && s.raidCount >= RAIA.siege.from && walls.shelters(hall.lot) && !!walls.wayIn(s.raidSpawn) && (!C.s.sieges || s.raidCount % 2 === 0);
   }
   /** O acampamento que está à porta, se a vila estiver cercada. */
   get camp(): Raid | undefined { return this.game.s.raids.find(r => r.siege?.on); }
@@ -262,7 +272,7 @@ export class War {
     // À vista deles: conta a altura a que cada um está agora.
     if (open && open.d < FIELD.reach && a.edge?.raid !== foe!.id) a.edge = { raid: foe!.id, v: this.rise(o.mode === 'hold' ? o : a, foe!) };
     const home = o.mode === 'hold' ? Math.hypot(a.x - o.x, a.z - o.z) : 0, seen = o.mode === 'attack' || (!!foe && !foe.siege?.on && Math.hypot(foe.x - o.x, foe.z - o.z) < FIELD.reach);
-    if (open && open.d < FIELD.contact && (seen || !foe!.siege?.on)) {
+    if (open && open.d < FIELD.contact && (seen || !foe!.siege?.on) && g.walls.clear(a, foe!)) {
       const force = this.punch(id, a.edge?.v ?? 0, home < FIELD.reach && o.mode === 'hold', foe!.mix);
       a.path = []; a.to = 'luta';
       if (foe!.fight) { this.join(foe!, id, force); return; }
@@ -272,7 +282,7 @@ export class War {
     if (foe && seen) {
       // Vão direitos a eles; de longe, pelo caminho que der.
       const to = `atras.${foe.id}.${foe.x.toFixed(0).slice(0, -1)}.${foe.z.toFixed(0).slice(0, -1)}`;
-      if (open.d < FIELD.reach) { a.to = 'perto'; a.path = [{ x: foe.x, z: foe.z }]; }
+      if (open.d < FIELD.reach && g.walls.clear(a, foe)) { a.to = 'perto'; a.path = [{ x: foe.x, z: foe.z }]; }
       else if (a.to !== to && (a.to.split('.')[1] !== String(foe.id) || !a.path.length || Math.hypot(a.path[a.path.length - 1].x - foe.x, a.path[a.path.length - 1].z - foe.z) > 45)) { a.to = to; a.path = this.march(a, g.grid.cellAt(foe.x, foe.z), false); }
     } else if (o.mode === 'attack') { this.free(id); return; } // já não há ninguém para atacar
     else if (a.to !== post) { a.to = post; a.path = [...this.march(a, g.grid.cellAt(o.x, o.z), false), { x: o.x, z: o.z }]; }
@@ -326,7 +336,7 @@ export class War {
   /** O grande cerco com que o capítulo acaba, se já for a vez dele: até lá, as outras incursões ficam à espera. */
   get finale(): Finale | undefined {
     const g = this.game, f = g.ground.finale;
-    return f && g.goals[g.s.goal]?.finale && !g.s.last?.won ? { ...f, men: this.levy(f.men), guns: f.guns && this.levy(f.guns) } : undefined;
+    return f && !this.over && g.goals[g.s.goal]?.finale && !g.s.last?.won ? { ...f, men: this.levy(f.men), guns: f.guns && this.levy(f.guns) } : undefined;
   }
   private stepFinale(f: Finale, dt: number) {
     const s = this.game.s, last = (s.last ??= { in: f.warn });
@@ -354,7 +364,7 @@ export class War {
   step(dt: number) {
     const s = this.game.s, f = this.finale;
     if (f) this.stepFinale(f, dt);
-    else if (s.time >= this.grace && !(s.trade.truce > 0) && !this.besieged && (s.threat += dt * this.threatRate) >= BALANCE.raidAt) { s.threat = 0; this.spawn(); }
+    else if (!this.over && s.time >= this.grace && !(s.trade.truce > 0) && !this.besieged && (s.threat += dt * this.threatRate) >= BALANCE.raidAt) { s.threat = 0; this.spawn(); }
     if (this.seen !== this.game.walls.version) { // a muralha mudou: quem ainda vem a caminho procura outra entrada
       this.seen = this.game.walls.version;
       for (const r of s.raids) if (!r.fight && !r.siege?.on) r.path = undefined;
@@ -386,26 +396,35 @@ export class War {
 
   /** Caminho de um sítio ao longe até à porta do quartel (ou da Câmara). */
   way(from: Vec2): Vec2[] { return this.march(from, this.barracks, false); }
+  /** Por onde se vai a pé de um ponto ao outro sem atravessar a muralha. */
+  walkway(from: Vec2, to: Vec2, foe: boolean): Vec2[] { return this.march(from, this.game.grid.cellAt(to.x, to.z), foe); }
   walk = walk;
 
   private at(id: number) { return this.game.s.buildings.find(b => b.id === id); }
 
-  /** Caminho a pé entre dois pontos, à volta do que está construído. `foe`: as portas estão fechadas para ele. */
+  /**
+   * Caminho a pé entre dois pontos, à volta do que está construído: a muralha só se atravessa pelas portas, e a direito.
+   * `foe`: as portas estão fechadas para ele.
+   */
   private march(from: Vec2, to: Cell, foe: boolean): Vec2[] {
-    const { grid: G, walls, ground } = this.game, cerca = this.game.count('castelo') >= 2;
-    const end = G.center(...to), d = Math.hypot(end.x - from.x, end.z - from.z), far = 60 * CELL;
+    const { grid: G, walls, ground, streets } = this.game, cerca = this.game.count('castelo') >= 2, wide = walls.span(to);
+    const end = G.center(...to), d = Math.hypot(end.x - from.x, end.z - from.z), far = Math.max(60, wide * 1.42 + 12) * CELL;
     // De longe vem a direito; só ao pé da vila é que escolhe por onde passar.
     const near = d > far ? { x: end.x + ((from.x - end.x) / d) * far, z: end.z + ((from.z - end.z) / d) * far } : from;
-    const path = findPath(G.cellAt(near.x, near.z), to, {
+    const find = (stone: number) => findPath(G.cellAt(near.x, near.z), to, {
       cost: (i, j) => {
         const k = keyOf(i, j), c = G.center(i, j);
         if (this.game.ownerAt(c.x, c.z) !== null || (cerca && ground.castle?.(c.x, c.z))) return Infinity;
-        if (walls.built.has(k) && (foe || !this.game.streets.has(k))) return Infinity;
-        return this.game.streets.has(k) ? 0.6 : 1;
+        if (walls.built.has(k) && (foe || !streets.has(k))) return stone;
+        return streets.has(k) ? 0.6 : 1;
       },
+      hard: (i, j) => walls.built.has(keyOf(i, j)),
+      axis: (i, j) => (foe ? 0 : walls.through(keyOf(i, j))),
       height: (i, j) => { const c = G.center(i, j); return ground.height?.(c.x, c.z) ?? 0; },
-      turn: 0.4, margin: 30, min: 0.6, diagonal: true
+      turn: 0.4, margin: Math.max(30, wide + 6), min: 0.85, diagonal: true
     });
+    // Fechado por todos os lados? Então salta-se o muro no sítio que der menos volta.
+    const path = find(Infinity) ?? (walls.built.size ? find(40) : null);
     if (!path) return [end];
     const pts = path.map(c => G.center(...c));
     if (d > far) pts.unshift(near);
@@ -418,7 +437,7 @@ export class War {
     // Os rivais vêm pelo armazém; os castelhanos, pelo que estiver mais à mão.
     const { walls, grid, hall } = this.game, t = r.from || r.siege ? hall : this.aim(r.home ?? this.game.s.raidSpawn);
     r.targetId = t.id; r.gate = undefined; r.leg = (r.leg ?? 0) + 1;
-    const way = walls.shelters(t.lot) ? walls.gateFrom(r) : null;
+    const way = walls.shelters(t.lot) ? walls.wayIn(r) : null;
     if (!way) r.siege = undefined; // sem muralha fechada não há cerco: vão direitos às casas
     if (way && !r.siege) { r.gate = way.gate; r.path = this.march(r, way.out, true); return; }
     const door = way ? way.out : t.lot ? grid.lot(t.type, ...t.lot).door : cellOf(HUB);
@@ -648,7 +667,7 @@ export class War {
   /** Onde a tropa espera: por dentro da porta atacada, ou à porta do alvo. */
   private post(r: Raid): Cell {
     const { walls, grid } = this.game, t = this.at(r.targetId);
-    if (r.gate) { const g = walls.gateFrom(grid.center(...r.gate)); if (g) return g.in; }
+    if (r.gate) { const g = walls.wayIn(grid.center(...r.gate)); if (g) return g.in; }
     return t?.lot ? grid.lot(t.type, ...t.lot).door : cellOf(HUB);
   }
 }

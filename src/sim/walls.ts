@@ -316,7 +316,7 @@ export class Walls {
   /** A obra anda quadrado a quadrado, com a pedra que houver acima da reserva. */
   step(dt: number) {
     const s = this.game.s;
-    if (!s.wallQueue.length || s.bell !== undefined || s.raids.some(r => r.breach)) return; // com o inimigo na brecha, ou o povo recolhido, não se trabalha
+    if (!s.wallQueue.length || (s.bell !== undefined && !this.game.war.besieged) || s.raids.some(r => r.breach)) return; // com o inimigo na brecha, ou o povo recolhido, não se trabalha
     if (s.wallWork <= 0) {
       if (s.wallStone <= 0) { if (s.stock.pedra <= WALL.reserve) return; s.stock.pedra--; s.wallStone = this.perStone; }
       s.wallStone--;
@@ -349,17 +349,43 @@ export class Walls {
     return true;
   }
 
-  /** Porta por onde se entra vindo deste lado: o quadrado da porta, o de fora e o de dentro. */
-  gateFrom(p: Vec2): { gate: Cell; out: Cell; in: Cell } | null {
-    let best: { gate: Cell; out: Cell; in: Cell } | null = null, bd = Infinity;
-    for (const k of this.gates()) {
-      const [i, j] = cellOf(k), c = this.game.grid.center(i, j), d = Math.hypot(c.x - p.x, c.z - p.z);
-      if (d >= bd) continue;
-      const side = SIDES.find(([a, b]) => this.inner.has(keyOf(i + a, j + b)) && this.game.streets.has(keyOf(i - a, j - b)));
-      if (side) { bd = d; best = { gate: [i, j], in: [i + side[0], j + side[1]], out: [i - side[0], j - side[1]] }; }
+  /** Entrada neste quadrado de muralha: ele, o que fica fora de tudo e o de dentro; `null` se não for daqui que se entra. */
+  private entry(k: number, street: boolean): Entry | null {
+    const [i, j] = cellOf(k);
+    const side = SIDES.find(([a, b]) => { const o = keyOf(i - a, j - b); return this.inner.has(keyOf(i + a, j + b)) && !this.inner.has(o) && !this.at.has(o) && (!street || this.game.streets.has(o)); });
+    return side ? { gate: [i, j], in: [i + side[0], j + side[1]], out: [i - side[0], j - side[1]] } : null;
+  }
+  private nearest(cells: number[], p: Vec2, street: boolean): Entry | null {
+    let best: Entry | null = null, bd = Infinity;
+    for (const k of cells) {
+      const c = this.game.grid.center(...cellOf(k)), d = Math.hypot(c.x - p.x, c.z - p.z), e = d < bd ? this.entry(k, street) : null;
+      if (e) { bd = d; best = e; }
     }
     return best;
   }
+  /** Porta por onde se entra vindo deste lado. Com muralhas umas dentro das outras, é a de fora. */
+  gateFrom(p: Vec2): Entry | null { return this.nearest(this.gates(), p, true); }
+  /** O mesmo, mas numa vila sem porta nenhuma serve o pano de muralha mais à mão. */
+  wayIn(p: Vec2): Entry | null { return this.gateFrom(p) ?? this.nearest([...this.built], p, false); }
+
+  /** Sentido em que se atravessa este quadrado, se for uma porta: 1 = ao longo de i, 2 = ao longo de j, 0 = não é porta a direito. */
+  through(k: number): number {
+    if (!this.built.has(k) || !this.game.streets.has(k)) return 0;
+    const l = wallLinks(this.built, ...cellOf(k)), i = l.some(([a, b]) => a && !b), j = l.some(([a, b]) => b && !a);
+    return i === j ? 0 : i ? 2 : 1;
+  }
+  /** Pode-se ir a direito de um ponto ao outro sem bater em muralha? As portas contam como pedra se `shut`. */
+  clear(a: Vec2, b: Vec2, shut = false): boolean {
+    if (!this.built.size) return true;
+    const G = this.game.grid, n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 2));
+    for (let m = 0; m <= n; m++) {
+      const k = keyOf(...G.cellAt(a.x + ((b.x - a.x) * m) / n, a.z + ((b.z - a.z) * m) / n));
+      if (this.built.has(k) && (shut || !this.game.streets.has(k))) return false;
+    }
+    return true;
+  }
+  /** Quanto a muralha se afasta deste quadrado, em quadrados. */
+  span([i, j]: Cell): number { let n = 0; for (const k of this.built) { const [a, b] = cellOf(k); n = Math.max(n, Math.abs(a - i), Math.abs(b - j)); } return n; }
 
   /** Jogos gravados com as muralhas antigas, em lanços: ficam no traçado verdadeiro, na mesma proporção. */
   inherit(sections: number) {
@@ -368,6 +394,9 @@ export class Walls {
     this.game.touch();
   }
 }
+
+/** Uma entrada na vila: o quadrado da muralha, o de fora e o de dentro. */
+export interface Entry { gate: Cell; out: Cell; in: Cell }
 
 /** Distância (m) de um ponto a uma linha fechada. */
 function distance(line: Vec2[], x: number, z: number): number {

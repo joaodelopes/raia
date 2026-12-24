@@ -138,7 +138,7 @@ export class Trade {
     return null;
   }
 
-  truceError(): TradeError | null { return this.s.truce > 0 ? 'truce' : this.game.war.foes.length ? 'raid' : this.game.s.stock.moeda >= this.truceCost ? null : 'cost'; }
+  truceError(): TradeError | null { return this.s.truce > 0 || this.game.war.over ? 'truce' : this.game.war.foes.length ? 'raid' : this.game.s.stock.moeda >= this.truceCost ? null : 'cost'; }
   /** Compra uns minutos de paz a Valência de Alcântara. Cada vez custa mais. */
   makeTruce(): TradeError | null {
     const e = this.truceError();
@@ -162,8 +162,8 @@ export class Trade {
     if (s.truce > 0 && (s.truce = Math.max(0, s.truce - dt)) === 0) g.events.push({ kind: 'truceOver' });
     const courts = g.count('paco');
     if (courts && s.friend < COURT.most) this.befriend((dt * courts) / COURT.seconds);
-    // Com a vila cercada ninguém sai, e quem vem espera ao longe.
-    const shut = g.war.besieged;
+    // Com a vila cercada, ou os inimigos à porta, ninguém sai, e quem vem espera ao longe.
+    const shut = g.war.besieged || g.havoc.ringing;
     for (const q of s.trips) if (q.ready) q.t = shut ? Math.max(q.t, Math.min(0.92, q.t + dt / TRADE.seconds)) : q.t + dt / TRADE.seconds; else if (!shut) this.fill(q);
     for (const q of s.trips.filter(o => o.t >= 1)) {
       for (const r of RESOURCES) g.s.stock[r] += q.get[r] ?? 0;
