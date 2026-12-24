@@ -40,7 +40,8 @@ Estado: **passo 3 — Marvão e a campanha pela raia** (em curso). Por cima do p
 - em campo aberto contam os homens, a altura do terreno e as torres ali perto, e a muralha não ajuda; as hipóteses veem-se antes de atacar
 - escolhe-se um edifício e ele aparece logo num bom sítio, encostado a uma rua e na linha dos vizinhos: é só confirmar, ou levá-lo para outro
 - edifícios que evoluem em três níveis: a casa pobre passa a casa caiada e depois a solar (4, 6 e 9 pessoas), as oficinas ganham anexos e trabalham mais depressa, o quartel leva mais soldados e a torre vê mais longe
-- um guia para quem nunca jogou: em dez passos de poucos segundos, o Mestre Vasco ensina a mexer no mapa, a construir, a desenhar uma estrada e a dar pão à vila; um anel mostra onde tocar, uma seta mostra um bom sítio no chão, e os painéis vão aparecendo à medida que fazem falta. Pode saltar-se, continua onde ia depois de fechar o jogo, e volta a ver-se pelo menu
+- um só botão para entrar: «Jogar» continua a última partida, seja ela qual for, ou começa uma vila; campanha, rivais, dificuldade e língua estão em «Mais»
+- um guia para quem nunca jogou: em seis passos curtos, o Mestre Vasco ensina a mexer no mapa, a construir, a dar pão à vila, a levantar uma torre e a aguentar um primeiro ataque pequeno, que a vila vence sempre; um anel mostra onde tocar, uma seta mostra um bom sítio no chão, e os painéis vão aparecendo à medida que fazem falta. Pode saltar-se, continua onde ia depois de fechar o jogo, e volta a ver-se pelo menu
 - a vila tem dias: manhã, tarde dourada e uma noite curta e clara, com candeeiros e janelas acesas e uma fogueira no largo, onde o povo dança. Só muda o que se vê
 - gente com destino: sai de casa, vai à fonte, ao mercado, à padaria e à igreja, para a conversar (o balão diz o que falta à vila), dá vivas quando acaba uma obra; crianças a correr no largo e cães atrás delas
 - tocar em alguém na rua faz a pessoa parar, acenar e dizer o que anda a fazer ou o que falta; os bichos assustam-se e os edifícios dão um salto
@@ -83,6 +84,8 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade; `?cap=vide` (ou `m
 | `src/game/door.ts`, `src/game/medals.ts` | O acontecimento no ecrã: o cartão, o sinal por cima da Câmara, a janela com a história e as escolhas; e os medalhões desenhados à mão |
 | `src/sim/pride.ts`, `src/sim/charters.ts`, `src/game/court.ts`, `src/textos-privilegios.ts` | O prestígio (quanto vale cada coisa bonita e os cinco degraus) e os privilégios de el-rei que ele dá: um de três em cada degrau, o que cada um faz e o edifício que cada caminho abre (estalagem, comenda, paço); a janela única dos prémios e os textos em PT e EN |
 | `src/sim/corps.ts` | Os três tipos de tropa e quem vence quem (lança, cavalo, besta), quanto vale cada um na muralha e em campo aberto, quanto custa treiná-los e de que gente é feita cada incursão |
+| `src/pack.ts`, `tools/pacotes.ts`, `src/assets.ts` | Os modelos, o relevo e as árvores em pacotes pequenos: vértices repetidos juntos e números arredondados a um passo que não se vê; quem os faz (ao construir o jogo e no servidor de desenvolvimento) e quem os abre |
+| `src/babylon.ts` | Só as partes do motor 3D que o jogo usa; uma peça nova do Babylon tem de se juntar aqui |
 | `src/skins.ts`, `src/game/arrivals.ts` | As imagens dos modelos chegam quando fazem falta: antes de abrir só as do que está perto da Câmara, as outras uma a uma enquanto se joga, por época; se a rede falhar o modelo fica com uma cor lisa e tenta-se outra vez |
 | `src/sim/meals.ts`, `src/sim/bands.ts` | Os petiscos das oficinas; e onde está cada tipo de tropa: na vila, à espera num sítio ou a caminho do inimigo |
 | `src/game/stands.ts`, `src/game/command.ts`, `src/textos-vila.ts` | As linhas do painel da tropa, os soldados mandados com o rato (só com rato) e os textos |
@@ -131,7 +134,7 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade; `?cap=vide` (ou `m
 | `src/sim/rivals.ts`, `src/sim/score.ts`, `src/sim/seats.ts` | Sala de rivais: ataques, tréguas e trocas entre jogadores, pontos (100 para ganhar) e os oito sítios |
 | `src/net/` | A sala: canal de presença (`channel.ts`), a ligação a um servidor próprio (`socket.ts`), partida partilhada e recados com confirmação (`session.ts`), a vila escrita em poucas letras (`snapshot.ts`) e a ligação ao jogo (`room.ts`) |
 | `server/` | Servidor próprio: entrega `dist/` e junta os jogadores (`servidor.ts`); a sala em memória, sem regras do jogo (`sala.ts`) |
-| `src/game/lobby.ts` | Ecrã de entrada, mapa da campanha e sala de espera |
+| `src/game/lobby.ts`, `src/game/going.ts` | Ecrã de entrada, com um botão «Jogar» que continua a última partida ou começa uma, e o resto atrás de «Mais»; mapa da campanha e sala de espera |
 | `src/game/towns.ts`, `src/game/rivaltowns.ts`, `src/game/frontier.ts` | Vilas que não são a nossa, desenhadas no mapa com nome: as dos rivais, e as de Castela com as atalaias e o acampamento do cerco |
 | `src/pace.ts` | Mede os quadros por segundo e baixa ou sobe a qualidade quando é preciso |
 | `tests/` | Testes da simulação (Vitest) |
@@ -184,11 +187,11 @@ docker build -t raia . && docker run -d --restart unless-stopped -p 8080:8080 -e
 
 À frente tem de haver HTTPS (o alojamento costuma tratar disso; num servidor teu, o Caddy faz `reverse_proxy localhost:8080`). Por HTTP também se joga, mas sem instalação nem modo sem internet.
 
-Medido com 8 vilas completas a jogar: menos de 1% de um processador, cerca de 150 MB de memória e menos de 1 KB por segundo para cada jogador. O que pesa é a primeira descarga: 7 MB em qualidade baixa e 15 MB em alta até o jogo abrir, e o resto das imagens enquanto se joga; depois fica no browser. No aparelho de cada um, sete vilas rivais acrescentam cerca de 10% de triângulos à cena.
+Medido com 8 vilas completas a jogar: menos de 1% de um processador, cerca de 150 MB de memória e menos de 1 KB por segundo para cada jogador. O que pesa é a primeira descarga: 5 MB em qualidade baixa e 8 MB em alta até o jogo abrir, e o resto das imagens enquanto se joga; depois fica no browser. No aparelho de cada um, sete vilas rivais acrescentam cerca de 10% de triângulos à cena.
 
 ## Jogar num link
 
-`npm run build:link` cria `dist-link/`: a mesma versão do jogo, sem service worker, num só ficheiro de código e com os binários juntos em `data/binarios.json`, para pôr numa página privada do Claude.
+`npm run build:link` cria `dist-link/`: a mesma versão do jogo, sem service worker, num só ficheiro de código e com os pacotes de `data/` em texto (`.json`) e não em binário (`.bin`), para pôr numa página privada do Claude.
 
 ## Modelos do Blender
 

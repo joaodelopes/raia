@@ -97,7 +97,7 @@ export class GuideLine {
   /** Passa ao passo seguinte que ainda faça falta. */
   next() {
     this.from = this.last = null; this.walked = 0; this.passed = false;
-    const s = this.game.s, done = (q: GuideStep) => (q.build ? (q.ready ? this.built(q) : !this.wants) : q.id === 'ataque' && s.raidCount > 0 && !s.raids.length);
+    const s = this.game.s, done = (q: GuideStep) => (q.build ? (q.ready ? this.built(q) : !this.wants) : q.id === 'ataque' && s.raidCount > (s.raids.length ? 1 : 0));
     do this.at++; while (this.step && done(this.step));
   }
 }
