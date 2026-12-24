@@ -30,7 +30,7 @@ export interface Person extends P {
 }
 export interface Dog extends P { yaw: number; phase: number; moving: boolean; lead: number; joy: number }
 /** O que se passa na vila, para se saber o que a gente faz e do que fala. */
-export interface Mood { people: number; /** Fim do dia: acaba o trabalho, acende-se a fogueira e recolhe-se. */ late: boolean; foes: { x: number; z: number; r: number }[]; /** De que se fala agora, do mais importante para o menos. */ topics: string[] }
+export interface Mood { people: number; /** Fim do dia: acaba o trabalho, acende-se a fogueira e recolhe-se. */ late: boolean; /** Há festa no largo, seja a que horas for. */ party?: boolean; foes: { x: number; z: number; r: number }[]; /** De que se fala agora, do mais importante para o menos. */ topics: string[] }
 
 /** Vontade de ir a cada sítio durante o dia, e onde se fica à porta em vez de entrar. */
 const PULL: Partial<Record<Place['type'], number>> = { fonte: 6, mercado: 6, padaria: 4, jardim: 5, igreja: 3, cruzeiro: 2.5, pelourinho: 2.5, estalagem: 4, casa: 1, largo: 4, queijaria: 2 };
@@ -53,7 +53,7 @@ export function streetsBetween(a: readonly number[], b: readonly number[]): numb
 export class Folk {
   people: Person[] = []; dogs: Dog[] = [];
   private town: Town | null = null; private byId = new Map<number, Place>();
-  private seq = 0; private st: number; private meet = 0; private turn = 0; private dusk = false;
+  private seq = 0; private st: number; private meet = 0; private turn = 0; private feast = false; private dusk = false;
 
   constructor(seed = 77, private clothes = 10) { this.st = seed; }
 
@@ -102,6 +102,7 @@ export class Folk {
   /** Escolhe o próximo recado. */
   private errand(p: Person, m: Mood) {
     const T = this.town!, late = m.late, dancing = this.people.filter(q => !q.kid && q !== p && (q.mode === 'danca' || (q.at === 0 && q.mode === 'anda'))).length;
+    if (m.party && !p.kid && p.id % 6) { if (p.at !== 0) this.go(p, 0, (this.rnd() - 0.5) * 8); else if (T.fire && this.people.filter(q => q.mode === 'danca').length < DANCE.most) this.dance(p); else { p.mode = 'festeja'; p.was = 'fica'; p.wait = 2 + this.rnd() * 3; } return; }
     if (late) {
       if (T.fire && dancing < DANCE.most && p.id % 5 < 3) { if (p.at === 0) this.dance(p); else this.go(p, 0); return; }
       if (p.at !== p.home) this.go(p, p.home); else { p.mode = 'dentro'; p.wait = 3 + this.rnd() * 4; }
@@ -117,7 +118,7 @@ export class Folk {
 
   private arrive(p: Person, m: Mood) {
     const q = this.byId.get(p.at);
-    if (!q || (q.id === 0 && this.town!.fire && m.late)) { this.dance(p); return; }
+    if (!q || (q.id === 0 && this.town!.fire && (m.late || m.party) && this.people.filter(o => o.mode === 'danca').length < DANCE.most)) { this.dance(p); return; }
     if (OUTSIDE.has(q.type)) { p.mode = 'fica'; p.wait = 5 + this.rnd() * 8; const a = p.path[p.path.length - 2] ?? p; p.look = Math.atan2(q.door.x - a.x, q.door.z - a.z); } else { p.mode = 'dentro'; p.wait = 3 + this.rnd() * 7; }
   }
 
@@ -148,6 +149,17 @@ export class Folk {
       p.mode = 'festeja'; p.wait = 2.4 + this.rnd() * 1.6; p.look = Math.atan2(at.x - p.x, at.z - p.z);
     }
   }
+  /** Começa a festa: quem estava em casa ou longe do largo aparece já lá, uns na roda à volta de `at` e os outros a ver. */
+  gather(at: P) {
+    const T = this.town; if (!T || !this.byId.has(0)) return;
+    const far = (p: Person) => (p.mode === 'dentro' ? 1e6 : Math.hypot(p.x - at.x, p.z - at.z)), l = this.people.filter(p => !p.kid && p.mode !== 'danca' && p.fear <= 0).sort((a, b) => far(b) - far(a));
+    l.slice(0, DANCE.most + 12).forEach((p, i) => {
+      const a = (i / DANCE.most) * Math.PI * 2 + this.turn, ring = i < DANCE.most, q = ring ? { x: at.x + Math.cos(a) * DANCE.r, z: at.z + Math.sin(a) * DANCE.r } : T.square(this.rnd(), this.rnd());
+      if (!ring && Math.hypot(q.x - at.x, q.z - at.z) < DANCE.r + 1.6) { const d = Math.atan2(q.z - at.z, q.x - at.x); q.x = at.x + Math.cos(d) * (DANCE.r + 2.2); q.z = at.z + Math.sin(d) * (DANCE.r + 2.2); }
+      Object.assign(p, q, { at: 0, from: 0, path: [{ ...q }], seg: 0, t: 0, with: undefined });
+      if (ring) { this.dance(p); p.wait += 20; } else { p.mode = 'festeja'; p.was = 'fica'; p.wait = 3 + this.rnd() * 4; p.look = Math.atan2(at.x - p.x, at.z - p.z); }
+    });
+  }
   /** Esvazia as ruas (o povo recolhe): devolve onde estava cada um. */
   clear(): P[] { const l = this.people.filter(p => p.mode !== 'dentro').map(p => ({ x: p.x, z: p.z })); this.people = []; this.dogs = []; return l; }
 
@@ -158,6 +170,8 @@ export class Folk {
     // Ao cair da tarde ninguém se demora: acaba-se o que se está a fazer e vai-se para a festa ou para casa.
     if (m.late && !this.dusk) for (const p of this.people) if (p.mode === 'dentro' || p.mode === 'fica') p.wait = Math.min(p.wait, this.rnd() * 2.5);
     this.dusk = m.late;
+    if (m.party && !this.feast) for (const p of this.people) if (p.mode === 'dentro' || p.mode === 'fica') p.wait = Math.min(p.wait, this.rnd() * 1.6);
+    this.feast = !!m.party;
     const kids = this.people.filter(p => p.kid), T = this.town;
     const ring = this.people.filter(p => p.mode === 'danca');
     this.turn += dt * 0.42;
@@ -168,7 +182,7 @@ export class Folk {
       p.fear = Math.max(0, Math.min(1, p.fear + (foe && out ? dt / 2.6 : -dt / 2)));
       if (p.fear >= 1) { p.mode = 'dentro'; p.at = p.home; p.wait = 3 + this.rnd() * 4; this.put(p, p.home); } // já se escondeu
       switch (p.mode) {
-        case 'anda': if (this.step(p, p.speed * (p.fear > 0 ? 4 : m.late ? 2.3 : 1) * dt)) this.arrive(p, m); break;
+        case 'anda': if (this.step(p, p.speed * (p.fear > 0 ? 4 : m.late || m.party ? 2.3 : 1) * dt)) this.arrive(p, m); break;
         case 'dentro': if (p.wait <= 0) { if (foe) p.wait = 2; else if (p.kid && !m.late) { p.mode = 'brinca'; p.at = 0; this.run(p, kids); } else if (p.kid) p.wait = 3; else this.errand(p, m); } break;
         case 'fica': if (p.wait <= 0) this.errand(p, m); break;
         case 'brinca':
@@ -177,7 +191,7 @@ export class Folk {
           if (this.step(p, p.speed * dt)) { if (this.rnd() < 0.3) p.wait = 0.5 + this.rnd() * 1.6; this.run(p, kids); }
           break;
         case 'danca': {
-          if (!T.fire || !m.late) { p.at = 0; this.errand(p, m); break; }
+          if (!T.fire || !(m.late || m.party)) { p.at = 0; this.errand(p, m); break; }
           const k = ring.indexOf(p), n = Math.max(6, ring.length), a = (k / n) * Math.PI * 2 + this.turn, x = T.fire.x + Math.cos(a) * DANCE.r, z = T.fire.z + Math.sin(a) * DANCE.r, d = Math.hypot(x - p.x, z - p.z), s = Math.min(1, (3.2 * dt) / Math.max(0.01, d));
           p.x += (x - p.x) * s; p.z += (z - p.z) * s; p.look = d > 1.2 ? Math.atan2(x - p.x, z - p.z) : Math.atan2(-Math.sin(a), Math.cos(a)) + 0.5;
           if (p.wait <= 0) { p.wait = 8 + this.rnd() * 12; p.say = 'nota'; }

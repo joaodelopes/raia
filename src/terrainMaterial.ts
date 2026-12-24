@@ -1,6 +1,6 @@
 import { MaterialPluginBase, StandardMaterial, Scene, Texture, UniformBuffer, Color3 } from '@babylonjs/core';
 import { tex } from './textures';
-import { seen } from './season-look';
+import { CLOUD, seen } from './season-look';
 
 /**
  * Mistura de texturas do terreno (erva, erva seca, terra e rocha), com pesos por vértice
@@ -257,10 +257,17 @@ float spNoise(vec2 p) {
   float gust = spNoise(wp / 38.0) * 0.6 + spNoise(vec2(wp.x * 0.6 + wp.y * 0.8, wp.y * 0.6 - wp.x * 0.8) / 11.0 + 2.3) * 0.4;
   float sheen = smoothstep(0.56, 0.82, gust) * (w.x + w.y * 0.8) * (1.0 - sn);
   baseColor.rgb = mix(baseColor.rgb, baseColor.rgb * vec3(1.16, 1.18, 1.02) + vec3(0.015, 0.02, 0.0), sheen * 0.6);
+  // Na seara o vento faz ondas a sério: uma faixa clara de espigas a dobrar com o vale escuro à frente.
+  if (fType > 1.5 && fType < 2.5) {
+    float go = dot(wp, vec2(0.842, 0.54)), side = dot(wp, vec2(-0.54, 0.842)); // ondas compridas, atravessadas ao vento
+    float roll = spNoise(vec2(go / 13.0 + 0.8 * spNoise(p / 30.0), side / 44.0)) * 0.75 + gust * 0.25;
+    float wave = smoothstep(0.48, 0.74, roll) - 0.4 * smoothstep(0.2, 0.36, roll) * (1.0 - smoothstep(0.38, 0.5, roll));
+    baseColor.rgb *= 1.0 + wave * 0.36 * fk * (1.0 - 0.6 * (spYear.z + spYear.w)) * vec3(1.0, 0.96, 0.62);
+  }
   // Sombras de nuvens a passar devagar com o vento (de sudoeste).
   vec2 cp = p + vec2(-5.0, -3.2) * spTime;
   float cl = spNoise(cp / 230.0) * 0.7 + spNoise(cp / 75.0 + 4.7) * 0.3;
-  baseColor.rgb *= mix(1.0, 0.82, smoothstep(0.58, 0.74, cl));
+  baseColor.rgb *= mix(vec3(1.0), ${CLOUD}, smoothstep(0.59, 0.73, cl));
 }
 #endif
 `

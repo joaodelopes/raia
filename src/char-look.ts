@@ -4,7 +4,7 @@ import { skins } from './skins';
 /**
  * Um edifício que ardeu: fuligem por cima do que está pintado e, quando os estragos são grandes, buracos no telhado e
  * nas paredes com a borda em carvão. O desenho dos buracos vem de um ruído no espaço do modelo, mais forte em cima,
- * e muda de casa para casa.
+ * e muda de casa para casa. Com a fase −1 não ardeu nada: é uma oficina parada, com as cores apagadas.
  */
 class CharPlugin extends MaterialPluginBase {
   constructor(material: Material, private stage: number) {
@@ -18,6 +18,10 @@ class CharPlugin extends MaterialPluginBase {
       CUSTOM_VERTEX_DEFINITIONS: '#if CHAR > 0\nvarying vec4 vChar;\n#endif\n',
       CUSTOM_VERTEX_MAIN_END: '#if CHAR > 0\nvChar = vec4(position, fract(sin(dot(finalWorld[3].xz, vec2(39.35, 11.13))) * 4375.85) * 40.0);\n#endif\n'
     };
+    if (this.stage < 0) return { CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `#if CHAR < 0
+baseColor.rgb = mix(vec3(dot(baseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(0.93, 0.97, 1.1), baseColor.rgb, 0.34) * 0.7;
+#endif
+` };
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: `#if CHAR > 0
 varying vec4 vChar;
@@ -58,7 +62,7 @@ float chNoise(vec3 x) {
 }
 
 const made = new Map<string, { mat: StandardMaterial; from: StandardMaterial }>();
-/** Veste um edifício conforme os estragos (0: como novo). `dress` faz um material igual a este, com o que os modelos levam. */
+/** Veste um edifício conforme os estragos (0: como novo; −1: parado). `dress` faz um material igual a este, com o que os modelos levam. */
 export function char(meshes: AbstractMesh[], stage: number, dress: (from: StandardMaterial) => StandardMaterial) {
   for (const m of meshes) {
     const now = m.material as StandardMaterial | null, meta = (m.reservedDataStore ??= {}) as { whole?: StandardMaterial };

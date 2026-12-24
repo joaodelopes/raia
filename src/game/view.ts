@@ -7,6 +7,7 @@ import type { Vegetation } from '../vegetation';
 import { Game, type Building, type Carrier } from '../sim/game';
 import { BUILDINGS, BuildingType, type Resource } from '../sim/data';
 import { CORPS, type Corps } from '../sim/corps';
+import { doing, Front } from '../sim/doing';
 import { Terrain } from '../terrain';
 import { ANNEXES, ATTACHED, buildingModel, scaffoldModel, figureModel, cargoModel, playerHouses, rankHouses, type Home } from './models';
 import { kitRef, GustPlugin, SwayPlugin, twin } from '../models';
@@ -24,6 +25,8 @@ import { Bastions } from './bastions';
 import { Cannons } from './cannons';
 import { Debris, Plumes } from './debris';
 import { Greens } from './greens';
+import { Signs } from './signs';
+import { SPOT, Wares } from './wares';
 import { Ramparts } from './ramparts';
 import { STYLES } from '../castles';
 import type { Flags } from '../flags';
@@ -62,7 +65,7 @@ const SMOKE: Partial<Record<BuildingType, [number, number, number]>> = {
 };
 
 /** Um edifício no mapa. `key`: sítio e nível com que foi feito; `flame`: de onde sai o fumo. */
-interface Shown { key: string; body: Mesh; scaffold?: Mesh; built: boolean; smoke?: ParticleSystem; flame?: [number, number, number]; herds?: number[]; extras?: Mesh[]; pads: Pad[]; pop: number; prog: number; /** Fase dos estragos que se está a ver, e o entulho à volta. */ harm?: number; rubble?: Mesh[] }
+interface Shown { /** Como corre o trabalho, visto de fora, e se está com as cores apagadas. */ front?: Front; dull?: boolean; key: string; body: Mesh; scaffold?: Mesh; built: boolean; smoke?: ParticleSystem; flame?: [number, number, number]; herds?: number[]; extras?: Mesh[]; pads: Pad[]; pop: number; prog: number; /** Fase dos estragos que se está a ver, e o entulho à volta. */ harm?: number; rubble?: Mesh[] }
 
 /** Liga o estado da simulação ao que se vê: edifícios, obras, colonos, estradas, incursões e fronteira. */
 export class GameView {
@@ -75,6 +78,8 @@ export class GameView {
   private faded: number | null = null;
   readonly puffs: Puffs;
   readonly pops: ResourcePops;
+  /** O que falta às oficinas paradas, e a mercadoria à porta das outras. */
+  readonly signs: Signs; readonly wares: Wares;
   /** Terreiros em socalco debaixo de cada edifício, horta e curral. */
   readonly pads: Pads;
   /** Retângulo ocupado por cada modelo (coordenadas locais): centro e meias-medidas, com folga. */
@@ -109,7 +114,7 @@ export class GameView {
     this.puffs = new Puffs(scene, puff);
     onSeason(() => this.dressCrops());
     this.debris = new Debris(scene, look, (x, z) => this.ground(x, z)); this.plumes = new Plumes(scene, puff);
-    this.pops = new ResourcePops(scene);
+    this.pops = new ResourcePops(scene); this.signs = new Signs(scene); this.wares = new Wares(scene, look);
     const style = STYLES[home.def.style ?? 'marvao'];
     // Edifícios do Blender: a saída do fumo vem com o modelo.
     for (const v of kitRef.edif?.variants ?? []) if (v.name && v.smoke && v.name in BUILDINGS) SMOKE[v.name as BuildingType] = v.smoke;
@@ -192,7 +197,7 @@ export class GameView {
       }
       m.specularColor = Color3.Black();
       m.backFaceCulling = false; m.twoSidedLighting = true;
-      new GustPlugin(m, 0.38); // o vento a passar na seara
+      new GustPlugin(m, 0.5); // o vento a passar na seara
       this.fieldMat = m;
     }
     const X0 = FIELD.x0, X1 = FIELD.x1, Z0 = FIELD.z0, Z1 = FIELD.z1, TOP = 0.62, TILE = 4;
@@ -263,8 +268,8 @@ export class GameView {
     if (!this.wheatMat) {
       const wm = new StandardMaterial('espigas', this.scene);
       wm.specularColor = Color3.Black(); wm.diffuseColor = Color3.White(); wm.backFaceCulling = false;
-      new SwayPlugin(wm, 0.34, 0.0);
-      new GustPlugin(wm, 0.38);
+      new SwayPlugin(wm, 0.46, 0.0);
+      new GustPlugin(wm, 0.5);
       this.wheatMat = wm;
     }
     tufts.material = this.wheatMat; this.dressCrops();
@@ -361,6 +366,8 @@ export class GameView {
   figScale = FIG_SCALE;
 
   private dtFig = 0;
+  /** Tempo de jogo da última imagem. */
+  private clock = -1;
 
   sync(realDt: number) {
     this.time += realDt;
@@ -368,7 +375,8 @@ export class GameView {
     const cam = this.scene.activeCamera as { radius?: number } | null;
     this.figScale = Math.max(1.3, Math.min(FIG_SCALE, (cam?.radius ?? 300) / 100));
     const s = this.game.s;
-    const alive = new Set<number>();
+    const alive = new Set<number>(), step = this.clock < 0 ? 0 : Math.max(0, Math.min(5, s.time - this.clock));
+    this.clock = s.time;
     for (const b of s.buildings) {
       if (BUILDINGS[b.type].stages) { this.syncStage(b); continue; }
       if (BUILDINGS[b.type].guns) continue;
@@ -436,7 +444,7 @@ export class GameView {
           this.look.addCaster(m); this.look.addReceiver(m);
           e.extras.push(m);
         }
-        this.workers.add(b.id, b.type, b.x, e.body.position.y, b.z, b.rot, () => b.working, () => !b.fire && !this.game.havoc.idle(b) && this.game.havoc.stage(b) < 3);
+        this.workers.add(b.id, b.type, b.x, e.body.position.y, b.z, b.rot, () => b.working, () => !b.fire && b.workers >= BUILDINGS[b.type].workers && !this.game.havoc.idle(b) && this.game.havoc.stage(b) < 3);
       }
       if (b.hurt || e.harm) this.syncHarm(b, e);
       // Obras para o nível seguinte, ou para reparar estragos: andaimes à volta, e o edifício a trabalhar na mesma.
@@ -457,7 +465,9 @@ export class GameView {
         e.body.scaling.set(w, h, w);
       }
       // Ciclo acabado: salta um balão com o que se produziu.
-      if (e.built && b.progress < e.prog - 0.01) {
+      const done = e.built && b.progress < e.prog - 0.01;
+      if (e.built) this.tell(b, e, step, done);
+      if (done) {
         const def = BUILDINGS[b.type], out = def.trains ? 'soldado' : def.outputs && (Object.keys(def.outputs)[0] as Resource);
         if (out) this.pops.pop(out, b.x, e.body.position.y + (b.type === 'moinho' ? 15 : 8.5), b.z);
       }
@@ -472,16 +482,29 @@ export class GameView {
     this.cannons.sync(realDt);
     syncChar();
     this.debris.sync(realDt); this.plumes.sync(realDt);
-    this.pops.sync(realDt, cam?.radius ?? 300);
+    this.pops.sync(realDt, cam?.radius ?? 300); this.wares.sync(realDt);
     this.syncFigures();
     this.syncBorder();
+  }
+
+  /** Como corre o trabalho, visto de fora: o monte à porta, as cores apagadas de quem parou e o balão com o que lhe falta. */
+  private tell(b: Building, e: Shown, dt: number, done: boolean) {
+    const d = doing(this.game, b), out = BUILDINGS[b.type].outputs, r = out && (Object.keys(out)[0] as Resource);
+    if (!e.front && d.as === 'nada') return;
+    const f = (e.front ??= new Front(d, !!r)), came = f.step(dt, d, done), idle = f.now.as === 'falta' || f.now.as === 'gente' || f.now.as === 'parado';
+    if (r) {
+      const q = this.bounds.get(b.type)!, [side, away, back] = SPOT[b.type] ?? [1, -1.6, -0.9], lx = q.cx + side * (q.hx + away), lz = q.cz - q.hz + back, c = Math.cos(b.rot), s = Math.sin(b.rot), x = b.x + lx * c + lz * s, z = b.z - lx * s + lz * c;
+      this.wares.set(b.id, r, { x, y: this.ground(x, z), z, yaw: b.rot }, f.heap, came);
+    }
+    if (idle !== !!e.dull && !e.harm) { e.dull = idle; char([e.body, ...e.body.getChildMeshes(), ...(e.extras ?? [])].filter(m => !/^(seara|espigas)/.test(m.name)), idle ? -1 : 0, twin); }
+    this.signs.set(b.id, f.now.as === 'falta' ? f.now.r! : f.now.as === 'gente' || f.now.as === 'parado' ? f.now.as : null, b.x, e.body.position.y + (b.type === 'moinho' ? 15 : b.type === 'mercado' || b.type === 'pedreira' ? 6 : 9), b.z);
   }
 
   /** Edifício que ardeu: chamas e fumo enquanto arde, fuligem e buracos conforme os estragos, e entulho à volta quando está em ruínas. */
   private syncHarm(b: Building, e: Shown) {
     const stage = b.built >= 1 ? this.game.havoc.stage(b) : 0, was = e.harm ?? 0, y = e.body.position.y, F = BUILDINGS[b.type].footprint, tall = Math.min(9, Math.max(4, F * 0.55));
     if (stage !== was) {
-      e.harm = stage || undefined;
+      e.harm = stage || undefined; e.dull = false;
       const all = [e.body, ...e.body.getChildMeshes(), ...(e.extras ?? [])], field = all.filter(m => m.name === 'seara');
       char(all.filter(m => !field.includes(m) && !field.some(f => m.parent === f)), stage, twin);
       for (const m of field) m.setEnabled(stage < 2); // a seara ardeu
@@ -504,6 +527,7 @@ export class GameView {
   /** Tira um edifício do mapa, com tudo o que é dele. */
   private take(id: number, e: Shown) {
     if (e.harm) { this.plumes.set(`fogo${id}c`, null); this.plumes.set(`fogo${id}`, null); for (const m of e.rubble ?? []) m.dispose(); }
+    this.wares.remove(id); this.signs.set(id, null);
     e.smoke?.dispose(false); // (a textura da nuvem é de todos)
     for (const m of e.extras ?? []) m.dispose();
     e.body.dispose(); e.scaffold?.dispose(); this.meshes.delete(id);
@@ -700,6 +724,11 @@ export class GameView {
   }
 
   /** A obra sobe do chão, com pó à volta dos módulos; no fim ficam as bandeiras. */
+  /** Meio de uma obra em fases (o castelo inteiro): para onde olhar. */
+  heart(type: BuildingType): { x: number; z: number } | null {
+    const l = this.game.s.buildings.filter(b => b.type === type).flatMap(b => this.works.get(b.id)?.stage.spots ?? []);
+    return l.length ? { x: l.reduce((a, p) => a + p.x, 0) / l.length, z: l.reduce((a, p) => a + p.z, 0) / l.length } : null;
+  }
   private syncStage(b: Building) {
     let w = this.works.get(b.id);
     if (!w) {

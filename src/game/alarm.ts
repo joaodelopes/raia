@@ -1,7 +1,7 @@
 import { Matrix, Scene, Vector3 } from '@babylonjs/core';
 import type { Game, Vec2 } from '../sim/game';
 import { RAIA, upright } from '../sim/castile';
-import { standing, type Raid } from '../sim/war';
+import { lean, standing, type Raid } from '../sim/war';
 import { advise, type Cause, type Fix } from '../sim/advice';
 import type { Stock } from '../sim/data';
 import { clock, place, t, tk } from '../i18n';
@@ -28,8 +28,6 @@ export interface Hot extends Vec2 {
 
 /** Mercadorias por extenso: «12 madeira, 8 pedra». */
 export const goods = (l: Partial<Stock>) => Object.entries(l).filter(([, n]) => n).map(([r, n]) => `${n} ${tk('r_' + r).toLowerCase()}`).join(', ');
-/** Para que lado pende a luta: começa pela força de cada um e vai-se decidindo. */
-const lean = (ours: number, theirs: number, win: boolean, k: number) => { const a = ours * (win ? 1 : 1 - 0.85 * k), b = theirs * (win ? 1 - 0.95 * k : 1 - 0.3 * k); return a / Math.max(0.01, a + b); };
 
 /** Tudo o que há para ver agora, do mais urgente para o menos. `rival`: nome de quem ataca, na sala. */
 export function hotspots(game: Game, rival: (id: string) => string): Hot[] {

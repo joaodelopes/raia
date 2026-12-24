@@ -30,7 +30,8 @@ export const pt = {
   // ---------- Só com rato: escolher soldados ----------
   pickMode: 'Escolher soldados (C)', pickHint: 'Arrasta uma caixa à volta dos soldados, ou clica num', pickNone: 'Aqui não há soldados teus', pickN: '{n} escolhidos', pick1: '1 escolhido', pickHow: 'Botão direito: no chão vão para lá, em cima deles atacam, na vila voltam', pickHome: 'Voltar', pickDrop: 'Largar (Esc)',
   ev_pickGo: '{n} a caminho', ev_pickHit: '{n} ao ataque!', ev_pickBack: '{n} de volta à vila', cPick: 'C, ou Shift e arrastar|escolher soldados', cSend: 'Botão direito|mandar os escolhidos',
-  r_petiscos: 'Petiscos'
+  r_petiscos: 'Petiscos',
+  moCastle: 'Obra acabada', moStage: 'Fase {n} de {of} acabada', moEra: 'Começa uma nova época', moSiege: 'O cerco acabou', moHeld: 'A vila aguentou-se', moRelief: 'O socorro venceu', moWin: 'Vitória', moSkip: 'Toca para saltar', moSkipClick: 'Clica para saltar'
 };
 export const en: Record<keyof typeof pt, string> = {
   b_queijaria: 'Cheese dairy', b_fonte: 'Fountain', b_pelourinho: 'Pillory column', b_cruzeiro: 'Stone cross', b_jardim: 'Garden',
@@ -58,5 +59,6 @@ export const en: Record<keyof typeof pt, string> = {
 
   pickMode: 'Pick soldiers (C)', pickHint: 'Drag a box around soldiers, or click one', pickNone: 'None of your soldiers here', pickN: '{n} picked', pick1: '1 picked', pickHow: 'Right button: on the ground they go there, on the enemy they attack, on the town they return', pickHome: 'Return', pickDrop: 'Let go (Esc)',
   ev_pickGo: '{n} on their way', ev_pickHit: '{n} attack!', ev_pickBack: '{n} going back to town', cPick: 'C, or Shift and drag|pick soldiers', cSend: 'Right button|send the picked ones',
-  r_petiscos: 'Treats'
+  r_petiscos: 'Treats',
+  moCastle: 'Finished at last', moStage: 'Stage {n} of {of} finished', moEra: 'A new age begins', moSiege: 'The siege is over', moHeld: 'The town held out', moRelief: 'The relief army won', moWin: 'Victory', moSkip: 'Tap to skip', moSkipClick: 'Click to skip'
 };

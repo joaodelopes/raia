@@ -23,6 +23,8 @@ export function showSeason(index: number, turn: number, cold: number) {
   seen.w = w; seen.snow = w[3] * cold;
   for (const f of heard) f();
 }
+/** Cor da sombra de uma nuvem a passar (no chão, nas casas e nas copas): um pouco azulada. */
+export const CLOUD = 'vec3(0.75, 0.8, 0.88)';
 /** O valor de cada estação, misturado como a paisagem o está. */
 export const blend = (v: readonly number[]) => v.reduce((a, x, i) => a + x * seen.w[i], 0);
 

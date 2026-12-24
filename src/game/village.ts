@@ -8,6 +8,7 @@ import type { Roads } from '../roads';
 import { BUILDINGS, type Resource } from '../sim/data';
 import type { Game } from '../sim/game';
 import { HUB, PLAZA, SIDES, cellOf, keyOf } from '../sim/grid';
+import { Feast } from './feast';
 import { Folk, type P, type Person, type Place, type Town } from './folk';
 import { Lights, type Light } from './lights';
 import { idleMatrix, walkMatrix } from './motion';
@@ -37,9 +38,11 @@ export class Village {
   private wood?: Mesh; private burn = 0; private key = ''; private wait = 0; private time = 0; private scale = 1;
   private topics: string[] = []; private greens = -1;
   private bubble = document.createElement('div'); private box = document.createElement('p'); private who = document.createElement('b'); private words = document.createElement('span');
+  private feast: Feast; private feasting = 0;
   private speech: Speech | null = null; private talks = 0;
 
   constructor(private scene: Scene, look: Look, private game: Game, private view: GameView, private roads: Roads, private cam: ArcRotateCamera, private sound: Sound) {
+    this.feast = new Feast(scene, look, (x, z) => view.ground(x, z), !look.shadows);
     this.lights = new Lights(scene, look, (x, z) => roads.heightAt(x, z));
     this.bubble.className = 'speech'; this.bubble.hidden = true; this.bubble.setAttribute('role', 'status'); this.box.append(this.who, this.words); this.bubble.append(this.box); document.body.append(this.bubble);
     const kit = kitRef.edif;
@@ -75,6 +78,7 @@ export class Village {
     const a = g.grid.center(-1, -3), b = g.grid.center(1, -3), d = g.grid.center(-1, -2);
     this.town = { places, center: c, fire: null, square: (u, v) => ({ x: a.x + (b.x - a.x) * u + (d.x - a.x) * v, z: a.z + (b.z - a.z) * u + (d.z - a.z) * v }) };
     this.folk.setTown(this.town);
+    this.feast.string([-0.2, 0.5, 1.2].map(u => this.town!.square(u, -0.42)), [-0.2, 0.5, 1.2].map(u => this.town!.square(u, 1.36)));
     this.lamp();
   }
 
@@ -97,10 +101,13 @@ export class Village {
       if (key !== this.key) { this.key = key; this.survey(inside); } else if (this.greens !== this.view.greens.version) this.lamp();
       this.topics = topics(g);
     }
-    const late = this.late, pit = this.pit;
-    if (this.town && pit) this.town.fire = late ? pit : null;
+    const h = g.hall;
+    this.feasting = foes.some(f => Math.hypot(f.x - h.x, f.z - h.z) < f.r + 70) ? 0 : Math.max(0, this.feasting - dt);
+    const late = this.late, pit = this.pit, party = this.feasting > 0;
+    if (this.town && pit) this.town.fire = late || party ? pit : null;
+    this.feast.sync(dt, party);
     this.fire(dt, late);
-    if (dt) this.folk.sync(dt, { people: Math.min(MOST, people), late, foes, topics: this.topics });
+    if (dt) this.folk.sync(dt, { people: Math.min(MOST, people), late, party, foes, topics: this.topics });
     this.draw(dt);
     this.lights.sync(real, this.cam);
     this.follow(real);
@@ -220,6 +227,13 @@ export class Village {
   }
 
   /** Acabou uma obra: quem anda ali perto para e dá vivas. */
+  /** Festa rija no largo: bandeirinhas, dança e vivas. `at`: onde caem os papelinhos (o largo, se não se disser). */
+  party(seconds: number, at?: P, r = 14) {
+    this.feasting = Math.max(this.feasting, seconds);
+    const p = at ?? this.town?.square(0.5, 0.5); if (p) this.feast.confetti(p.x, p.z, r, 5, at ? 26 : 15);
+    if (this.town && this.pit) { this.town.fire = this.pit; this.folk.gather(this.pit); }
+    this.folk.cheer(this.town?.square(0.5, 0.5) ?? this.game.hall, 160);
+  }
   cheer(at: P) {
     this.folk.cheer(at, 32);
     const n = this.folk.people.filter(p => p.mode === 'festeja').length;

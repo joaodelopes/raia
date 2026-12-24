@@ -52,7 +52,7 @@ export class Soundscape {
       case 'happening': for (const k of [0, 1, 2]) sound.play('sineta', h.x, h.z, 0.8, k * 0.45); break;
       case 'chosen': if (!e.auto) sound.cue(e.luck === false ? 'lost' : e.luck ? 'goal' : 'built'); break;
       case 'season': for (const k of [0, 1]) sound.play('sino', h.x, h.z, 0.45, k * 1.2); break;
-      case 'era': sound.cue('victory'); for (let i = 0; i < 4; i++) sound.play('sino', h.x, h.z, 0.7, 0.3 + i * 1.3); break;
+      case 'era': sound.cue('victory'); break;
       case 'mounted': sound.play('pousar', this.cam.target.x, this.cam.target.z); sound.cue('built'); break;
       case 'breach': sound.play('desabar', this.cam.target.x, this.cam.target.z); sound.cue('alarm'); break;
       case 'reliefComing': for (let i = 0; i < 5; i++) sound.play('sino', h.x, h.z, 0.7, i * 1.1); sound.cue('goal'); break;
@@ -62,8 +62,15 @@ export class Soundscape {
       case 'townWon': sound.play('viva', this.cam.target.x, this.cam.target.z); sound.cue('goal'); break;
       case 'conquest': sound.cue('victory'); break;
       case 'goal': case 'walled': sound.cue('goal'); break;
-      case 'victory': sound.cue('victory'); for (let i = 0; i < 6; i++) sound.play('sino', this.cam.target.x, this.cam.target.z, 0.7, 0.4 + i * 1.3); break;
+      case 'victory': sound.cue('victory'); break;
     }
+  }
+
+  /** Sinos a repique e vivas, onde se está a olhar. */
+  feast() {
+    const at = this.cam.target;
+    for (let i = 0; i < 7; i++) this.sound.play('sino', at.x, at.z, i % 2 ? 0.5 : 0.8, 0.25 + i * 0.82);
+    for (const k of [0.6, 2.6]) this.sound.play('viva', at.x, at.z, 0.9, k);
   }
 
   /** `dt` = 0 com o jogo em pausa: calam-se as obras e os bichos, ficam o vento e a música. */

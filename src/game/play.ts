@@ -28,6 +28,8 @@ import { mainOf, type Corps, type Mix } from '../sim/corps';
 import type { OrderError, Raid } from '../sim/war';
 import { TRADE } from '../sim/trade';
 import { Sound } from '../audio/sound';
+import { ERAS } from '../sim/eras';
+import { Moments, type Moment } from './moments';
 import { Soundscape } from './soundscape';
 import type { RtsCamera } from '../camera';
 import { store } from '../store';
@@ -715,9 +717,9 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
       }
       if (!placingType) {
         if (mouse && command.click(ev)) return;
-        const id = view.buildingAt(p.x, p.z);
+        const sign = view.signs.at(ev.clientX, ev.clientY, mouse ? 12 : 22), id = sign ?? view.buildingAt(p.x, p.z);
         // Quem anda na rua responde a quem lhe toca.
-        if (village.tap(ev.clientX, ev.clientY, mouse, id !== null)) { if (hud.busy) hud.select(null); return; }
+        if (sign === null && village.tap(ev.clientX, ev.clientY, mouse, id !== null)) { if (hud.busy) hud.select(null); return; }
         village.hush();
         if (id !== null) greet(id);
         // Carregar numa muralha abre o desenho dela, para a mudar, cancelar ou apagar.
@@ -744,7 +746,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
       hoverAt = performance.now();
       const p = pickGround();
       const id = p && view.buildingAt(p.x, p.z);
-      rig.setCursor(p && (id !== null || landmark(p) || village.hover(ev.clientX, ev.clientY, false)) ? 'pointer' : 'grab');
+      rig.setCursor(p && (id !== null || landmark(p) || view.signs.at(ev.clientX, ev.clientY, 12) !== null || village.hover(ev.clientX, ev.clientY, false)) ? 'pointer' : 'grab');
     }
   });
   window.addEventListener('keydown', (e: KeyboardEvent) => {
@@ -778,6 +780,20 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   const name = (type: BuildingType) => tk('b_' + type), post = place, goods = (l: Load[]) => haul(Object.fromEntries(l));
   const scape = new Soundscape(sound, game, view, view.animals, cam);
   /** Muda a época: bandeiras, tropa, e uma janela que conta o que aconteceu (com o relógio parado). */
+  const moments: Moments = new Moments({
+    root: hud.root, rig, cam,
+    free: () => !online && !guide && !document.hidden && !hud.modalOpen && !placingType && !tool && !posting && lifting === null && !game.war.foes.length && !game.s.raids.length && !matchMedia('(prefers-reduced-motion: reduce)').matches,
+    party: m => { const p = m.at(); village.party(70, Math.hypot(p.x - game.hall.x, p.z - game.hall.z) > 60 ? p : undefined, m.radius * 0.24); scape.feast(); view.troops.cheer(9); },
+    pace: () => speed, setPace: v => setSpeed(v)
+  });
+  /** A Câmara vista de frente, com o largo e quem lá dança. */
+  const square = () => { const f = -Math.PI / 2 - game.hall.rot; return { at: () => { const x = game.hall.x + Math.cos(f) * 13, z = game.hall.z + Math.sin(f) * 13; return new Vector3(x, terrain.heightAt(x, z), z); }, radius: innerWidth < innerHeight ? 82 : 60, alpha: f + 0.42 }; };
+  /** Onde esteve o último arraial de um cerco. */
+  let camped: { x: number; z: number } | null = null;
+  const unbesieged = (relief: boolean): Moment => {
+    const h = game.hall, c = camped ?? { x: h.x + 100, z: h.z }, d = Math.max(1, Math.hypot(c.x - h.x, c.z - h.z)), k = Math.min(0.6, 110 / d), x = h.x + (c.x - h.x) * k, z = h.z + (c.z - h.z) * k;
+    return { over: t('moSiege'), title: t(relief ? 'moRelief' : 'moHeld'), at: () => new Vector3(x, terrain.heightAt(x, z), z), radius: 150, alpha: Math.atan2(h.z - c.z, h.x - c.x) + 0.3 };
+  };
   const newEra = () => { flags.era(game.era); const was = speed; setSpeed(0); hud.era(game.era, () => setSpeed(was || 1)); save(); };
   const handleEvents = () => {
     const news = game.drainEvents();
@@ -817,7 +833,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
         case 'ask': hud.toast(t('ev_ask', { n: e.n, r: tk('r_' + e.res).toLowerCase() }), 'info', { why: '', fix: { kind: 'trade' } }); break;
         case 'askGone': hud.toast(t('ev_askGone')); break;
         case 'siege': if (idle()) seeRaid(); break;
-        case 'siegeOver': won(t(e.relief ? 'ev_relief' : 'ev_siegeOver')); view.troops.cheer(e.relief ? 12 : 4); break;
+        case 'siegeOver': moments.play(unbesieged(!!e.relief)); won(t(e.relief ? 'ev_relief' : 'ev_siegeOver')); view.troops.cheer(e.relief ? 12 : 4); break;
         case 'reliefComing': hud.toast(t('ev_reliefComes'), 'gold', { why: '', fix: { kind: 'relief' } }); break;
         case 'sortieWon': won(t('ev_sortieWon', { n: e.lost, x: goods(Object.entries(e.get) as Load[]) })); view.troops.cheer(); break;
         case 'sortieLost': beaten(t('ev_sortieLost', { n: e.lost, m: e.strength })); break;
@@ -837,12 +853,18 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
         case 'mounted': hud.toast(t('ev_mounted', { n: e.guns }), 'good'); break;
         case 'gunLost': hud.toast(e.n ? t('ev_gunLost', { n: e.n }) : t('ev_gunsOut'), e.n ? 'good' : 'gold'); break;
         case 'breach': hud.toast(t('ev_breachGuns', { n: e.n }), 'bad', { why: '', fix: { kind: 'raid' } }); break;
-        case 'era': newEra(); break;
+        case 'era': flags.era(game.era); moments.play({ over: t('moEra'), title: tk('era_' + ERAS[game.era].id), ...square(), then: newEra }); break;
         case 'villageGrew': if (e.size === 3 || e.size === 6) hud.toast(t(e.size === 3 ? 'ev_grew' : 'ev_walls', { v: sites.villages.find(q => q.id === e.village)!.name }), 'info', { why: '', fix: { kind: 'raia' } }); break;
         case 'bandHome': hud.toast(t('ev_back', { n: e.men })); break;
         case 'truceOver': hud.toast(t('ev_truceOver'), 'bad'); break;
         case 'walled': hud.toast(t('ev_walled', { n: e.n }), 'gold'); break;
-        case 'built': if (!guide) hud.toast(t('ev_built', { b: name(e.type) }), 'good'); break;
+        case 'built':
+          if (e.type === 'castelo') {
+            // Cada fase tem festa; a última tem uma cena.
+            const n = game.s.buildings.filter(b => b.type === 'castelo' && b.built >= 1).length, p = view.heart('castelo') ?? game.hall, all = n >= BUILDINGS.castelo.stages!;
+            moments.play({ over: t(all ? 'moCastle' : 'moStage', { n, of: BUILDINGS.castelo.stages! }), title: tk('b_castelo'), at: () => new Vector3(p.x, terrain.heightAt(p.x, p.z), p.z), radius: innerWidth < innerHeight ? 190 : 140, alpha: Math.atan2(game.hall.z - p.z, game.hall.x - p.x) + 0.35, quiet: !all });
+          }
+          if (!guide) hud.toast(t('ev_built', { b: name(e.type) }), 'good'); break;
         case 'recruited': recruited(e.corps, e.buildingId); break;
         case 'standLost': hud.toast(t('ev_standLost', { c: corpsName(e.corps, game.era).toLowerCase() }), 'bad'); break;
         case 'charterDue': court.update(); break;
@@ -850,7 +872,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
         case 'joined': hud.toast(t('ev_joined'), 'gold'); break;
         case 'goal': if (hud.guided('goals')) hud.toast(t('ev_goal', { g: tk('g_' + game.goals[e.index].id) }), 'gold'); break;
         case 'fell': save(); fall(); break;
-        case 'victory': if (chapter) { markWon(chapter.id, game.s.time / 60); markLevel(chapter.id, game.s.level ?? 'normal'); } save(); setSpeed(0); hud.victory(() => setSpeed(1)); break;
+        case 'victory': if (chapter) { markWon(chapter.id, game.s.time / 60); markLevel(chapter.id, game.s.level ?? 'normal'); } save(); moments.play({ over: t('moWin'), title: tk(chapter ? 'winTitle' : 'win_' + (game.s.path ?? 'vila')), ...square(), then: () => { setSpeed(0); hud.victory(() => setSpeed(1)); } }); break;
         case 'march': hud.toast(t('ev_march', { p: rivals!.name(e.from), n: e.men, t: clock(e.seconds) }), 'bad', stronger(game)); break;
         case 'held': won(t('ev_held', { p: rivals!.name(e.from), n: e.lost })); view.troops.cheer(); break;
         case 'sacked': beaten(also(e.gate ? t('ev_sackGate', { p: rivals!.name(e.from) }) : t('ev_sacked', { p: rivals!.name(e.from), x: goods(e.loot) || t('nothing') }))); break;
@@ -952,7 +974,8 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     table?.advance(dt * pace);
     if (session) advance(40);
     else { acc += dt * pace; for (let n = 0; acc >= STEP && n < 40; n++) { game.step(STEP); acc -= STEP; } }
-    view.sync(dt * (pace ? 1 : 0));
+    view.sync(dt * (pace ? 1 : 0)); view.signs.sync(dt, cam.radius, moments.on); moments.sync(dt);
+    const siege = game.war.camp; if (siege) camped = { x: siege.x, z: siege.z };
     scape.sync(dt, dt * (pace ? 1 : 0));
     rivalTowns?.sync(dt, scoreOf(game).total);
     frontier?.sync(dt);
@@ -1002,7 +1025,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   else if (chapter && game.s.won) { setSpeed(0); hud.victory(() => setSpeed(1)); } // voltou a um capítulo já ganho
 
   // Atalho para testes e depuração.
-  (window as unknown as { raiaGame: unknown }).raiaGame = { get guide() { return guide; }, table, door, court, flags, session, rivals, rivalTowns, frontier, see, sound, game, view, village, hud, zone, setSpeed, startPlacing, startMove, startPost, movePost, confirmPost, charge, sally, stand, undo, mini, alarm, startTool, walling, fix, moveGhost, turnGhost, build, focus: (x: number, z: number) => cam.target.copyFrom(new Vector3(x, terrain.heightAt(x, z), z)) };
+  (window as unknown as { raiaGame: unknown }).raiaGame = { get guide() { return guide; }, moments, square, table, door, court, flags, session, rivals, rivalTowns, frontier, see, sound, game, view, village, hud, zone, setSpeed, startPlacing, startMove, startPost, movePost, confirmPost, charge, sally, stand, undo, mini, alarm, startTool, walling, fix, moveGhost, turnGhost, build, focus: (x: number, z: number) => cam.target.copyFrom(new Vector3(x, terrain.heightAt(x, z), z)) };
   // Escondido, o jogo já está gravado (e outro separador pode ter seguido com a partida): só se deixa de gravar por cima.
   return { hud, keep: save, leave: () => { if (online) return false; over = true; return true; } };
 }

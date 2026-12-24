@@ -440,6 +440,17 @@
     @media (max-height: 619px) { .sheet.opening .acts2 { position: sticky; bottom: -16px; margin: 0 -18px -16px; padding: 9px 18px 14px; background: #1c2624; border-radius: 0 0 16px 16px; } }
     /* Telemóvel deitado: tudo numa barra, e o painel de um ataque ao lado dos cartões. */
     @media (min-width: 560px) and (max-height: 479px) { #gamehud.alarmed .toasts { left: calc(var(--l) + 288px); transform: none; align-items: flex-start; } }
+    /* Momentos grandes: o ecrã limpa-se, ficam duas barras e o título por cima da vila em festa. */
+    #gamehud > * { transition: opacity .35s; }
+    #gamehud.cinema > :not(.moment) { opacity: 0 !important; pointer-events: none !important; } #gamehud.cinema > :not(.moment) * { pointer-events: none !important; }
+    #gamehud > .moment { inset: 0; z-index: 40; opacity: 0; pointer-events: none; cursor: pointer; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; } #gamehud > .moment[hidden] { display: none; }
+    #gamehud.cinema > .moment { opacity: 1; pointer-events: auto; }
+    .moment .edge { position: absolute; left: 0; right: 0; top: 0; height: max(7vh, env(safe-area-inset-top)); background: rgba(20,16,12,.97); transform: translateY(-100%); transition: transform .5s cubic-bezier(.2,.8,.3,1); } .moment .edge:last-child { top: auto; bottom: 0; height: max(9vh, 44px, env(safe-area-inset-bottom)); transform: translateY(100%); } .cinema .moment .edge { transform: none; }
+    .moment .words { position: relative; display: grid; justify-items: center; gap: 2px; padding: 12px 34px 15px; margin: 0 16px calc(max(9vh, 44px) + 3.5vh); max-width: min(680px, 92vw); text-align: center; background: linear-gradient(#e2502f, #b8361c); border-radius: 14px; box-shadow: 0 0 0 3px #7c1f0d, 0 0 0 6px var(--gold), 0 14px 34px rgba(0,0,0,.45); opacity: 0; }
+    .cinema .moment .words { animation: momentin .7s .55s cubic-bezier(.2,1.5,.4,1) both; } @keyframes momentin { from { opacity: 0; transform: translateY(26px) scale(.8); } to { opacity: 1; transform: none; } }
+    .moment small { font-size: 14px; font-weight: 700; color: #ffe2a0; } .moment h2 { font-size: clamp(24px, 4.4vw, 42px); line-height: 1.12; color: #fff; text-shadow: 0 2px 0 rgba(80,16,4,.65); text-wrap: balance; }
+    .moment .skip { position: absolute; z-index: 1; right: max(16px, env(safe-area-inset-right)); bottom: 0; height: max(9vh, 44px); display: flex; align-items: center; font-size: 13px; color: rgba(255,255,255,.72); }
+    @media (max-height: 460px) { .moment .words { padding: 5px 22px 7px; margin-bottom: 54px; } .moment h2 { font-size: 23px; } .moment small { font-size: 12.5px; } }
   </style>
 </head>
 <body>

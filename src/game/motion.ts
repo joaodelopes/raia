@@ -31,6 +31,26 @@ export function idleMatrix(out: Float32Array, i: number, x: number, y: number, z
   out[o + 12] = x; out[o + 13] = y; out[o + 14] = z; out[o + 15] = 1;
 }
 
+/** Corpo inclinado para a frente (`lean` > 0) ou para trás, esticado ou achatado por `stretch`: golpes, encontrões e fugas. */
+export function leanMatrix(out: Float32Array, i: number, x: number, y: number, z: number, yaw: number, scale: number, lean: number, stretch = 1) {
+  const sy = scale * stretch, sx = scale / Math.sqrt(stretch), ca = Math.cos(lean), sa = -Math.sin(lean), c = Math.cos(yaw), sn = Math.sin(yaw), o = i * 16;
+  out[o] = c * sx; out[o + 1] = 0; out[o + 2] = -sn * sx; out[o + 3] = 0;
+  out[o + 4] = -sn * sa * sy; out[o + 5] = ca * sy; out[o + 6] = -c * sa * sy; out[o + 7] = 0;
+  out[o + 8] = sn * ca * sx; out[o + 9] = sa * sx; out[o + 10] = c * ca * sx; out[o + 11] = 0;
+  out[o + 12] = x; out[o + 13] = y; out[o + 14] = z; out[o + 15] = 1;
+}
+
+/** Quando o golpe acerta, em partes da volta. */
+export const HIT = 0.46;
+const ease = (t: number) => t * t * (3 - 2 * t);
+/** Um golpe: puxa a arma atrás, atira-se para a frente e volta devagar ao lugar. `c`: 0 a 1. Devolve [inclinação, avanço, esticão]. */
+export function strike(c: number): [lean: number, reach: number, stretch: number] {
+  if (c < 0.32) { const k = ease(c / 0.32); return [-0.34 * k, -0.4 * k, 1 - 0.09 * k]; }
+  if (c < HIT) { const k = (c - 0.32) / (HIT - 0.32); return [-0.34 + 0.98 * k, -0.4 + 1.7 * k, 0.91 + 0.23 * k]; }
+  const k = 1 - ease((c - HIT) / (1 - HIT));
+  return [0.64 * k, 1.3 * k, 1 + 0.14 * k];
+}
+
 /** Edifício acabado de levantar: salta do chão, estica, e assenta a tremer como gelatina. Devolve [xz, y]. */
 export function popScale(t: number): [number, number] {
   const k = Math.exp(-4.6 * t) * Math.cos(13 * t);

@@ -3,19 +3,22 @@ import type { Flags } from '../flags';
 import type { Hot } from './alarm';
 import type { GameView } from './view';
 
-const LIFE = 0.55, STARS = 14, SPARE = 3;
+const LIFE = 0.55, STARS = 18, SPARE = 3, SHAPES = 5;
+/** Raio (m) do anel no chão à volta de uma luta, por dentro e por fora. */
+const RING = [15.6, 18.4];
 /** Segundos que um edifício saqueado fica a fumegar. */
 const SMOULDER = 40;
 
 /**
  * As lutas à vista de longe: estandartes dos dois lados a crescer com a distância, uma nuvem de pó, estrelas de banda
- * desenhada a cada pancada, um anel vermelho no chão e fogo no edifício atacado.
+ * desenhada a cada pancada, um anel no chão repartido entre os dois lados (o azul cresce quando estamos a ganhar) e fogo no
+ * edifício atacado.
  */
 export class BattleFx {
-  private marks = new Map<string, { ring: Mesh; mat: StandardMaterial; x: number; z: number }>();
+  private marks = new Map<string, { ring: Mesh; mat: StandardMaterial; x: number; z: number; push: number }>();
   private flags: { red: ReturnType<Flags['standard']>[]; blue: ReturnType<Flags['standard']>[] };
   private stars: { m: Mesh; t: number; x: number; y: number; z: number; spin: number }[] = [];
-  private tpl: Mesh; private due = 0; private time = 0;
+  private tpl: Mesh; private due = 0; private quiet = 0; private time = 0;
   private smoke = new Map<string, number>(); private lit = new Set<string>();
 
   constructor(private scene: Scene, private view: GameView, flags: Flags) {
@@ -26,6 +29,7 @@ export class BattleFx {
     mat.diffuseColor = Color3.Black(); mat.specularColor = Color3.Black(); mat.disableLighting = true; mat.fogEnabled = false; mat.backFaceCulling = false;
     this.tpl = MeshBuilder.CreatePlane('estrela', { size: 1, updatable: true }, scene);
     this.tpl.material = mat; this.tpl.setEnabled(false);
+    view.troops.onBlow = (x, y, z) => { if (this.quiet > 0) return; this.quiet = 0.07 + Math.random() * 0.08; this.due = 0.9; this.star(x, y, z); };
   }
 
   /** Fogo num sítio durante uns segundos (um edifício que os castelhanos deitaram abaixo). */
@@ -38,20 +42,20 @@ export class BattleFx {
 
   /** `dt` a sério para o que se mexe; `on`: o jogo está a andar; `radius`: distância da câmara. */
   sync(dt: number, hots: Hot[], on: boolean, radius: number) {
-    this.time += dt;
+    this.time += dt; this.quiet -= dt;
     const { view } = this, big = Math.max(1.6, Math.min(6, radius / 70)), seen = new Set<string>(), fires = new Set<string>();
     let red = 0, blue = 0;
     for (const h of hots) {
       const r = h.raid, face = r && h.kind !== 'siege' ? view.troops.face(r) : undefined, fight = h.kind === 'fight';
       const mid = fight && face && !r!.fight?.relief ? face.mid : h, yaw = face?.yaw ?? 0, s = Math.sin(yaw), c = Math.cos(yaw);
-      // Estandartes: o deles atrás da tropa deles, o nosso do outro lado.
-      if (red < SPARE) { const back = fight ? 7 : 1.5, x = mid.x - s * back, z = mid.z - c * back; this.flags.red[red++](x, view.ground(x, z), z, big); }
+      // Estandartes: o deles atrás da tropa deles, o nosso do outro lado, e maior o de quem está a ganhar.
+      if (red < SPARE) { const back = fight ? 7 : 1.5, x = mid.x - s * back, z = mid.z - c * back; this.flags.red[red++](x, view.ground(x, z), z, fight ? big * (1.35 - 0.7 * (h.push ?? 0.5)) : big); }
       if (!fight) continue;
-      if (blue < SPARE && h.ours) { const x = mid.x + s * 8, z = mid.z + c * 8; this.flags.blue[blue++](x, view.ground(x, z), z, big); }
+      if (blue < SPARE && h.ours) { const x = mid.x + s * 8, z = mid.z + c * 8; this.flags.blue[blue++](x, view.ground(x, z), z, big * (0.65 + 0.7 * (h.push ?? 0.5))); }
       seen.add(h.id);
-      this.ring(h.id, mid.x, mid.z);
+      this.ring(h.id, mid.x, mid.z, yaw, h.push ?? 0.5);
       view.plumes.set(`luta${h.id}`, on && !r?.fight?.relief ? { // (a batalha das linhas já tem a sua nuvem)
-        x: mid.x, y: view.ground(mid.x, mid.z) + 0.6, z: mid.z, kind: 'batalha', rate: 2.6, spread: 5 } : null);
+        x: mid.x, y: view.ground(mid.x, mid.z) + 0.6, z: mid.z, kind: 'batalha', rate: radius < 130 ? 0.9 : 2.6, spread: 5 } : null);
       this.lit.add(h.id);
       if (on && (this.due -= dt) <= 0) {
         this.due = 0.16 + Math.random() * 0.2;
@@ -70,19 +74,22 @@ export class BattleFx {
     this.moveStars(dt, Math.max(2.6, Math.min(11, radius * 0.032)));
   }
 
-  /** Anel vermelho no chão à volta da luta, a acompanhar o terreno. */
-  private ring(id: string, x: number, z: number) {
+  /** Anel no chão à volta da luta, a acompanhar o terreno: o lado azul é o nosso, e o tamanho dele diz quem vai à frente. */
+  private ring(id: string, x: number, z: number, yaw: number, push: number) {
     const was = this.marks.get(id);
-    if (was && Math.hypot(was.x - x, was.z - z) < 3) return;
+    if (was && Math.hypot(was.x - x, was.z - z) < 1.5 && Math.abs(was.push - push) < 0.02) return;
     was?.ring.dispose(); was?.mat.dispose();
-    const pos: number[] = [], idx: number[] = [], N = 56;
-    for (let k = 0; k <= N; k++) for (const r of [16, 18]) { const a = (k / N) * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; pos.push(px, this.view.ground(px, pz) + 0.9, pz); }
-    for (let k = 0; k < N; k++) { const n = k * 2; idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2); }
+    const pos: number[] = [], col: number[] = [], idx: number[] = [], N = 72, share = Math.max(0.06, Math.min(0.94, push));
+    for (const [from, part, c] of [[Math.PI / 2 - yaw, share, [0.16, 0.5, 1]], [-Math.PI / 2 - yaw, 1 - share, [1, 0.14, 0.07]]] as [number, number, number[]][]) {
+      const n = Math.max(2, Math.round(N * part)), span = Math.max(0.1, Math.PI * 2 * part - 0.07), first = pos.length / 3;
+      for (let k = 0; k <= n; k++) for (const r of RING) { const a = from + (k / n - 0.5) * span, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; pos.push(px, this.view.ground(px, pz) + 0.9, pz); col.push(c[0], c[1], c[2], 1); }
+      for (let k = 0; k < n; k++) { const i = first + k * 2; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); }
+    }
     const v = new VertexData(), ring = new Mesh('anel_luta', this.scene), mat = new StandardMaterial('anel_luta', this.scene);
-    v.positions = pos; v.indices = idx; v.normals = pos.map((_, k) => (k % 3 === 1 ? 1 : 0)); v.applyToMesh(ring);
-    mat.disableLighting = true; mat.emissiveColor = new Color3(1, 0.16, 0.08); mat.specularColor = Color3.Black(); mat.backFaceCulling = false; mat.zOffset = -6; mat.disableDepthWrite = true; mat.alpha = 0.6;
+    v.positions = pos; v.indices = idx; v.colors = col; v.normals = pos.map((_, k) => (k % 3 === 1 ? 1 : 0)); v.applyToMesh(ring);
+    mat.disableLighting = true; mat.emissiveColor = Color3.White(); mat.specularColor = Color3.Black(); mat.backFaceCulling = false; mat.zOffset = -6; mat.disableDepthWrite = true; mat.alpha = 0.6;
     ring.material = mat; ring.isPickable = false;
-    this.marks.set(id, { ring, mat, x, z });
+    this.marks.set(id, { ring, mat, x, z, push });
   }
 
   private star(x: number, y: number, z: number) {
@@ -92,8 +99,8 @@ export class BattleFx {
       const m = this.tpl.clone('estrela'); m.makeGeometryUnique(); m.billboardMode = Mesh.BILLBOARDMODE_ALL; m.isPickable = false; m.renderingGroupId = 1;
       this.stars.push(e = { m, t: LIFE, x, y, z, spin: 0 });
     }
-    const k = Math.floor(Math.random() * 3);
-    e.m.setVerticesData(VertexBuffer.UVKind, [k / 3, 0, (k + 1) / 3, 0, (k + 1) / 3, 1, k / 3, 1]);
+    const k = Math.floor(Math.random() * SHAPES), n = SHAPES;
+    e.m.setVerticesData(VertexBuffer.UVKind, [k / n, 0, (k + 1) / n, 0, (k + 1) / n, 1, k / n, 1]);
     Object.assign(e, { t: 0, x, y, z, spin: (Math.random() - 0.5) * 0.9 });
     e.m.setEnabled(true);
   }
@@ -107,10 +114,10 @@ export class BattleFx {
   }
 }
 
-/** Três estrelas de pancada: amarela, laranja e branca, com o contorno escuro. */
+/** Três estrelas de pancada (amarela, laranja e branca) e dois golpes de lâmina em meia-lua, com o contorno escuro. */
 function starTexture(scene: Scene): DynamicTexture {
-  const S = 128, t = new DynamicTexture('estrelas', { width: S * 3, height: S }, scene, true), c = t.getContext() as CanvasRenderingContext2D;
-  c.clearRect(0, 0, S * 3, S);
+  const S = 128, t = new DynamicTexture('estrelas', { width: S * SHAPES, height: S }, scene, true), c = t.getContext() as CanvasRenderingContext2D;
+  c.clearRect(0, 0, S * SHAPES, S);
   ([['#ffd21f', '#fff3b0', 9], ['#ff8a1f', '#ffe06a', 11], ['#ffffff', '#ffe9a8', 8]] as const).forEach(([out, inn, n], i) => {
     const shape = (r0: number, r1: number, fill: string) => {
       c.beginPath();
@@ -119,6 +126,14 @@ function starTexture(scene: Scene): DynamicTexture {
     };
     shape(62, 34, '#5a2410'); shape(53, 27, out); shape(30, 16, inn);
   });
+  for (const i of [3, 4]) {
+    const moon = (r: number, thick: number, fill: string) => {
+      const x = i * S + S / 2, d = i === 3 ? 1 : -1;
+      c.beginPath(); c.arc(x - d * 14, S / 2, r, -1.25 + (d < 0 ? Math.PI : 0), 1.25 + (d < 0 ? Math.PI : 0));
+      c.quadraticCurveTo(x - d * 14 + d * (r - thick) * 1.35, S / 2, x - d * 14 + Math.cos(1.25) * r * d, S / 2 - Math.sin(1.25) * r * d); c.closePath(); c.fillStyle = fill; c.fill();
+    };
+    moon(62, 30, '#5a2410'); moon(57, 21, '#ffffff');
+  }
   t.hasAlpha = true;
   t.update();
   return t;

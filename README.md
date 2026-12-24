@@ -46,6 +46,10 @@ Estado: **passo 3 — Marvão e a campanha pela raia** (em curso). Por cima do p
 - gente com destino: sai de casa, vai à fonte, ao mercado, à padaria e à igreja, para a conversar (o balão diz o que falta à vila), dá vivas quando acaba uma obra; crianças a correr no largo e cães atrás delas
 - tocar em alguém na rua faz a pessoa parar, acenar e dizer o que anda a fazer ou o que falta; os bichos assustam-se e os edifícios dão um salto
 - candeeiros, árvores de rua, bancos, canteiros, quintais e olivais aparecem sozinhos à volta das casas, alinhados com a grelha, e saem do caminho quando se constrói
+- edifícios que falam por si: a mercadoria empilha-se à porta de quem produz bem, e quem está parado fica apagado, com um balão que mostra o que lhe falta; tocar no balão abre o edifício
+- momentos grandes: ao acabar o castelo, mudar de época, aguentar um cerco ou ganhar, a câmara aproxima-se uns segundos e a vila festeja com bandeirinhas, sinos e papelinhos; um toque salta a cena
+- lutas que se leem sem números: golpes com clarão e recuo, setas grandes que ficam espetadas no chão, um anel que se enche de azul ou de vermelho, a linha da frente a ceder e quem perde a fugir em debandada
+- paisagem viva: neblina de manhã nos vales, água com corrente e brilhos, sombras de nuvens por cima de tudo e ondas de vento nas searas
 - qualidade que se ajusta sozinha ao aparelho (ou à mão, nas definições)
 - território com fronteira, colocação com fantasma (verde/vermelho), menu tátil, pausa e velocidades, gravação automática no dispositivo
 
@@ -127,6 +131,9 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade; `?cap=vide` (ou `m
 | `src/daylight.ts` | A hora do dia: manhã, tarde, entardecer e noite, só para o que se vê |
 | `src/game/folk.ts`, `src/game/village.ts`, `src/game/talk.ts` | O povo da vila (casas, recados, conversas, dança), como se desenha e o que responde a quem lhe toca |
 | `src/game/decor.ts`, `src/game/greens.ts`, `src/game/lights.ts` | Os enfeites entre as casas (onde ficam e como se desenham) e as luzes da noite |
+| `src/sim/doing.ts`, `src/game/wares.ts`, `src/game/signs.ts` | O que cada edifício está a fazer, a mercadoria empilhada à porta e os balões de quem está parado |
+| `src/game/moments.ts`, `src/game/feast.ts` | As cenas dos momentos grandes (câmara, título, saltar) e o arraial no largo |
+| `src/mist.ts` | A neblina da manhã por cima do rio e das ribeiras |
 | `src/game/sparks.ts` | Faíscas da bigorna, lascas de lenha e de cortiça, pó e lascas de pedra e torrões de terra, soltos a cada golpe dos trabalhadores |
 | `src/streets.ts` | Ruas e becos calcetados das vilas: fitas de calçada de granito estendidas sobre o relevo |
 | `src/townprops.ts` | Adereços das vilas (lenha, barris, bancos com sardinheiras, roupa a secar, poços de picota, carroças, hortas e laranjeiras) nos quintais, encostados às paredes e à volta das casas do arrabalde |

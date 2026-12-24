@@ -3,7 +3,7 @@ import type { RGB } from './builder';
 import { loadPack } from './assets';
 import { caricature, shapeOf, warpPoint } from './caricature';
 import { hour } from './daylight';
-import { LEAF_KIND, LeafSeasonPlugin, SnowPlugin } from './season-look';
+import { CLOUD, LEAF_KIND, LeafSeasonPlugin, SnowPlugin } from './season-look';
 import type { Geo } from './pack';
 import { skins } from './skins';
 
@@ -83,6 +83,7 @@ export function twin(from: StandardMaterial): StandardMaterial {
   m.diffuseColor = from.diffuseColor; m.specularColor = from.specularColor;
   m.invertNormalMapX = from.invertNormalMapX; m.invertNormalMapY = from.invertNormalMapY;
   new TintMaskPlugin(m).gain = (from.pluginManager!.getPlugin('TintMask') as TintMaskPlugin).gain; new SnowPlugin(m); // (casa ardida: às escuras)
+  if (from.pluginManager!.getPlugin('Clouds')) new CloudPlugin(m);
   return m;
 }
 
@@ -134,6 +135,7 @@ export class HouseKit {
       const tint = new TintMaskPlugin(m, v.name ? LIT.has(v.name) : true);
       if (v.name && DARK.has(v.name)) tint.gain = [1.9, 1.75, 1.5];
       new SnowPlugin(m);
+      if (high) new CloudPlugin(m);
       return m;
     });
     void skins.need(FIRST);
@@ -279,6 +281,30 @@ export class SwayPlugin extends MaterialPluginBase {
   }
 }
 
+/** A mesma sombra das nuvens que passa no terreno (terrainMaterial.ts), agora também por cima das casas e das árvores. */
+export class CloudPlugin extends MaterialPluginBase {
+  constructor(material: Material) { super(material, 'Clouds', 210, { CLOUDS: false }); this._enable(true); }
+  getClassName() { return 'CloudPlugin'; }
+  prepareDefines(defines: Record<string, unknown>) { defines.CLOUDS = true; }
+  getUniforms() { return { ubo: [{ name: 'clT', size: 1, type: 'float' }], fragment: '#ifdef CLOUDS\nuniform float clT;\n#endif\n' }; }
+  bindForSubMesh(ubo: UniformBuffer) { ubo.updateFloat('clT', performance.now() / 1000); }
+  getCustomCode(shaderType: string): { [pointName: string]: string } | null {
+    return shaderType === 'vertex' ? null : {
+      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef CLOUDS
+float clHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float clNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(clHash(i), clHash(i + vec2(1.0, 0.0)), u.x), mix(clHash(i + vec2(0.0, 1.0)), clHash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+#endif
+`,
+      CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `#ifdef CLOUDS
+{ vec2 cp = vPositionW.xz + vec2(-5.0, -3.2) * clT; baseColor.rgb *= mix(vec3(1.0), ${CLOUD}, smoothstep(0.59, 0.73, clNoise(cp / 230.0) * 0.7 + clNoise(cp / 75.0 + 4.7) * 0.3)); }
+#endif
+`
+    };
+  }
+}
 /**
  * Rajadas de vento a varrer uma superfície (a seara): faixas mais claras que passam depressa,
  * com um vale mais escuro à frente, como as espigas a dobrar. Mesmo vento que a erva do terreno.
@@ -349,6 +375,7 @@ export class TreeKit {
     leaf.emissiveColor = new Color3(0.1, 0.13, 0.05); // a luz atravessa as folhas: nunca há copas negras
     leaf.diffuseColor = new Color3(1.18, 1.18, 1.05);
     new SwayPlugin(leaf);
+    if (high) new CloudPlugin(leaf);
     new LeafSeasonPlugin(leaf);
     const mm = new MultiMaterial('arvore', scene);
     mm.subMaterials.push(bark, leaf);

@@ -39,12 +39,12 @@ export class Weather {
     this.time += dt;
     const w = seen.w, near = radius < 700 ? 1 : 0, showers = w[3] * (1 - Math.min(1, seen.snow * 4)) * (Math.sin(this.time / 11) > 0.1 ? 1 : 0);
     const want: Record<Kind, number> = { petala: w[0], folha: w[2], neve: Math.min(1, Math.max(0, seen.snow - 0.2) * 1.5) * (0.45 + 0.55 * Math.max(0, Math.sin(this.time / 17 + 1))), chuva: Math.max(rain ? 1 : 0, showers) };
-    const S = radius / 120, wide = radius * 0.95, tall = radius * 0.62;
+    const S = radius / 120, full = { wide: radius * 0.95, tall: radius * 0.62 };
     for (const kind of Object.keys(LOOK) as Kind[]) {
       const k = want[kind] * near;
       let p = this.sets.get(kind);
       if (!p) { if (k < 0.05) continue; p = this.make(kind); }
-      const L = LOOK[kind];
+      const L = LOOK[kind], big = kind === 'folha' || kind === 'petala' ? 0.7 : 1, wide = full.wide * big, tall = full.tall * big; // (uma pétala colada à câmara tapava meia casa)
       p.updateSpeed = Math.min(dt, 0.05) / Math.max(0.01, this.scene.getAnimationRatio()); // (num soluço do ecrã, nada salta)
       p.emitRate = k < 0.05 ? 0 : (k * p.getCapacity()) / L.life;
       (p.emitter as Vector3).copyFrom(target);

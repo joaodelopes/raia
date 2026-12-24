@@ -61,6 +61,9 @@ export const battleTime = (n: number) => Math.min(40, 16 + n * 0.8);
 /** Quantos castelhanos ainda estão de pé. */
 export const standing = (r: Raid) => (r.fight ? Math.max(r.fight.win ? 0 : 1, Math.ceil(r.strength * (1 - (r.fight.t / r.fight.dur) * (r.fight.win && !r.fight.relief ? 1 : 0.45)))) : r.strength);
 
+/** Para que lado pende uma luta (0 = eles, 1 = nós): começa pela força de cada um e vai-se decidindo. */
+export const lean = (ours: number, theirs: number, win: boolean, k: number) => { const a = ours * (win ? 1 : 1 - 0.85 * k), b = theirs * (win ? 1 - 0.95 * k : 1 - 0.3 * k); return a / Math.max(0.01, a + b); };
+
 const lengthOf = (from: Vec2, path: Vec2[]) => path.reduce(([n, p], q) => [n + Math.hypot(q.x - p.x, q.z - p.z), q] as [number, Vec2], [0, from] as [number, Vec2])[0];
 /** Anda `d` metros por um caminho; devolve false quando já não há caminho. */
 function walk(who: Vec2, path: Vec2[], d: number): boolean {

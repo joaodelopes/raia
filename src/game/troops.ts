@@ -1,18 +1,18 @@
-import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial, VertexData } from '@babylonjs/core';
+import { ArcRotateCamera, Color3, Matrix, Mesh, Scene, StandardMaterial, VertexData } from '@babylonjs/core';
 import { RAIA } from '../sim/castile';
 import { CORPS, headcount, type Corps, type Mix } from '../sim/corps';
 import { BALANCE } from '../sim/data';
 import { CELL } from '../sim/grid';
 import type { Game } from '../sim/game';
 import { heads, inFight, type Band as Company } from '../sim/bands';
-import { standing, type Raid, type Relief } from '../sim/war';
+import { lean, standing, type Raid, type Relief } from '../sim/war';
 import type { Look } from '../look';
 import type { Route } from '../roads';
 import type { Cannons } from './cannons';
 import { Builder, v as vec } from '../builder';
 import { cargoModel, figureModel, type Figure } from './models';
 import { kitRef } from '../models';
-import { gallopMatrix, idleMatrix, walkMatrix } from './motion';
+import { gallopMatrix, HIT, idleMatrix, leanMatrix, strike, walkMatrix } from './motion';
 import { Passage, Trail, type Walker } from './passage';
 import type { Puffs } from './pops';
 import type { Ramparts } from './ramparts';
@@ -23,13 +23,13 @@ export interface Slot extends P { yaw: number; y?: number }
 /** Onde forma, em casa, o homem número `i` de cada tipo. */
 export type Yard = (k: Corps, i: number) => Slot;
 /** Um homem: onde está, para onde olha, a altura extra (em cima da muralha) e há quanto tempo caiu. */
-export interface Man extends Walker { /** Escolhido com o rato. */ picked?: boolean; yaw: number; up: number; down: number; pace: number; seed: number; cycle?: number; /** O tipo de tropa; o povo não tem nenhum. */ kind?: Corps; /** O chefe da incursão: a cavalo, à frente da coluna e atrás das linhas. */ boss?: boolean; /** Acabado de chegar: aparece já no seu lugar. */ fresh?: boolean }
-interface Arrow { ax: number; ay: number; az: number; bx: number; by: number; bz: number; t: number; dur: number }
+export interface Man extends Walker { /** Escolhido com o rato. */ picked?: boolean; yaw: number; up: number; down: number; pace: number; seed: number; cycle?: number; /** O tipo de tropa; o povo não tem nenhum. */ kind?: Corps; /** Levou um golpe: segundos até se recompor. */ hit?: number; /** Com quem luta agora (nada: não lhe chega ninguém). */ foe?: Man; /** O chefe da incursão: a cavalo, à frente da coluna e atrás das linhas. */ boss?: boolean; /** Acabado de chegar: aparece já no seu lugar. */ fresh?: boolean }
+interface Arrow { ax: number; ay: number; az: number; bx: number; by: number; bz: number; t: number; dur: number; /** Em quem vai acertar. */ man?: Man; /** Bala: só se vê o rasto. */ ball?: boolean }
 /** Homens que se vão embora: castelhanos para nascente, rivais (e os nossos que os atacam) pelo seu rumo. */
-interface Band { men: Man[]; dir: number; t: number; color?: RGB; ours?: boolean; /** Raio à volta da vila que contornam, e segundos até se irem de vista. */ clear?: number; gone?: number }
+interface Band { men: Man[]; dir: number; t: number; color?: RGB; ours?: boolean; /** Raio à volta da vila que contornam, e segundos até se irem de vista. */ clear?: number; gone?: number; /** Perderam: fogem às curvas, aos saltos, e alguns de bandeira branca. */ rout?: boolean; dust?: number }
 type RGB = [number, number, number];
 /** Quem se desenha: os homens, se estão a lutar e a cor do pendão que levam. */
-type Group = [men: Man[], fight: boolean, color?: RGB | RGB[], folk?: boolean, /** Levam o saque às costas. */ loot?: boolean];
+type Group = [men: Man[], fight: boolean, color?: RGB | RGB[], folk?: boolean, /** Levam o saque às costas. */ loot?: boolean, /** Em debandada. */ rout?: boolean];
 /** O boneco de cada tipo de tropa em cada época, nossos e de Castela. */
 const OURS: Record<Corps, Figure[]> = { lanca: ['soldado', 'soldado', 'piqueiro'], besta: ['besteiro', 'arcabuzeiro', 'mosqueteiro'], cavalo: ['cavaleiro_m', 'cavaleiro', 'cavaleiro'] };
 const FOES: Record<Corps, Figure[]> = { lanca: ['castelhano', 'castelhano', 'piqueiro_c'], besta: ['besteiro_c', 'arcabuzeiro_c', 'mosqueteiro_c'], cavalo: ['cavaleiro_m_c', 'cavaleiro_c', 'cavaleiro_c'] };
@@ -50,7 +50,17 @@ export const BANNER: RGB = [0.35, 0.72, 1];
 const WHITE: RGB = [0.96, 0.96, 1];
 
 const O: P = { x: 0, z: 0 };
-const MAX = 256, ARROWS = 48, FLAGS = 160;
+const MAX = 256, ARROWS = 64, STUCK = 48, FLAGS = 160;
+/** Golpes por segundo de cada homem, e quanto tempo se fica a cambalear. */
+const BLOWS = 0.8, REEL = 0.42;
+/** Segundos que uma seta fica espetada no chão. */
+const STAY = 7;
+/** Metros que a frente de uma luta recua para o lado de quem a está a perder, e a que ritmo (m/s). */
+const PUSH = 9, SHIFT = 1.6;
+/** A lutar abrem-se as filas: espaço entre homens (em relação à marcha) e entre as duas linhas da frente. */
+const OPEN = 1.28, FACE = 1.05;
+/** Rodela no chão debaixo de quem luta: vermelha a deles, azul a nossa. */
+const DISC = { foes: [1, 0.2, 0.1], ours: [0.2, 0.55, 1] };
 /** Segundos que um homem leva a cair e a desaparecer. */
 const FALL = 2.4;
 /**
@@ -64,6 +74,8 @@ const TALL = { ours: 1.28, foes: 1.42 };
 const CASTILE: RGB[] = [[0.86, 0.08, 0.06], [1, 0.76, 0.12]];
 /** O povo que acode de forquilha quando a vila é atacada: quantos por cada soldado, e no máximo. */
 const FOLK = { per: 0.9, most: 36 };
+/** Bandeira branca em um de cada três dos que fogem. */
+const SURRENDER = [[1, 1, 1], undefined, undefined] as unknown as RGB[];
 /** Cavalos do socorro. */
 const RIDERS = 26;
 
@@ -74,8 +86,14 @@ const RIDERS = 26;
  */
 export class Troops {
   private foes: Side = { kinds: FOES, coat: [0.7, 0.12, 0.1], meshes: new Map() }; private ours: Side = { kinds: OURS, coat: [0.16, 0.3, 0.6], meshes: new Map() };
-  private arrowMesh: Mesh; private arrowBuf = new Float32Array(16 * ARROWS);
-  private arrows: Arrow[] = [];
+  private arrowMesh: Mesh; private arrowBuf = new Float32Array(16 * (ARROWS + STUCK));
+  private arrows: Arrow[] = []; private stuck: { x: number; y: number; z: number; f: [number, number, number]; t: number }[] = [];
+  /** O rasto claro de cada seta ou bala. */
+  private trail: Mesh; private trailBuf = new Float32Array(16 * ARROWS);
+  /** As rodelas debaixo de quem luta. */
+  private disc: Mesh; private discBuf = new Float32Array(16 * MAX * 2); private discCol = new Float32Array(4 * MAX * 2).fill(1); private discs = 0;
+  /** Quanto a frente de cada luta já se mexeu. */
+  private shift = new Map<number, number>();
   private raids = new Map<number, Man[]>();
   private soldiers: Man[] = [];
   /** Soldados acabados de treinar, à porta do edifício deles: vão a pé para a formatura. */
@@ -86,7 +104,7 @@ export class Troops {
   rival?: (seat: number) => { x: number; z: number; color: RGB };
   /** Tropa minha que já se viu sair. */
   private sent = new Set<number>();
-  private from = new Map<number, { seat?: number; home?: P; crowd: number; clear?: number; dust?: number }>();
+  private from = new Map<number, { seat?: number; home?: P; crowd: number; clear?: number; dust?: number; /** A última luta correu-lhes mal. */ routed?: boolean }>();
   /** Os quartéis em que se divide o exército que nos cerca. */
   quarters?: (r: Raid) => Quarter[];
   /** O exército de socorro: a pé e a cavalo. */
@@ -106,15 +124,17 @@ export class Troops {
   private trails = new Map<string, Trail>(); private pass: Passage;
   /** Quem cai, golpes e setas, para o som. */
   onHit?: (x: number, z: number, what: 'sword' | 'arrow' | 'fall') => void;
+  /** Um golpe que acertou, para as estrelas. */
+  onBlow?: (x: number, y: number, z: number) => void;
 
   constructor(private scene: Scene, private look: Look, private game: Game, private ground: (x: number, z: number) => number, private puffs: Puffs, private cannons: Cannons, private ramparts?: Ramparts, private west?: Route) {
     this.pass = new Passage(game);
-    const a = MeshBuilder.CreateBox('setas', { width: 0.17, height: 0.17, depth: 2.6 }, scene), m = new StandardMaterial('setas', scene);
-    m.diffuseColor = new Color3(0.35, 0.2, 0.1); m.emissiveColor = new Color3(0.25, 0.16, 0.1); m.specularColor = Color3.Black();
-    a.material = m; a.isPickable = false; a.alwaysSelectAsActiveMesh = true;
+    const a = arrowModel(scene);
     a.thinInstanceSetBuffer('matrix', this.arrowBuf, 16, false);
     a.thinInstanceCount = 0;
     this.arrowMesh = a;
+    this.disc = discModel(scene, look); this.disc.thinInstanceSetBuffer('matrix', this.discBuf, 16, false); this.disc.thinInstanceSetBuffer('color', this.discCol, 4, false); this.disc.thinInstanceCount = 0; this.disc.setEnabled(false);
+    this.trail = trailModel(scene, look); this.trail.thinInstanceSetBuffer('matrix', this.trailBuf, 16, false); this.trail.thinInstanceCount = 0;
     const f = new Mesh('pendoes', scene), v = new VertexData(), g = new StandardMaterial('pendoes', scene);
     v.positions = [0.38, 3.3, 0.12, 0.38, 2.45, 0.12, -1, 2.87, 0.12]; v.indices = [0, 1, 2]; v.normals = [0, 0, 1, 0, 0, 1, 0, 0, 1];
     v.applyToMesh(f); g.emissiveColor = new Color3(0.35, 0.35, 0.35); g.specularColor = Color3.Black(); g.backFaceCulling = false;
@@ -239,7 +259,7 @@ export class Troops {
       }
       const mix = q.mix ?? (q.ours ? this.game.corps : PATROL);
       this.muster(e.men, q, q.n, mix); this.dress(e.men, mix);
-      const n = this.count(e.men), slots = q.form === 'ring' ? this.any(this.rings(q, q.n, gap, q.r ?? 8, true, q.yaw), n) : q.form === 'column' ? this.march(q, q.yaw, n, gap, q.wide, q.key) : this.battle(q, q.yaw, n, gap, 6, gap * 0.8);
+      const n = this.count(e.men), slots = q.form === 'ring' ? this.any(this.rings(q, q.n, gap, q.r ?? 8, true, q.yaw), n) : q.form === 'column' ? this.march(q, q.yaw, n, gap, q.wide, q.key) : this.battle(q, q.yaw, n, gap * OPEN, 6, gap * FACE);
       this.steer(e.men, this.seats(e.men, slots), dt, q.ours ? RAIA.pace : BALANCE.raiderSpeed);
       e.men = e.men.filter(m => m.down < FALL);
       (q.ours ? ours : foes).push([e.men, q.form === 'line']);
@@ -258,13 +278,15 @@ export class Troops {
   private spawn(p: Slot): Man { return { x: p.x, z: p.z, yaw: p.yaw, up: p.y ?? 0, down: 0, pace: 0, seed: Math.random() * 10 }; }
 
   /** Acerta o número de homens de pé: chegam já ao seu lugar (ou a `at`), ou caem, primeiro do tipo que perdeu gente. */
-  private muster(men: Man[], at: P, alive: number, mix?: Mix) {
+  private muster(men: Man[], at: P, alive: number, mix?: Mix, run?: (m: Man) => void, odds = 0) {
     let up = men.filter(m => !m.down).length;
     if (up === alive) return;
     for (; up < alive; up++) men.push({ ...this.spawn({ x: at.x, z: at.z, yaw: 0 }), fresh: true });
     if (up <= alive) return;
     const want = mix && headcount(mix, alive - Number(men.some(m => m.boss && !m.down)));
     for (; up > alive; up--) {
+      // A meio de uma luta perdida começa a debandada: foge primeiro quem está mais atrás.
+      if (run) { const l = men.filter(m => !m.down && !m.boss); if (l.length > 1 && Math.random() < odds) { const m = l[l.length - 1 - Math.floor(Math.random() * Math.min(5, l.length))]; men.splice(men.indexOf(m), 1); run(m); continue; } }
       // Cai quem está à frente.
       const list = men.filter(m => !m.down && (!m.boss || up === 1)), n = want && this.count(list), extra = n && CORPS.reduce((a, b) => (n[b] - want[b] > n[a] - want[a] ? b : a));
       const these = extra && n[extra] > want[extra] ? list.filter(m => (m.kind ?? 'lanca') === extra) : list, m = these[Math.floor(Math.random() * Math.min(6, these.length))];
@@ -296,25 +318,48 @@ export class Troops {
     }
   }
 
-  private draw(side: Side, groups: Group[], scale: number) {
+  private draw(side: Side, groups: Group[], against: Man[], scale: number, dt: number) {
     const era = this.game.era;
     for (const q of side.meshes.values()) q.n = 0;
-    for (const [men, fight, color, folk, loot] of groups) for (const m of men) {
+    for (const [men, fight, color, folk, loot, rout] of groups) for (const m of men) {
       const kind: Corps = m.boss ? 'cavalo' : m.kind ?? 'lanca', horse = !folk && kind === 'cavalo', gun = !folk && kind === 'besta', who = folk ? 'colono' : side.kinds[kind][era] ?? side.kinds[kind][0], to = this.mesh(side, who);
       if (to.n >= MAX) continue;
-      const y = this.up(m), i = to.n++;
+      const y = this.up(m), i = to.n++, still = m.pace < 0.35, s = Math.sin(m.yaw), z = Math.cos(m.yaw);
+      if (m.hit) m.hit = Math.max(0, m.hit - dt);
+      if (fight && !m.down && !m.up && this.discs < MAX * 2) {
+        // Assente na encosta: inclina-se com o chão.
+        const R = (horse ? 1.5 : 0.92) * scale, ex = (this.ground(m.x + 1, m.z) - this.ground(m.x - 1, m.z)) / 2, ez = (this.ground(m.x, m.z + 1) - this.ground(m.x, m.z - 1)) / 2, o = this.discs * 16;
+        this.discBuf.set([R, ex * R, 0, 0, 0, 1, 0, 0, 0, ez * R, R, 0, m.x, y + 0.14, m.z, 1], o); this.discCol.set([...(side === this.ours ? DISC.ours : DISC.foes), 1], this.discs++ * 4);
+      }
       if (m.down) this.fallen(to.buf, i, m, y, scale);
-      else if (horse) { if (m.pace > 0.35 || fight) gallopMatrix(to.buf, i, m.x, y, m.z, m.yaw, scale, this.time * 10 + m.seed, fight && m.pace < 0.35 ? 0.1 : 0.32); else idleMatrix(to.buf, i, m.x, y, m.z, m.yaw, scale, this.time * 2 + m.seed); }
-      else if (fight && gun && m.pace < 0.35) {
+      else if (horse) {
+        if (m.pace > 0.35 || fight) gallopMatrix(to.buf, i, m.x, y, m.z, m.yaw, scale, this.time * 10 + m.seed, fight && still ? 0.1 : 0.32); else idleMatrix(to.buf, i, m.x, y, m.z, m.yaw, scale, this.time * 2 + m.seed);
+        if (fight) { const c = (this.time * BLOWS + m.seed) % 1; if (m.cycle !== undefined && c < m.cycle) { m.foe = nearest(m, against, 4.4 * scale); if (m.foe) this.blow(m, scale); } m.cycle = c; }
+      } else if (rout) {
+        // Foge a bom fugir: aos saltos, dobrado para a frente, a olhar para trás de vez em quando.
+        const ph = this.time * 15 + m.seed, h = Math.abs(Math.sin(ph));
+        leanMatrix(to.buf, i, m.x, y + h * 0.55 * scale, m.z, m.yaw + Math.sin(ph) * 0.3, scale, 0.3 + 0.16 * Math.sin(ph * 2), 0.9 + 0.22 * h);
+      } else if (m.hit) {
+        // Levou: vai para trás, encolhe e volta ao lugar.
+        const k = Math.sin((m.hit / REEL) * Math.PI) ** 0.7;
+        leanMatrix(to.buf, i, m.x - s * k * 0.8 * scale, y + k * 0.2 * scale, m.z - z * k * 0.8 * scale, m.yaw, scale, -0.62 * k, 1 - 0.2 * k);
+      } else if (fight && gun && still) {
         // Atira, leva o coice e recarrega (os homens não disparam todos à vez).
         const c = (this.time * 0.3 + m.seed) % 1, k = c < 0.1 ? 1 - c / 0.1 : 0;
-        if (m.cycle !== undefined && c < m.cycle) this.shot(m, y, scale);
+        if (m.cycle !== undefined && c < m.cycle) this.shot(m, y, scale, against);
         m.cycle = c;
-        walkMatrix(to.buf, i, m.x - Math.sin(m.yaw) * k * 0.35, y, m.z - Math.cos(m.yaw) * k * 0.35, m.yaw, scale, c > 0.25 && c < 0.8 ? this.time * 7 + m.seed : 0, 0.02, 0.05);
-      } else if (fight && m.pace < 0.35) {
-        // Estocada: avança de repente e recua devagar.
-        const c = (this.time * 1.5 + m.seed) % 1, k = c < 0.18 ? c / 0.18 : 1 - (c - 0.18) / 0.82, r = k * 0.9 * (scale / 1.3);
-        walkMatrix(to.buf, i, m.x + Math.sin(m.yaw) * r, y, m.z + Math.cos(m.yaw) * r, m.yaw + Math.sin(this.time * 3 + m.seed) * 0.12, scale, k * 1.1, 0.12, 0.2);
+        if (k) leanMatrix(to.buf, i, m.x - s * k * 0.5, y, m.z - z * k * 0.5, m.yaw, scale, -0.22 * k, 1 - 0.06 * k);
+        else walkMatrix(to.buf, i, m.x, y, m.z, m.yaw, scale, c > 0.25 && c < 0.8 ? this.time * 7 + m.seed : 0, 0.02, 0.05);
+      } else if (fight && still) {
+        const c = (this.time * BLOWS * (folk ? 0.8 : 1) + m.seed) % 1;
+        // Cada volta escolhe o inimigo mais perto; quem não chega a nenhum salta e grita atrás dos outros.
+        if (m.cycle === undefined || c < m.cycle) m.foe = nearest(m, against, 3.4 * scale);
+        if (m.foe) {
+          const [lean, reach, stretch] = strike(c), r = reach * scale * 0.8, yaw = Math.atan2(m.foe.x - m.x, m.foe.z - m.z);
+          if (m.cycle !== undefined && m.cycle < HIT && c >= HIT) this.blow(m, scale);
+          leanMatrix(to.buf, i, m.x + Math.sin(yaw) * r, y, m.z + Math.cos(yaw) * r, yaw, scale, lean, stretch);
+        } else walkMatrix(to.buf, i, m.x, y, m.z, m.yaw, scale, this.time * 6 + m.seed, 0.34, 0.08);
+        m.cycle = c;
       } else if (m.pace > 0.35) walkMatrix(to.buf, i, m.x, y, m.z, m.yaw, scale, this.time * 11 + m.seed);
       else if (this.cheerT > 0 && side === this.ours) walkMatrix(to.buf, i, m.x, y, m.z, m.yaw, scale, this.time * 8 + m.seed, 0.7, 0.1);
       else idleMatrix(to.buf, i, m.x, y, m.z, m.yaw, scale, this.time * 2 + m.seed);
@@ -332,13 +377,27 @@ export class Troops {
     for (const q of side.meshes.values()) if (q.n || q.mesh.thinInstanceCount) { q.mesh.thinInstanceCount = q.n; q.mesh.thinInstanceBufferUpdated('matrix'); }
   }
   private pennants = 0;
-  /** Um tiro: seta de besta, ou clarão e fumo na boca da arma. */
-  private shot(m: Man, y: number, scale: number) {
+  /** O golpe acertou: o outro cambaleia. */
+  private blow(m: Man, scale: number) {
+    const f = m.foe!; if (f.down) return;
+    if (f.kind !== 'cavalo' && !f.boss) f.hit = REEL;
+    this.onBlow?.((m.x + f.x * 2) / 3, this.up(f) + 1.5 * scale, (m.z + f.z * 2) / 3);
+  }
+  /** Um tiro: seta de besta, ou clarão, fumo e uma bala. */
+  private shot(m: Man, y: number, scale: number, against: Man[]) {
     const s = Math.sin(m.yaw), c = Math.cos(m.yaw), [u, h, f] = MUZZLE, from = { x: m.x + (c * u + s * f) * scale, y: y + h * scale, z: m.z + (c * f - s * u) * scale };
-    if (this.game.era > 0) return this.cannons.musket(from, m.yaw);
-    const d = 13 + Math.random() * 8, side = (Math.random() - 0.5) * 5, bx = from.x + s * d + c * side, bz = from.z + c * d - s * side;
-    if (this.arrows.length < ARROWS) this.arrows.push({ ax: from.x, ay: from.y, az: from.z, bx, by: this.ground(bx, bz) + 1.2, bz, t: 0, dur: Math.max(0.35, d / 40) });
-    if (Math.random() < 0.4) this.onHit?.(m.x, m.z, 'arrow');
+    // A alguém dos da frente; se não houver, para o ar.
+    let at: Man | undefined;
+    for (let k = 0; k < 5 && against.length && !at; k++) { const q = against[Math.floor(Math.random() * against.length)], d = Math.hypot(q.x - m.x, q.z - m.z); if (!q.down && d > 5 && d < 48) at = q; }
+    const d = 13 + Math.random() * 8;
+    this.loose(from, at ?? { x: from.x + s * d, z: from.z + c * d }, at);
+    if (this.game.era > 0) this.cannons.musket(from, m.yaw); else if (Math.random() < 0.4) this.onHit?.(m.x, m.z, 'arrow');
+  }
+  /** Solta uma seta (ou uma bala, quando já há armas de fogo). Quase metade falha, e fica espetada no chão. */
+  private loose(a: { x: number; y: number; z: number }, b: P, man?: Man) {
+    if (this.arrows.length >= ARROWS) return;
+    const ball = this.game.era > 0, miss = !man || Math.random() < 0.45, x = b.x + (miss ? (Math.random() - 0.5) * 6 : 0), z = b.z + (miss ? (Math.random() - 0.5) * 6 : 0), d = Math.hypot(x - a.x, z - a.z);
+    this.arrows.push({ ax: a.x, ay: a.y, az: a.z, bx: x, by: miss ? this.ground(x, z) + 0.15 : this.up(man!) + 1.4, bz: z, t: 0, dur: ball ? Math.max(0.12, d / 110) : Math.max(0.5, d / 30), man: miss ? undefined : man, ball });
   }
   private up(m: Man) { return this.ground(m.x, m.z) + m.up; }
 
@@ -354,9 +413,9 @@ export class Troops {
     const up = at.filter(m => !m.down);
     if (!from.length || !up.length || (this.shoot -= dt) > 0) return;
     this.shoot = (0.08 + Math.random() * 0.16) * rest;
-    const a = from[Math.floor(Math.random() * from.length)], b = up[Math.floor(Math.random() * up.length)], d = Math.hypot(b.x - a.x, b.z - a.z);
+    const a = from[Math.floor(Math.random() * from.length)], b = up[Math.floor(Math.random() * up.length)];
+    this.loose({ x: a.x, y: a.y + 2, z: a.z }, b, b);
     if (this.game.era > 0) { this.cannons.musket({ x: a.x, y: a.y + 1.6, z: a.z }, Math.atan2(b.x - a.x, b.z - a.z)); this.shoot *= 3; return; }
-    if (this.arrows.length < ARROWS) this.arrows.push({ ax: a.x, ay: a.y + 2.2, az: a.z, bx: b.x, by: this.up(b) + 1.2, bz: b.z, t: 0, dur: Math.max(0.35, d / 55) });
     this.onHit?.(a.x, a.z, 'arrow');
   }
 
@@ -375,7 +434,9 @@ export class Troops {
       const from = this.from.get(r.id)!, many = Math.round(r.strength * from.crowd), R = r.siege?.relief;
       const color = r.from ? this.toward(r.seat).color : CASTILE, raid = !r.from && !r.siege; // (`raid`: incursão de Castela, com chefe)
       const mix = r.mix ?? SPEARS;
-      this.muster(men, r, Math.min(MAX, Math.ceil(standing(r) * from.crowd) + Number(raid)), mix);
+      const losing = r.fight?.win && r.fight.t > r.fight.dur * 0.4;
+      if (r.fight) from.routed = r.fight.win;
+      this.muster(men, r, Math.min(MAX, Math.ceil(standing(r) * from.crowd) + Number(raid)), mix, losing ? m => this.bands.push({ men: [m], t: 0, clear: this.skirt, rout: true, ...this.toward(r.seat, r.home) }) : undefined, losing ? 0.3 + 0.65 * (r.fight!.t / r.fight!.dur) : 0);
       if (raid && men[0]?.fresh && !men.some(m => m.boss)) men[0].boss = true;
       this.dress(men, mix);
       const n = this.count(men), left = n.lanca + n.besta + n.cavalo;
@@ -386,10 +447,11 @@ export class Troops {
         by = this.any([...this.lines(mid, yaw, Math.max(0, left - rear), gap, 18, gap * 0.8), ...(met ? this.lines(c.mid, c.yaw, rear, gap, 9, gap * 0.8) : this.rings(r, rear, gap, 4.5, true))], n);
         if (r.fight) { if (!front) front = r; this.scuffle(mid, yaw, dt); if (met) this.scuffle(c.mid, c.yaw, 0); }
       } else if (r.fight) {
-        const c = this.face(r), gate = !!r.gate && !r.siege;
+        this.press(r, dt);
+        const c = this.face(r), gate = !!r.gate && !r.siege, room = gap * OPEN;
         const wide = gate ? 6 : from.crowd > 1 ? Math.max(7, Math.min(13, Math.ceil(Math.sqrt(many * 3.2)))) : 7;
-        by = this.hem(c.mid, c.yaw, this.battle(c.mid, c.yaw, n, gap, wide, gate ? 3.6 : gap * 0.8, gate));
-        boss = this.lines(c.mid, c.yaw, 1, gap, 1, (Math.ceil((n.lanca + n.besta) / wide) + (gate ? Math.ceil(n.cavalo / 4) * 2.3 : 0) + 1.6) * gap)[0];
+        by = this.hem(c.mid, c.yaw, this.battle(c.mid, c.yaw, n, room, wide, gate ? 3.6 : gap * FACE, gate));
+        boss = this.lines(c.mid, c.yaw, 1, room, 1, (Math.ceil((n.lanca + n.besta) / wide) + (gate ? Math.ceil(n.cavalo / 4) * 2.3 : 0) + 1.6) * room)[0];
         if (!front) front = r;
         this.scuffle(c.mid, c.yaw, dt);
       } else if (r.siege?.on) {
@@ -414,7 +476,8 @@ export class Troops {
     for (const [id, men] of this.raids) if (!seen.has(id)) {
       const q = this.from.get(id);
       this.raids.delete(id); this.from.delete(id); this.unhitch(id); this.trails.delete(`r${id}`);
-      this.bands.push({ men, t: 0, clear: q?.clear ?? this.skirt, gone: q?.clear ? 34 : undefined, ...this.toward(q?.seat, q?.home) });
+      this.shift.delete(id);
+      this.bands.push({ men, t: 0, rout: q?.routed, clear: q?.clear ?? this.skirt, gone: q?.clear ? 34 : undefined, ...this.toward(q?.seat, q?.home) });
       // O socorro festeja nas linhas tomadas; a cavalaria vai atrás de quem foge.
       if (this.relief) {
         const { foot, horse, dir } = this.relief;
@@ -445,13 +508,15 @@ export class Troops {
         // Quem sai de dentro vai primeiro ao portão.
         while (m.way?.length && Math.hypot(m.way[0].x - m.x, m.way[0].z - m.z) < 1.5) m.way.shift();
         const p = m.way?.[0];
-        m.yaw = p ? Math.atan2(p.x - m.x, p.z - m.z) : this.bend(m, b) + Math.sin(m.seed) * 0.2; m.pace = 1;
-        const v = m.boss || m.kind === 'cavalo' ? 13 : 8;
+        m.yaw = p ? Math.atan2(p.x - m.x, p.z - m.z) : this.bend(m, b) + Math.sin(m.seed) * 0.2 + (b.rout ? Math.sin(this.time * (2.1 + (m.seed % 1)) + m.seed * 3) * 0.45 : 0); m.pace = 1;
+        const v = (m.boss || m.kind === 'cavalo' ? 13 : 8) * (b.rout ? 1.12 + (m.seed % 1) * 0.3 : 1);
         m.x += Math.sin(m.yaw) * v * dt; m.z += Math.cos(m.yaw) * v * dt;
         if (b.t > (b.gone ?? (b.ours ? 34 : 16))) m.down = FALL; // já vão longe
       }
       b.men = b.men.filter(m => m.down < FALL);
-      (b.ours ? leaving : groups).push([b.men, false, b.color]);
+      // Na debandada levanta-se pó, e um em cada três leva a bandeira branca no ar.
+      if (b.rout && b.men.length && dt > 0 && (b.dust = (b.dust ?? Math.random() * 0.4) - dt) < 0) { b.dust = 0.22 + 0.9 / b.men.length; const m = b.men[Math.floor(Math.random() * b.men.length)]; this.puffs.ring(m.x - Math.sin(m.yaw), this.ground(m.x, m.z), m.z - Math.cos(m.yaw), 0.6, 2); }
+      (b.ours ? leaving : groups).push([b.men, false, b.rout ? SURRENDER : b.color, false, false, b.rout]);
       return b.men.length > 0;
     });
     for (const [men] of groups) for (let k = men.length - 1; k >= 0; k--) if (men[k].down >= FALL) men.splice(k, 1);
@@ -472,9 +537,9 @@ export class Troops {
     const team = mates.length ? [...this.soldiers, ...mates] : this.soldiers, N = this.count(team), wide = 7;
     if (post) {
       // Quem atira sobe às torres da porta, enquanto lá houver lugar; os outros esperam-nos cá em baixo.
-      const c = this.face(foe!), gate = !!foe!.gate && !(foe!.siege && foe!.fight), top = gate ? this.ramparts?.posts(...foe!.gate!) ?? [] : [];
+      const room = foe!.fight ? gap * OPEN : gap, c = this.face(foe!), gate = !!foe!.gate && !(foe!.siege && foe!.fight), top = gate ? this.ramparts?.posts(...foe!.gate!) ?? [] : [];
       archers = top.slice(0, N.besta).map(p => ({ x: p.x, z: p.z, y: p.y - this.ground(p.x, p.z), yaw: c.yaw + Math.PI }));
-      const q = this.hem(c.mid, c.yaw + Math.PI, this.battle(c.mid, c.yaw + Math.PI, { ...N, besta: N.besta - archers.length }, gap, gate ? 5 : wide, gate ? 4.5 : gap * 0.8, gate, help));
+      const q = this.hem(c.mid, c.yaw + Math.PI, this.battle(c.mid, c.yaw + Math.PI, { ...N, besta: N.besta - archers.length }, room, gate ? 5 : wide, gate ? 4.5 : gap * FACE, gate, help));
       by = { ...q, besta: [...archers, ...q.besta] }; friends = q.more;
     } else if (army) {
       const q = army.path[0], yaw = q ? Math.atan2(q.x - army.x, q.z - army.z) : this.soldiers[0]?.yaw ?? 0;
@@ -486,13 +551,13 @@ export class Troops {
       by = { lanca: row('lanca', 0, N.lanca), besta: row('besta', 0, N.besta), cavalo: row('cavalo', 0, N.cavalo) }; friends = row('lanca', N.lanca, help);
     }
     this.steer(team, this.seats(team, by), dt, BALANCE.soldierSpeed, true, 260); // (de um terreiro ao outro vão a pé)
-    for (const [r, men] of teams) { const c = this.face(r); this.steer(men, this.seats(men, this.hem(c.mid, c.yaw + Math.PI, this.battle(c.mid, c.yaw + Math.PI, this.count(men), gap, wide, gap * 0.8))), dt, BALANCE.soldierSpeed); }
+    for (const [r, men] of teams) { const c = this.face(r); this.steer(men, this.seats(men, this.hem(c.mid, c.yaw + Math.PI, this.battle(c.mid, c.yaw + Math.PI, this.count(men), gap * OPEN, wide, gap * FACE))), dt, BALANCE.soldierSpeed); }
     this.soldiers = this.soldiers.filter(m => m.down < FALL);
     // O povo larga o trabalho e acode atrás da tropa; acabada a luta, volta para a Câmara e some-se.
     const hall = this.game.hall, riot = post && foe && !foe.from && !this.game.havoc.ringing, crowd = riot ? Math.min(FOLK.most, Math.round(n * FOLK.per), Math.floor(s.settlers * 0.7)) : 0;
     if (crowd > this.folk.length && dt > 0) this.folk.push(this.spawn({ x: hall.x + (Math.random() - 0.5) * 12, z: hall.z + (Math.random() - 0.5) * 12, yaw: 0 }));
     if (this.folk.length) {
-      const c = riot ? this.face(foe!) : undefined, across = foe?.gate && !(foe.siege && foe.fight) ? 5 : 7, back = (Math.ceil((N.lanca + N.besta + help - archers.length) / across) + (across < 7 && N.cavalo ? Math.ceil(N.cavalo / 3) * 2.3 : 0) + 1.4) * gap;
+      const c = riot ? this.face(foe!) : undefined, across = foe?.gate && !(foe.siege && foe.fight) ? 5 : 7, back = (Math.ceil((N.lanca + N.besta + help - archers.length) / across) + (across < 7 && N.cavalo ? Math.ceil(N.cavalo / 3) * 2.3 : 0) + 1.4) * gap * OPEN;
       this.steer(this.folk, c && crowd ? this.hem(c.mid, c.yaw + Math.PI, { l: this.lines(c.mid, c.yaw + Math.PI, Math.max(crowd, this.folk.length), gap, 8, back) }).l : this.folk.map(() => ({ x: hall.x, z: hall.z, yaw: 0 })), dt, BALANCE.soldierSpeed * 1.35, false);
       if (!riot) this.folk = this.folk.filter(m => Math.hypot(m.x - hall.x, m.z - hall.z) > 7);
     }
@@ -514,9 +579,12 @@ export class Troops {
     this.syncAway(dt, gap, groups, leaving);
     this.drawArrows(dt);
     // Pendões nas lanças: verdes nos aliados, da cor do jogador nos homens de um rival.
-    this.pennants = 0; this.forks = 0; this.sacks = 0;
-    this.draw(this.foes, groups, size * TALL.foes);
-    this.draw(this.ours, [[this.soldiers, !!front && !!post], ...leaving, [this.allies, !!front && !!post, GREEN], [this.folk, !!front && !!post, undefined, true]], scale);
+    this.pennants = 0; this.forks = 0; this.sacks = 0; this.discs = 0;
+    const mine: Group[] = [[this.soldiers, !!front && !!post], ...leaving, [this.allies, !!front && !!post, GREEN], [this.folk, !!front && !!post, undefined, true]], step = Math.min(dt, 0.12);
+    const fighters = (l: Group[]) => l.flatMap(([men, fight]) => (fight ? men.filter(m => !m.down) : []));
+    this.draw(this.foes, groups, fighters(mine), size * TALL.foes, step);
+    this.draw(this.ours, mine, fighters(groups), scale, step);
+    this.disc.setEnabled(this.discs > 0); this.disc.thinInstanceCount = this.discs; if (this.discs) { this.disc.thinInstanceBufferUpdated('matrix'); this.disc.thinInstanceBufferUpdated('color'); }
     this.fork.thinInstanceCount = this.forks; if (this.forks) this.fork.thinInstanceBufferUpdated('matrix');
     this.sack.thinInstanceCount = this.sacks; if (this.sacks) this.sack.thinInstanceBufferUpdated('matrix');
     this.flag.setEnabled(this.pennants > 0); this.flag.thinInstanceCount = this.pennants; this.flag.thinInstanceBufferUpdated('matrix'); this.flag.thinInstanceBufferUpdated('color');
@@ -657,22 +725,82 @@ export class Troops {
     if (r.gate && !(r.siege && r.fight)) { const c = g.grid.center(...r.gate); return { mid: c, yaw: Math.atan2(c.x - r.x, c.z - r.z) }; }
     const far = (p: P) => Math.hypot(p.x - r.x, p.z - r.z), ours = (r.fight?.parts?.map(p => g.war.where(p.id)) ?? (g.s.army ? [g.s.army] : [])).filter(p => far(p) < 45).sort((p, q) => far(p) - far(q));
     const a = ours[0] ?? t;
-    const d = Math.hypot(a.x - r.x, a.z - r.z) || 1, k = Math.min(0.5, 7 / d);
-    return { mid: { x: r.x + (a.x - r.x) * k, z: r.z + (a.z - r.z) * k }, yaw: Math.atan2(a.x - r.x, a.z - r.z) };
+    const d = Math.hypot(a.x - r.x, a.z - r.z) || 1, k = Math.min(0.5, 7 / d), ux = (a.x - r.x) / d, uz = (a.z - r.z) / d, w = this.shift.get(r.id) ?? 0;
+    return { mid: { x: r.x + ux * (d * k + w), z: r.z + uz * (d * k + w) }, yaw: Math.atan2(ux, uz) };
+  }
+
+  /** Quem está a ganhar empurra: a frente vai andando para o lado do outro. */
+  private press(r: Raid, dt: number) {
+    const f = r.fight; if (!f || f.relief) return;
+    const want = (0.5 - lean(f.defence, r.strength, f.win, f.t / f.dur)) * 2 * (r.siege || f.field || this.game.s.army ? PUSH : PUSH * 0.5), was = this.shift.get(r.id) ?? 0;
+    this.shift.set(r.id, was + Math.max(-SHIFT * dt, Math.min(SHIFT * dt, want - was)));
   }
 
   private drawArrows(dt: number) {
-    this.arrows = this.arrows.filter(a => (a.t += dt / a.dur) < 1);
-    this.arrows.forEach((a, i) => {
-      const arc = Math.min(4, Math.hypot(a.bx - a.ax, a.bz - a.az) * 0.12), at = (t: number) => [a.ax + (a.bx - a.ax) * t, a.ay + (a.by - a.ay) * t + arc * 4 * t * (1 - t), a.az + (a.bz - a.az) * t];
-      const p = at(a.t), q = at(a.t + 0.02);
-      let fx = q[0] - p[0], fy = q[1] - p[1], fz = q[2] - p[2];
-      const l = Math.hypot(fx, fy, fz) || 1; fx /= l; fy /= l; fz /= l;
-      const h = Math.hypot(fx, fz) || 1, rx = fz / h, rz = -fx / h; // lado
-      this.arrowBuf.set([rx, 0, rz, 0, fy * rz, fz * rx - fx * rz, -fy * rx, 0, fx, fy, fz, 0, p[0], p[1], p[2], 1], i * 16);
+    // Vistas de longe ficam maiores, para se verem voar.
+    const K = Math.max(1.15, Math.min(3.4, ((this.scene.activeCamera as ArcRotateCamera | null)?.radius ?? 90) / 68));
+    this.arrows = this.arrows.filter(a => {
+      if ((a.t += dt / a.dur) < 1) return true;
+      if (a.man && !a.man.down) { if (a.man.kind !== 'cavalo' && !a.man.boss) a.man.hit = REEL; this.onBlow?.(a.bx, a.by, a.bz); }
+      else if (!a.ball) { if (this.stuck.length >= STUCK) this.stuck.shift(); const d = Math.hypot(a.bx - a.ax, a.bz - a.az) || 1; this.stuck.push({ x: a.bx, y: a.by, z: a.bz, f: [((a.bx - a.ax) / d) * 0.62, -0.78, ((a.bz - a.az) / d) * 0.62], t: 0 }); }
+      else this.puffs.ring(a.bx, a.by, a.bz, 0.3, 2);
+      return false;
     });
-    this.arrowMesh.thinInstanceCount = this.arrows.length; this.arrowMesh.thinInstanceBufferUpdated('matrix');
+    this.stuck = this.stuck.filter(q => (q.t += dt) < STAY);
+    const put = (buf: Float32Array, i: number, x: number, y: number, z: number, [fx, fy, fz]: number[], k: number, len = k) => {
+      const h = Math.hypot(fx, fz) || 1, rx = fz / h, rz = -fx / h; // lado
+      buf.set([rx * k, 0, rz * k, 0, fy * rz * k, (fz * rx - fx * rz) * k, -fy * rx * k, 0, fx * len, fy * len, fz * len, 0, x, y, z, 1], i * 16);
+    };
+    let n = 0, trails = 0;
+    for (const a of this.arrows) {
+      const arc = a.ball ? 0 : Math.min(11, Math.hypot(a.bx - a.ax, a.bz - a.az) * 0.2), at = (t: number) => [a.ax + (a.bx - a.ax) * t, a.ay + (a.by - a.ay) * t + arc * 4 * t * (1 - t), a.az + (a.bz - a.az) * t];
+      const p = at(a.t), q = at(a.t + 0.02), l = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) || 1, f = [(q[0] - p[0]) / l, (q[1] - p[1]) / l, (q[2] - p[2]) / l];
+      if (!a.ball) put(this.arrowBuf, n++, p[0], p[1], p[2], f, K);
+      const flown = Math.hypot(p[0] - a.ax, p[1] - a.ay, p[2] - a.az);
+      put(this.trailBuf, trails++, p[0], p[1], p[2], f, K, Math.min(flown, (a.ball ? 9 : 4.6) * K));
+    }
+    for (const q of this.stuck) put(this.arrowBuf, n++, q.x, q.y + 0.5 * K, q.z, q.f, K * Math.min(1, (STAY - q.t) / 0.6) + 1e-3);
+    this.arrowMesh.setEnabled(n > 0); this.trail.setEnabled(trails > 0);
+    this.arrowMesh.thinInstanceCount = n; if (n) this.arrowMesh.thinInstanceBufferUpdated('matrix');
+    this.trail.thinInstanceCount = trails; if (trails) this.trail.thinInstanceBufferUpdated('matrix');
   }
+}
+
+/** O inimigo de pé mais perto deste homem, até `reach` metros. */
+function nearest(m: Man, l: Man[], reach: number): Man | undefined {
+  let best = reach * reach, who: Man | undefined;
+  for (const q of l) { const d = (q.x - m.x) ** 2 + (q.z - m.z) ** 2; if (d < best && !q.down) { best = d; who = q; } }
+  return who;
+}
+
+/** Seta grossa de desenho animado: haste, ponta de ferro e penas encarnadas e brancas. Voa para +z. */
+function arrowModel(scene: Scene): Mesh {
+  const b = new Builder(); // feita de pé e deitada no fim
+  b.cylinder(vec(0, 0, 0), 0.15, 2.2, [0.55, 0.33, 0.16], 5); b.cone(vec(0, 1.3, 0), 0.38, 0.6, [0.86, 0.9, 0.97], 5);
+  for (const [y, c] of [[-0.72, [0.95, 0.16, 0.12]], [-1.02, [1, 0.97, 0.9]]] as [number, RGB][]) { b.box(vec(0, y, 0), vec(0.58, 0.3, 0.05), c); b.box(vec(0, y, 0), vec(0.05, 0.3, 0.58), c); }
+  const m = b.build('setas', scene); m.bakeTransformIntoVertices(Matrix.RotationX(Math.PI / 2));
+  m.isPickable = false; m.alwaysSelectAsActiveMesh = true;
+  return m;
+}
+/** Rodela de um metro de raio, deitada no chão, com a borda mais forte. */
+function discModel(scene: Scene, look: Look): Mesh {
+  const m = new Mesh('rodelas', scene), v = new VertexData(), mat = new StandardMaterial('rodelas', scene), N = 18, pos: number[] = [0, 0, 0], col: number[] = [1, 1, 1, 0.22], idx: number[] = [];
+  for (const [r, a] of [[0.74, 0.34], [0.8, 0.95], [1, 0.95]]) for (let k = 0; k < N; k++) { const t = (k / N) * Math.PI * 2; pos.push(Math.cos(t) * r, 0, Math.sin(t) * r); col.push(1, 1, 1, a); }
+  for (let k = 0; k < N; k++) { const q = (k + 1) % N, a = 1 + k, b = 1 + q; idx.push(0, a, b); for (const o of [0, N]) idx.push(a + o, a + o + N, b + o, b + o, a + o + N, b + o + N); }
+  v.positions = pos; v.indices = idx; v.colors = col; v.normals = pos.map((_, i) => (i % 3 === 1 ? 1 : 0)); v.applyToMesh(m); m.hasVertexAlpha = true;
+  mat.disableLighting = true; mat.emissiveColor = Color3.White(); mat.specularColor = Color3.Black(); mat.backFaceCulling = false; mat.disableDepthWrite = true; mat.zOffset = -5;
+  look.uninked(mat); m.material = mat; m.isPickable = false; m.alwaysSelectAsActiveMesh = true;
+  return m;
+}
+/** Rasto: duas lâminas claras cruzadas que se desfazem para trás (um metro, para −z). */
+function trailModel(scene: Scene, look: Look): Mesh {
+  const m = new Mesh('rasto_setas', scene), v = new VertexData(), mat = new StandardMaterial('rasto_setas', scene), W = 0.14;
+  v.positions = [-W, 0, 0, W, 0, 0, 0, 0, -1, 0, -W, 0, 0, W, 0, 0, 0, -1]; v.indices = [0, 1, 2, 3, 4, 5]; v.normals = [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0];
+  v.colors = [1, 1, 1, 0.85, 1, 1, 1, 0.85, 1, 1, 1, 0, 1, 1, 1, 0.85, 1, 1, 1, 0.85, 1, 1, 1, 0];
+  v.applyToMesh(m); m.hasVertexAlpha = true;
+  mat.disableLighting = true; mat.emissiveColor = new Color3(1, 0.98, 0.9); mat.specularColor = Color3.Black(); mat.backFaceCulling = false; mat.disableDepthWrite = true;
+  look.uninked(mat); m.material = mat; m.isPickable = false; m.alwaysSelectAsActiveMesh = true;
+  return m;
 }
 
 /** Forquilha de três dentes, na mão direita de quem acode da vila. */

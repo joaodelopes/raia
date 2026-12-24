@@ -1,4 +1,5 @@
-import { Mesh, Scene, StandardMaterial, Color3, VertexData, FresnelParameters, Texture, DynamicTexture } from '@babylonjs/core';
+import { Mesh, Scene, StandardMaterial, Color3, VertexData, FresnelParameters, Texture, DynamicTexture, MaterialPluginBase, type Material, type UniformBuffer } from '@babylonjs/core';
+import { hour } from './daylight';
 import type { Terrain } from './terrain';
 import { tex } from './textures';
 
@@ -58,6 +59,13 @@ export class Rivers {
     return { d: Math.sqrt(min), y, w };
   }
 
+  /** Nível da água à volta deste sítio, sem degraus onde dois rios se juntam (undefined: não há nenhum por perto). */
+  level(x: number, z: number): { y: number; d: number; w: number } | undefined {
+    let sum = 0, y = 0, w = 0, d = Infinity;
+    for (const [a] of this.close(x, z)) { const q = (a.x - x) ** 2 + (a.z - z) ** 2, k = 1 / (q * q + 1e5); sum += k; y += a.y * k; w += a.w * k; d = Math.min(d, q); }
+    return sum ? { y: y / sum, w: w / sum, d: Math.sqrt(d) } : undefined;
+  }
+
   /** Distância à margem (negativa dentro de água). */
   distToWater(x: number, z: number) {
     const n = this.nearest(x, z);
@@ -92,7 +100,8 @@ export class Rivers {
         if (i > 0) dist += Math.hypot(p.x - l[i - 1].x, p.z - l[i - 1].z);
         let tx = b.x - a.x, tz = b.z - a.z; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
         const nx = -tz, nz = tx;
-        const hw = p.w / 2 + cellM * 0.3;
+        // Na nascente começa por um fio de água.
+        const spring = Math.min(1, (i + 1) / 14), hw = (p.w / 2 + cellM * 0.3) * (Math.abs(l[0].x) > 6800 || Math.abs(l[0].z) > 4900 ? 1 : spring * (2 - spring));
         const y = p.y + 0.15 + li * 0.004; // evita cintilação onde as ribeiras se juntam
         const cols: [number, number, number[]][] = [
           [-(hw + 8), -3, shallow], [-hw, 0, shallow], [-hw * 0.35, 0, deep], [hw * 0.35, 0, deep], [hw, 0, shallow], [hw + 8, -3, shallow]
@@ -131,7 +140,7 @@ export class Rivers {
     // Reflexo do céu (textura equirretangular pintada), mais forte nos ângulos rasantes;
     // as ondas do mapa de relevo partem o reflexo.
     mat.reflectionTexture = skyReflection(scene);
-    mat.reflectionTexture.level = 0.3;
+    mat.reflectionTexture.level = 0.44;
     mat.reflectionFresnelParameters = new FresnelParameters();
     mat.reflectionFresnelParameters.bias = 0.06;
     mat.reflectionFresnelParameters.power = 2.2;
@@ -145,9 +154,67 @@ export class Rivers {
       // A corrente: as ondas descem o rio (v aumenta para jusante).
       scene.onBeforeRenderObservable.add(() => { b2.vOffset -= scene.getEngine().getDeltaTime() * 0.00006; });
     }
+    new WaterPlugin(mat);
     mesh.material = mat;
     mesh.freezeWorldMatrix();
     return mesh;
+  }
+}
+
+/**
+ * Água de desenho animado, igual nas duas qualidades: riscos claros que descem com a corrente, as árvores das margens
+ * a refletirem-se em verde-escuro e brilhos do sol a piscar (dourados ao fim do dia, frios ao luar).
+ */
+class WaterPlugin extends MaterialPluginBase {
+  constructor(material: Material) { super(material, 'Water', 170, { WATER: false }); this._enable(true); }
+  getClassName() { return 'WaterPlugin'; }
+  prepareDefinesBeforeAttributes(defines: Record<string, unknown>) { defines._needUVs = true; }
+  prepareDefines(defines: Record<string, unknown>) { defines.WATER = true; }
+  getUniforms() { return { ubo: [{ name: 'waT', size: 4, type: 'vec4' }], fragment: '#ifdef WATER\nuniform vec4 waT;\n#endif\n' }; }
+  bindForSubMesh(ubo: UniformBuffer) { ubo.updateFloat4('waT', (performance.now() / 1000) % 3600, hour.gold, hour.night, 0); }
+  getCustomCode(shaderType: string): { [pointName: string]: string } | null {
+    if (shaderType === 'vertex') return {
+      CUSTOM_VERTEX_DEFINITIONS: '#ifdef WATER\nvarying vec3 vWaPos;\nvarying vec2 vWaUV;\n#endif\n',
+      CUSTOM_VERTEX_MAIN_END: '#ifdef WATER\nvWaPos = worldPos.xyz;\n#ifdef UV1\nvWaUV = uv;\n#else\nvWaUV = position.xz / 18.0;\n#endif\n#endif\n'
+    };
+    return {
+      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef WATER
+varying vec3 vWaPos;
+varying vec2 vWaUV;
+float waHash(vec2 p) { p = mod(p, 512.0); return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float waNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(waHash(i), waHash(i + vec2(1.0, 0.0)), u.x), mix(waHash(i + vec2(0.0, 1.0)), waHash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+#endif
+`,
+      CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `#ifdef WATER
+float waShore = smoothstep(0.1, 0.27, vColor.r), waDark = 0.0;
+{
+  float n = waNoise(vec2(vWaUV.x * 2.6, vWaUV.y * 0.8 - waT.x * 0.16));
+  float dark = smoothstep(0.32, 0.62, waNoise(vec2(vWaUV.x * 1.4 + 5.0, vWaUV.y * 1.9)) * 0.75 + n * 0.25);
+  waDark = waShore * dark; baseColor.rgb *= 0.84 + 0.4 * n;
+}
+#endif
+`,
+      CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `#ifdef WATER
+{
+  float far = length(vWaPos - vEyePosition.xyz), t = waT.x;
+  color.rgb = mix(color.rgb, vec3(0.06, 0.2, 0.13) * (1.0 - 0.5 * waT.z), waDark * 0.34);
+  // Riscos da corrente: linhas finas entre duas ondas, compridas no sentido do rio.
+  float a = waNoise(vec2(vWaUV.x * 4.2 + sin(vWaUV.y * 1.7) * 0.3, vWaUV.y * 1.15 - t * 0.3)), b = waNoise(vec2(vWaUV.x * 6.4 + 7.0, vWaUV.y * 2.1 - t * 0.46));
+  float line = 1.0 - smoothstep(0.0, 0.085, abs(a - b)), day = 1.0 - 0.72 * waT.z;
+  vec3 tint = mix(vec3(1.0, 1.0, 0.98), vec3(1.0, 0.8, 0.46), waT.y);
+  color.rgb = mix(color.rgb, mix(vec3(0.78, 0.93, 1.0), tint, 0.5) * day, line * 0.42 * smoothstep(0.35, 0.6, b) * (1.0 - smoothstep(420.0, 1100.0, far)));
+  // Brilhos: pintas que acendem e apagam; ao longe são maiores, para não tremerem.
+  float s0 = waNoise(vWaPos.xz * 1.25 + vec2(t * 0.75, -t * 0.55)) * waNoise(vWaPos.zx * 1.7 - vec2(t * 0.6, t * 0.85));
+  float s1 = waNoise(vWaPos.xz * 0.3 + vec2(t * 0.42, -t * 0.3)) * waNoise(vWaPos.zx * 0.41 - vec2(t * 0.35, t * 0.5));
+  float spark = mix(smoothstep(0.6, 0.68, s0), smoothstep(0.57, 0.68, s1) * 0.7, smoothstep(110.0, 260.0, far)) * (1.0 - 0.45 * waShore);
+  color.rgb += tint * spark * (0.55 + 0.5 * waT.y) * (1.0 - 0.62 * waT.z) * (1.0 - smoothstep(900.0, 2200.0, far));
+}
+#endif
+`
+    };
   }
 }
 

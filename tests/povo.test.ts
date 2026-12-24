@@ -19,10 +19,11 @@ describe('o dia', () => {
     const h = Array.from({ length: DAY.len }, (_, t) => hourAt(t));
     expect(h.filter(q => q.night < 0.05).length).toBeGreaterThan(DAY.len * 0.65);
     expect(hourAt(DAY.night + 6).night).toBe(1); expect(hourAt(0).night).toBe(0); expect(hourAt(DAY.gold + 20).gold).toBeGreaterThan(0.8);
+    expect(hourAt(5).mist).toBe(1); expect(hourAt(120).mist).toBe(0); expect(hourAt(DAY.night + 6).mist).toBe(0); // neblina só de manhã
     for (const q of h) for (const v of [q.night, q.gold, q.high]) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); }
   });
   it('muda sem saltos, também de um dia para o outro', () => {
-    for (let t = 0; t < DAY.len * 2; t++) { const a = hourAt(t), b = hourAt(t + 1); for (const k of ['night', 'gold', 'swing', 'high'] as const) expect(Math.abs(a[k] - b[k]), `${k} ${t}`).toBeLessThan(0.14); }
+    for (let t = 0; t < DAY.len * 2; t++) { const a = hourAt(t), b = hourAt(t + 1); for (const k of ['night', 'gold', 'swing', 'high', 'mist'] as const) expect(Math.abs(a[k] - b[k]), `${k} ${t}`).toBeLessThan(0.14); }
   });
 });
 

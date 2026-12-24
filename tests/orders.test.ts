@@ -3,6 +3,7 @@ import { advise } from '../src/sim/advice';
 import { Game, type Building, type GameEvent } from '../src/sim/game';
 import { BUILDINGS, FIELD, LEVELS, UNDO, WALL, type BuildingType, type Resource } from '../src/sim/data';
 import { lotCells, type Cell } from '../src/sim/grid';
+import { lean } from '../src/sim/war';
 import { decodeTown, encodeTown, townBuildings } from '../src/net/snapshot';
 
 const flat = { slope: () => 0, inBounds: () => true };
@@ -252,5 +253,12 @@ describe('ordens à tropa', () => {
     run(g, 3); g.war.retreat();
     expect(g.war.camp!.fight).toBeUndefined();
     expect(g.war.besieged).toBe(true);
+  });
+});
+
+describe('para que lado pende uma luta', () => {
+  it('começa pela força de cada um e acaba do lado de quem ganha', () => {
+    expect(lean(10, 10, true, 0)).toBeCloseTo(0.5); expect(lean(20, 10, true, 0)).toBeGreaterThan(lean(10, 20, true, 0));
+    for (const [a, b] of [[10, 10], [8, 12], [30, 5]]) { expect(lean(a, b, true, 1)).toBeGreaterThan(0.85); expect(lean(a, b, true, 0.6)).toBeGreaterThan(lean(a, b, true, 0.2)); expect(lean(a, b, false, 0.6)).toBeLessThan(lean(a, b, false, 0.2)); }
   });
 });

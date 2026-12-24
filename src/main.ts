@@ -1,3 +1,4 @@
+import { createMist } from './mist';
 import { Color3, type Engine, MeshBuilder, Plane, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
 import { onlyShown, setupLook, type Look } from './look';
 import { createTerrainMaterial } from './terrainMaterial';
@@ -133,6 +134,7 @@ async function main() {
   // A vegetação é criada depois do primeiro frame: assim o mapa aparece logo e as árvores entram a seguir.
   scene.onAfterRenderObservable.addOnce(() => {
     veg.build();
+    createMist(scene, look, terrain, rivers, high);
     for (const c of veg.casters) look.addCaster(c);
     look.onShadows.push(on => veg.shadowPass(on));
   });
