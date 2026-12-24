@@ -288,13 +288,18 @@ export class Hud {
   /** O guia chegou às construções: abre o menu onde houver espaço para ele. */
   openBuild() { this.tab = 0; this.go(wide() ? 'construir' : null); }
   /** O que se tem de tocar a seguir para ter isto na mão, e como se diz. */
-  wayTo(what: BuildingType | 'rua'): [HTMLElement | null, string] {
-    const i = what === 'rua' ? 0 : TABS.findIndex(([, l]) => l.includes(what));
+  wayTo(what: BuildingType): [HTMLElement | null, string] {
+    const i = TABS.findIndex(([, l]) => l.includes(what));
     if (this.at !== 'construir') return [this.rail.button('construir'), t('go_menu')];
-    if (this.tab !== i) return [this.dock.querySelector(`[data-tab=${TABS[i][0]}]`), t('go_tab', { t: tk('tab_' + TABS[i][0]) })];
-    const card = this.cards.querySelector<HTMLElement>(what === 'rua' ? '[data-tool=rua]' : `[data-type=${what}]`), a = card?.getBoundingClientRect(), b = this.cards.getBoundingClientRect();
-    if (a && (a.left < b.left - 2 || a.right > b.right + 2)) card!.scrollIntoView({ inline: 'center', block: 'nearest' });
-    return [card, t('go_card', { b: what === 'rua' ? t('road') : tk('b_' + what) })];
+    // Num ecrã estreito os separadores e os cartões correm para o lado: o que se pede tem de estar à vista.
+    const seen = (e: HTMLElement | null) => {
+      const a = e?.getBoundingClientRect(), b = e?.parentElement!.getBoundingClientRect();
+      if (a && b && (a.left < b.left - 2 || a.right > b.right + 2)) e!.scrollIntoView({ inline: 'center', block: 'nearest' });
+      return e;
+    };
+    if (this.tab !== i) return [seen(this.dock.querySelector<HTMLElement>(`[data-tab=${TABS[i][0]}]`)), t('go_tab', { t: tk('tab_' + TABS[i][0]) })];
+    const card = seen(this.cards.querySelector<HTMLElement>(`[data-type=${what}]`));
+    return [card, t('go_card', { b: tk('b_' + what) })];
   }
 
   // ---------- Mapa pequeno ----------
@@ -769,8 +774,6 @@ export class Hud {
 
   /** Em ecrãs pequenos o objetivo volta a ser uma linha depois de se escolher o que fazer. */
   fold() { if (!wide()) this.goals.classList.add('shut'); }
-  /** Abre o cartão do objetivo (o guia fala dele). */
-  unfold() { this.goals.classList.remove('shut'); }
 
   private renderGoals() {
     const goals = this.game.goals, i = this.game.s.goal, g = goals[i];

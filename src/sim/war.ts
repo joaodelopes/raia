@@ -37,6 +37,8 @@ export interface Raid {
   siege?: { on: boolean; left: number; wear: number; sortie?: boolean; guns?: number; batter?: number; duel?: number; relief?: Relief };
   /** Entram por uma brecha que os canhões abriram: até ao fim da luta ninguém a tapa. */
   breach?: boolean;
+  /** Os batedores do guia: poucos, não fazem mal a ninguém e não entram na conta das incursões. */
+  scouts?: boolean;
   /** A hoste: de tantas em tantas incursões vem uma muito maior. */
   host?: boolean;
   /** Já saquearam e vão-se embora carregados com isto, para lá da fronteira (`border`). */
@@ -49,6 +51,9 @@ export interface Army { x: number; z: number; path: Vec2[]; to: string; /** Vant
 /** O que se ganha (ou perde) em esperar por eles num sítio. */
 export interface Survey { force: number; foe: number; odds: number; /** Vantagem da altura, de -1 a 1. */ height: number; towers: number; /** Passam por aqui? */ onWay: boolean; seconds: number }
 export type OrderError = 'men' | 'siege' | 'none' | 'place' | 'fight' | 'out';
+
+/** A quantos segundos da vila aparecem os batedores do guia. */
+const SCOUTS = 45;
 
 /** Segundos que dura uma luta com `n` homens: tempo para o jogador dar por ela e lá chegar com a câmara. */
 export const battleTime = (n: number) => Math.min(40, 16 + n * 0.8);
@@ -310,7 +315,7 @@ export class War {
       const get: Partial<Record<Resource, number>> = { moeda: Math.ceil(r.strength / 3), armas: Math.ceil(r.strength / 6) };
       for (const [k, n] of Object.entries(get)) s.stock[k as Resource] += n;
       this.game.havoc.recover(r);
-      if (r.siege) this.lifted(r); else { s.raidsSurvived++; s.raids = s.raids.filter(q => q !== r); if (s.last?.raid === r.id) s.last.won = true; }
+      if (r.siege) this.lifted(r); else { if (!r.scouts) s.raidsSurvived++; s.raids = s.raids.filter(q => q !== r); if (s.last?.raid === r.id) s.last.won = true; }
       this.game.events.push({ kind: 'fieldWon', lost: f.fallen, get });
       return;
     }
@@ -392,6 +397,20 @@ export class War {
     s.raidCount++;
     s.raids.push(raid);
     this.game.events.push({ kind: kind === 'siege' ? 'siegeIncoming' : 'raidIncoming', raidId: raid.id, strength });
+  }
+
+  /**
+   * O primeiro ataque de quem está a aprender: uns poucos batedores, que a vila vence mesmo com azar, já perto para não se
+   * esperar muito. As incursões a sério continuam na altura delas, como se estes não tivessem vindo.
+   */
+  scouts(): Raid {
+    const s = this.game.s, men = Math.max(1, Math.min(BALANCE.raidBase, Math.floor(this.defence * 0.75)));
+    const r: Raid = { id: s.nextId++, x: s.raidSpawn.x, z: s.raidSpawn.z, home: { ...s.raidSpawn }, targetId: this.target.id, strength: men, mix: { lanca: 1, besta: 0, cavalo: 0 }, scouts: true };
+    this.route(r);
+    walk(r, r.path!, Math.max(0, lengthOf(r, r.path!) - SCOUTS * BALANCE.raiderSpeed));
+    s.raids.push(r);
+    this.game.events.push({ kind: 'raidIncoming', raidId: r.id, strength: men });
+    return r;
   }
 
   /** Ataque de outro jogador, vindo do lado da vila dele. */
@@ -604,6 +623,7 @@ export class War {
   /** Baixas nossas numa luta: conforme a força deles, a época e a Misericórdia. */
   private losses(r: Raid, win: boolean, parts?: Part[]) {
     const n = r.strength / (r.from ? 1 : POWDER.foe[this.game.era]);
+    if (r.scouts && win) return 0;
     return Math.min((r.fight?.fallen ?? 0) + this.engaged(parts), this.game.heal(win ? Math.floor(n / 3) : Math.ceil(n / 2)));
   }
   private settleSortie(r: Raid) {
@@ -628,9 +648,9 @@ export class War {
 
   private settle(r: Raid) {
     const s = this.game.s, f = r.fight!, t = this.at(r.targetId) ?? this.game.hall;
-    if (f.win && !r.gate) this.game.havoc.scorch(t, r);
+    if (f.win && !r.gate && !r.scouts) this.game.havoc.scorch(t, r);
     if (r.from && this.game.rivals) { if (!f.win) this.sack(r, t); this.game.rivals.settle(r); return; }
-    if (f.win) { s.raidsSurvived++; this.game.grit.won(); if (s.last?.raid === r.id) s.last.won = true; this.game.events.push({ kind: 'raidRepelled', strength: r.strength, lost: f.fallen }); return; }
+    if (f.win) { if (!r.scouts) s.raidsSurvived++; this.game.grit.won(); if (s.last?.raid === r.id) s.last.won = true; this.game.events.push({ kind: 'raidRepelled', strength: r.strength, lost: f.fallen }); return; }
     const hit = this.sack(r, t), booty = this.game.havoc.plunder(hit, r.strength);
     if (!r.from) s.threat = Math.min(s.threat, -PRESS.rest * BALANCE.raidAt); // com a barriga cheia, demoram mais a voltar
     this.game.events.push({ kind: 'raidWon', targetType: r.gate ? 'muralha' : t.type, lost: f.fallen, strength: r.strength, defence: Math.floor(f.defence) });

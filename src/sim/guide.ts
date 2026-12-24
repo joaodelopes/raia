@@ -2,36 +2,34 @@ import type { Game } from './game';
 import { BUILDINGS, type BuildingType, type Resource } from './data';
 
 /** O que o guia vai mostrando no ecrã, à medida que faz falta. */
-export type Part = 'build' | 'time' | 'food' | 'castile' | 'goals';
-export type StepId = 'mover' | 'zoom' | 'lenhador' | 'obra' | 'pedreira' | 'casas' | 'estrada' | 'pao' | 'castela' | 'objetivos';
+export type Part = 'build' | 'time' | 'food' | 'castile';
+export type StepId = 'ver' | 'lenhador' | 'casas' | 'pao' | 'torre' | 'ataque';
 export interface GuideStep {
   id: StepId;
   /** Edifícios a pôr no mapa, por esta ordem, e quantos de cada. */
   build?: [BuildingType, number][];
-  /** Acaba quando o jogador diz que leu. */
-  read?: boolean;
-  /** Pode ficar para depois. */
-  later?: boolean;
+  /** Só acaba com a obra pronta, e não logo que ela fica marcada no mapa. */
+  ready?: boolean;
   /** O que passa a estar à vista a partir deste passo. */
   show?: Part;
 }
 
-/** Os primeiros minutos, um gesto de cada vez: ver o mapa, construir, juntar gente, dar-lhe pão e saber o que aí vem. */
+/** Os primeiros minutos, um gesto de cada vez: ver o mapa, construir, juntar gente, dar-lhe pão e aguentar o primeiro ataque. */
 export const GUIDE: GuideStep[] = [
-  { id: 'mover' },
-  { id: 'zoom' },
+  { id: 'ver' },
   { id: 'lenhador', build: [['lenhador', 1]], show: 'build' },
-  { id: 'obra', show: 'time' },
-  { id: 'pedreira', build: [['pedreira', 1]] },
-  { id: 'casas', build: [['casa', 2]] },
-  { id: 'estrada', later: true },
+  { id: 'casas', build: [['pedreira', 1], ['casa', 2]], show: 'time' },
   { id: 'pao', build: [['quinta', 1], ['padaria', 1]], show: 'food' },
-  { id: 'castela', read: true, show: 'castile' },
-  { id: 'objetivos', read: true, show: 'goals' }
+  { id: 'torre', build: [['torre', 1]], ready: true, show: 'castile' },
+  { id: 'ataque' }
 ];
+/** Os passos do guia antigo, que eram dez: quem lá ficou a meio continua no que lhe corresponde. */
+const OLD: Record<string, StepId> = { mover: 'ver', zoom: 'ver', obra: 'casas', pedreira: 'casas', estrada: 'pao', castela: 'torre', objetivos: 'torre' };
+/** O número do passo com este nome, ou -1. */
+export const stepAt = (id: string | null) => GUIDE.findIndex(s => s.id === (OLD[id ?? ''] ?? id));
 
-/** O que se vê o jogador fazer: onde está a câmara e quantas estradas já desenhou. */
-export interface Watch { x: number; z: number; radius: number; drawn: number }
+/** O que se vê o jogador fazer: onde está a câmara. */
+export interface Watch { x: number; z: number; radius: number }
 
 /** Metros que o mapa tem de andar, e quanto tem de mudar a distância, para se dar o gesto por aprendido. */
 const MOVED = 60, ZOOMED = Math.log(1.25);
@@ -47,6 +45,8 @@ export class GuideLine {
   private last: Watch | null = null;
   private walked = 0;
   private passed = false;
+  /** O ataque deste guia, depois de se pôr a caminho. */
+  private raid?: number;
 
   constructor(private game: Game, start = 0) { this.at = start - 1; this.next(); }
 
@@ -67,7 +67,11 @@ export class GuideLine {
   /** O que já se pode mostrar. */
   get shown(): Part[] { return GUIDE.slice(0, this.at + 1).flatMap(s => s.show ?? []); }
 
-  /** O jogador leu, ou deixou este passo para depois. */
+  /** Já está tudo no mapa, mas a obra ainda não acabou. */
+  get waiting() { return !!this.step?.ready && !this.wants && !this.built(this.step); }
+  private built(s: GuideStep) { return s.build!.every(([type, n]) => this.game.count(type) >= n); }
+
+  /** O jogador passa este passo à frente. */
   pass() { this.passed = true; }
 
   /** Vê o que o jogador fez desde a última vez; diz se o passo está feito. */
@@ -81,19 +85,19 @@ export class GuideLine {
   }
 
   private does(s: GuideStep, w: Watch) {
-    if (s.build) return !this.wants;
-    switch (s.id) {
-      case 'mover': return this.walked > MOVED;
-      case 'zoom': return Math.abs(Math.log(w.radius / this.from!.radius)) > ZOOMED;
-      case 'obra': return this.game.count('lenhador') > 0;
-      case 'estrada': return w.drawn > this.from!.drawn;
-    }
-    return false;
+    if (s.build) return s.ready ? this.built(s) : !this.wants;
+    if (s.id === 'ver') return this.walked > MOVED || Math.abs(Math.log(w.radius / this.from!.radius)) > ZOOMED;
+    // O primeiro ataque: ou já aí vem um a sério, ou manda-se vir um pequeno, que a vila vence.
+    const r = this.game.s.raids[0];
+    if (r) { this.raid = r.id; return false; }
+    if (this.raid === undefined) { this.raid = this.game.war.scouts().id; return false; }
+    return true;
   }
 
   /** Passa ao passo seguinte que ainda faça falta. */
   next() {
     this.from = this.last = null; this.walked = 0; this.passed = false;
-    do this.at++; while (this.step && ((this.step.build && !this.wants) || (this.step.id === 'obra' && this.game.count('lenhador') > 0)));
+    const s = this.game.s, done = (q: GuideStep) => (q.build ? (q.ready ? this.built(q) : !this.wants) : q.id === 'ataque' && s.raidCount > 0 && !s.raids.length);
+    do this.at++; while (this.step && done(this.step));
   }
 }

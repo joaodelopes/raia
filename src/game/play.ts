@@ -161,7 +161,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   let anchor: Cell | null = null;
   let drawing: { fresh: boolean } | null = null;
   /** Estradas desenhadas nesta sessão, e o guia dos primeiros minutos enquanto está no ecrã. */
-  let drawn = 0, guide: Guide | null = null;
+  let guide: Guide | null = null;
 
   /**
    * Na sala em rede o relógio é de todos: sem pausa nem velocidades, e com a página escondida o jogo continua (o browser só
@@ -606,7 +606,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     if (mode === 'erase') {
       const e = game.unpave(p.cells);
       if (e && e !== 'none') hud.toast(tk('e_' + e), 'bad');
-    } else if (!p.ok) { hud.toast(t('noRoad'), 'bad'); return false; } else { game.pave(p.cells); drawn++; }
+    } else if (!p.ok) { hud.toast(t('noRoad'), 'bad'); return false; } else game.pave(p.cells);
     save();
     { const q = game.grid.center(...c); sound.play('pousar', q.x, q.z, 0.7); }
     zone.mark([], true);
@@ -980,21 +980,23 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   const startGuide = (at: number, calm = false) => {
     guide?.end(true);
     guide = new Guide(game, hud, scene, {
-      watch: () => ({ x: cam.target.x, z: cam.target.z, radius: cam.radius, drawn }),
+      watch: () => ({ x: cam.target.x, z: cam.target.z, radius: cam.radius }),
       hand: () => tool?.what ?? (lifting === null ? placingType : null),
-      pick: type => hud.cb.onPick(type), road: () => startTool('rua', 'make'), drop: () => stopPlacing(),
+      pick: type => hud.cb.onPick(type),
       aim: l => offer(l),
       look: (x, z, r) => rig.flyTo(new Vector3(x, terrain.heightAt(x, z), z), r),
       height: (x, z) => terrain.heightAt(x, z), speed: () => speed,
       cheer: () => sound.cue('built'),
-      over: skipped => { guide = null; if (skipped) hud.toast(t('guideGone')); }
+      // Já sabe jogar: agora diz-se-lhe como se ganha e como se perde.
+      over: skipped => { guide = null; if (skipped) hud.toast(t('guideGone')); else if (!hud.modalOpen) hud.showMission(); }
     }, at, calm);
   };
 
-  // Jogo novo: a abertura diz onde se está, com o relógio parado, e o guia ensina o resto. Quem o deixou a meio continua onde ia.
+  // Quem nunca jogou entra logo no guia. A quem já sabe, ou num capítulo, a abertura diz onde se está, com o relógio parado. Quem deixou o guia a meio continua onde ia.
   const half = guideAt();
   if (session) { if (!saved) hud.roomIntro(); }
   else if (game.s.fallen) fall();
+  else if (!saved && !chapter && !guideDone() && !new URLSearchParams(location.search).has('novo')) startGuide(0);
   else if (!saved && !new URLSearchParams(location.search).has('novo')) { setSpeed(0); hud.intro(g => { setSpeed(1); if (g) startGuide(0); else keepGuide(null); }, guideDone()); }
   else if (saved && half !== null && !game.s.won) startGuide(half);
   else if (chapter && game.s.won) { setSpeed(0); hud.victory(() => setSpeed(1)); } // voltou a um capítulo já ganho
