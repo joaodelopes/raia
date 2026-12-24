@@ -8,6 +8,7 @@ import { WallPlan } from './wallplan';
 import { Bastions } from './bastions';
 import type { BastionLot } from '../sim/bastion';
 import { GameView } from './view';
+import { Village } from './village';
 import { TownLife, type Shelter } from './townlife';
 import { Birds, Butterflies } from './birds';
 import { Flags } from '../flags';
@@ -59,6 +60,7 @@ import { MARVAO } from '../sim/castile';
 import { CHAPTERS, inherited, type Chapter } from '../sim/chapters';
 import type { Stock } from '../sim/data';
 import { chapterSave, markWon, nextChapter, wonList } from '../campaign';
+import { showHour } from '../daylight';
 import { level as chosen, markLevel, setLevel } from '../level';
 
 /** Na sala, segundos que se recuperam de seguida depois de a página estar parada; o resto perde-se. */
@@ -627,6 +629,14 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   });
   hud.addWall(walling.nodes);
 
+  /** Tocaram num edifício: salta e ouve-se o que lá se faz. */
+  const VOICE: Partial<Record<BuildingType, string>> = { igreja: 'sineta', quinta: 'galinha', queijaria: 'chocalho', lenhador: 'machado', corticeiro: 'cortica', pedreira: 'pedra', armeiro: 'bigorna', fundicao: 'bigorna', moinho: 'ranger', mercado: 'moeda', cavalos: 'chocalho', quartel: 'espada', tiro: 'seta', camara: 'sineta' };
+  const greet = (id: number) => {
+    const b = game.s.buildings.find(q => q.id === id);
+    if (!b || b.built < 1) return;
+    view.nudge(id); sound.play(VOICE[b.type] ?? 'toque', b.x, b.z, 0.7);
+  };
+
   const pickGround = () => {
     const r = scene.createPickingRay(scene.pointerX, scene.pointerY, null, cam);
     return terrain.raycast(r.origin, r.direction);
@@ -706,6 +716,10 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
       if (!placingType) {
         if (mouse && command.click(ev)) return;
         const id = view.buildingAt(p.x, p.z);
+        // Quem anda na rua responde a quem lhe toca.
+        if (village.tap(ev.clientX, ev.clientY, mouse, id !== null)) { if (hud.busy) hud.select(null); return; }
+        village.hush();
+        if (id !== null) greet(id);
         // Carregar numa muralha abre o desenho dela, para a mudar, cancelar ou apagar.
         if (id === null && !hud.busy && walling.has(game.grid.cellAt(p.x, p.z))) startTool('muralha', 'make');
         else { const mark = id === null && !hud.busy ? landmark(p) : null; if (mark) visit(mark); else hud.select(id); }
@@ -729,7 +743,8 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     } else if (info.type === PointerEventTypes.POINTERMOVE && mouse && !ev.buttons && performance.now() - hoverAt > 80) {
       hoverAt = performance.now();
       const p = pickGround();
-      rig.setCursor(p && (view.buildingAt(p.x, p.z) !== null || landmark(p)) ? 'pointer' : 'grab');
+      const id = p && view.buildingAt(p.x, p.z);
+      rig.setCursor(p && (id !== null || landmark(p) || village.hover(ev.clientX, ev.clientY, false)) ? 'pointer' : 'grab');
     }
   });
   window.addEventListener('keydown', (e: KeyboardEvent) => {
@@ -918,7 +933,9 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     if (game.havoc.ringing) l.push({ x: game.hall.x, z: game.hall.z, r: 60 + Math.max(120, game.walls.span([0, 0]) * CELL * 1.42) });
     return l;
   };
-  const shelter: Shelter = { on: game.havoc.ringing && !calm(), foes: [], doors: () => game.s.buildings.flatMap(b => (b.built >= 1 && ((b.workers && (shelter.on ? game.havoc.idle(b) : true)) || b.type === 'casa') ? Array.from({ length: Math.min(2, b.workers || 1) }, () => ({ x: b.x, z: b.z })) : [])).slice(0, 80), way: p => game.homeward(p) };
+  const village = new Village(scene, look, game, view, roads, cam, sound);
+  view.onDone = b => village.cheer(b);
+  const shelter: Shelter = { on: game.havoc.ringing && !calm(), foes: [], out: () => village.folk.clear(), doors: () => game.s.buildings.flatMap(b => (b.built >= 1 && ((b.workers && (shelter.on ? game.havoc.idle(b) : true)) || b.type === 'casa') ? Array.from({ length: Math.min(2, b.workers || 1) }, () => ({ x: b.x, z: b.z })) : [])).slice(0, 80), way: p => game.homeward(p) };
   view.ramparts.passing = p => view.troops.through(p) || townLife.running(p, 9);
   let hudTimer = 0, saveTimer = 0;
   // As imagens do que ainda não se vê chegam enquanto se joga: as desta época e, passado um bocado, as da seguinte.
@@ -931,7 +948,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   };
   scene.onBeforeRenderObservable.add(() => {
     const dt = Math.min(0.25, scene.getEngine().getDeltaTime() / 1000), pace = hud.waiting && !online ? 0 : speed;
-    dress(dt);
+    dress(dt); showHour(game.s.time);
     table?.advance(dt * pace);
     if (session) advance(40);
     else { acc += dt * pace; for (let n = 0; acc >= STEP && n < 40; n++) { game.step(STEP); acc -= STEP; } }
@@ -943,8 +960,9 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     walling.sync(); orders.sync(cam.radius); command.sync(dt, view.figScale);
     mini.sync(dt);
     const sc = Math.max(1.0, Math.min(2.2, cam.radius / 110));
-    shelter.on = game.havoc.ringing && !calm(); shelter.foes = scare(); shelter.inside = game.war.besieged ? inside : undefined;
-    townLife.sync(dt * (pace ? 1 : 0), sc, game.s.settlers, shelter);
+    shelter.on = game.havoc.ringing && !calm(); shelter.foes = scare();
+    townLife.sync(dt * (pace ? 1 : 0), sc, shelter);
+    village.sync(dt, dt * (pace ? 1 : 0), sc, townLife.empty ? 0 : game.s.settlers, shelter.foes, game.war.besieged ? inside : undefined);
     flags.sync(dt * (pace ? 1 : 0));
     weather.sync(pace ? dt : 0, cam.target, cam.radius, game.happenings.spells.some(q => q.id === 'chuva'));
     butterflies.sync(dt * (pace ? 1 : 0), cam.target, cam.radius);
@@ -982,7 +1000,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   else if (chapter && game.s.won) { setSpeed(0); hud.victory(() => setSpeed(1)); } // voltou a um capítulo já ganho
 
   // Atalho para testes e depuração.
-  (window as unknown as { raiaGame: unknown }).raiaGame = { get guide() { return guide; }, table, door, court, flags, session, rivals, rivalTowns, frontier, see, sound, game, view, hud, zone, setSpeed, startPlacing, startMove, startPost, movePost, confirmPost, charge, sally, stand, undo, mini, alarm, startTool, walling, fix, moveGhost, turnGhost, build, focus: (x: number, z: number) => cam.target.copyFrom(new Vector3(x, terrain.heightAt(x, z), z)) };
+  (window as unknown as { raiaGame: unknown }).raiaGame = { get guide() { return guide; }, table, door, court, flags, session, rivals, rivalTowns, frontier, see, sound, game, view, village, hud, zone, setSpeed, startPlacing, startMove, startPost, movePost, confirmPost, charge, sally, stand, undo, mini, alarm, startTool, walling, fix, moveGhost, turnGhost, build, focus: (x: number, z: number) => cam.target.copyFrom(new Vector3(x, terrain.heightAt(x, z), z)) };
   // Escondido, o jogo já está gravado (e outro separador pode ter seguido com a partida): só se deixa de gravar por cima.
   return { hud, keep: save, leave: () => { if (online) return false; over = true; return true; } };
 }

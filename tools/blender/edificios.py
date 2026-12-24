@@ -275,7 +275,7 @@ def camara(high, rng):
     sub = Geo()
     wall(sub, -W / 2, W / 2, -2.0, F1, [dict(x=x, w=2.3, spring=2.1, kind='round', depth=1.3, sill=0.15, back=WOOD if x == 0 else CAL,
                                               back_col=(0.42, 0.26, 0.15) if x == 0 else (0.82, 0.8, 0.76)) for x in xs], 1.3, CAL)
-    wall(sub, -W / 2, W / 2, F1, H, [dict(x=x, w=1.15, sill=F1 + 0.15, spring=F1 + 2.25, kind='rect', depth=0.35, back=WOOD, back_col=(0.13, 0.3, 0.2)) for x in xs], 0.35, CAL)
+    wall(sub, -W / 2, W / 2, F1, H, [dict(x=x, w=1.15, sill=F1 + 0.15, spring=F1 + 2.25, kind='rect', depth=0.35, back=DARK, back_col=(0.1, 0.13, 0.18)) for x in xs], 0.35, CAL)
     for x in xs:
         archivolt(sub, x, 2.3, 2.1, 'round', 1, y0=-0.05, step=0.34, proud=0.0, z0=0.15)
         frame(sub, x, 1.15, F1 + 0.15, F1 + 2.25, y=-0.04, m=0.2, sill=False)
@@ -1728,7 +1728,7 @@ def main():
         if 'pivot' in o: e['pivot'] = babylon(o['pivot'])
         byname[name] = e
         print(f'{name}: {tris} triângulos, {time.time() - t0:.1f} s', flush=True)
-    names = [m[0] for m in MODELS]
+    names = [m[0] for m in MODELS if m]
     json.dump([byname[k] for k in names if k in byname], open(path, 'w'), indent=1)
     if only is None or 'seara' in only.split(','):
         seara_tile()
@@ -1783,13 +1783,14 @@ MODELS += [
 ]
 
 # épocas seguintes (sempre no fim da lista: o jogo guarda os modelos pelo número)
-import epocas, cerco, niveis, privilegios, beleza, tropa
+import epocas, cerco, niveis, privilegios, beleza, tropa, vila
 MODELS += epocas.install(globals())
 MODELS += cerco.install(globals())
 MODELS += niveis.install(globals())
 MODELS += privilegios.install(globals())
 MODELS += beleza.install(globals())
 MODELS += tropa.install(globals())
+MODELS += vila.install(globals())
 
 if __name__ == '__main__':
     main()

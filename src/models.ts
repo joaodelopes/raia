@@ -2,6 +2,7 @@ import { Color3, Material, MaterialPluginBase, Matrix, Mesh, MultiMaterial, Quat
 import type { RGB } from './builder';
 import { loadBinary } from './assets';
 import { caricature, shapeOf, warpPoint } from './caricature';
+import { hour } from './daylight';
 import { LEAF_KIND, LeafSeasonPlugin, SnowPlugin } from './season-look';
 import { skins } from './skins';
 
@@ -37,16 +38,21 @@ function geoMesh(name: string, g: ModelGeo, scene: Scene): Mesh {
 
 /**
  * Tinta por instância nas partes pintadas: o alfa da textura guarda a máscara (0,5 = cal, 1 = tinta),
- * e cada casa traz a sua cor no atributo 'tint' (barra azul, ocre ou cinzenta).
+ * e cada casa traz a sua cor no atributo 'tint' (barra azul, ocre ou cinzenta). De noite acendem-se os vãos
+ * (`lit`): o escuro das janelas e das portas passa a luz de candeia, em cada casa à sua hora.
  */
 class TintMaskPlugin extends MaterialPluginBase {
-  constructor(material: Material) {
+  /** Clareia a textura (a luz do material corta em 1 e não chega para isso): é o que dá o tom à pedra das muralhas. */
+  gain: RGB = [1, 1, 1];
+  constructor(material: Material, readonly lit = false) {
     super(material, 'TintMask', 200, { TINTMASK: false });
     this._enable(true);
   }
   getClassName() { return 'TintMaskPlugin'; }
   prepareDefines(defines: Record<string, unknown>) { defines.TINTMASK = true; }
   getAttributes(attributes: string[]) { attributes.push('tint'); }
+  getUniforms() { return { ubo: [{ name: 'lampK', size: 4, type: 'vec4' }], fragment: '#ifdef TINTMASK\nuniform vec4 lampK;\n#endif\n' }; }
+  bindForSubMesh(ubo: UniformBuffer) { ubo.updateFloat4('lampK', this.lit ? hour.night : 0, ...this.gain); }
   getCustomCode(shaderType: string): { [pointName: string]: string } | null {
     if (shaderType === 'vertex') return {
       CUSTOM_VERTEX_DEFINITIONS: '#ifdef TINTMASK\nattribute vec3 tint;\nvarying vec3 vTint;\nvarying float vTone;\n#endif\n',
@@ -55,7 +61,18 @@ class TintMaskPlugin extends MaterialPluginBase {
     };
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: '#ifdef TINTMASK\nvarying vec3 vTint;\nvarying float vTone;\n#endif\n',
+      CUSTOM_FRAGMENT_BEFORE_FOG: `#ifdef TINTMASK
+color.rgb = mix(color.rgb, vec3(1.25, 0.72, 0.24), lampPane);
+#endif
+`,
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `#ifdef TINTMASK
+float lampPane = 0.0;
+if (lampK.x > 0.01) {
+  float top = max(baseColor.r, max(baseColor.g, baseColor.b));
+  float at = fract(vTone * 7.13 + floor(vPositionW.y * 0.35) * 0.37) * 0.7;
+  lampPane = (1.0 - smoothstep(0.24, 0.32, top)) * smoothstep(-0.03, 0.0, baseColor.b - baseColor.r) * (1.0 - smoothstep(0.3, 0.5, abs(normalize(vNormalW).y))) * smoothstep(at, at + 0.25, lampK.x);
+}
+baseColor.rgb *= lampK.yzw;
 {
   float tm = clamp(baseColor.a * 2.0 - 1.0, 0.0, 1.0);
   baseColor.rgb *= mix(vec3(1.0), vTint, tm);
@@ -84,13 +101,21 @@ export function twin(from: StandardMaterial): StandardMaterial {
   m.diffuseTexture = from.diffuseTexture; m.bumpTexture = from.bumpTexture;
   m.diffuseColor = from.diffuseColor; m.specularColor = from.specularColor;
   m.invertNormalMapX = from.invertNormalMapX; m.invertNormalMapY = from.invertNormalMapY;
-  new TintMaskPlugin(m); new SnowPlugin(m);
+  new TintMaskPlugin(m).gain = (from.pluginManager!.getPlugin('TintMask') as TintMaskPlugin).gain; new SnowPlugin(m); // (casa ardida: às escuras)
   return m;
 }
 
-/** Kits carregados no arranque (os modelos do jogo vão buscá-los aqui): casas e edifícios. */
-export const kitRef: { kit?: HouseKit; edif?: HouseKit } = {};
+/** Kits carregados no arranque (os modelos do jogo vão buscá-los aqui): casas, edifícios e árvores. */
+export const kitRef: { kit?: HouseKit; edif?: HouseKit; trees?: TreeKit } = {};
 
+/** Dá um tom à textura toda deste material. */
+function paint(m: StandardMaterial, c: Color3) { (m.pluginManager!.getPlugin('TintMask') as TintMaskPlugin).gain = [c.r, c.g, c.b]; }
+
+/** Edifícios com gente dentro: de noite têm luz nas janelas. As casas (casas.json) têm-na todas. */
+const LIT = new Set(['igreja', 'lenhador', 'quinta', 'moinho', 'padaria', 'corticeiro', 'armeiro', 'quartel', 'torre', 'camara', 'lagar', 'misericordia', 'polvorista', 'fundicao', 'casa_pobre', 'casa_colmo', 'solar', 'solar_torre', 'estalagem', 'comenda', 'paco', 'queijaria', 'tiro', 'cavalos', 'torre_galeria', 'menagem', 'porta']);
+
+/** Coisas de madeira escura que andam espalhadas pela vila: clareiam-se, senão ao longe pareciam buracos no chão. */
+const DARK = new Set(['lenha', 'barris', 'carroca']);
 /** Os modelos que se veem em qualquer partida mal ela abre: as imagens destes pedem-se logo. */
 const FIRST = ['camara', 'colono', 'carga', 'esteva', 'penedo', 'marco'];
 
@@ -124,7 +149,8 @@ export class HouseKit {
       m.specularColor = new Color3(0.05, 0.05, 0.05);
       // Mapa de normais do Blender (convenção OpenGL) numa cena de mão esquerda.
       m.invertNormalMapX = m.invertNormalMapY = high;
-      new TintMaskPlugin(m);
+      const tint = new TintMaskPlugin(m, v.name ? LIT.has(v.name) : true);
+      if (v.name && DARK.has(v.name)) tint.gain = [1.9, 1.75, 1.5];
       new SnowPlugin(m);
       return m;
     });
@@ -139,14 +165,14 @@ export class HouseKit {
       if (v.smoke) v.smoke = warpPoint(s, v.smoke);
       if (v.pivot) v.pivot = warpPoint(s, v.pivot);
     });
-    if (this.mats.length) for (const m of mats) m.diffuseColor = this.tone;
+    if (this.mats.length) for (const m of mats) paint(m, this.tone);
     this.variants.push(...info); this.geos.push(...geos); this.mats.push(...mats);
   }
   /** Cor que multiplica os materiais do conjunto. */
   private tone = Color3.White();
 
   /** Multiplica a cor de todos os materiais do conjunto (p. ex. granito mais quente e claro). */
-  tint(c: Color3) { this.tone = c; for (const m of this.mats) m.diffuseColor = c; }
+  tint(c: Color3) { this.tone = c; for (const m of this.mats) paint(m, c); }
 
   /** Clareia (ou escurece) um só modelo. */
   brighten(name: string, k: number) { const m = this.mats[this.index(name)]; if (m) m.diffuseColor = new Color3(k, k, k); }

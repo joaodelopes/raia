@@ -1,6 +1,6 @@
 import { Color3, Color4, Mesh, MeshBuilder, ParticleSystem, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
 import type { Look } from '../look';
-import type { Puffs } from './pops';
+import { smokeTone, type Puffs } from './pops';
 
 interface Stone { x: number; y: number; z: number; vx: number; vy: number; vz: number; rx: number; ry: number; wx: number; wy: number; s: number; t: number; floor: number }
 const MAX = 200, LIFE = 3.4;
@@ -64,7 +64,7 @@ export class Plumes {
   constructor(scene: Scene, tex: Puffs['tex']) {
     this.all = (Object.keys(KINDS) as Smoke[]).map(kind => {
       const K = KINDS[kind], due = this.due[kind], ps = new ParticleSystem(`fumo_${kind}`, K.cap, scene);
-      ps.particleTexture = tex; ps.emitter = new Vector3(0, 0, 0); ps.emitRate = 0;
+      ps.particleTexture = tex; if (kind !== 'chama') ps.textureMask = smokeTone; ps.emitter = new Vector3(0, 0, 0); ps.emitRate = 0;
       ps.startPositionFunction = (_m, pos) => {
         const p = due.shift(), r = () => (Math.random() - 0.5) * 2 * (p?.spread ?? 0.25);
         if (p) pos.set(p.x + r(), p.y + Math.random() * (kind === 'chama' ? 2.2 : 0.6), p.z + r()); else pos.set(0, -1000, 0);

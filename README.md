@@ -41,6 +41,10 @@ Estado: **passo 3 — Marvão e a campanha pela raia** (em curso). Por cima do p
 - escolhe-se um edifício e ele aparece logo num bom sítio, encostado a uma rua e na linha dos vizinhos: é só confirmar, ou levá-lo para outro
 - edifícios que evoluem em três níveis: a casa pobre passa a casa caiada e depois a solar (4, 6 e 9 pessoas), as oficinas ganham anexos e trabalham mais depressa, o quartel leva mais soldados e a torre vê mais longe
 - um guia para quem nunca jogou: em dez passos de poucos segundos, o Mestre Vasco ensina a mexer no mapa, a construir, a desenhar uma estrada e a dar pão à vila; um anel mostra onde tocar, uma seta mostra um bom sítio no chão, e os painéis vão aparecendo à medida que fazem falta. Pode saltar-se, continua onde ia depois de fechar o jogo, e volta a ver-se pelo menu
+- a vila tem dias: manhã, tarde dourada e uma noite curta e clara, com candeeiros e janelas acesas e uma fogueira no largo, onde o povo dança. Só muda o que se vê
+- gente com destino: sai de casa, vai à fonte, ao mercado, à padaria e à igreja, para a conversar (o balão diz o que falta à vila), dá vivas quando acaba uma obra; crianças a correr no largo e cães atrás delas
+- tocar em alguém na rua faz a pessoa parar, acenar e dizer o que anda a fazer ou o que falta; os bichos assustam-se e os edifícios dão um salto
+- candeeiros, árvores de rua, bancos, canteiros, quintais e olivais aparecem sozinhos à volta das casas, alinhados com a grelha, e saem do caminho quando se constrói
 - qualidade que se ajusta sozinha ao aparelho (ou à mão, nas definições)
 - território com fronteira, colocação com fantasma (verde/vermelho), menu tátil, pausa e velocidades, gravação automática no dispositivo
 
@@ -116,7 +120,10 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade; `?cap=vide` (ou `m
 | `src/game/alarm.ts` | As lutas à vista: painel com os dois lados, alfinetes no mapa (com seta quando a luta está fora do ecrã) e a orla vermelha |
 | `src/game/battlefx.ts` | Estandartes dos dois lados, pó, estrelas de pancada, anel no chão e fogo no edifício atacado |
 | `src/game/workers.ts` | Trabalhadores animados à porta de cada edifício (lenhador a rachar lenha, pedreiros, ferreiro na bigorna, padeiro com a pá, recrutas no estafermo, vendedores e fregueses no mercado, sentinela na torre); corpo e braço com ferramenta que roda no ombro |
-| `src/game/townlife.ts`, `src/game/birds.ts`, `src/game/animals.ts` | Gente a passear nas ruas das vilas, cegonhas a planar sobre os montes, porcos, ovelhas e galinhas |
+| `src/game/townlife.ts`, `src/game/birds.ts`, `src/game/animals.ts` | Gente a passear nas ruas das outras vilas e a fugir quando há perigo, cegonhas a planar sobre os montes, porcos, ovelhas e galinhas |
+| `src/daylight.ts` | A hora do dia: manhã, tarde, entardecer e noite, só para o que se vê |
+| `src/game/folk.ts`, `src/game/village.ts`, `src/game/talk.ts` | O povo da vila (casas, recados, conversas, dança), como se desenha e o que responde a quem lhe toca |
+| `src/game/decor.ts`, `src/game/greens.ts`, `src/game/lights.ts` | Os enfeites entre as casas (onde ficam e como se desenham) e as luzes da noite |
 | `src/game/sparks.ts` | Faíscas da bigorna, lascas de lenha e de cortiça, pó e lascas de pedra e torrões de terra, soltos a cada golpe dos trabalhadores |
 | `src/streets.ts` | Ruas e becos calcetados das vilas: fitas de calçada de granito estendidas sobre o relevo |
 | `src/townprops.ts` | Adereços das vilas (lenha, barris, bancos com sardinheiras, roupa a secar, poços de picota, carroças, hortas e laranjeiras) nos quintais, encostados às paredes e à volta das casas do arrabalde |

@@ -15,7 +15,7 @@ const HOP: Record<AnimalKind, number> = { porco: 0.06, ovelha: 0.05, galinha: 0.
 const PAUSE: Record<AnimalKind, number> = { porco: 5, ovelha: 7, galinha: 2.5 };
 const MAX = 512;
 
-interface Animal { x: number; z: number; tx: number; tz: number; yaw: number; wait: number; hx: number; hz: number; r: number; herd: number; phase: number }
+interface Animal { x: number; z: number; tx: number; tz: number; yaw: number; wait: number; hx: number; hz: number; r: number; herd: number; phase: number; /** Segundos de susto. */ scare?: number }
 
 export class Animals {
   private kinds = new Map<AnimalKind, { mesh: Mesh; buf: Float32Array; list: Animal[] }>();
@@ -62,6 +62,20 @@ export class Animals {
     return l[Math.floor(Math.random() * l.length)] ?? null;
   }
 
+  /** Todos os bichos à vista. */
+  all() { return [...this.kinds].flatMap(([kind, e]) => e.list.map(a => ({ kind, x: a.x, z: a.z }))); }
+  /** Susto: quem está até `r` metros foge aos saltos para o outro lado. */
+  startle(x: number, z: number, r: number) {
+    for (const e of this.kinds.values()) for (const a of e.list) {
+      const d = Math.hypot(a.x - x, a.z - z);
+      if (d > r) continue;
+      const ang = d < 0.3 ? this.rnd() * Math.PI * 2 : Math.atan2(a.z - z, a.x - x) + (this.rnd() - 0.5), far = 2.5 + this.rnd() * 2.5;
+      let tx = a.x + Math.cos(ang) * far, tz = a.z + Math.sin(ang) * far;
+      if (Math.hypot(tx - a.hx, tz - a.hz) > a.r) { tx = 2 * a.hx - a.x; tz = 2 * a.hz - a.z; } // à beira do cercado, foge para dentro
+      a.tx = tx; a.tz = tz; a.wait = 0; a.scare = 1.6;
+    }
+  }
+
   removeHerd(id: number) {
     for (const e of this.kinds.values()) e.list = e.list.filter(a => a.herd !== id);
   }
@@ -82,7 +96,7 @@ export class Animals {
             const ang = this.rnd() * Math.PI * 2, rr = Math.sqrt(this.rnd()) * a.r;
             a.tx = a.hx + Math.cos(ang) * rr; a.tz = a.hz + Math.sin(ang) * rr;
           } else {
-            const step = Math.min(d, SPEED[kind] * dt * (0.6 + 0.4 * scale));
+            const step = Math.min(d, SPEED[kind] * (a.scare ? 3 : 1) * dt * (0.6 + 0.4 * scale));
             a.x += dx / d * step; a.z += dz / d * step;
             // vira-se aos poucos para onde vai
             const want = Math.atan2(dx, dz);
@@ -94,7 +108,9 @@ export class Animals {
           }
         }
         const y = this.terrain.heightAt(a.x, a.z);
-        if (moving) walkMatrix(e.buf, n, a.x, y, a.z, a.yaw, scale, this.time * 10 + a.phase, HOP[kind] * 1.4, 0.07);
+        if (a.scare) a.scare = Math.max(0, a.scare - dt);
+        if (a.scare) walkMatrix(e.buf, n, a.x, y, a.z, a.yaw, scale, this.time * 16 + a.phase, 0.4, 0.12);
+        else if (moving) walkMatrix(e.buf, n, a.x, y, a.z, a.yaw, scale, this.time * 10 + a.phase, HOP[kind] * 1.4, 0.07);
         else idleMatrix(e.buf, n, a.x, y, a.z, a.yaw, scale, this.time * 2.2 + a.phase);
         n++;
       }

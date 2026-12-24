@@ -1,13 +1,15 @@
-import { Mesh, Scene, VertexData, type Material } from '@babylonjs/core';
+import { Material, MaterialPluginBase, Mesh, Scene, VertexData, type UniformBuffer } from '@babylonjs/core';
 import { CELL, cellOf, keyOf, type Grid } from './sim/grid';
 import { hash2 } from './noise';
 
 /** Meia-largura (m) do piso; o resto do quadrado é berma. */
 export const HALF = 2.5;
-const EDGE = CELL / 2, FADE = 0.3;
-/** Linhas de vértices de um lado ao outro do quadrado (mais juntas no lancil) e, nas retas, ao comprido. */
-const FINE = [-EDGE, -HALF - FADE, -HALF, -HALF + 0.4, -HALF + 1, 0, HALF - 1, HALF - 0.4, HALF, HALF + FADE, EDGE];
-const ACROSS = FINE.slice(1, -1), ALONG = [-EDGE, -EDGE / 3, EDGE / 3, EDGE];
+const EDGE = CELL / 2, FADE = 0.5;
+/** Raio (m) dos cantos: por fora, onde a rua dobra ou acaba, e por dentro, onde duas ruas se juntam. */
+const ROUND = 2.1, NOOK = EDGE - HALF;
+/** Linhas de vértices de um lado ao outro do quadrado (mais juntas na beira), ao comprido nas retas, e nos cantos. */
+const ACROSS = [-HALF - FADE, -HALF, -HALF + 0.5, -HALF + 1.1, 0, HALF - 1.1, HALF - 0.5, HALF, HALF + FADE], ALONG = [-EDGE, -EDGE / 3, EDGE / 3, EDGE];
+const FINE = Array.from({ length: 15 }, (_, k) => -EDGE + (k * CELL) / 14);
 /** Quadrados por lado de cada malha. */
 const CHUNK = 10;
 
@@ -20,13 +22,51 @@ const ramp = (stops: [number, RGB][], d: number): RGB => {
   return stops[stops.length - 1][1];
 };
 /** Calçada: lancil escuro na beira e o meio mais gasto. Terra: trilhos das carroças e erva ao meio. */
-const PAVED: [number, RGB][] = [[0, [0.7, 0.68, 0.64]], [0.4, [1, 0.98, 0.95]], [HALF, [1.12, 1.1, 1.06]]];
-const DIRT: [number, RGB][] = [[0, [0.95, 0.95, 0.85]], [0.4, [0.96, 0.95, 0.9]], [1, [1.1, 1.08, 1.04]], [HALF, [0.94, 0.96, 0.83]]];
+const PAVED: [number, RGB][] = [[-FADE, [0.72, 0.72, 0.6]], [0.1, [0.74, 0.71, 0.64]], [0.7, [0.98, 0.95, 0.9]], [HALF, [1.12, 1.1, 1.06]]];
+const DIRT: [number, RGB][] = [[-FADE, [0.8, 0.84, 0.62]], [0.2, [0.86, 0.87, 0.76]], [1, [1.1, 1.08, 1.04]], [HALF, [0.96, 0.97, 0.86]]];
 const TINT = { paved: [1.4, 1.27, 1.08] as RGB, dirt: [1.42, 1.72, 1.75] as RGB };
 
 /**
- * Ruas da grelha: cada quadrado é um ladrilho que se liga aos vizinhos, por isso as retas são retas,
- * as esquinas são ângulos retos e os cruzamentos batem certo. Só se refaz o que mudou.
+ * Beira das ruas e estradas: em vez de um corte a régua, as pedras (ou a terra) acabam aos bocados na erva. O alfa dos
+ * vértices diz quão dentro da rua se está; o desenho da pedra e um ruído do sítio decidem, ponto a ponto, onde acaba.
+ */
+export class RoadEdgePlugin extends MaterialPluginBase {
+  constructor(material: Material, private ragged: number) {
+    super(material, 'RoadEdge', 190, { ROADEDGE: false });
+    this._enable(true);
+  }
+  getClassName() { return 'RoadEdgePlugin'; }
+  prepareDefines(defines: Record<string, unknown>) { defines.ROADEDGE = true; }
+  getUniforms() { return { ubo: [{ name: 'roadK', size: 1, type: 'float' }], fragment: '#ifdef ROADEDGE\nuniform float roadK;\n#endif\n' }; }
+  bindForSubMesh(ubo: UniformBuffer) { ubo.updateFloat('roadK', this.ragged); }
+  getCustomCode(shaderType: string): { [pointName: string]: string } | null {
+    if (shaderType === 'vertex') return null;
+    return {
+      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef ROADEDGE
+float reHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float reNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(reHash(i), reHash(i + vec2(1.0, 0.0)), u.x), mix(reHash(i + vec2(0.0, 1.0)), reHash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+#endif
+`,
+      CUSTOM_FRAGMENT_BEFORE_LIGHTS: `#ifdef ROADEDGE
+#ifdef VERTEXALPHA
+{
+  float n = reNoise(vPositionW.xz * 0.8) * 0.55 + reNoise(vPositionW.xz * 3.1) * 0.45, lum = dot(baseColor.rgb, vec3(0.34));
+  float cut = 0.18 + roadK * n - 0.3 * clamp(lum - 0.45, -0.3, 0.3);
+  alpha = smoothstep(cut, cut + 0.16, vColor.a);
+}
+#endif
+#endif
+`
+    };
+  }
+}
+
+/**
+ * Ruas da grelha: cada quadrado é um ladrilho que se liga aos vizinhos, por isso as retas são retas, as esquinas
+ * dobram em curva curta e os cruzamentos batem certo. Só se refaz o que mudou.
  */
 export class RoadTiles {
   private cells = new Set<number>();
@@ -89,6 +129,7 @@ export class RoadTiles {
     const m = new Mesh(paved ? 'ruas_calcada' : 'ruas_terra', this.scene);
     vd.applyToMesh(m);
     m.hasVertexAlpha = true;
+    m.alphaIndex = 1; // antes de tudo o que se pinta por cima do chão (as luzes da noite, as marcas de construção)
     m.material = paved ? this.mats.paved : this.mats.dirt;
     m.isPickable = false;
     m.freezeWorldMatrix();
@@ -100,14 +141,18 @@ export class RoadTiles {
   private depth(i: number, j: number): (u: number, v: number) => number {
     const on = (a: number, b: number) => this.cells.has(keyOf(i + a, j + b));
     const E = on(1, 0), O = on(-1, 0), N = on(0, 1), S = on(0, -1);
-    const corner = [[1, 1, E && N], [1, -1, E && S], [-1, 1, O && N], [-1, -1, O && S]].filter(([a, b, both]) => both && !on(a as number, b as number)) as [number, number, boolean][];
+    /** Cantos do quadrado: [lado u, lado v, há rua dos dois lados, não há em nenhum]. */
+    const corner = ([[1, 1, E, N], [1, -1, E, S], [-1, 1, O, N], [-1, -1, O, S]] as [number, number, boolean, boolean][]).filter(([a, b, p, q]) => (p && q ? !on(a, b) : !p && !q));
     return (u, v) => {
       let d = HALF;
       if (!E) d = Math.min(d, HALF - u);
       if (!O) d = Math.min(d, HALF + u);
       if (!N) d = Math.min(d, HALF - v);
       if (!S) d = Math.min(d, HALF + v);
-      for (const [a, b] of corner) d = Math.min(d, Math.max(HALF - a * u, HALF - b * v)); // canto de relva entre duas ruas
+      for (const [a, b, both] of corner) {
+        if (both) d = Math.min(d, Math.hypot(Math.max(0, HALF + NOOK - a * u), Math.max(0, HALF + NOOK - b * v)) - NOOK); // canto de erva entre duas ruas
+        else { const p = a * u - HALF + ROUND, q = b * v - HALF + ROUND; if (p > 0 && q > 0) d = Math.min(d, ROUND - Math.hypot(p, q)); }
+      }
       return d;
     };
   }
@@ -120,7 +165,7 @@ export class RoadTiles {
     const p: Piece = { pos: [], nor: [], uv: [], col: [], idx: [], paved }, w = U.length, alpha: number[] = [];
     V.forEach((v, b) => U.forEach((u, a) => {
       const gx = i * CELL + u, gz = j * CELL + v, { x, z } = this.grid.world(gx, gz), d = depth(u, v);
-      const al = paved ? Math.max(0, Math.min(1, 1 + d / FADE)) : Math.max(0, Math.min(1, (d + FADE) / (FADE + 0.4)));
+      const al = Math.max(0, Math.min(1, (d + FADE) / (FADE + 0.6)));
       const c = ramp(paved ? PAVED : DIRT, d), k = 0.95 + 0.1 * hash2(Math.round(gx / CELL), Math.round(gz / CELL), 5);
       p.pos.push(x, this.height(x, z), z);
       p.uv.push(gx / size, gz / size); // as pedras alinham com a rua

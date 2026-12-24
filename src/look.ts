@@ -1,11 +1,11 @@
 import {
   Scene, Color3, Color4, Vector3, HemisphericLight, DirectionalLight, CascadedShadowGenerator, ShadowGenerator,
   DefaultRenderingPipeline, Frustum, ImageProcessingConfiguration, Matrix, Camera, Mesh, MeshBuilder, StandardMaterial, DynamicTexture,
-  Texture, AbstractMesh, ColorCurves, VertexData, SSAO2RenderingPipeline, ArcRotateCamera, Constants, Effect, PostProcess, SmartArray
+  Texture, AbstractMesh, ColorCurves, VertexData, SSAO2RenderingPipeline, ArcRotateCamera, Constants, Effect, PostProcess, SmartArray, type Material
 } from '@babylonjs/core';
 
 /** Raio máximo (px a 720p) do desfoque ao longe no efeito miniatura (?dof= para afinar). */
-const MINIATURE = Number(new URLSearchParams(location.search).get('dof')) || 6;
+const MINIATURE = Number(new URLSearchParams(location.search).get('dof')) || 4;
 
 /**
  * Acabamento, numa só passagem (cada uma a mais copia o ecrã inteiro):
@@ -23,7 +23,7 @@ uniform float width;
 uniform float focus;
 uniform float strength;
 float wAt(vec2 uv) { float d = texture2D(depthSampler, uv).r; return d < 1.0 ? 1e-5 : 1.0 / d; }
-float cocOf(float w) { return clamp((1.0 / w - focus * 1.2) / (focus * 2.2), 0.0, 1.0); }
+float cocOf(float w) { return clamp((1.0 / w - focus * 1.45) / (focus * 3.0), 0.0, 1.0); }
 void main(void) {
   vec4 c = texture2D(textureSampler, vUV);
   float w0 = wAt(vUV), coc = strength > 0.0 ? cocOf(w0) : 0.0;
@@ -48,6 +48,7 @@ void main(void) {
 }`;
 import { hash2 } from './noise';
 import { blend, onSeason } from './season-look';
+import { hour, onHour } from './daylight';
 
 /**
  * Aspeto visual: luz de fim de tarde quente, sombras suaves, céu com nuvens,
@@ -58,10 +59,14 @@ export interface Look {
   onShadows: ((on: boolean) => void)[];
   sun: DirectionalLight;
   shadows?: ShadowGenerator;
+  /** Luz pintada por cima do chão: não leva contorno a tinta à volta. */
+  uninked(m: Material): void;
   addCaster(m: AbstractMesh): void;
   removeCaster(m: AbstractMesh): void;
   addReceiver(m: AbstractMesh): void;
   attachCamera(camera: Camera): void;
+  /** Vira o sol para a frente da vila (rotação da Casa da Câmara), para as fachadas ficarem à luz e não à sombra. */
+  aim(rot: number): void;
   /** Tira pormenor à imagem quando o aparelho não acompanha: 0 = tudo, 3 = o mais leve sem mudar de qualidade. */
   ease(level: number): void;
 }
@@ -152,17 +157,33 @@ export function setupLook(scene: Scene, high: boolean): Look {
 
   const sky = buildSky(scene, high);
 
-  // A luz de cada estação: dourada e forte no verão, baixa e cor de mel no outono, pálida e azulada no inverno.
-  const mix = (l: [number, number, number][], k = 1) => new Color3(blend(l.map(c => c[0])) * k, blend(l.map(c => c[1])) * k, blend(l.map(c => c[2])) * k);
-  onSeason(() => {
-    hemi.diffuse = mix([[0.78, 0.84, 1.08], [0.84, 0.82, 0.98], [0.86, 0.8, 0.98], [0.78, 0.9, 1.16]]);
-    hemi.intensity = blend([0.66, 0.64, 0.64, 0.62]);
-    sun.diffuse = mix([[1, 0.9, 0.7], [1, 0.87, 0.6], [1, 0.8, 0.54], [0.95, 0.93, 0.88]]);
-    sun.intensity = blend([1.25, 1.26, 1.14, 0.94]);
-    scene.fogColor = mix([[HORIZON.r, HORIZON.g, HORIZON.b], [0.97, 0.88, 0.72], [0.95, 0.84, 0.72], [0.85, 0.89, 0.95]], 0.97);
-    curves.globalSaturation = blend(high ? [44, 24, 34, 14] : [16, 12, 13, 2]);
-    sky(blend([0, 6, -8, -46]), blend([1, 1.02, 0.98, 0.95]), scene.fogColor);
-  });
+  // A luz de cada estação (dourada e forte no verão, baixa e cor de mel no outono, pálida e azulada no inverno) e, por
+  // cima dela, a da hora: o ouro do fim da tarde e um luar azul claro, em que se continua a ver tudo.
+  type C3 = readonly [number, number, number];
+  const mix = (l: C3[], k = 1) => new Color3(blend(l.map(c => c[0])) * k, blend(l.map(c => c[1])) * k, blend(l.map(c => c[2])) * k);
+  const toned = (c: Color3, gold: C3, moon: C3) => {
+    const g = hour.gold * 0.8, n = hour.night;
+    return new Color3(...([c.r, c.g, c.b].map((v, i) => { const w = v + (gold[i] - v) * g; return w + (moon[i] - w) * n; }) as [number, number, number]));
+  };
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+  let front = Math.PI / 4;
+  const relight = () => {
+    const { night, gold } = hour;
+    hemi.diffuse = toned(mix([[0.78, 0.84, 1.08], [0.84, 0.82, 0.98], [0.86, 0.8, 0.98], [0.78, 0.9, 1.16]]), [0.9, 0.74, 1], [0.46, 0.64, 1.25]);
+    hemi.groundColor = toned(new Color3(0.74, 0.62, 0.44), [0.86, 0.56, 0.42], [0.28, 0.38, 0.66]);
+    hemi.intensity = lerp(blend([0.66, 0.64, 0.64, 0.62]), 0.68, night);
+    sun.diffuse = toned(mix([[1, 0.9, 0.7], [1, 0.87, 0.6], [1, 0.8, 0.54], [0.95, 0.93, 0.88]]), [1, 0.7, 0.42], [0.56, 0.72, 1]);
+    sun.intensity = lerp(lerp(blend([1.2, 1.22, 1.12, 0.94]), 1.18, gold), 0.62, night);
+    // O sol anda à frente da vila, da esquerda para a direita, nunca por trás dela.
+    const az = front + 0.62 - hour.swing * 0.5, el = 0.44 + 0.5 * hour.high, c = Math.cos(el);
+    sun.direction = new Vector3(-Math.sin(az) * c, -Math.sin(el), -Math.cos(az) * c);
+    const fog = toned(mix([[HORIZON.r, HORIZON.g, HORIZON.b], [0.97, 0.88, 0.72], [0.95, 0.84, 0.72], [0.85, 0.89, 0.95]], 0.97), [0.98, 0.72, 0.5], [0.24, 0.33, 0.56]);
+    scene.fogColor = fog;
+    curves.globalSaturation = lerp(blend(high ? [36, 24, 32, 14] : [16, 12, 13, 2]) - 12 * gold, high ? 34 : 12, night);
+    sky(blend([0, 6, -8, -46]), blend([1, 1.02, 0.98, 0.95]), fog, night, gold);
+  };
+  onSeason(relight);
+  onHour(relight);
 
   const onShadows: Look['onShadows'] = [];
   let shadows: ShadowGenerator | undefined;
@@ -189,8 +210,10 @@ export function setupLook(scene: Scene, high: boolean): Look {
   return {
     onShadows,
     ease: level => ease(level),
+    aim(rot) { front = rot + Math.PI; relight(); },
     sun,
     shadows,
+    uninked(m) { scene.prePassRenderer?.excludedMaterials.push(m); },
     addCaster(m) { shadows?.addShadowCaster(m, false); },
     removeCaster(m) { shadows?.removeShadowCaster(m, false); },
     addReceiver(m) { if (shadows) m.receiveShadows = true; },
@@ -242,7 +265,7 @@ export function setupLook(scene: Scene, high: boolean): Look {
 }
 
 /** Cúpula do céu com gradiente e nuvens de algodão pintadas numa textura gerada. */
-function buildSky(scene: Scene, high: boolean): (saturation: number, exposure: number, haze: Color3) => void {
+function buildSky(scene: Scene, high: boolean): (saturation: number, exposure: number, haze: Color3, night: number, gold: number) => void {
   const W = high ? 1024 : 512, H = W / 2;
   const tex = new DynamicTexture('ceuTex', { width: W, height: H }, scene, true);
   const ctx = tex.getContext() as CanvasRenderingContext2D;
@@ -321,7 +344,13 @@ function buildSky(scene: Scene, high: boolean): (saturation: number, exposure: n
   sm.emissiveColor = HORIZON; sm.disableLighting = true; sm.fogEnabled = false;
   sm.imageProcessingConfiguration = mat.imageProcessingConfiguration;
   skirt.material = sm; skirt.infiniteDistance = true; skirt.isPickable = false;
-  return (saturation, exposure, haze) => { ip.colorCurves!.globalSaturation = saturation; ip.exposure = exposure; sm.emissiveColor = haze.scale(1 / 0.97); };
+  const curves = ip.colorCurves!;
+  return (saturation, exposure, haze, night, gold) => {
+    curves.globalSaturation = saturation + 25 * gold;
+    curves.globalHue = 30 + 195 * Math.min(1, night * 3); curves.globalDensity = Math.max(55 * gold * (1 - night), 70 * night);
+    ip.exposure = exposure * (1 - 0.62 * night) * (1 - 0.1 * gold);
+    sm.emissiveColor = haze.scale(1 / 0.97 / (1 - 0.62 * night));
+  };
 }
 
 /** Textura de pormenor do chão (tons de cinzento à volta de 1), multiplicada pela cor do terreno. */

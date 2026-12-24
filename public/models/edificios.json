@@ -523,5 +523,40 @@
   "i": 90,
   "name": "cavalos",
   "tris": 4732
+ },
+ {
+  "i": 91,
+  "name": "candeeiro",
+  "tris": 148
+ },
+ {
+  "i": 92,
+  "name": "canteiro",
+  "tris": 358
+ },
+ {
+  "i": 93,
+  "name": "cipreste",
+  "tris": 116
+ },
+ {
+  "i": 94,
+  "name": "sebe",
+  "tris": 48
+ },
+ {
+  "i": 95,
+  "name": "cao",
+  "tris": 260
+ },
+ {
+  "i": 96,
+  "name": "gato",
+  "tris": 192
+ },
+ {
+  "i": 97,
+  "name": "crianca",
+  "tris": 472
  }
 ]

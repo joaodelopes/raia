@@ -15,14 +15,15 @@ import { hash2 } from '../noise';
 import { Animals, AnimalKind } from './animals';
 import { Workers } from './workers';
 import { Pads, type Pad, type Rect } from './pads';
-import { CELL } from '../sim/grid';
+import { CELL, keyOf } from '../sim/grid';
 import { idleMatrix, popScale, walkMatrix } from './motion';
-import { Puffs, ResourcePops, puffTexture } from './pops';
+import { Puffs, ResourcePops, puffTexture, smokeTone } from './pops';
 import { Troops, type Slot, type Yard } from './troops';
 import { Caravans } from './caravans';
 import { Bastions } from './bastions';
 import { Cannons } from './cannons';
 import { Debris, Plumes } from './debris';
+import { Greens } from './greens';
 import { Ramparts } from './ramparts';
 import { STYLES } from '../castles';
 import type { Flags } from '../flags';
@@ -73,7 +74,7 @@ export class GameView {
   /** Edifício que está na mão para mudar de sítio: fica esbatido. */
   private faded: number | null = null;
   readonly puffs: Puffs;
-  private pops: ResourcePops;
+  readonly pops: ResourcePops;
   /** Terreiros em socalco debaixo de cada edifício, horta e curral. */
   readonly pads: Pads;
   /** Retângulo ocupado por cada modelo (coordenadas locais): centro e meias-medidas, com folga. */
@@ -90,6 +91,8 @@ export class GameView {
   /** Pedras a saltar e colunas de fumo. */
   readonly debris: Debris; readonly plumes: Plumes;
   readonly bastions: Bastions;
+  /** Árvores, bancos, candeeiros e quintais entre as casas. */
+  readonly greens: Greens;
   readonly troops: Troops;
   readonly caravans: Caravans;
   private border?: Mesh; private borderMat?: StandardMaterial;
@@ -132,7 +135,7 @@ export class GameView {
     this.pads = new Pads(scene, terrain, look);
     roads.ground = (x, z) => this.pads.groundAt(x, z);
     this.pads.onRoad = (x, z) => roads.near(x, z);
-    this.pads.onChange = (x, z, r) => { roads.redrape(x, z, r); this.ramparts?.redrape(); };
+    this.pads.onChange = (x, z, r) => { roads.redrape(x, z, r); this.ramparts?.redrape(); this.greens?.redrape(); };
     this.ramparts = new Ramparts(scene, fort, look, game, (x, z) => this.ground(x, z), flags, this.puffs, veg, style, this);
     this.cannons = new Cannons(scene, look, this.puffs);
     this.bastions = new Bastions(scene, look, game, (x, z) => this.ground(x, z), flags, this.cannons, this.puffs, veg);
@@ -158,6 +161,9 @@ export class GameView {
       this.posts.thinInstanceCount = 0;
       look.addCaster(this.posts);
     }
+    // A tropa em sentido também precisa de lugar: onde ela forma não se plantam árvores.
+    const parade = () => { const at = this.yards(), out = new Set<number>(); for (const k of CORPS) for (let i = 0; i < game.corps[k] + 6; i++) { const q = at(k, i); out.add(keyOf(...game.grid.cellAt(q.x, q.z))); } return out; };
+    this.greens = new Greens(scene, look, game, (x, z) => this.ground(x, z), parade, veg, look.shadows ? 240 : 110);
     this.ambientHerds();
     this.cargo.thinInstanceSetBuffer('matrix', this.buf.crg, 16, false);
   }
@@ -340,6 +346,9 @@ export class GameView {
     return { x: x + lx * c + lz * s, z: z - lx * s + lz * c, nx: nx * c + nz * s, nz: -nx * s + nz * c };
   }
 
+  /** A porta de um edifício já feito, por onde a gente entra e sai. */
+  doorOf(b: Building) { const { x, z } = this.door(b.type, b.x, b.z, b.rot); return { x, z }; }
+
   /** Altura de assentamento: o ponto mais baixo da pegada, para não flutuar em encosta. */
   seat(x: number, z: number, r: number) {
     let h = Infinity;
@@ -405,7 +414,7 @@ export class GameView {
       } else if (!e.built) {
         e.built = true;
         e.body.scaling.set(1, 1, 1);
-        if (e.pop < 9) this.puffs.ring(b.x, e.body.position.y, b.z, BUILDINGS[b.type].footprint * (grew ? 1.1 : 0.75), grew ? 40 : 26);
+        if (e.pop < 9) { this.puffs.ring(b.x, e.body.position.y, b.z, BUILDINGS[b.type].footprint * (grew ? 1.1 : 0.75), grew ? 40 : 26); this.onDone?.(b); }
         e.scaffold?.dispose(); e.scaffold = undefined;
         if (e.flame) e.smoke = this.makeSmoke(e.body, e.flame);
         const cr = Math.cos(b.rot), sr = Math.sin(b.rot);
@@ -457,6 +466,7 @@ export class GameView {
     for (const [id, e] of this.meshes) if (!alive.has(id)) this.take(id, e);
     this.roads.sync(this.game);
     this.pads.flush();
+    this.greens.sync(realDt);
     this.ramparts.sync(realDt);
     this.bastions.sync(realDt);
     this.cannons.sync(realDt);
@@ -573,6 +583,16 @@ export class GameView {
     return (k, i) => spots[k](i);
   }
 
+  /** Os carregadores que andam na rua: onde vai cada um e o que leva. */
+  porters() {
+    const away = this.game.havoc.deserted;
+    return this.game.s.carriers.filter(c => !away.length || !this.game.hides(c, away)).map(c => ({ id: c.id, cargo: c.cargo, ...this.carrierAt(c) }));
+  }
+  /** Tocaram neste edifício: dá um saltinho. */
+  nudge(id: number) { const e = this.meshes.get(id); if (e?.built && e.pop >= 2 && this.dtFig > 0) e.pop = 0.24; }
+  /** Acabou-se uma obra. */
+  onDone?: (at: { x: number; z: number }) => void;
+
   /** Avisa a cada golpe de ferramenta (som). */
   set onStrike(f: NonNullable<Workers['onStrike']>) { this.workers.onStrike = f; }
 
@@ -590,7 +610,7 @@ export class GameView {
 
   private makeSmoke(body: Mesh, local: [number, number, number]): ParticleSystem {
     const ps = new ParticleSystem('fumo', 40, this.scene);
-    ps.particleTexture = this.smokeTex;
+    ps.particleTexture = this.smokeTex; ps.textureMask = smokeTone;
     const em = new Mesh('fumoEm', this.scene);
     em.parent = body; em.position.set(...local);
     ps.emitter = em;

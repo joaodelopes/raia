@@ -84,10 +84,12 @@ async function main() {
 
   kitRef.kit = kit;
   kitRef.edif = edif;
+  kitRef.trees = trees;
   edif?.brighten('camara', 1.32); // cal acabada de pintar: é o edifício que manda na vila
-  fort?.tint(new Color3(1.16, 1.07, 0.92)); // muralhas de granito dourado ao sol, não cinzento
+  fort?.tint(new Color3(1.32, 1.25, 1.06)); // muralhas de granito dourado ao sol, não cinzento
   const towns = [map.home, map.neighbour].map(d => buildSettlement(scene, terrain, d, kit, fort, edif, full));
   const mine = towns[0], built = towns.filter(tw => !tw.def.empty);
+  look.aim(mine.hall.rot);
   // Dentro das muralhas o chão é calçada de granito e terra batida.
   for (const tw of built) terrain.paintPolygon(tw.wall, [0.2, 0.22, 0.08]); // erva entre as casas, com terra batida e pouca rocha
   const streetCells = new Set<string>();
@@ -171,7 +173,7 @@ async function main() {
     return true;
   });
   addEventListener('resize', () => { engine.setHardwareScalingLevel(crisp() * pixels); engine.resize(); });
-  (window as unknown as { raia: unknown }).raia = { skins, kit: { MeshBuilder, StandardMaterial, Color3, Plane }, engine, scene, cam, rig, terrain, veg, towns, roads };
+  (window as unknown as { raia: unknown }).raia = { skins, kitRef, kit: { MeshBuilder, StandardMaterial, Color3, Plane }, engine, scene, cam, rig, terrain, veg, towns, roads };
 
   // Na sala não se descarrega o jogo inteiro para jogar sem rede, nem se muda de versão a meio de uma partida.
   if (!choice.room || choice.room.table) registerSW({ immediate: true, onOfflineReady() { const el = $('offline'); el.hidden = false; setTimeout(() => (el.hidden = true), 4000); } });

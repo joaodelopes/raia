@@ -1,6 +1,7 @@
 import { Color3, Color4, DynamicTexture, Material, Mesh, ParticleSystem, Scene, StandardMaterial, Vector3, VertexBuffer, MeshBuilder } from '@babylonjs/core';
+import { hour, onHour } from '../daylight';
 import { RESOURCES } from '../sim/data';
-import { RES_ICON } from './icons';
+import { RES_ICON, TALK_ICON } from './icons';
 
 /** Nuvem de desenho animado: bolas brancas com a sombra por baixo e recorte nítido. */
 export function puffTexture(scene: Scene): DynamicTexture {
@@ -20,6 +21,10 @@ export function puffTexture(scene: Scene): DynamicTexture {
   return t;
 }
 
+/** Tom de todo o fumo e pó: de noite o luar apaga-lhe o branco. */
+export const smokeTone = new Color4(1, 1, 1, 1);
+onHour(() => { const n = hour.night; smokeTone.set(1 - 0.56 * n, 1 - 0.46 * n, 1 - 0.2 * n, 1); });
+
 /** Baforadas de pó: um anel de nuvens que salta para fora quando um edifício fica pronto. */
 export class Puffs {
   private ps: ParticleSystem;
@@ -28,7 +33,7 @@ export class Puffs {
 
   constructor(scene: Scene, readonly tex: DynamicTexture) {
     const ps = new ParticleSystem('poeira_obra', 240, scene);
-    ps.particleTexture = tex;
+    ps.particleTexture = tex; ps.textureMask = smokeTone;
     ps.emitter = new Vector3(0, 0, 0);
     ps.emitRate = 0;
     ps.minLifeTime = 0.8; ps.maxLifeTime = 1.4;
@@ -60,14 +65,15 @@ export class Puffs {
   }
 }
 
-type IconName = keyof typeof RES_ICON;
+const ICONS = { ...RES_ICON, ...TALK_ICON };
+export type IconName = keyof typeof ICONS;
 const LIFE = 1.9;
 
 /** Balões com o que cada oficina acabou de produzir: saltam por cima do telhado, sobem e desaparecem. */
 export class ResourcePops {
   private pool: { m: Mesh; t: number; x: number; y: number; z: number }[] = [];
   private tpl: Mesh;
-  private names: IconName[] = [...RESOURCES, 'soldado'];
+  private names: IconName[] = [...RESOURCES, 'soldado', 'lar', 'coracao', 'nota'];
 
   constructor(scene: Scene) {
     const n = this.names.length, S = 128;
@@ -81,7 +87,7 @@ export class ResourcePops {
       ctx.beginPath(); ctx.arc(cx, 60, 43, 0, Math.PI * 2); ctx.fillStyle = '#f8e7bd'; ctx.fill();
       const img = new Image(60, 60); // o mesmo desenho da barra de recursos
       img.onload = () => { ctx.drawImage(img, cx - 30, 30, 60, 60); t.update(); };
-      img.src = `data:image/svg+xml,${encodeURIComponent(RES_ICON[name])}`;
+      img.src = `data:image/svg+xml,${encodeURIComponent(ICONS[name])}`;
     });
     t.hasAlpha = true;
     t.update();

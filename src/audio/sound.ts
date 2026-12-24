@@ -13,7 +13,7 @@ const DEFS: Record<string, Def> = {
   machado: { vol: 0.5, reach: 45, gap: 0.12, wander: 0.08 }, cortica: { vol: 0.42, reach: 45, gap: 0.12, wander: 0.08 }, martelo: { vol: 0.4, reach: 40, gap: 0.1, wander: 0.1 },
   pedra: { vol: 0.34, reach: 45, gap: 0.08, wander: 0.12 }, bigorna: { vol: 0.26, reach: 60, gap: 0.12, wander: 0.03 }, enxada: { vol: 0.4, reach: 35, gap: 0.15, wander: 0.1 }, ranger: { vol: 0.16, reach: 45, gap: 1.2, wander: 0.08 },
   ovelha: { vol: 0.26, reach: 60, gap: 0.8, wander: 0.14 }, chocalho: { vol: 0.16, reach: 60, gap: 0.8, wander: 0.12 }, porco: { vol: 0.3, reach: 50, gap: 0.9, wander: 0.12 }, galinha: { vol: 0.2, reach: 40, gap: 0.8, wander: 0.08 }, galo: { vol: 0.22, reach: 110, gap: 12, wander: 0.04 },
-  cegonha: { vol: 0.24, reach: 90, gap: 6, wander: 0.06 }, sino: { vol: 0.5, reach: 260, gap: 0.3 }, sineta: { vol: 0.5, reach: 400, gap: 0.1 },
+  cao: { vol: 0.3, reach: 70, gap: 0.5, wander: 0.07 }, cegonha: { vol: 0.24, reach: 90, gap: 6, wander: 0.06 }, sino: { vol: 0.5, reach: 260, gap: 0.3 }, sineta: { vol: 0.5, reach: 400, gap: 0.1 },
   espada: { vol: 0.3, reach: 75, gap: 0.09, wander: 0.12 }, espada2: { vol: 0.3, reach: 75, gap: 0.09, wander: 0.12 }, seta: { vol: 0.3, reach: 70, gap: 0.07, wander: 0.14 }, queda: { vol: 0.5, reach: 60, gap: 0.08, wander: 0.1 }, viva: { vol: 0.5, reach: 130, gap: 2 }, grito: { vol: 0.42, reach: 130, gap: 3 }, desabar: { vol: 0.6, reach: 120, gap: 0.5 },
   canhao: { vol: 0.8, reach: 220, gap: 0.1, wander: 0.07 }, mosquete: { vol: 0.3, reach: 90, gap: 0.06, wander: 0.12 },
   pousar: { vol: 0.5, reach: 120, gap: 0.05, wander: 0.05 }, toque: { vol: 0.22, reach: 0, gap: 0.03 }, moeda: { vol: 0.24, reach: 60, gap: 1, wander: 0.04 }

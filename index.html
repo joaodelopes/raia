@@ -334,6 +334,13 @@
     @media (max-width: 860px) and (orientation: portrait) { .lobby.mesa { grid-template: 'top' 'map' 'rules' 'side' / 1fr; } .hows { display: none; } }
     @media (max-width: 480px) { .cuplist { grid-template-columns: 1fr; } .lords { grid-template-columns: 1fr 1fr; } .title button.lord { gap: 8px; padding: 5px 7px; min-height: 56px; } .lord .ic, .lord .ic svg { width: 34px; height: 34px; } .lord b { font-size: 13.5px; } .lord small { font-size: 11.5px; } }
     /* Escolher soldados com o rato. */
+    /* Balão de quem responde a um toque, por cima da cabeça. */
+    .speech { position: fixed; left: 0; top: 0; z-index: 8; width: 0; height: 0; pointer-events: none; }
+    .speech[hidden] { display: none; } .speech p { position: absolute; left: 0; bottom: 13px; margin: 0; width: max-content; max-width: min(250px, 70vw); box-sizing: border-box; padding: 8px 14px 9px; border-radius: 16px; background: #fdf1cf; color: #3a2413; border: 3px solid #5a3418; box-shadow: 0 5px 14px rgba(0,0,0,.3); font-size: 15px; line-height: 1.3; font-weight: 600; text-align: center; transform: translateX(-50%); transform-origin: 50% 100%; }
+    .speech b { display: block; color: #a8501c; font-size: 13px; line-height: 1.25; } .speech b[hidden] { display: none; }
+    .speech p::after { content: ''; position: absolute; left: calc(50% + var(--tip, 0px)); bottom: -9px; width: 12px; height: 12px; margin-left: -8px; background: #fdf1cf; border: solid #5a3418; border-width: 0 3px 3px 0; transform: rotate(45deg); }
+    .speech p.in { animation: speak .34s cubic-bezier(.3,1.7,.5,1); } @keyframes speak { from { transform: translateX(-50%) scale(.4); opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .speech p.in { animation: none; } }
     .pickbox { position: fixed; z-index: 5; pointer-events: none; border: 2px solid #8dff9e; background: rgba(141,255,158,.14); border-radius: 4px; } #gamehud.picking :is(.dock, .fab) { display: none; } .pickbar .text { min-width: 0 !important; max-width: 430px; } .pickbar .fxs { flex-wrap: nowrap; } #gamehud .deck .pick.on { background: var(--ink); color: #20302a; } .pickbox.hidden { display: none; }
     /* Merenda e capitães. */
     #gamehud button.link { background: none; color: var(--gold); padding: 2px 0; min-height: 0; height: auto; font-size: 12.5px; justify-content: flex-start; justify-self: start; } #gamehud button.link:hover { text-decoration: underline; }

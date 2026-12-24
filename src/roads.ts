@@ -5,7 +5,7 @@ import type { Look } from './look';
 import { insidePoly } from './vegetation';
 import { castleDistance, wallDistance } from './settlement';
 import { CELL as GRID, Grid, PLAZA, cellOf, findPath, keyOf, lotCells, type Cell } from './sim/grid';
-import { HALF, RoadTiles } from './roadtiles';
+import { HALF, RoadEdgePlugin, RoadTiles } from './roadtiles';
 import { tex, texQuality } from './textures';
 import { hash2 } from './noise';
 
@@ -93,6 +93,7 @@ export class Roads {
     m.specularColor = Color3.Black();
     m.zOffset = -2;
     m.backFaceCulling = false;
+    new RoadEdgePlugin(m, 0.5);
     this.mat = m;
     const s = new StandardMaterial('ponte', scene);
     s.diffuseTexture = tex('pedra', scene);
@@ -106,6 +107,7 @@ export class Roads {
     c.specularColor = Color3.Black();
     c.zOffset = -3;
     c.backFaceCulling = false;
+    new RoadEdgePlugin(c, 0.42);
     this.pavedMat = c;
 
     const [mar, ...rest] = towns, h = mar.hall, G = this.grid = new Grid(h);

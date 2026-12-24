@@ -21,6 +21,13 @@ export const RES_ICON: Record<Resource | 'soldado', string> = {
   soldado: svg('<path d="M12 2.5 20 5v6.5c0 5-3.5 8.3-8 10-4.5-1.7-8-5-8-10V5Z" fill="#2f63c4"/><path d="M12 2.5 20 5v6.5c0 5-3.5 8.3-8 10Z" fill="#234fa3"/><path d="M12 6v11M7.5 10h9" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>')
 };
 
+/** O que a gente diz sem palavras, nos balões das ruas: falta casa, está tudo bem, há música. */
+export const TALK_ICON = {
+  lar: svg('<path d="M2.5 12 12 3.5 21.5 12Z" fill="#c8452c"/><path d="M5 11h14v9.5H5Z" fill="#fbf3dc" stroke="#8a5a2c" stroke-width="1.2"/><path d="M10 20.5v-5.5h4v5.5Z" fill="#7a4a22"/>'),
+  coracao: svg('<path d="M12 20.5C5 15.5 2.5 12 2.5 8.5a4.8 4.8 0 0 1 9.5-1.5 4.8 4.8 0 0 1 9.5 1.5c0 3.5-2.5 7-9.5 12Z" fill="#dc3a3a"/><path d="M6 8.5a2 2 0 0 1 2-2" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>'),
+  nota: svg('<path d="M9 17V5l10-2v12" fill="none" stroke="#3b2a86" stroke-width="2.2" stroke-linejoin="round"/><ellipse cx="6.5" cy="17.5" rx="3.2" ry="2.5" fill="#3b2a86"/><ellipse cx="16.5" cy="15.5" rx="3.2" ry="2.5" fill="#3b2a86"/>')
+};
+
 /** Os três tipos de tropa: a lança, a besta (depois, a arma de fogo) e o cavalo. */
 export const CORPS_ICON: Record<Corps, string> = {
   lanca: svg('<path d="M4 20.5 16.5 8" stroke="#b9793f" stroke-width="2.400" stroke-linecap="round"/><path d="M20.800 3.200 19.600 10l-2.300-1.300L14 5.800Z" fill="#dfe6ec"/><path d="M20.800 3.200 14 5.800l3.300 2.900Z" fill="#a9b6c2"/><path d="m13.300 8.200 3 3-2.600 1.5-1.900-1.900Z" fill="#e24b34"/>'),

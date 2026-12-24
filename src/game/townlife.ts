@@ -7,9 +7,9 @@ import { idleMatrix, walkMatrix } from './motion';
 
 /**
  * Gente nas ruas das vilas: homens e mulheres a ir e vir pelas ruas e becos, com paragens
- * à conversa. Puramente decorativo. Cada pessoa tem a sua cor de roupa.
+ * à conversa. Puramente decorativo. Cada pessoa tem a sua cor de roupa. O povo da vila do jogador está em village.ts.
  */
-const CLOTHES: [number, number, number][] = [
+export const CLOTHES: [number, number, number][] = [
   [0.85, 0.2, 0.14], [0.18, 0.4, 0.85], [0.26, 0.62, 0.24], [0.97, 0.72, 0.18], [0.16, 0.15, 0.2],
   [0.58, 0.3, 0.62], [0.14, 0.58, 0.62], [1, 1, 1], [0.75, 0.16, 0.36], [0.9, 0.48, 0.16]
 ];
@@ -19,9 +19,10 @@ interface Walker { line: { x: number; z: number }[]; seg: number; t: number; dir
 
 /**
  * O que é preciso saber para o povo fugir: se o sino toca, de que portas sai gente e por onde se vai para a Câmara. `foes`: onde
- * andam inimigos, e a que distância metem medo; `inside`: com a vila cercada, só se passeia do lado de dentro da muralha.
+ * andam inimigos, e a que distância metem medo; `out`: esvazia as ruas da vila e diz onde estava cada pessoa.
  */
-export interface Shelter { on: boolean; foes: { x: number; z: number; r: number }[]; inside?: (p: { x: number; z: number }) => boolean; doors(): { x: number; z: number }[]; way(p: { x: number; z: number }): { x: number; z: number }[] }
+export interface Foe { x: number; z: number; r: number }
+export interface Shelter { on: boolean; foes: Foe[]; out(): { x: number; z: number }[]; doors(): { x: number; z: number }[]; way(p: { x: number; z: number }): { x: number; z: number }[] }
 
 export class TownLife {
   private kinds: { mesh: Mesh; buf: Float32Array; tint: Float32Array; n: number }[] = [];
@@ -68,23 +69,6 @@ export class TownLife {
     };
   }
 
-  /** Gente da vila do jogador, pelas ruas que ele vai abrindo: refaz-se quando as ruas ou a população mudam. */
-  private local: Walker[] = [];
-  private localKey = '';
-  private syncLocal(people: number, inside?: Shelter['inside']) {
-    const key = `${this.roads.version},${people},${!!inside}`;
-    if (key === this.localKey) return;
-    this.localKey = key;
-    const lines = this.roads.lines().filter(l => l.length > 3 && (!inside || l.every(inside))), alive = new Set(lines);
-    this.local = this.local.filter(w => alive.has(w.line)).slice(0, people);
-    const len = lines.map(l => l.length), sum = len.reduce((a, b) => a + b, 0);
-    while (lines.length && this.local.length < people) {
-      let r = this.rnd() * sum, k = 0;
-      while (k < lines.length - 1 && (r -= len[k]) > 0) k++;
-      this.local.push(this.walker(lines[k]));
-    }
-  }
-
   /** Com o sino a tocar, toda a gente corre pelas ruas até à Câmara e some-se lá dentro; quando ele se cala, voltam a sair. */
   private runners: Walker[] = []; private hiding = false;
   private run(line: { x: number; z: number }[], back: boolean) {
@@ -96,26 +80,26 @@ export class TownLife {
   private alarm(shelter: Shelter) {
     if (shelter.on === this.hiding) return;
     this.hiding = shelter.on;
-    if (shelter.on) for (const w of this.local) { const a = w.line[w.seg], b = w.line[w.seg + 1]; this.run(shelter.way({ x: a.x + (b.x - a.x) * w.t, z: a.z + (b.z - a.z) * w.t }), false); }
+    if (shelter.on) for (const p of shelter.out()) this.run(shelter.way(p), false);
     for (const p of shelter.doors()) this.run(shelter.way(p), !shelter.on);
-    this.local = []; this.localKey = '';
   }
 
+  /** As ruas da vila estão vazias: o povo está recolhido, ou ainda a correr. */
+  get empty() { return this.hiding || this.runners.length > 0; }
   /** Há gente a correr para dentro ao pé deste sítio? */
   running(p: { x: number; z: number }, d: number) { return this.runners.some(w => w.dir > 0 && w.x !== undefined && Math.hypot(w.x - p.x, w.z! - p.z) < d); }
 
   private rnd() { this.st = (Math.imul(this.st, 1664525) + 1013904223) >>> 0; return this.st / 4294967296; }
 
-  sync(dt: number, scale: number, people: number, shelter?: Shelter) {
+  sync(dt: number, scale: number, shelter?: Shelter) {
     if (!this.kinds.length) return;
     if (shelter) this.alarm(shelter);
-    this.syncLocal(this.hiding || this.runners.length ? 0 : Math.min(60, people), shelter?.inside);
     const foes = shelter?.foes ?? [];
     this.time += dt;
     for (const k of this.kinds) k.n = 0;
     this.runners = this.runners.filter(w => (w.dir > 0 ? w.seg < w.line.length - 2 || w.t < 0.98 : w.seg > 0 || w.t > 0.02));
     const hurry = new Set(this.runners);
-    for (const w of [...this.walkers, ...this.local, ...this.runners]) {
+    for (const w of [...this.walkers, ...this.runners]) {
       let moving = false;
       const flee = (w.fear ?? 0) > 0 && !hurry.has(w);
       if (flee) w.wait = 0;
