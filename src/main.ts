@@ -1,4 +1,4 @@
-import { Color3, Engine, MeshBuilder, Plane, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
+import { Color3, type Engine, MeshBuilder, Plane, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
 import { onlyShown, setupLook, type Look } from './look';
 import { createTerrainMaterial } from './terrainMaterial';
 import { buildStreets, onStreet } from './streets';
@@ -17,8 +17,9 @@ import { applyI18n, landName, setChapter, setTown, t } from './i18n';
 import { Pacer, PIXELS } from './pace';
 import { registerSW } from 'virtual:pwa-register';
 import { store } from './store';
+import { NoGraphics, openEngine, restWhenHidden, trouble, watchLoss } from './graphics';
 import { startGame } from './game/play';
-import { again, openTitle } from './game/lobby';
+import { again, idle, openTitle } from './game/lobby';
 import { chapterOf } from './sim/chapters';
 import { aqueduct } from './game/landmarks';
 import { CHAPTER_MAPS, homeMap, loadMap } from './maps';
@@ -37,7 +38,11 @@ async function main() {
   applyI18n();
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   // Sem a suavização do próprio ecrã: em qualidade alta quem a faz é o acabamento, e as duas juntas custavam o dobro.
-  const engine = new Engine(canvas, false, { stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('shot') }, true);
+  const engine = await openEngine(canvas, { stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('shot') });
+  // Antes da partida só se adormece no menu: quem espera na sala pelos amigos não pode sair dela.
+  let sleep = idle, wake = () => location.reload(), keep = () => {};
+  restWhenHidden(engine, isPhone, () => sleep(), () => wake());
+  watchLoss(engine, () => { keep(); trouble('lost', () => wake()); });
   /** Nitidez de partida: a do ecrã, mas num ecrã enorme não se desenham mais píxeis do que os que se notam. */
   const crisp = () => (quality === 'high' ? Math.max(1 / Math.min(devicePixelRatio, 1.5), Math.sqrt((innerWidth * innerHeight) / PIXELS)) : 1.25);
   engine.setHardwareScalingLevel(crisp());
@@ -148,11 +153,12 @@ async function main() {
   });
 
   const back = choice.room?.table ? 'mesa' : choice.room ? 'sala' : chapter ? `cap:${chapter.id}` as const : 'solo';
-  const hud = startGame(scene, rig, terrain, mine, towns.slice(1), look, roads, veg, fort, {
+  const { hud, ...play } = startGame(scene, rig, terrain, mine, towns.slice(1), look, roads, veg, fort, {
     quality: auto ? 'auto' : quality, high,
     setQuality(q) { store.set('raia.q', q); store.remove('raia.leve'); again(back); },
     stats: () => `${engine.getFps().toFixed(0)} fps · ${veg.count.toLocaleString()}`
   }, choice.room && { ...choice.room, full }, { chapter, castile, canal: canal?.near });
+  wake = () => again(back); keep = play.keep; sleep = play.leave;
   // Um primeiro frame para pôr tudo no mapa (a vegetação entra a seguir a ele), e só se abre com o que está à vista já vestido.
   scene.render();
   await Promise.race([skins.around(scene, cam.target, 900), new Promise(ok => setTimeout(ok, 15000))]);
@@ -195,6 +201,6 @@ function keepPace(engine: Engine, look: Look, crisp: () => number, giveUp: () =>
 
 main().catch(err => {
   console.error(err);
-  const el = document.getElementById('loading');
-  if (el) el.textContent = String(err);
+  $('loading')?.remove();
+  trouble(err instanceof NoGraphics ? 'open' : 'load', () => location.reload(), err instanceof NoGraphics ? '' : String(err).slice(0, 160));
 });

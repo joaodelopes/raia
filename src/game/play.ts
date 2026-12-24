@@ -929,5 +929,6 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
 
   // Atalho para testes e depuração.
   (window as unknown as { raiaGame: unknown }).raiaGame = { get guide() { return guide; }, table, door, court, flags, session, rivals, rivalTowns, frontier, see, sound, game, view, hud, zone, setSpeed, startPlacing, startMove, startPost, movePost, confirmPost, order, undo, mini, alarm, startTool, walling, fix, moveGhost, turnGhost, build, focus: (x: number, z: number) => cam.target.copyFrom(new Vector3(x, terrain.heightAt(x, z), z)) };
-  return hud;
+  // Escondido, o jogo já está gravado (e outro separador pode ter seguido com a partida): só se deixa de gravar por cima.
+  return { hud, keep: save, leave: () => { if (online) return false; over = true; return true; } };
 }

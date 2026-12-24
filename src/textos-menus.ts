@@ -1,5 +1,8 @@
 /** Textos dos botões de baixo e dos painéis que eles abrem, da folha de cada recurso, da missão, da derrota e da ajuda. */
 export const pt = {
+  // Quando o 3D não abre
+  glOpen: 'O jogo não conseguiu abrir o 3D', glLost: 'O ecrã perdeu a imagem', glWhy: 'Quase sempre é falta de memória para gráficos, por haver muitos separadores abertos. Fecha alguns e tenta outra vez. O jogo guardado não se perde.',
+  glStill: 'Se continuar, fecha o navegador por completo e volta a abri-lo.', glLoad: 'O jogo não acabou de abrir', glNet: 'Pode ter sido a ligação à internet. Tenta outra vez. O jogo guardado não se perde.', glRetry: 'Tentar outra vez', glBack: 'A voltar ao jogo…',
   // Botões de baixo
   nav_construir: 'Construir', nav_trocas: 'Trocas', nav_tropa: 'Tropa', nav_fronteira: 'Fronteira', nav_rivais: 'Rivais',
   navWhat_construir: 'Escolhe o que queres fazer e põe-no no mapa.',
@@ -55,6 +58,9 @@ export const pt = {
   hpBuild: 'Construir|Casas, oficinas, muralhas, enfeites.', hpTrade: 'Trocas|Dá o que sobra, traz o que falta.', hpTroop: 'Tropa|Treinar soldados e dar ordens.', hpBorder: 'Fronteira|As torres que travam Castela.', hpRivals: 'Rivais|Atacar, tréguas e trocas.'
 };
 export const en: Record<keyof typeof pt, string> = {
+  // When 3D does not open
+  glOpen: 'The game could not open its 3D view', glLost: 'The screen lost its picture', glWhy: 'Most often the device is out of graphics memory because many tabs are open. Close some and try again. Your saved game is safe.',
+  glStill: 'If it keeps happening, close the browser completely and open it again.', glLoad: 'The game did not finish opening', glNet: 'It may have been the internet connection. Try again. Your saved game is safe.', glRetry: 'Try again', glBack: 'Going back to the game…',
   nav_construir: 'Build', nav_trocas: 'Trade', nav_tropa: 'Troops', nav_fronteira: 'Border', nav_rivais: 'Rivals',
   navWhat_construir: 'Choose what you want to make and place it on the map.',
   navWhat_trocas: 'The mules take what you have to spare to Castelo de Vide and bring what you need.',

@@ -70,6 +70,9 @@ function pausedTable(): TableGame | null {
 /** Os sítios dos rivais: os mais perto do meu, para se verem uns aos outros. */
 const nearest = (seat: number) => SEATS.map((q, k) => ({ k, d: Math.hypot(q.x - SEATS[seat].x, q.z - SEATS[seat].z) })).filter(q => q.k !== seat).sort((a, b) => a.d - b.d).map(q => q.k);
 
+/** Está no menu de abertura, sem sala nem partida: fechar e abrir outra vez não estraga nada a ninguém. */
+export const idle = () => !!document.querySelector('.title.idle');
+
 /** Ecrã de abertura: jogar a sós ou entrar na sala. O mundo só se constrói depois, no sítio escolhido. */
 export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
   const cap = chapterOf(params.get('cap') ?? '');
@@ -97,7 +100,7 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
       const lang = el('div', 'seg');
       for (const [l, name] of [['pt', 'Português'], ['en', 'English']] as const) lang.append(button(l === getLang() ? 'on' : '', name, null, () => { setLang(l); applyI18n(); front(); }));
       box.append(el('h1', '', 'Raia'), el('p', 'lead', t('tagline')), acts, levelRow(level(), setLevel), lang);
-      root.replaceChildren(box);
+      root.replaceChildren(box); root.classList.add('idle');
     };
 
     let session: Session | null = null, beat = 0, opening: ReturnType<typeof openRoom> | null = null;
@@ -106,7 +109,7 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
       const box = el('div', 'front'), msg = el('p', 'lead', t('roomWait'));
       box.append(el('h2', '', t('room')), msg, button('ghost', t('back'), null, () => { gone = true; front(); }));
       let gone = false;
-      root.replaceChildren(box);
+      root.replaceChildren(box); root.classList.remove('idle');
       if (!session) {
         const ch = await (opening ??= openRoom(60000));
         if (typeof ch === 'string') { opening = null; if (!gone) { msg.textContent = t(NO_ROOM[ch]); msg.classList.add('bad'); } return; }
