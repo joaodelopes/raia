@@ -23,7 +23,7 @@ export const pt = {
   ev_fieldWon: 'Vencemos em campo aberto! Trouxemos {x}. Soldados perdidos: {n}.', ev_fieldLost: 'Perdemos no campo. Soldados perdidos: {n}. Eles seguem para a vila com força {m}.', ev_retreat: 'A tropa recuou. Soldados perdidos: {n}. Eles ficaram com força {m}.', 
 
   hotField: 'Luta em campo aberto', retreat: 'Recuar', fix_orders: 'Mandar na tropa',
-  cUndo: 'Ctrl+Z|desfazer', cTroop: 'T|mandar na tropa', cMap: 'M|mapa pequeno',
+  cUndo: 'Ctrl+Z|desfazer', cTroop: 'T|defesa', cMap: 'M|mapa pequeno',
   fix_home: 'Chamar a tropa para casa', w_callHome: 'Tens {n} soldados fora da vila. Com eles cá dentro, ela aguenta.'
 };
 export const en: Record<keyof typeof pt, string> = {
@@ -50,6 +50,6 @@ export const en: Record<keyof typeof pt, string> = {
   ev_fieldWon: 'We won in the open field! We brought back {x}. Soldiers lost: {n}.', ev_fieldLost: 'We lost in the field. Soldiers lost: {n}. They march on the town with strength {m}.', ev_retreat: 'The troops fell back. Soldiers lost: {n}. The enemy is left with strength {m}.', 
 
   hotField: 'Fight in the open field', retreat: 'Fall back', fix_orders: 'Command the troops',
-  cUndo: 'Ctrl+Z|undo', cTroop: 'T|command the troops', cMap: 'M|small map',
+  cUndo: 'Ctrl+Z|undo', cTroop: 'T|defence', cMap: 'M|small map',
   fix_home: 'Call the troops home', w_callHome: 'You have {n} soldiers outside the town. With them inside, it holds.'
 };
