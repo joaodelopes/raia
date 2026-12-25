@@ -188,7 +188,7 @@ function shapeLight() {
   if (!store[KEY].includes(cut)) return;
   store[KEY] = store[KEY].replace(cut, 'clamp(LUZ(diffuseBase)*diffuseColor+emissiveColor+vAmbientColor,0.0,1.0)')
     .replace('void main(', `#ifdef LIGHT0
-#define LUZ(l) min((l)*1.08,(l)*0.45+0.33)
+#define LUZ(l) min((l)*1.1,(l)*0.46+0.38)
 #else
 #define LUZ(l) l
 #endif
@@ -221,7 +221,7 @@ export function setupLook(scene: Scene, high: boolean): Look {
   const ip = scene.imageProcessingConfiguration;
   ip.toneMappingEnabled = true;
   ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
-  ip.exposure = 1.79;
+  ip.exposure = 1.86;
   ip.contrast = 1.16;
   ip.colorCurvesEnabled = true;
   const curves = new ColorCurves();
@@ -257,7 +257,7 @@ export function setupLook(scene: Scene, high: boolean): Look {
     sun.direction = new Vector3(-Math.sin(az) * c, -Math.sin(el), -Math.cos(az) * c);
     const fog = toned(mix([[HORIZON.r, HORIZON.g, HORIZON.b], [0.97, 0.88, 0.72], [0.95, 0.84, 0.72], [0.85, 0.89, 0.95]], 0.97), [0.98, 0.72, 0.5], [0.24, 0.33, 0.56]);
     scene.fogColor = fog;
-    curves.globalSaturation = lerp(blend(high ? [30, 22, 28, 12] : [16, 12, 13, 2]) - 12 * gold, high ? 34 : 12, night);
+    curves.globalSaturation = lerp(blend(high ? [38, 26, 32, 16] : [16, 12, 13, 2]) - 12 * gold, high ? 34 : 12, night);
     sky(blend([0, 6, -8, -46]), blend([1, 1.02, 0.98, 0.95]), fog, night, gold);
   };
   onSeason(relight);

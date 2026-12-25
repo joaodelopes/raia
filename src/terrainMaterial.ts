@@ -145,11 +145,11 @@ float spNoise(vec2 p) { return spNoise4(p).r; }
   float m2 = nD.g * 0.7 + nE.r * 0.3;
   // Prado de livro ilustrado: verde-azeitona ao sol e verde-fundo nas pregas, sem chegar ao verde fluorescente, para
   // as casas serem o que mais brilha.
-  g = mix(vec3(spLum(g)), g, 0.88) * vec3(1.2, 1.08, 1.0);
-  g *= mix(vec3(0.86, 0.93, 0.86), vec3(1.2, 1.07, 0.92), m1);
+  g = mix(vec3(spLum(g)), g, 0.94) * vec3(1.2, 1.2, 0.98);
+  g *= mix(vec3(0.86, 0.98, 0.86), vec3(1.2, 1.1, 0.9), m1);
   // Granito quente e claro; ao longe a textura esbate-se para não se ver o ladrilho repetido.
   float rFar = smoothstep(180.0, 700.0, length(vSpPos - vEyePosition.xyz));
-  r = mix(r, vec3(0.5, 0.47, 0.41) * (0.8 + 0.4 * nD.b), 0.25 + 0.55 * rFar) * vec3(1.16, 1.08, 1.0);
+  r = mix(r, vec3(0.5, 0.47, 0.41) * (0.8 + 0.4 * nD.b), 0.25 + 0.55 * rFar) * vec3(1.28, 1.13, 0.95);
   e *= vec3(1.12, 0.98, 0.84);   // terra avermelhada do Alentejo
   d *= mix(vec3(0.95, 0.95, 0.98), vec3(1.06, 1.02, 0.9), m1);
   d = mix(d, g * vec3(1.32, 1.06, 0.86), 0.5) * vec3(1.0, 0.97, 1.08);   // erva seca dourada, ainda com verde
