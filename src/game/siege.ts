@@ -82,9 +82,9 @@ export class SiegeView {
   /** Tendas em meia-lua, abertas para a vila, com a do comandante ao meio e a fogueira onde os homens se juntam. */
   private camp(q: Quarter, n: number) {
     const { view, veg, flags } = this.c, main = !n, N = main ? 9 : 7, mid = (N - 1) / 2;
-    veg.clearAround(q.x, q.z, main ? 27 : 23);
+    veg.clearAround(q.x, q.z, main ? 34 : 28);
     for (let i = 0; i < N; i++) {
-      const a = q.a + (i - mid) * (main ? 0.52 : 0.6), chief = i === mid, d = (chief ? 22 : 18.5 + (i % 2) * 4.5), x = q.x + Math.cos(a) * d, z = q.z + Math.sin(a) * d, s = (chief ? 1.6 : 1.05) + hash2(i, n, 4) * 0.15;
+      const a = q.a + (i - mid) * (main ? 0.42 : 0.5), chief = i === mid, d = (main ? 0 : -3) + (chief ? 27 : 20.5 + (i % 2) * 6), x = q.x + Math.cos(a) * d, z = q.z + Math.sin(a) * d, s = (chief ? 1.6 : 1.05) + hash2(i, n, 4) * 0.15;
       if (!this.free(x, z, 4)) continue;
       const y = view.ground(x, z) - 0.12;
       this.tents.push({ variant: this.v.tenda, x, y, z, rot: Math.atan2(x - q.x, z - q.z), sx: s, sy: s, sz: s, tint: chief ? STRIPES[0] : STRIPES[Math.floor(hash2(i, n, 6) * STRIPES.length)] });

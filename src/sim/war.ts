@@ -2,6 +2,7 @@ import type { Building, Finale, Game, Vec2 } from './game';
 import { BALANCE, BUILDINGS, FIELD, POWDER, type Resource, type Stock } from './data';
 import { RAIA } from './castile';
 import { SEASONS } from './seasons';
+import { marchPace, marchTime } from './march';
 import { HAVOC, amount, coming } from './havoc';
 import { PRESS } from './grit';
 import { levyMix, type Mix } from './corps';
@@ -54,6 +55,8 @@ export type OrderError = 'men' | 'siege' | 'none' | 'place' | 'fight' | 'out';
 
 /** A quantos segundos da vila aparecem os batedores do guia. */
 const SCOUTS = 45;
+/** Sossego entre dois ataques, no normal. */
+const LULL = 90;
 
 /** Segundos que dura uma luta com `n` homens: tempo para o jogador dar por ela e lá chegar com a câmara. */
 export const battleTime = (n: number) => Math.min(40, 16 + n * 0.8);
@@ -83,6 +86,9 @@ export class War {
   private get threatRate() { return (BALANCE.threatPerMinute + BALANCE.threatPerWealth * Math.min(BALANCE.threatWealthMax, this.game.wealth)) * this.game.rules.pace * (this.game.grit.on ? this.game.rules.tempo : 1) * SEASONS[this.game.season.index].threat * this.game.charters.times('threat') / 60; }
   /** Atrasa a próxima incursão estes segundos (ou adianta-a). */
   delay(seconds: number) { this.game.s.threat = Math.min(BALANCE.raidAt * 0.92, this.game.s.threat - seconds * this.threatRate); }
+  /** Sossego (s) entre um exército despachado e o seguinte se pôr a caminho: é quando se constrói. */
+  private get lull() { return this.game.grit.on ? LULL / this.game.rules.pace : 0; }
+  private was = false;
   /** Segundos de paz no começo. */
   private get grace() { return (BALANCE.firstRaidGrace / this.game.rules.pace) * (this.game.grit.on ? this.game.rules.rest : 1); }
   /** Homens a mais que Castela já junta, por a partida ir adiantada. Cada vila que lhe tomamos são menos. */
@@ -102,7 +108,7 @@ export class War {
     if (f && s.last) return { seconds: Math.max(0, s.last.in), strength: f.men, kind: this.game.walls.shelters(this.game.hall.lot) ? 'siege' : 'raid', defence: this.defence, mix: this.omen };
     const host = this.host, post = host ? undefined : C?.barrier(), siege = !post && this.willSiege, more = this.swell, part = post && this.game.grit.on ? PRESS.post : 1;
     return {
-      seconds: Math.max(Math.max(0, this.grace - s.time, s.trade.truce) + (BALANCE.raidAt - s.threat) / this.threatRate, this.busy ? this.arrives ?? 0 : 0),
+      seconds: Math.max(Math.max(0, this.grace - s.time, s.trade.truce) + (BALANCE.raidAt - s.threat) / this.threatRate, this.busy ? (this.arrives ?? 0) + this.lull : 0),
       strength: this.levy((this.strength + (siege ? RAIA.siege.extra : 0) + more) * part * (host ? PRESS.host.k : 1)), host,
       kind: post ? 'post' : siege ? 'siege' : 'raid', post: post?.id, defence: post ? C!.defence(post) : this.defence, mix: this.omen
     };
@@ -138,8 +144,13 @@ export class War {
     return l.length || far.length ? Math.min(...l.map(r => this.eta(r)), ...far) : null;
   }
   /** Segundos até esta incursão chegar (ou, se já vai carregada, até passar a fronteira). */
-  eta(r: Raid) { if (!r.path) this.route(r); return lengthOf(r, r.path!) / this.pace(r); }
-  private pace(r: Raid) { return BALANCE.raiderSpeed * (r.booty ? HAVOC.laden.pace : 1); }
+  eta(r: Raid) { if (!r.path) this.route(r); const left = lengthOf(r, r.path!); return r.from || r.booty ? left / this.pace(r) : marchTime(BALANCE.raiderSpeed, left); }
+  /** A que velocidade (m/s) anda agora esta gente: os de Castela vêm depressa pela estrada e abrandam ao pé da vila ou de tropa nossa; quem vai carregado vai devagar. */
+  pace(r: Raid) {
+    if (r.booty) return BALANCE.raiderSpeed * HAVOC.laden.pace;
+    if (r.from || !r.path || this.game.bands.list.some(b => Math.hypot(b.x - r.x, b.z - r.z) < FIELD.reach * 2.5)) return BALANCE.raiderSpeed;
+    return marchPace(BALANCE.raiderSpeed, lengthOf(r, r.path));
+  }
   /** As incursões que ainda vêm para nos fazer mal. */
   get foes(): Raid[] { return this.game.s.raids.filter(coming); }
   /** As que se vão embora com o que é nosso. */
@@ -389,6 +400,9 @@ export class War {
     for (const r of [...s.raids]) if (r.booty && !r.fight) this.stepThief(r, dt); else this.stepRaid(r, dt);
     this.stepArmy(dt);
     this.game.bands.step(dt);
+    const { busy } = this;
+    if (this.was && !busy) s.threat = Math.min(s.threat, BALANCE.raidAt - this.lull * this.threatRate);
+    this.was = busy;
   }
 
   spawn() {
@@ -496,7 +510,7 @@ export class War {
     if (!r.fight) {
       if (r.siege?.on) { this.stepSiege(r, dt); return; }
       if (!r.path || !this.at(r.targetId)) this.route(r);
-      if (walk(r, r.path!, BALANCE.raiderSpeed * dt)) return;
+      if (walk(r, r.path!, this.pace(r) * dt)) return;
       if (r.siege) {
         r.siege.on = true;
         this.game.events.push({ kind: 'siege', strength: r.strength });

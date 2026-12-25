@@ -17,7 +17,7 @@ export interface Rules {
 }
 export const RULES: Record<Level, Rules> = {
   facil: { foe: 0.65, pace: 0.7, start: 1.5, havoc: 0.7, raze: false, toll: 0, rise: 0.2, fall: 0.5, rest: 1, tempo: 1.2 },
-  normal: { foe: 1, pace: 1, start: 1, havoc: 1, raze: true, toll: 1, rise: 0.6, fall: 1, rest: 0.8, tempo: 2.5 },
-  dificil: { foe: 1.25, pace: 1.25, start: 0.8, havoc: 1.25, raze: true, toll: 1.6, rise: 0.65, fall: 1, rest: 0.8, tempo: 2.2 }
+  normal: { foe: 1, pace: 1, start: 1, havoc: 1, raze: true, toll: 1, rise: 0.75, fall: 1, rest: 0.8, tempo: 2.5 },
+  dificil: { foe: 1.25, pace: 1.25, start: 0.8, havoc: 1.25, raze: true, toll: 1.6, rise: 0.5, fall: 1, rest: 0.8, tempo: 2.2 }
 };
 export const isLevel = (v: unknown): v is Level => LEVELS.includes(v as Level);

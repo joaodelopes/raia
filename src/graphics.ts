@@ -12,13 +12,13 @@ const IDLE = 5 * 60_000;
 /** Os separadores do jogo falam uns com os outros: quem abre pede aos escondidos que larguem o ecrã. */
 const line = (() => { try { return new BroadcastChannel('raia-ecra'); } catch { return null; } })();
 
-/** Abre o 3D. Os navegadores têm poucos lugares para isto; se não houver nenhum, pede-o aos outros separadores e insiste. */
-export async function openEngine(canvas: HTMLCanvasElement, options: EngineOptions): Promise<Engine> {
+/** Abre o 3D (`smooth`: com as arestas alisadas pela própria placa). Os navegadores têm poucos lugares para isto; se não houver nenhum, pede-o aos outros separadores e insiste. */
+export async function openEngine(canvas: HTMLCanvasElement, options: EngineOptions, smooth = false): Promise<Engine> {
   line?.postMessage('lugar');
   let why: unknown;
   for (const [n, ms] of WAITS.entries()) {
     if (ms) await new Promise(ok => setTimeout(ok, ms));
-    try { return new Engine(canvas, false, n < 2 ? options : { ...options, powerPreference: 'default' }, true); } catch (e) { why = e; }
+    try { return new Engine(canvas, smooth && n < 2, n < 2 ? options : { ...options, powerPreference: 'default' }, true); } catch (e) { why = e; }
   }
   throw new NoGraphics('WebGL', { cause: why });
 }

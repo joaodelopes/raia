@@ -148,6 +148,7 @@
     /* Ainda longe: uma linha, com quanto falta, a força de cada um e o que se pode fazer. */
     #gamehud .battle.slim { grid-template-columns: 1fr auto; align-items: center; width: auto; min-width: 270px; padding: 6px 8px 6px 11px; gap: 12px; border-radius: 13px; } .battle.slim .words small + small, .battle.slim .why, .battle.slim .toll, .battle.slim .go { display: none; } .battle.slim .words b { font-size: 14px; } .battle.slim .words small { font-size: 12.5px; font-variant-numeric: tabular-nums; } .battle.slim .head > .ic svg { width: 22px; height: 22px; } .battle.slim .head { gap: 9px; }
     .battle .row i { font-style: normal; font-weight: 700; font-size: 14.5px; min-width: 52px; font-variant-numeric: tabular-nums; } .battle .row i.theirs { text-align: right; } .battle .row i.hit { animation: hit .5s; } @keyframes hit { 30% { transform: scale(1.5); color: #ffe06a; } }
+    #gamehud .battle.seen .go:not(.flee) { display: none; } #gamehud .battle.fight.seen { position: relative; } .battle.fight.seen .acts { position: absolute; right: 10px; top: 7px; } #gamehud .battle.fight.seen .flee { padding: 4px 11px; min-height: 0; } .battle.fight.seen .words { padding-right: 84px; }
     .battle .toll { border-top: 1px solid rgba(255,255,255,.18); padding-top: 7px; font-size: 13px; font-weight: 600; } .battle .toll.hidden { display: none; }
     #gamehud .fpin.loot { background: #d79a1c; } .harm { box-shadow: inset 4px 0 0 #f0a63a; } .harm.s2 { box-shadow: inset 4px 0 0 #ee7a35; } .harm.s3 { box-shadow: inset 4px 0 0 #e2502f; } .harm .lvtop { justify-content: flex-start; gap: 7px; } .harm .lvtop small { margin-left: auto; } .harm .track { background: #7ddc5a55; } .harm .fill { background: #e2502f; }
     .tug { flex: 1; height: 15px; border-radius: 8px; background: #e2502f; border: 2px solid rgba(0,0,0,.35); overflow: hidden; display: block; } .tug span { display: block; height: 100%; background: #4f8fe8; border-right: 3px solid #fff; transition: width .4s; box-sizing: border-box; }
@@ -432,6 +433,7 @@
       #gamehud .advice, #gamehud .left > .goals:not(.shut) { max-width: 300px; }
       #gamehud .top .bar { flex: 1 1 100%; justify-content: space-between; } #gamehud:not(.allres) .top .bar:first-child { padding: 3px 5px 3px 9px; } #gamehud.allres .top .bar:first-child { justify-content: center; }
       #gamehud.alarmed .left > :is(.door, .goals:not(.shut)) { margin-top: 84px; } #gamehud.alarmed:has(.battle:not(.slim, .hidden)) .left > .door { display: none; } #gamehud.alarmed:has(.battle:not(.slim, .hidden)) .left > .goals:not(.shut) { margin-top: 160px; }
+      #gamehud:has(.toasts > .toast:not(.out)) .left > :is(.door, .advice) { visibility: hidden; }
       #gamehud .battle.slim button.do { max-width: 150px; white-space: normal; line-height: 1.15; text-align: left; padding: 3px 11px; }
     }
     /* Na abertura, o botão de começar vê-se sempre, sem ter de deslizar. */

@@ -6,6 +6,7 @@ import { CELL, HUB, SIDES, cellOf, frontCells, keyOf, lotCells, type Cell } from
 import { WALL } from '../src/sim/data';
 import { TRADE } from '../src/sim/trade';
 import { advise } from '../src/sim/advice';
+import { ROAD, marchTime } from '../src/sim/march';
 
 const flat = { slope: () => 0, inBounds: () => true };
 const newGame = () => new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, flat);
@@ -352,8 +353,8 @@ describe('incursões', () => {
     expect(g.war.arrives).toBeNull();
     g.war.spawn();
     const eta = g.war.arrives!;
-    expect(eta).toBeGreaterThan(1200 / BALANCE.raiderSpeed);
-    expect(eta).toBeLessThan(1500 / BALANCE.raiderSpeed);
+    expect(eta).toBeGreaterThan(marchTime(BALANCE.raiderSpeed, 1200));
+    expect(eta).toBeLessThan(marchTime(BALANCE.raiderSpeed, 1500));
     run(g, eta - 5);
     expect(g.s.raids[0].fight).toBeUndefined();
     run(g, 30);
@@ -381,9 +382,9 @@ describe('incursões', () => {
     g.war.spawn();
     const open = g.war.arrives!;
     expect(g.s.raids[0].gate).toBeUndefined(); // só um pano: contornam-no
-    expect(open).toBeGreaterThan(1300 / BALANCE.raiderSpeed);
+    expect(open).toBeGreaterThan(marchTime(BALANCE.raiderSpeed, 1300));
     box(g, [-12, -20], [12, 20]);
-    run(g, 200);
+    run(g, 110);
     expect(g.walls.shelters(g.hall.lot)).toBe(true);
     expect(g.s.raids[0].gate).toEqual([12, -3]);
     expect(g.war.defence).toBe(g.defence + WALL.defence);
@@ -393,6 +394,32 @@ describe('incursões', () => {
     expect(lost).toMatchObject({ targetType: 'muralha' });
     run(g, 20);
     expect(g.walls.shelters(g.hall.lot)).toBe(true);
+  });
+});
+
+describe('ritmo da guerra', () => {
+  it('em estrada aberta anda-se depressa, e só os últimos metros são a passo de guerra', () => {
+    const g = new Game({ x: 0, z: 0 }, { x: 1300, z: 0 }, flat);
+    g.war.spawn();
+    const r = g.s.raids[0], fast = r.x;
+    run(g, 10);
+    expect(fast - r.x).toBeCloseTo(BALANCE.raiderSpeed * ROAD.haste * 10, -1);
+    while (g.war.eta(r) > 40) g.step(0.25);
+    const slow = Math.hypot(r.x, r.z);
+    run(g, 10);
+    expect(slow - Math.hypot(r.x, r.z)).toBeLessThan(BALANCE.raiderSpeed * 11);
+  });
+  it('depois de um exército despachado há sossego antes de o seguinte se pôr a caminho', () => {
+    const g = new Game({ x: 0, z: 0 }, { x: 1300, z: 0 }, { ...flat, peril: true });
+    g.s.soldiers = 30; g.s.stock.pao = 500; g.s.time = 900; g.s.threat = BALANCE.raidAt;
+    run(g, 1);
+    expect(g.s.raids.length).toBe(1);
+    let left = 0;
+    while (g.s.raids.length && left++ < 4000) g.step(0.25);
+    const from = g.s.time;
+    expect(g.war.next.seconds).toBeGreaterThan(60);
+    while (!g.s.raids.length && g.s.time < from + 900) g.step(0.25);
+    expect(g.s.time - from).toBeGreaterThan(60);
   });
 });
 

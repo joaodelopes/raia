@@ -84,6 +84,7 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade; `?cap=vide` (ou `m
 | `src/sim/goals.ts` | Os objetivos da partida, por ordem: das primeiras oficinas ao castelo e às muralhas, com três caminhos para o fim: armas, moeda ou palavra (os testes jogam uma partida inteira por cada um) |
 | `src/sim/war.ts` | Incursões, cercos e tropa: caminho à volta das muralhas até ao alvo ou à porta, acampamento, surtida, luta com baixas ao longo do tempo, brecha na porta |
 | `Game.plan` em `src/sim/game.ts` | Obras marcadas: escolhe-se o sítio sem ter os materiais, e a obra paga-se e começa sozinha quando chegarem (as mais baratas não esperam pelas caras) |
+| `src/sim/march.ts` | O passo da tropa: depressa em estrada aberta, a passo de guerra ao pé da vila. O sossego entre dois ataques está em `war.ts` (`LULL`) |
 | `src/sim/guide.ts`, `src/game/guide.ts`, `src/guide.ts` | O guia dos primeiros minutos: os passos e quando estão feitos (sem ecrã, os testes seguem-nos); o cartão, o anel e a seta; e onde o jogador ia, guardado no aparelho |
 | `src/sim/seasons.ts` | As estações: três minutos cada, e quanto mudam o ritmo das oficinas, a chegada de gente, o pão e a pressa de Castela |
 | `src/sim/happenings.ts`, `src/textos-acontecimentos.ts` | Os acontecimentos da raia: quando batem à porta, o que se pode escolher, o que custa e o que fica a valer durante um tempo; os textos em PT e EN |

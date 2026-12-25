@@ -232,9 +232,9 @@ describe('ordens à tropa', () => {
     g.pave(g.roadPlan([0, -9], [0, -20]).cells);
     g.s.walls = [...g.walls.at]; g.s.wallQueue = []; g.touch();
     g.s.soldiers = 40;
-    g.s.raids.push({ id: 7, x: 800, z: 0, targetId: g.hall.id, strength: 10, siege: { on: false, left: 100, wear: 0 } });
+    g.s.raids.push({ id: 7, x: 1500, z: 0, targetId: g.hall.id, strength: 10, siege: { on: false, left: 100, wear: 0 } });
     g.bands.setStand('lanca', { x: 500, z: 0 });
-    const seen = run(g, 160);
+    const seen = run(g, 200);
     expect(seen.some(e => e.kind === 'fieldWon')).toBe(true);
     expect(seen.some(e => e.kind === 'siege')).toBe(false);
   });

@@ -56,17 +56,19 @@ export function hotspots(game: Game, rival: (id: string) => string): Hot[] {
 const el = (tag: string, cls = '', text = '') => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
 /** Enquanto ainda vêm longe, o painel é uma linha só, para não tapar o mapa. */
 const NEAR = 60;
+/** Quanto tempo (s) um aviso que corre bem fica aberto antes de encolher. */
+const READ = 9;
 /** Os avisos (de `advise`) que este painel já dá: não se repetem à esquerda. */
 export const TOLD = ['raid', 'siege', 'postRaid', 'thief'];
 /** Botões que não levam a fazer nada de novo: o próprio painel já mostra onde eles estão. */
 const IDLE: Fix['kind'][] = ['raid', 'look', 'raia'];
 
-/** O que se pode fazer contra isto, já: a razão e, se houver, um botão. */
-export function answer(game: Game, h: Hot): Cause | undefined {
+/** O que se pode fazer contra isto, já: a razão e, se houver, um botão. `calm`: num cerco que corre bem, basta esperar. */
+export function answer(game: Game, h: Hot): Cause & { calm?: boolean } | undefined {
   if (h.kind === 'fight') return undefined;
   const ids = h.kind === 'loot' ? ['thief'] : h.home ? ['raid', 'siege', 'rival'] : ['postRaid'], a = advise(game).find(q => ids.includes(q.id));
   // Chega e sobra: não é preciso mandar em ninguém.
-  return a && { why: a.why, vars: a.vars, fix: [a.fix, a.also].find(f => f && !IDLE.includes(f.kind) && (a.bad || f.kind !== 'orders')) };
+  return a && { why: a.why, vars: a.vars, fix: [a.fix, a.also].find(f => f && !IDLE.includes(f.kind) && (a.bad || f.kind !== 'orders')), calm: h.kind === 'siege' && !a.bad };
 }
 
 /**
@@ -84,11 +86,13 @@ export class Alarm {
   private ours = el('i', 'ours'); private theirs = el('i', 'theirs'); private bar = el('span', 'tug'); private fill = el('span');
   private pinBox = el('div', 'pins'); private siren = el('div', 'siren');
   private pins = new Map<string, { e: HTMLElement; arrow: HTMLElement; n: HTMLElement; tip: HTMLElement }>();
-  private at = new Vector3(); private result = 0; private lost = { ours: -1, theirs: -1 };
+  private at = new Vector3(); private result = 0; private since = { key: '', t: 0 };
+  /** O que o painel conta já se vê no ecrã, e de perto: não é preciso o botão que leva lá. */
+  private seen = false; private open = { y0: 0, y1: Infinity }; private wait = 0; private lost = { ours: -1, theirs: -1 };
   /** Tudo o que há para ver agora (refaz-se em cada frame). */
   hots: Hot[] = [];
   /** O que se pode fazer contra isto (em texto) e o botão que o faz. */
-  help: (h: Hot) => { text: string; fix?: Fix } | undefined = () => undefined;
+  help: (h: Hot) => { text: string; fix?: Fix; calm?: boolean } | undefined = () => undefined;
   button: (f: Fix) => HTMLElement = () => el('span');
   /** Mais uma linha no painel, enquanto se luta. */
   note = '';
@@ -118,9 +122,10 @@ export class Alarm {
     const near = hots.find(q => q.home && q.kind === 'march');
     this.siren.className = `siren${hots.some(q => q.home && q.kind === 'fight') ? ' on' : near && near.eta! < 20 ? ' soon' : ''}`;
     if (!h) { this.lost = { ours: -1, theirs: -1 }; return; }
-    this.offer(this.help(h));
-    const slim = h.kind === 'loot' || (h.kind === 'march' && h.eta! > NEAR);
-    this.panel.className = `battle ${h.kind}${slim ? ' slim' : ''}`;
+    const help = this.help(h); this.offer(help);
+    if (this.since.key !== h.id + h.kind) this.since = { key: h.id + h.kind, t: 0 };
+    const slim = h.kind === 'loot' || (h.kind === 'march' && h.eta! > NEAR) || (!!help?.calm && this.since.t > READ);
+    this.panel.className = `battle ${h.kind}${slim ? ' slim' : ''}${this.seen ? ' seen' : ''}`;
     this.title.textContent = h.title; this.text.textContent = (slim && h.slim) || (h.text ?? (h.home ? this.note : '')); this.more.textContent = h.more ?? ''; this.go.textContent = t(fight ? 'hotGo' : 'hotSee');
     this.fleeBtn.classList.toggle('hidden', !h.flee); this.fleeBtn.textContent = t('retreat');
     this.count('ours', this.ours, h.ours === undefined ? -1 : h.ours, t('hotOurs')); this.count('theirs', this.theirs, h.theirs, t('hotTheirs'));
@@ -157,8 +162,17 @@ export class Alarm {
     this.siren.className = 'siren'; this.lost = { ours: -1, theirs: -1 };
   }
 
+  /** Este bocado do ecrã (px) sem o que o painel tapa: ele está ao cimo ou, com o guia no telemóvel, em baixo. */
+  spare<T extends { y0: number; y1: number }>(free: T): T {
+    const r = this.panel.getBoundingClientRect();
+    if (!r.height) return free;
+    return r.top > innerHeight / 2 ? { ...free, y1: Math.max(innerHeight * 0.5, Math.min(free.y1, r.top)) } : { ...free, y0: Math.min(innerHeight * 0.45, Math.max(free.y0, r.bottom)) };
+  }
+
   /** Em cada frame: os alfinetes acompanham a câmara. */
   sync(dt: number) {
+    this.since.t += dt;
+    if ((this.wait -= dt) < 0) { this.wait = 0.5; this.open = this.spare({ y0: 0, y1: innerHeight }); }
     if (this.result > 0 && (this.result -= dt) <= 0) this.update();
     if (!this.hots.length && !this.pins.size) return;
     const eng = this.scene.getEngine(), w = eng.getRenderWidth(), h = eng.getRenderHeight(), W = innerWidth, H = innerHeight, cam = this.scene.activeCamera!, view = cam.viewport.toGlobal(w, h), M = this.scene.getTransformMatrix();
@@ -182,6 +196,7 @@ export class Alarm {
         p.arrow.style.transform = `rotate(${Math.atan2(dy, dx)}rad) translateX(27px)`;
       }
       p.e.classList.toggle('out', out);
+      if (q === this.hots[0]) this.seen = !out && y > this.open.y0 && y < this.open.y1 && ((cam as { radius?: number }).radius ?? 0) < 230;
       p.e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     }
     for (const [id, p] of this.pins) if (!on.has(id)) { p.e.remove(); this.pins.delete(id); }

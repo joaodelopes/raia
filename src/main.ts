@@ -15,7 +15,7 @@ import { HouseKit, TreeKit, kitRef } from './models';
 import { skins } from './skins';
 import { RtsCamera } from './camera';
 import { applyI18n, landName, setChapter, setTown, t } from './i18n';
-import { Pacer, PIXELS } from './pace';
+import { lightSteps, Pacer, PIXELS } from './pace';
 import { registerSW } from 'virtual:pwa-register';
 import { store } from './store';
 import { NoGraphics, openEngine, restWhenHidden, trouble, watchLoss } from './graphics';
@@ -40,14 +40,16 @@ async function main() {
   applyI18n();
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   // Sem a suavização do próprio ecrã: em qualidade alta quem a faz é o acabamento, e as duas juntas custavam o dobro.
-  const engine = await openEngine(canvas, { stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('shot') });
+  // Num telemóvel é ao contrário: não há acabamento, e a placa dele alisa as arestas quase de graça.
+  const engine = await openEngine(canvas, { stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('shot') }, isPhone && quality === 'low');
   // Antes da partida só se adormece no menu: quem espera na sala pelos amigos não pode sair dela.
   let sleep = idle, wake = () => location.reload(), keep = () => {};
   restWhenHidden(engine, isPhone, () => sleep(), () => wake());
   watchLoss(engine, () => { keep(); trouble('lost', () => wake()); });
   /** Nitidez de partida: a do ecrã, mas num ecrã enorme não se desenham mais píxeis do que os que se notam. */
-  const crisp = () => (quality === 'high' ? Math.max(1 / Math.min(devicePixelRatio, 1.5), Math.sqrt((innerWidth * innerHeight) / PIXELS)) : 1.25);
-  engine.setHardwareScalingLevel(crisp());
+  const crisp = () => (quality === 'high' ? Math.max(1 / Math.min(devicePixelRatio, 1.5), Math.sqrt((innerWidth * innerHeight) / PIXELS)) : 1);
+  pixels = steps[first];
+  engine.setHardwareScalingLevel(crisp() * pixels);
 
   const scene = new Scene(engine);
   scene.skipPointerMovePicking = true;
@@ -189,12 +191,13 @@ async function main() {
   if (!choice.room || choice.room.table) registerSW({ immediate: true, onOfflineReady() { const el = $('offline'); el.hidden = false; setTimeout(() => (el.hidden = true), 4000); } });
 }
 
-/** Quanto se tira à nitidez em cada degrau, e onde se está. */
-const STEPS = [1, 1.15, 1.35, 1.6];
+/** Quanto se tira à nitidez em cada degrau, por onde se começa (ou onde se ficou da última vez) e onde se está. */
+const { steps, start } = quality === 'high' ? { steps: [1, 1.15, 1.35, 1.6], start: 0 } : lightSteps(devicePixelRatio || 1, isPhone);
+const kept = quality === 'low' && auto ? steps.indexOf(Number(store.get('raia.nitidez'))) : -1, first = kept < 0 ? start : kept;
 let pixels = 1;
 /** Mede as imagens por segundo de 3 em 3 segundos e tira ou devolve nitidez. `giveUp` chama-se se nem assim chegar, até dizer que tratou do caso. */
 function keepPace(engine: Engine, look: Look, crisp: () => number, giveUp: () => boolean) {
-  const pacer = new Pacer(STEPS.length);
+  const pacer = new Pacer(steps.length, start, first);
   let frames = 0, since = performance.now() + 5000, told = false; // os primeiros segundos ainda são de carregar
   engine.onEndFrameObservable.add(() => {
     const now = performance.now();
@@ -202,9 +205,10 @@ function keepPace(engine: Engine, look: Look, crisp: () => number, giveUp: () =>
     frames++;
     if (now - since < 3000) return;
     if (pacer.feed((frames * 1000) / (now - since))) {
-      pixels = STEPS[pacer.level];
+      pixels = steps[pacer.level];
       engine.setHardwareScalingLevel(crisp() * pixels);
-      look.ease(pacer.stuck ? 1 : pacer.level);
+      look.ease(pacer.stuck ? 1 : Math.max(0, Math.min(3, pacer.level - start)));
+      if (quality === 'low') store.set('raia.nitidez', String(pixels));
     }
     if (pacer.slow >= 3 && !told) told = giveUp();
     frames = 0; since = now;

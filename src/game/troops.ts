@@ -1,5 +1,6 @@
 import { ArcRotateCamera, Color3, Matrix, Mesh, Scene, StandardMaterial, VertexData } from '@babylonjs/core';
 import { RAIA } from '../sim/castile';
+import { ROAD } from '../sim/march';
 import { CORPS, headcount, type Corps, type Mix } from '../sim/corps';
 import { BALANCE } from '../sim/data';
 import { CELL } from '../sim/grid';
@@ -58,7 +59,11 @@ const STAY = 7;
 /** Metros que a frente de uma luta recua para o lado de quem a está a perder, e a que ritmo (m/s). */
 const PUSH = 9, SHIFT = 1.6;
 /** A lutar abrem-se as filas: espaço entre homens (em relação à marcha) e entre as duas linhas da frente. */
-const OPEN = 1.28, FACE = 1.05;
+const OPEN = 1.6, FACE = 1.05;
+/** Homens a par na frente de quem luta em campo aberto: mais larga do que funda, para se verem as duas linhas. */
+const abreast = (n: number) => Math.max(7, Math.min(13, Math.ceil(Math.sqrt(n * 3.2))));
+/** Num cerco, homens a par e de fundo em cada companhia formada diante da vila, e quantos em cada dez descansam à fogueira. */
+const COMPANY = { wide: 4, deep: 3, rest: 0.16 };
 /** Rodela no chão debaixo de quem luta: vermelha a deles, azul a nossa. */
 const DISC = { foes: [1, 0.2, 0.1], ours: [0.2, 0.55, 1] };
 /** Segundos que um homem leva a cair e a desaparecer. */
@@ -235,6 +240,18 @@ export class Troops {
     }
     return { cavalo, lanca: foot.slice(0, n.lanca), besta: foot.slice(n.lanca, on), more: foot.slice(on) };
   }
+  /**
+   * Um quartel do cerco: companhias em quadrado, lado a lado ao longo da muralha e viradas para a vila, à frente das
+   * tendas; alguns ficam à volta da fogueira.
+   */
+  private besiege(q: Quarter, n: number, gap: number): Slot[] {
+    const h = this.game.hall, rest = Math.min(9, Math.round(n * COMPANY.rest)), size = COMPANY.wide * COMPANY.deep, R = Math.hypot(q.x - h.x, q.z - h.z) || 1, a = Math.atan2(q.x - h.x, q.z - h.z), blocks = Math.ceil((n - rest) / size), out: Slot[] = [];
+    for (let k = 0; k < blocks; k++) for (let i = 0; i < Math.min(size, n - rest - k * size); i++) {
+      const row = Math.floor(i / COMPANY.wide), u = ((i % COMPANY.wide) - (COMPANY.wide - 1) / 2 + (k - (blocks - 1) / 2) * (COMPANY.wide + 1.5)) * gap, r = R - 7 - (COMPANY.deep - 1 - row) * gap * 1.15, b = a + u / R;
+      out.push({ x: h.x + Math.sin(b) * r, z: h.z + Math.cos(b) * r, yaw: b + Math.PI });
+    }
+    return [...out, ...this.rings(q, rest, gap, 4.2, false)];
+  }
   /** Os mesmos lugares para todos, sem olhar ao tipo. */
   private any(slots: Slot[], n: Mix): Record<Corps, Slot[]> { return { lanca: slots.slice(0, n.lanca), besta: slots.slice(n.lanca, n.lanca + n.besta), cavalo: slots.slice(n.lanca + n.besta) }; }
 
@@ -260,7 +277,7 @@ export class Troops {
       const mix = q.mix ?? (q.ours ? this.game.corps : PATROL);
       this.muster(e.men, q, q.n, mix); this.dress(e.men, mix);
       const n = this.count(e.men), slots = q.form === 'ring' ? this.any(this.rings(q, q.n, gap, q.r ?? 8, true, q.yaw), n) : q.form === 'column' ? this.march(q, q.yaw, n, gap, q.wide, q.key) : this.battle(q, q.yaw, n, gap * OPEN, 6, gap * FACE);
-      this.steer(e.men, this.seats(e.men, slots), dt, q.ours ? RAIA.pace : BALANCE.raiderSpeed);
+      this.steer(e.men, this.seats(e.men, slots), dt, (q.ours ? RAIA.pace : BALANCE.raiderSpeed) * (q.form === 'column' ? ROAD.haste : 1));
       e.men = e.men.filter(m => m.down < FALL);
       (q.ours ? ours : foes).push([e.men, q.form === 'line']);
       if (q.form === 'line' && !q.ours) this.scuffle(q, q.yaw, dt);
@@ -449,14 +466,14 @@ export class Troops {
       } else if (r.fight) {
         this.press(r, dt);
         const c = this.face(r), gate = !!r.gate && !r.siege, room = gap * OPEN;
-        const wide = gate ? 6 : from.crowd > 1 ? Math.max(7, Math.min(13, Math.ceil(Math.sqrt(many * 3.2)))) : 7;
+        const wide = gate ? 6 : from.crowd > 1 ? abreast(many) : 7;
         by = this.hem(c.mid, c.yaw, this.battle(c.mid, c.yaw, n, room, wide, gate ? 3.6 : gap * FACE, gate));
         boss = this.lines(c.mid, c.yaw, 1, room, 1, (Math.ceil((n.lanca + n.besta) / wide) + (gate ? Math.ceil(n.cavalo / 4) * 2.3 : 0) + 1.6) * room)[0];
         if (!front) front = r;
         this.scuffle(c.mid, c.yaw, dt);
       } else if (r.siege?.on) {
         const Q = this.quarters?.(r) ?? [];
-        by = this.any(Q.length ? Q.flatMap(q => this.rings(q, Math.round(many * q.share), gap, 4.5, false)) : this.rings(r, many, gap, 4.5, false), n);
+        by = this.any(Q.length ? Q.flatMap(q => this.besiege(q, Math.round(many * q.share), gap)) : this.rings(r, many, gap, 4.5, false), n);
         from.clear = this.game.war.ring;
       }
       else {
@@ -467,7 +484,7 @@ export class Troops {
         const all = [...by.cavalo, ...by.lanca, ...by.besta];
         if (all.length && from.crowd > 1 && (from.dust = (from.dust ?? 0) - dt) < 0) { from.dust = 0.45; const tail = all[Math.floor((0.35 + Math.random() * 0.65) * (all.length - 1))]; this.puffs.ring(tail.x, this.ground(tail.x, tail.z), tail.z, 1.8 * gap / 2, 3); }
       }
-      this.steer(men, this.seats(men, by, boss), dt, BALANCE.raiderSpeed, !r.siege?.on, 60, !r.booty);
+      this.steer(men, this.seats(men, by, boss), dt, r.fight ? BALANCE.raiderSpeed : this.game.war.pace(r), !r.siege?.on, 60, !r.booty);
       groups.push([men, !!r.fight, color, false, !!r.booty]);
       if (r.booty && !r.fight) this.haul(r, by, gap, size, dt); else this.unhitch(r.id);
       if (R?.go) this.syncRelief(r, R, gap, dt);
@@ -534,7 +551,7 @@ export class Troops {
     this.dress(this.soldiers, mix, !post);
     // Na mesma luta, as companhias formam com a guarnição.
     const mates = (post && teams.get(foe!)) || []; teams.delete(foe!);
-    const team = mates.length ? [...this.soldiers, ...mates] : this.soldiers, N = this.count(team), wide = 7;
+    const team = mates.length ? [...this.soldiers, ...mates] : this.soldiers, N = this.count(team), wide = abreast(N.lanca + N.besta + help);
     if (post) {
       // Quem atira sobe às torres da porta, enquanto lá houver lugar; os outros esperam-nos cá em baixo.
       const room = foe!.fight ? gap * OPEN : gap, c = this.face(foe!), gate = !!foe!.gate && !(foe!.siege && foe!.fight), top = gate ? this.ramparts?.posts(...foe!.gate!) ?? [] : [];
@@ -551,13 +568,13 @@ export class Troops {
       by = { lanca: row('lanca', 0, N.lanca), besta: row('besta', 0, N.besta), cavalo: row('cavalo', 0, N.cavalo) }; friends = row('lanca', N.lanca, help);
     }
     this.steer(team, this.seats(team, by), dt, BALANCE.soldierSpeed, true, 260); // (de um terreiro ao outro vão a pé)
-    for (const [r, men] of teams) { const c = this.face(r); this.steer(men, this.seats(men, this.hem(c.mid, c.yaw + Math.PI, this.battle(c.mid, c.yaw + Math.PI, this.count(men), gap * OPEN, wide, gap * FACE))), dt, BALANCE.soldierSpeed); }
+    for (const [r, men] of teams) { const c = this.face(r), wide = abreast(men.length); this.steer(men, this.seats(men, this.hem(c.mid, c.yaw + Math.PI, this.battle(c.mid, c.yaw + Math.PI, this.count(men), gap * OPEN, wide, gap * FACE))), dt, BALANCE.soldierSpeed); }
     this.soldiers = this.soldiers.filter(m => m.down < FALL);
     // O povo larga o trabalho e acode atrás da tropa; acabada a luta, volta para a Câmara e some-se.
     const hall = this.game.hall, riot = post && foe && !foe.from && !this.game.havoc.ringing, crowd = riot ? Math.min(FOLK.most, Math.round(n * FOLK.per), Math.floor(s.settlers * 0.7)) : 0;
     if (crowd > this.folk.length && dt > 0) this.folk.push(this.spawn({ x: hall.x + (Math.random() - 0.5) * 12, z: hall.z + (Math.random() - 0.5) * 12, yaw: 0 }));
     if (this.folk.length) {
-      const c = riot ? this.face(foe!) : undefined, across = foe?.gate && !(foe.siege && foe.fight) ? 5 : 7, back = (Math.ceil((N.lanca + N.besta + help - archers.length) / across) + (across < 7 && N.cavalo ? Math.ceil(N.cavalo / 3) * 2.3 : 0) + 1.4) * gap * OPEN;
+      const c = riot ? this.face(foe!) : undefined, across = foe?.gate && !(foe.siege && foe.fight) ? 5 : wide, back = (Math.ceil((N.lanca + N.besta + help - archers.length) / across) + (across < wide && N.cavalo ? Math.ceil(N.cavalo / 3) * 2.3 : 0) + 1.4) * gap * OPEN;
       this.steer(this.folk, c && crowd ? this.hem(c.mid, c.yaw + Math.PI, { l: this.lines(c.mid, c.yaw + Math.PI, Math.max(crowd, this.folk.length), gap, 8, back) }).l : this.folk.map(() => ({ x: hall.x, z: hall.z, yaw: 0 })), dt, BALANCE.soldierSpeed * 1.35, false);
       if (!riot) this.folk = this.folk.filter(m => Math.hypot(m.x - hall.x, m.z - hall.z) > 7);
     }

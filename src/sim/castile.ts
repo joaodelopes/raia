@@ -2,6 +2,7 @@ import { BALANCE, POWDER, type Stock } from './data';
 import type { Game, Vec2 } from './game';
 import type { Rng } from '../noise';
 import { battleTime } from './war';
+import { ROAD, marchPace, marchTime } from './march';
 
 /** Tudo o que é afinação de Castela e das atalaias da raia. */
 export const RAIA = {
@@ -140,10 +141,14 @@ export class Castile {
   /** Hipótese de estes homens tomarem a atalaia (0..1). */
   odds(men: number, id: string) { const p = this.post(id); return p.side !== 'deles' ? 1 : Math.max(0, Math.min(1, (this.force(men, this.train(id)) / Math.max(1, this.defence(p)) - 0.75) / 0.5)); }
   /** Segundos de marcha da vila até lá, em linha reta. */
-  travel(id: string) { const p = this.site(id), h = this.game.hall; return Math.hypot(p.x - h.x, p.z - h.z) / RAIA.pace; }
+  travel(id: string) { const p = this.site(id), h = this.game.hall, d = Math.hypot(p.x - h.x, p.z - h.z); return marchTime(RAIA.pace, d, Math.min(d, ROAD.home * 2)); }
+  /** Metros que faltam a esta tropa. */
+  private left(b: Band) { let n = 0, p: Vec2 = b; for (const q of b.path) { n += Math.hypot(q.x - p.x, q.z - p.z); p = q; } return n; }
+  /** A que velocidade (m/s) vai agora: devagar ao sair de casa e ao chegar, depressa pelo meio. */
+  pace(b: Band) { const h = this.game.hall, a = this.site(b.post); return b.ours ? marchPace(RAIA.pace, this.left(b), ROAD.home, Math.min(Math.hypot(b.x - h.x, b.z - h.z), Math.hypot(b.x - a.x, b.z - a.z))) : marchPace(BALANCE.raiderSpeed, this.left(b)); }
   /** A incursão que vem contra uma atalaia nossa, e os segundos que faltam para lá chegar. */
   get assault(): { band: Band; seconds: number } | undefined {
-    const l = this.s.bands.filter(b => b.raid).map(band => ({ band, seconds: band.fight ? 0 : Math.hypot(band.path[0]?.x - band.x || 0, band.path[0]?.z - band.z || 0) / BALANCE.raiderSpeed }));
+    const l = this.s.bands.filter(b => b.raid).map(band => ({ band, seconds: band.fight ? 0 : marchTime(BALANCE.raiderSpeed, this.left(band)) }));
     return l.sort((a, b) => a.seconds - b.seconds)[0];
   }
   /** É preciso levar materiais para levantar a torre? */
@@ -290,7 +295,7 @@ export class Castile {
     for (const b of [...s.bands]) {
       if (b.fight) { if ((b.fight.t += dt) >= b.fight.dur) this.settle(b); continue; }
       if (this.fightAt(b.post) && Math.hypot(b.x - this.site(b.post).x, b.z - this.site(b.post).z) < 40 && !b.back) continue; // espera que a luta acabe
-      if (!g.war.walk(b, b.path, (b.ours ? RAIA.pace : BALANCE.raiderSpeed) * dt)) this.arrive(b);
+      if (!g.war.walk(b, b.path, this.pace(b) * dt)) this.arrive(b);
     }
   }
 }

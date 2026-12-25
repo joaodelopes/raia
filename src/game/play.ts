@@ -25,7 +25,7 @@ import { TROPHY_MEDAL, CHARTER_MEDAL, EVENT_MEDAL, SEASON_MEDAL } from './medals
 import { Hud, corpsName, levelName, type HudSettings, type Tool, reason } from './hud';
 import { advise, stronger, type Cause, type Fix } from '../sim/advice';
 import { mainOf, type Corps, type Mix } from '../sim/corps';
-import type { OrderError, Raid } from '../sim/war';
+import { standing, type OrderError, type Raid } from '../sim/war';
 import { TRADE } from '../sim/trade';
 import { Sound } from '../audio/sound';
 import { ERAS } from '../sim/eras';
@@ -373,7 +373,12 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     view.troops.seatOf = id => session.players.get(id)?.seat;
   }
   /** As lutas à vista: painel, alfinetes no mapa, estandartes, pó e fogo. */
-  const goSee = (h?: Hot) => { if (h) rig.flyTo(new Vector3(h.x, terrain.heightAt(h.x, h.z), h.z), h.kind === 'fight' ? 95 : 200); };
+  const centre = (r: Raid) => (r.fight ? (r.fight.relief ? r.siege!.relief!.at : view.troops.face(r).mid) : r);
+  const goSee = (h?: Hot) => { if (h) watch(h.raid ? centre(h.raid) : h, h.theirs + (h.ours ?? 0), h.kind === 'fight'); };
+  /** Põe a câmara de modo a ver esta tropa toda no bocado do ecrã que os painéis e o aviso deixam livre: de perto quando se luta. */
+  const watch = (at: { x: number; z: number }, men: number, fight: boolean) => {
+    rig.frame([{ x: at.x, z: at.z, r: fight ? 7 + Math.sqrt(men) * 1.9 : 34 }], alarm.spare(hud.clear), fight ? 62 : 150, fight ? 130 : 220);
+  };
   const alarm = new Alarm(scene, hud.root, hud.toasts, (x, z) => terrain.heightAt(x, z), goSee, h => flee(h)), battle = new BattleFx(scene, view, flags), orders = new OrdersFx(scene, view, flags);
   /** O jogador tem as mãos livres? (a câmara só vai sozinha a um sítio se não lhe estragar nada) */
   const idle = () => !placingType && !tool && !posting && !hud.modalOpen && !hud.busy;
@@ -381,7 +386,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   let struck: { x: number; z: number } | null = null;
   const won = (text: string) => alarm.over(true, text);
   /** Perdeu-se: o painel conta o que aconteceu e o aviso diz o que fazer. */
-  const advised = (c?: Cause) => c && { text: reason(c), fix: c.fix };
+  const advised = (c?: Cause & { calm?: boolean }) => c && { text: reason(c), fix: c.fix, calm: c.calm };
   const beaten = (text: string) => alarm.over(false, text, false, advised(advise(game).find(a => a.id === 'thief') ?? stronger(game)));
   alarm.help = h => advised(answer(game, h)); alarm.button = f => hud.fixButton(f, 'do');
   const syncFights = (dt: number, on: boolean, tick: boolean) => {
@@ -390,14 +395,14 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     if (fast && !alarm.hots.some(h => h.home && h.kind === 'fight')) { if (speed === 1) setSpeed(fast); fast = 0; }
     alarm.note = fast ? t('hotSlow') : '';
     const H = game.havoc;
-    alarm.folk = H.ringing ? t(!H.hidden ? 'folkRun' : game.walls.shelters(game.hall.lot) ? 'folkSafe' : 'folkOpen') : '';
+    alarm.folk = !H.ringing ? '' : !H.hidden ? t('folkRun') : game.walls.shelters(game.hall.lot) ? '' : t('folkOpen'); // (já a salvo: não é preciso dizer nada)
     if (tick) alarm.update();
     alarm.sync(dt);
     battle.sync(dt, alarm.hots, on, cam.radius);
   };
-  const seeRaid = () => { const r = game.war.foes[0] ?? game.s.raids[0] ?? game.castile?.assault?.band; if (r) rig.flyTo(new Vector3(r.x, terrain.heightAt(r.x, r.z), r.z), r.fight ? 90 : 220); };
+  const seeRaid = () => { const r = game.war.foes[0] ?? game.s.raids[0] ?? game.castile?.assault?.band; if (r) watch('post' in r ? r : centre(r), 'post' in r ? r.men ?? 0 : standing(r) + game.s.soldiers, !!r.fight); };
   /** O socorro a caminho ou, depois de chegar, a batalha nas linhas. */
-  const seeRelief = () => { const R = game.war.camp?.siege?.relief; if (R) rig.flyTo(new Vector3(R.x, terrain.heightAt(R.x, R.z), R.z), 150); };
+  const seeRelief = () => { const R = game.war.camp?.siege?.relief; if (R) watch(R, R.men, true); };
   const truce = () => { if (!game.trade.makeTruce()) hud.toast(t('ev_truce', { m: TRADE.truce.seconds / 60 }), 'good'); };
   /** Botão de um aviso: faz (ou mostra) o que resolve o problema. */
   const fix = (f: Fix) => {
@@ -856,7 +861,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
         case 'gunLost': hud.toast(e.n ? t('ev_gunLost', { n: e.n }) : t('ev_gunsOut'), e.n ? 'good' : 'gold'); break;
         case 'breach': hud.toast(t('ev_breachGuns', { n: e.n }), 'bad', { why: '', fix: { kind: 'raid' } }); break;
         case 'era': flags.era(game.era); moments.play({ over: t('moEra'), title: tk('era_' + ERAS[game.era].id), ...square(), then: newEra }); break;
-        case 'villageGrew': if (e.size === 3 || e.size === 6) hud.toast(t(e.size === 3 ? 'ev_grew' : 'ev_walls', { v: sites.villages.find(q => q.id === e.village)!.name }), 'info', { why: '', fix: { kind: 'raia' } }); break;
+        case 'villageGrew': if ((e.size === 3 || e.size === 6) && !alarm.hots.some(h => h.home)) hud.toast(t(e.size === 3 ? 'ev_grew' : 'ev_walls', { v: sites.villages.find(q => q.id === e.village)!.name }), 'info', { why: '', fix: { kind: 'raia' } }); break;
         case 'bandHome': hud.toast(t('ev_back', { n: e.men })); break;
         case 'truceOver': hud.toast(t('ev_truceOver'), 'bad'); break;
         case 'walled': hud.toast(t('ev_walled', { n: e.n }), 'gold'); break;
@@ -893,7 +898,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
           break;
         }
         case 'shieldOver': hud.toast(t('ev_shieldOver'), 'bad'); break;
-        case 'season': if (!game.s.raids.some(r => r.fight)) hud.toast(t('ev_season', { s: tk('a_' + SEASONS[e.index].id), d: tk('sd_' + SEASONS[e.index].id) }), 'info', undefined, SEASON_MEDAL[e.index]); break;
+        case 'season': if (!alarm.hots.some(h => h.home)) hud.toast(t('ev_season', { s: tk('a_' + SEASONS[e.index].id), d: tk('sd_' + SEASONS[e.index].id) }), 'info', undefined, SEASON_MEDAL[e.index]); break;
         case 'happening': door.update(); if (innerWidth >= 1024) hud.toast(`${t('hAsk')}: ${tk('h_' + e.id)}`, 'gold', undefined, EVENT_MEDAL[e.id]); break;
         case 'chosen': door.told(e.id, e.choice, e.luck, e.auto); break;
         case 'spellOver': hud.toast(t('spellOver', { s: tk('sp_' + e.id).toLowerCase() })); break;
