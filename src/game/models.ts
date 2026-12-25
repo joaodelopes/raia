@@ -111,12 +111,6 @@ export function buildingModel(type: BuildingType, scene: Scene): { body: Mesh; s
       b.box(v(0, 0.05, 0), v(18, 0.1, 9), [0.6, 0.55, 0.45]);
       break;
     }
-    case 'armeiro':
-      b.box(v(0, 2, 0), v(8, 5, 6), C.granito, 0, 0.06);
-      b.gable(v(0, 4.5, 0), 8.6, 6.6, 1.8, C.telha, 0, C.granito);
-      b.box(v(3, 5.5, 1.5), v(1.4, 4, 1.4), C.granitoEsc);
-      b.box(v(-5.5, 0.6, 2), v(1.2, 1.2, 0.6), [0.2, 0.2, 0.22]);
-      break;
     case 'quartel':
       b.box(v(0, 2.5, 0), v(14, 6, 8), C.granito, 0, 0.05);
       b.gable(v(0, 5.5, 0), 14.6, 8.6, 2, C.telha, 0, C.granito);
@@ -222,14 +216,12 @@ export const ANNEXES: Partial<Record<BuildingType, [[string, number, number, num
   padaria: [['telheiro', -5.4, 9, 0], ['latada', 4.6, 9.4, 0]],
   corticeiro: [['telheiro', -4.4, 9, 0], ['armazem', 5.8, 9.6, 0]],
   mercado: [['telheiro', -5, 9.6, 0], ['latada', 5, 9.8, 0]],
-  armeiro: [['telheiro', -5, 9.6, 0], ['armazem', 5, 10.4, 0]],
   quartel: [['armazem', -5.4, 10.6, 0], ['parada', 5.6, 10, 0]],
   tiro: [['telheiro', -5.4, 10.6, 0], ['parada', 5.6, 10, 0]],
   cavalos: [['armazem', -5.4, 10.6, 0], ['telheiro', 5.6, 10, 0]],
   lagar: [['telheiro', -5, 9.4, 0], ['armazem', 5, 9.8, 0]],
   polvorista: [['telheiro', -5.2, 10.6, 0], ['armazem', 5, 10.6, 0]],
   fundicao: [['telheiro', -5, 10, 0], ['armazem', 5.2, 10.8, 0]],
-  queijaria: [['telheiro', -4.8, 9.4, 0], ['latada', 4.8, 9.6, 0]],
   torre: [['torre_galeria', 0, 0, 0], ['torre_telhado', 0, 0, 0]]
 };
 /** Anexos que assentam no próprio edifício, e não no chão. */

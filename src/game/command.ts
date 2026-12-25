@@ -55,7 +55,7 @@ export class Command {
   toggle(on = !this.on) {
     if (!fine() || (on && this.w.busy())) return;
     this.on = on; this.w.rig.drawing = on; this.w.rig.setCursor(on ? 'crosshair' : 'grab');
-    if (on) { this.w.hud.select(null); this.w.hud.closeTroops(); }
+    if (on) { this.w.hud.select(null); this.w.hud.closePanel(); }
     this.paint();
   }
   /** Larga toda a gente. Devolve se havia alguma coisa para largar. */

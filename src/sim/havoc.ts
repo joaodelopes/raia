@@ -37,7 +37,7 @@ export const coming = (r: Raid) => !r.booty;
 export const amount = (l: Partial<Stock>) => Object.values(l).reduce((n, v) => n + (v ?? 0), 0);
 
 /** O que há para roubar em cada sítio: o que lá se faz ou, se não se faz nada, isto. */
-const GOODS: Partial<Record<BuildingType, Resource[]>> = { casa: ['pao', 'moeda'], quartel: ['armas', 'moeda'], tiro: ['armas', 'madeira'], cavalos: ['armas', 'moeda'], moinho: ['cereal'], comenda: ['armas', 'moeda'], torre: ['armas'], quinta: ['cereal', 'pao'], igreja: ['moeda'], misericordia: ['moeda', 'azeite'], paco: ['moeda', 'azeite'] };
+const GOODS: Partial<Record<BuildingType, Resource[]>> = { casa: ['pao', 'moeda'], quartel: ['madeira', 'moeda'], tiro: ['madeira', 'moeda'], cavalos: ['pao', 'moeda'], moinho: ['cereal'], comenda: ['pao', 'moeda'], torre: ['pao'], quinta: ['cereal', 'pao'], igreja: ['moeda'], misericordia: ['moeda', 'pao'], paco: ['moeda', 'pao'] };
 
 export type HavocEvent =
   | { kind: 'hurt'; buildingId: number; type: BuildingType; stage: number }

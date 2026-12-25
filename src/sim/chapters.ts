@@ -84,11 +84,11 @@ export const CHAPTERS: Chapter[] = [
   {
     // Terra de mercadores: chega gente expulsa de Castela, e ganha-se pela feira e pela amizade.
     id: 'vide', year: 1492, season: 1, minutes: 30, eras: { from: 1, to: 1 }, raia: VIDE, growth: 0.65, legacy: { moeda: 25 },
-    start: { settlers: 10, soldiers: 2, stock: { madeira: 36, pedra: 28, pao: 24, moeda: 12, polvora: 4 } },
+    start: { settlers: 10, soldiers: 2, stock: { madeira: 36, pedra: 28, pao: 24, moeda: 12 } },
     goals: [
       trades, bread,
       { id: 'feira', tasks: [{ kind: 'build', type: 'corticeiro', n: 1 }, { kind: 'build', type: 'lagar', n: 1 }, { kind: 'build', type: 'mercado', n: 1 }], reward: { pedra: 14, moeda: 10 } },
-      { id: 'defesa', tasks: [{ kind: 'build', type: 'armeiro', n: 1 }, { kind: 'build', type: 'quartel', n: 1 }, { kind: 'soldiers', n: 6 }], reward: { pedra: 14 } },
+      { id: 'defesa', tasks: [{ kind: 'build', type: 'quartel', n: 1 }, { kind: 'soldiers', n: 6 }], reward: { pedra: 14 } },
       { id: 'muralhas', tasks: [{ kind: 'walled', n: 6 }], reward: { moeda: 15 } },
       { id: 'irmas', tasks: [{ kind: 'friend', n: 55 }, { kind: 'helped', n: 1 }], reward: { pao: 15 } },
       { id: 'mercadores', tasks: [{ kind: 'settlers', n: 26 }, { kind: 'trips', n: 7 }, { kind: 'stock', res: 'moeda', n: 65 }] }
@@ -96,39 +96,39 @@ export const CHAPTERS: Chapter[] = [
   },
   {
     // A Restauração: armar a praça, aguentar os canhões e responder do outro lado, como em 1644.
-    id: 'campomaior', year: 1640, season: 3, minutes: 35, eras: { from: 1, to: 2, need: [{ kind: 'build', type: 'polvorista', n: 1 }, { kind: 'settlers', n: 18 }] }, raia: CAMPO_MAIOR, legacy: { canhao: 2, polvora: 6 },
-    start: { settlers: 12, soldiers: 3, stock: { madeira: 44, pedra: 40, pao: 30, moeda: 24, armas: 3, polvora: 4 } },
+    id: 'campomaior', year: 1640, season: 3, minutes: 35, eras: { from: 1, to: 2, need: [{ kind: 'build', type: 'polvorista', n: 1 }, { kind: 'settlers', n: 18 }] }, raia: CAMPO_MAIOR, legacy: { canhao: 2 },
+    start: { settlers: 12, soldiers: 3, stock: { madeira: 44, pedra: 40, pao: 30, moeda: 24 } },
     goals: [
       trades, bread,
       { id: 'soldo', tasks: [{ kind: 'build', type: 'corticeiro', n: 1 }, { kind: 'build', type: 'mercado', n: 1 }, { kind: 'trips', n: 1 }], reward: { moeda: 15 } },
-      { id: 'terco', tasks: [{ kind: 'build', type: 'armeiro', n: 1 }, { kind: 'build', type: 'quartel', n: 1 }, { kind: 'build', type: 'polvorista', n: 1 }, { kind: 'soldiers', n: 7 }], reward: { moeda: 15 } },
+      { id: 'terco', tasks: [{ kind: 'build', type: 'quartel', n: 1 }, { kind: 'build', type: 'polvorista', n: 1 }, { kind: 'soldiers', n: 7 }], reward: { moeda: 15 } },
       { id: 'cerca', tasks: [{ kind: 'walled', n: 7 }], reward: { pedra: 20 } },
       { id: 'aclamacao', tasks: [{ kind: 'settlers', n: 18 }, { kind: 'era', n: 2 }], reward: { pedra: 25 } },
-      { id: 'cosmander', tasks: [{ kind: 'build', type: 'fundicao', n: 1 }, { kind: 'build', type: 'baluarte', n: 1 }, { kind: 'guns', n: 2 }], reward: { polvora: 10, armas: 6 } },
+      { id: 'cosmander', tasks: [{ kind: 'build', type: 'fundicao', n: 1 }, { kind: 'build', type: 'baluarte', n: 1 }, { kind: 'guns', n: 2 }], reward: { madeira: 20, moeda: 15 } },
       { id: 'montijo', tasks: [{ kind: 'raids', n: 2 }, { kind: 'villages', n: 1 }] }
     ]
   },
   {
     // As Linhas de Elvas: tudo se prepara para um só cerco, o maior de todos.
     id: 'elvas', year: 1658, minutes: 30, eras: { from: 2, to: 2 }, raia: ELVAS, legacy: {},
-    start: { settlers: 14, soldiers: 5, stock: { madeira: 60, pedra: 60, pao: 40, moeda: 40, armas: 6, polvora: 8 } },
+    start: { settlers: 14, soldiers: 5, stock: { madeira: 60, pedra: 60, pao: 40, moeda: 40 } },
     finale: { men: 42, guns: 5, seconds: 300, warn: 150, relief: { men: 52, dir: { x: -1, z: -0.1 }, from: 520 } },
     goals: [
       trades,
       { id: 'celeiros', tasks: [{ kind: 'build', type: 'quinta', n: 2 }, { kind: 'build', type: 'padaria', n: 2 }], reward: { madeira: 15, pedra: 15 } },
       { id: 'praca', tasks: [{ kind: 'walled', n: 7 }], reward: { moeda: 20 } },
-      { id: 'tiro', tasks: [{ kind: 'build', type: 'armeiro', n: 1 }, { kind: 'build', type: 'quartel', n: 1 }, { kind: 'build', type: 'polvorista', n: 1 }, { kind: 'build', type: 'fundicao', n: 1 }, { kind: 'soldiers', n: 10 }], reward: { pedra: 25, moeda: 15 } },
-      { id: 'luzia', tasks: [{ kind: 'post', id: 'luzia', n: 1 }], reward: { polvora: 10 } },
+      { id: 'tiro', tasks: [{ kind: 'build', type: 'quartel', n: 1 }, { kind: 'build', type: 'polvorista', n: 1 }, { kind: 'build', type: 'fundicao', n: 1 }, { kind: 'soldiers', n: 10 }], reward: { pedra: 25, moeda: 15 } },
+      { id: 'luzia', tasks: [{ kind: 'post', id: 'luzia', n: 1 }], reward: { pedra: 15 } },
       { id: 'estrela', tasks: [{ kind: 'build', type: 'baluarte', n: 2 }, { kind: 'guns', n: 4 }], reward: { pao: 20 } },
-      { id: 'mantimentos', tasks: [{ kind: 'settlers', n: 20 }, { kind: 'stock', res: 'pao', n: 40 }, { kind: 'stock', res: 'polvora', n: 12 }, { kind: 'soldiers', n: 14 }] },
+      { id: 'mantimentos', tasks: [{ kind: 'settlers', n: 20 }, { kind: 'stock', res: 'pao', n: 40 }, { kind: 'soldiers', n: 14 }] },
       { id: 'linhas', finale: true, tasks: [{ kind: 'lines', n: 1 }] }
     ]
   }
 ];
 export const chapterOf = (id: string) => CHAPTERS.find(c => c.id === id);
 /** A primeira época em que cada material serve para alguma coisa (os outros servem sempre). */
-const SINCE: Partial<Stock> = { polvora: 1, canhao: 2 };
-/** O que os capítulos já ganhos deixam a este, no armazém: em 1226 não há onde usar pólvora. */
+const SINCE: Partial<Stock> = { canhao: 2 };
+/** O que os capítulos já ganhos deixam a este, no armazém: em 1226 não há onde usar canhões. */
 export const inherited = (id: ChapterId, done: string[]): Partial<Stock> => {
   const out: Partial<Stock> = {}, last = chapterOf(id)!.eras.to;
   for (const c of CHAPTERS) if (c.id !== id && done.includes(c.id)) for (const [r, n] of Object.entries(c.legacy) as [keyof Stock, number][]) if ((SINCE[r] ?? 0) <= last) out[r] = (out[r] ?? 0) + n;

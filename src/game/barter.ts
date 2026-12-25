@@ -13,6 +13,8 @@ export interface BarterHooks {
   cost(c: Partial<Stock>, cls?: string): HTMLElement;
   build(): void;
   pic(): HTMLElement;
+  /** Receber quem está à porta da Câmara. */
+  visit(): void;
 }
 const KEY = 'raia.troca';
 
@@ -92,22 +94,17 @@ export class Barter {
       for (const f of rows.values()) f();
     });
 
-    // Castelo de Vide: a amizade, o que ela dá, e o que pedem.
+    // Castelo de Vide: a amizade e o que ela dá. O que pedem, vêm pedi-lo à Câmara.
     const side = el('section', 'bfriend'), top = el('div', 'top2'), text = el('div'), lv = el('small', 'lv'), bar = el('span', 'track'), fill = el('span', 'fill'), next = el('small', 'st');
-    const gift = button('', '…', () => { this.on.act('gift'); redraw(); }, UI.gift);
+    const asks = button('fix', t('askSee'), () => this.on.visit(), UI.hands);
     text.append(el('b', '', t('neighbour')), lv); top.append(this.on.pic(), text);
     bar.append(fill, ...TRADE.levels.map(n => { const i = el('i', 'tick'); i.style.left = `${n}%`; return i; }));
-    side.append(top, el('p', 'what', t('friendWhat')), bar, next);
+    side.append(top, el('p', 'what', t('friendWhat')), bar, next, asks);
     live.push(() => {
       lv.textContent = `${tk('lv_' + T.level)} · ${Math.floor(S.friend)}`; fill.style.width = `${S.friend}%`;
       next.textContent = T.level < 3 ? t('friendNext', { n: TRADE.levels[T.level], x: tk('perk_' + (T.level + 1)) }) : tk('perk_3');
-      gift.lastElementChild!.textContent = S.giftIn > 0 ? `${t('gift')} ${clock(S.giftIn)}` : t('giftOf', { n: TRADE.gift.cost.pao!, f: T.giftFriend }); gift.disabled = T.giftError() !== null;
+      asks.classList.toggle('hidden', !S.ask);
     });
-    if (S.ask) {
-      const c = el('div', 'bask'), st = el('small', 'st'), help = button('fix', t('help'), () => { this.on.act('help'); redraw(); }, UI.hands), want = el('span', 'swap');
-      want.append(el('b', '', t('asks')), this.on.cost({ [S.ask.res]: S.ask.n }, 'io')); c.append(want, st, help); side.append(c);
-      live.push(() => { if (S.ask) st.textContent = `+${T.askFriend} ${t('friendship').toLowerCase()} · ${clock(S.ask.left)}`; help.disabled = T.helpError() !== null; });
-    } else side.append(gift);
     const redraw = () => { for (const f of live) f(); };
     redraw();
     return { nodes: [box, road, side], live };

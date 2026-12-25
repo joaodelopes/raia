@@ -27,7 +27,7 @@ export const GOALS: Goal[] = [
   { id: 'casas', tasks: [{ kind: 'build', type: 'casa', n: 2 }, { kind: 'settlers', n: 11 }], reward: { pao: 10 } },
   { id: 'pao', tasks: [{ kind: 'build', type: 'quinta', n: 1 }, { kind: 'build', type: 'padaria', n: 1 }], reward: { madeira: 10, pedra: 8 } },
   { id: 'comercio', tasks: [{ kind: 'build', type: 'corticeiro', n: 1 }, { kind: 'build', type: 'mercado', n: 1 }, { kind: 'trips', n: 1 }], reward: { pedra: 10, moeda: 8 } },
-  { id: 'defesa', tasks: [{ kind: 'build', type: 'armeiro', n: 1 }, { kind: 'build', type: 'quartel', n: 1 }, { kind: 'soldiers', n: 5 }], reward: { madeira: 10, pedra: 10 } },
+  { id: 'defesa', tasks: [{ kind: 'build', type: 'quartel', n: 1 }, { kind: 'soldiers', n: 5 }], reward: { madeira: 10, pedra: 10 } },
   { id: 'bonita', tasks: [{ kind: 'charter', n: 1 }], reward: { madeira: 10, moeda: 6 } },
   { id: 'atalaia', solo: true, tasks: [{ kind: 'posts', n: 1 }], reward: { pedra: 15 } },
   { id: 'castelo', tasks: [{ kind: 'build', type: 'castelo', n: 3 }], reward: { pedra: 15 } },
@@ -35,7 +35,7 @@ export const GOALS: Goal[] = [
   // Século XVI
   { id: 'foral', solo: true, tasks: toEra(1), reward: { madeira: 12, pedra: 12, moeda: 12 } },
   // Século XVII
-  { id: 'restauracao', solo: true, tasks: toEra(2), reward: { pedra: 20, polvora: 6 } },
+  { id: 'restauracao', solo: true, tasks: toEra(2), reward: { pedra: 20, moeda: 10 } },
   { id: 'praca', solo: true, tasks: [{ kind: 'settlers', n: 26 }, { kind: 'build', type: 'baluarte', n: 1 }], paths: [
     { id: 'guerra', tasks: [{ kind: 'villages', n: 3 }] },
     { id: 'comercio', tasks: [{ kind: 'trips', n: 7 }, { kind: 'stock', res: 'moeda', n: 60 }] },

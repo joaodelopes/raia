@@ -5,7 +5,7 @@ import { ERAS, century } from '../src/sim/eras';
 import { centuryName, getLang } from '../src/i18n';
 import { MARVAO, RAIA } from '../src/sim/castile';
 import { GOALS } from '../src/sim/goals';
-import { advise } from '../src/sim/advice';
+import { advise, stronger } from '../src/sim/advice';
 import { bastionAt } from '../src/sim/bastion';
 import { cellOf, keyOf, lotCells, type Cell } from '../src/sim/grid';
 
@@ -26,6 +26,8 @@ function town(era: number) {
   g.touch(); g.drainEvents();
   return g;
 }
+/** Uma Casa da Pólvora de pé: a tropa e os baluartes têm sempre que chegue. */
+const store = (g: Game) => { const b = g.build(g.findSpot('polvorista', 30, 20, 300)!); if (typeof b !== 'object') throw new Error(b); b.built = 1; g.touch(); return b; };
 
 describe('épocas', () => {
   it('cada época diz o seu século', () => {
@@ -66,29 +68,27 @@ describe('épocas', () => {
   it('um jogo acabado na versão anterior segue para o século XVI', () => {
     const g = newGame();
     const old = JSON.parse(g.serialize());
-    delete old.era; delete old.stock.azeite; delete old.stock.polvora; delete old.stock.canhao; Object.assign(old, { version: 6, goal: 10, won: true });
+    delete old.era; delete old.stock.canhao; Object.assign(old, { version: 6, goal: 10, won: true });
     const h = newGame(JSON.stringify(old));
     expect(h.s.won).toBe(false);
     expect(h.goals[h.s.goal].id).toBe('foral');
-    expect(h.s.stock.polvora).toBe(0);
     run(h, 30);
-    expect(Number.isFinite(h.s.stock.azeite)).toBe(true);
+    expect(h.s.stock.canhao).toBe(0);
   });
 });
 
 describe('pólvora', () => {
-  it('com pólvora a tropa vale mais, e cada luta gasta-a', () => {
-    const g = town(1);
-    g.s.stock.polvora = 0;
-    const dry = g.defence;
-    g.s.stock.polvora = 20;
+  it('com uma Casa da Pólvora de pé a tropa vale mais, sem ninguém ter de contar barris', () => {
+    const g = town(1), dry = g.defence;
+    expect(g.powder).toBe(false);
+    const b = store(g);
+    expect(g.powder).toBe(true);
     expect(g.defence).toBe(dry - g.s.soldiers + Math.round(g.s.soldiers * POWDER.arms[1]));
-    g.war.engage({ id: 1, x: 0, z: 0, targetId: g.hall.id, strength: 5 });
-    expect(g.s.stock.polvora).toBe(20 - Math.ceil(10 / POWDER.perMen));
+    b.hurt = 0.9; expect(g.powder).toBe(false); // em ruínas não há pólvora para ninguém
+    expect(stronger(g).why).toBe('powderRuin');
   });
   it('sem pólvora avisa e diz quem a faz', () => {
     const g = town(1);
-    g.s.stock.polvora = 0;
     const a = advise(g).find(q => q.id === 'dry');
     expect(a?.fix).toEqual({ kind: 'build', type: 'polvorista' });
   });
@@ -125,7 +125,7 @@ describe('baluartes', () => {
   it('recebe os canhões da fundição e soma-os à defesa', () => {
     const g = town(2), b = g.build(g.findSpot('baluarte', 16 * 7, 30, 60)!);
     if (typeof b !== 'object') throw new Error(b);
-    b.built = 1; g.s.stock.canhao = 3; g.s.stock.polvora = 50;
+    b.built = 1; g.s.stock.canhao = 3; store(g);
     const was = g.defence;
     run(g, POWDER.mount * 2 + 2);
     expect(b.guns).toBe(2);
@@ -159,7 +159,7 @@ describe('Castela no século XVII', () => {
     expect(g.war.besieged).toBe(false);
   });
   it('baluartes com canhões e pólvora aguentam a muralha e calam os canhões deles', () => {
-    const g = town(2);
+    const g = town(2); store(g);
     for (const [x, z] of [[112, 30], [112, -40]]) { const b = g.build(g.findSpot('baluarte', x, z, 60)!); if (typeof b === 'object') { b.built = 1; b.guns = 2; } }
     siege(g);
     const n = g.war.camp!.siege!.guns!;

@@ -31,8 +31,8 @@ export interface MiniWorld {
 interface Mark extends Vec2 { name: string }
 
 const KIND: Partial<Record<BuildingType, string>> = {
-  camara: '#ffc145', casa: '#e8623c', igreja: '#ffffff', misericordia: '#ffffff', quinta: '#f2d23c', moinho: '#f2d23c', padaria: '#f2d23c', queijaria: '#f2d23c', fonte: '#ffffff', pelourinho: '#ffffff', cruzeiro: '#ffffff', jardim: '#8fc23a', mercado: '#b56be0', lagar: '#8fc23a', corticeiro: '#b0733c',
-  quartel: '#3f7fe8', tiro: '#3f7fe8', cavalos: '#3f7fe8', torre: '#3f7fe8', armeiro: '#3f7fe8', polvorista: '#3f7fe8', fundicao: '#3f7fe8', baluarte: '#3f7fe8', castelo: '#ffc145'
+  camara: '#ffc145', casa: '#e8623c', igreja: '#ffffff', misericordia: '#ffffff', quinta: '#f2d23c', moinho: '#f2d23c', padaria: '#f2d23c', fonte: '#ffffff', pelourinho: '#ffffff', cruzeiro: '#ffffff', jardim: '#8fc23a', mercado: '#b56be0', lagar: '#8fc23a', corticeiro: '#b0733c',
+  quartel: '#3f7fe8', tiro: '#3f7fe8', cavalos: '#3f7fe8', torre: '#3f7fe8', polvorista: '#3f7fe8', fundicao: '#3f7fe8', baluarte: '#3f7fe8', castelo: '#ffc145'
 };
 const OURS = '#2f7de1', THEIRS = '#e5282a', FPS = 9;
 

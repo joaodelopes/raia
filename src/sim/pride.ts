@@ -1,8 +1,8 @@
 import { BUILDINGS, type BuildingType } from './data';
 import type { Game } from './game';
 
-/** Prestígio que cada degrau pede: a cada um, el-rei concede um privilégio (charters.ts). Uma fonte chega para o primeiro. */
-export const STEPS = [4, 10, 18, 28, 40];
+/** Prestígio que cada degrau pede: a cada um, el-rei concede um privilégio (charters.ts), um por época. Uma fonte chega para o primeiro. */
+export const STEPS = [4, 10, 18];
 /** O que dá prestígio sem ser edifício novo. */
 export const PRIDE = { castle: 2, manor: 1, manors: 8, walls: 4, walled: 6 };
 

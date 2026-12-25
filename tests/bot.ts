@@ -51,8 +51,7 @@ export function playthrough(g: Game, path: PathId, limit: number): { log: string
     const drill = open('soldiers');
     const wants = (res: Resource) => tasks.some(t => t.kind === 'stock' && t.res === res && taskProgress(t, g) < t.n);
     if (open('trips') || open('helped') || (goal.paths && path !== 'guerra')) T.send(T.s.trips.some(q => q.deal === 'cortica') ? 'pao' : 'cortica');
-    if (path === 'diplomacia' || open('helped')) T.help();
-    if ((path === 'diplomacia' && goal.paths || open('friend')) && g.s.stock.pao > 25) T.gift();
+    if (path === 'diplomacia' || open('helped') || open('friend')) T.help();
     if (path !== 'guerra' && !drill) for (const b of g.s.buildings) if (BUILDINGS[b.type].trains) b.paused = g.s.soldiers >= 8;
     if (path !== 'guerra' && goal.paths && g.s.stock.moeda > 120) T.makeTruce();
     if (open('era')) g.advance();
@@ -99,9 +98,8 @@ export function playthrough(g: Game, path: PathId, limit: number): { log: string
     } else if (path === 'comercio' && (goal.paths || open('trips')) && g.idle > 1 && g.count('mercado') < 2) put(g.count('corticeiro') < 2 ? 'corticeiro' : 'mercado');
     else if (g.s.settlers + g.s.soldiers >= g.housing) put('casa');
     else if (drill && g.s.soldiers >= g.garrison) camp();
-    else if (g.idle > 1 && drill && g.s.stock.armas < 1 && g.count('armeiro') < 2) put('armeiro');
     else if (g.idle > 1 && (wants('pao') || g.s.stock.pao < 8) && g.count('padaria') < 3) put(g.count('quinta') <= g.count('padaria') ? 'quinta' : 'padaria');
-    else if (g.idle > 1 && wants('polvora') && g.count('polvorista') < 2) put('polvorista');
+    else if (g.era && !g.count('polvorista', false)) put('polvorista');
   }
   return { log, seen };
 }

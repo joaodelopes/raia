@@ -75,16 +75,6 @@
   "tris": 3314
  },
  {
-  "i": 10,
-  "name": "armeiro",
-  "tris": 1370,
-  "smoke": [
-   -4.0,
-   5.7,
-   3.25
-  ]
- },
- {
   "i": 11,
   "name": "quartel",
   "tris": 1752,
@@ -478,16 +468,6 @@
   "i": 81,
   "name": "cavaleiro_m_c",
   "tris": 1630
- },
- {
-  "i": 82,
-  "name": "queijaria",
-  "tris": 3794,
-  "smoke": [
-   -0.6,
-   7.441,
-   2.3
-  ]
  },
  {
   "i": 85,

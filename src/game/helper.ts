@@ -3,10 +3,10 @@ import { el } from './dom';
 
 /** O que se explica, por ordem: onde está, o texto e de que lado fica a etiqueta. */
 const LABELS: [string, string, 'below' | 'above' | 'right'][] = [
-  ['.top .bar:first-child', 'hpStore', 'below'], ['.top .people', 'hpPeople', 'below'], ['.top .star', 'hpStar', 'below'], ['.top .shield', 'hpShield', 'below'], ['.top .grit', 'hpGrit', 'below'], ['.top .raid', 'hpRaid', 'below'],
+  ['.top .bar:first-child', 'hpStore', 'below'], ['.top .people', 'hpPeople', 'below'], ['.top .grit', 'hpGrit', 'below'], ['.top .raid', 'hpRaid', 'below'],
   ['.left .era', 'hpEra', 'right'], ['.left .goals', 'hpGoals', 'right'], ['.left .advice', 'hpAdvice', 'right'], ['.left .door:not(.hidden)', 'hpDoor', 'right'],
   ['.deck .speed', 'hpSpeed', 'above'], ['.deck .tools', 'hpTools', 'above'], ['.mini:not(.shut)', 'hpMini', 'above'], ['.camctl', 'hpCam', 'above'],
-  ['.rail [data-go=construir]', 'hpBuild', 'above'], ['.rail [data-go=trocas]', 'hpTrade', 'above'], ['.rail [data-go=tropa]', 'hpTroop', 'above'], ['.rail [data-go=fronteira]', 'hpBorder', 'above'], ['.rail [data-go=rivais]', 'hpRivals', 'above']
+  ['.rail [data-go=construir]', 'hpBuild', 'above'], ['.rail [data-go=trocas]', 'hpTrade', 'above'], ['.rail [data-go=defesa]', 'hpDefence', 'above'], ['.rail [data-go=rivais]', 'hpRivals', 'above']
 ];
 interface Box { l: number; t: number; r: number; b: number }
 const hits = (a: Box, b: Box) => a.l < b.r + 4 && a.r > b.l - 4 && a.t < b.b + 4 && a.b > b.t - 4;

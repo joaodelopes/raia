@@ -8,7 +8,7 @@ import { around } from './bot';
 
 type G = ConstructorParameters<typeof Game>[2];
 const land: G = { slope: () => 0, inBounds: () => true, eras: { from: 0, to: 2 }, raia: around(MARVAO, { x: 2741, z: -513 }) };
-const newGame = (more: Partial<G> = {}, state?: string) => { const g = new Game({ x: 0, z: 0 }, { x: 1000, z: 0 }, { ...land, ...more }, state && JSON.parse(state)); if (!state) Object.assign(g.s.stock, { madeira: 300, pedra: 300, pao: 300, moeda: 300, armas: 50 }); return g; };
+const newGame = (more: Partial<G> = {}, state?: string) => { const g = new Game({ x: 0, z: 0 }, { x: 1000, z: 0 }, { ...land, ...more }, state && JSON.parse(state)); if (!state) Object.assign(g.s.stock, { madeira: 300, pedra: 300, pao: 300, moeda: 300 }); return g; };
 const run = (g: Game, seconds: number) => { for (let t = 0; t < seconds; t += 0.25) g.step(0.25); };
 const ready = (g: Game, type: BuildingType) => { const b = g.build(g.findSpot(type, 60, 0, 500)!); if (typeof b === 'string') throw new Error(b); b.built = 1; g.touch(); return b; };
 const only = (k: Corps): Mix => ({ lanca: 0, besta: 0, cavalo: 0, [k]: 1 });
@@ -101,7 +101,7 @@ describe('onde a tropa espera', () => {
     expect(g.bands.inTown(far)).toBe(false); expect(g.bands.setStand('besta', far)).toBe(null);
     expect([g.corps.besta, g.bands.standing('besta'), g.s.soldiers]).toEqual([0, 4, 8]);
     run(g, 200); expect(Math.hypot(post()[0].x - far.x, post()[0].z - far.z)).toBeLessThan(6);
-    g.camps('besta')[0].paused = false; g.s.settlers = 20; Object.assign(g.s.stock, { armas: 20, pao: 200, moeda: 200, madeira: 200 }); run(g, 260);
+    g.camps('besta')[0].paused = false; g.s.settlers = 20; Object.assign(g.s.stock, { pao: 200, moeda: 200, madeira: 200 }); run(g, 260);
     expect(g.corps.besta).toBe(0); expect(g.bands.standing('besta')).toBeGreaterThan(4); expect(g.bands.standing('besta')).toBeLessThanOrEqual(g.beds('besta'));
     run(g, 200); expect(post()).toHaveLength(1); // os que chegam juntam-se aos outros
   });

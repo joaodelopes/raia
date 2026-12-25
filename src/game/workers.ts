@@ -30,7 +30,6 @@ export const SPOTS: Partial<Record<BuildingType, Spot[]>> = {
   pedreira: [S(0.9, -3.95, 0.9, -3.0, 'obreiro', 'braco_marreta', 'slow', OCHRE, { fx: 'pedra', fy: 0.5 }), S(3.65, -4.35, 3.65, -3.4, 'obreiro', 'braco_martelo', 'hammer', BROWN, { fx: 'pedra', fy: 0.7 })],
   padaria: [S(3.4, -2.75, 3.4, -0.9, 'obreiro', 'braco_pa', 'push', WHITE), S(-1.6, -3.75, -1.6, -5.5, 'mulher', undefined, 'idle', RED)],
   corticeiro: [S(4.3, -3.15, 4.3, -1.8, 'obreiro', 'braco_machado', 'chop', TEAL, { fx: 'cortica', fy: 0.5 }), S(-2.65, -4.3, -1.0, -4.3, 'obreiro', 'braco_pa', 'push', BLUE)],
-  armeiro: [S(-3.4, -4.1, -3.4, -3.3, 'obreiro', 'braco_martelo', 'hammer', BROWN, { fx: 'faiscas', fy: 0.85 }), S(-5.5, 1.15, -5.4, 2.0, 'obreiro', 'braco', 'push', OCHRE)],
   quartel: [S(2.35, -7.05, 2.35, -5.75, 'recruta', 'braco_lanca', 'thrust', WHITE), S(1.8, -2.3, 1.8, -6, 'recruta', 'braco_lanca', 'idle', WHITE)],
   // Os besteiros atiram aos alvos do meio e do lado; na cavalariça vira-se o feno e escova-se o cavalo do cercado.
   tiro: [S(4.0, -1.5, 4.0, 2.65, 'besteiro', undefined, 'shoot', WHITE, { fx: 'palha', fy: 2.2 }), S(6.9, -1.7, 7.2, 3.05, 'besteiro', undefined, 'shoot', WHITE, { fx: 'palha', fy: 1.7 }), S(-1.6, -1.8, 0.9, 3.05, 'besteiro', undefined, 'shoot', WHITE, { fx: 'palha', fy: 1.7 })],
@@ -42,7 +41,6 @@ export const SPOTS: Partial<Record<BuildingType, Spot[]>> = {
     S(-1.6, 1.0, 0, 0, 'mulher', undefined, 'idle', OCHRE)
   ],
   lagar: [S(1.9, -5.5, 1.9, -4.6, 'obreiro', 'braco_pa', 'push', GREEN), S(-4.2, -5.6, -5.0, -4.6, 'mulher', undefined, 'idle', PURPLE)],
-  queijaria: [S(3.5, -1.5, 3.5, -0.2, 'obreiro', 'braco_pa', 'push', WHITE), S(-1.0, -4.6, -3.4, -3.4, 'mulher', undefined, 'idle', BLUE)],
   misericordia: [S(4.2, -5.4, 4.2, -8, 'mulher', undefined, 'idle', WHITE), S(-4.4, -7.2, -7.6, -6, 'obreiro', 'braco', 'idle', BROWN)],
   polvorista: [S(6.9, -2.0, 6.4, -0.9, 'obreiro', 'braco_pa', 'push', BROWN), S(-1.0, -5.0, 0.3, -4.6, 'obreiro', 'braco_enxada', 'dig', OCHRE)],
   fundicao: [S(-3.1, -3.2, -2.0, -2.8, 'obreiro', 'braco_pa', 'push', RED), S(2.3, -0.8, 2.3, 0.4, 'obreiro', 'braco_martelo', 'hammer', BROWN, { fx: 'faiscas', fy: 1.0 })],

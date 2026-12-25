@@ -2,7 +2,6 @@ import { BALANCE, BUILDINGS, BuildingType, CAMPS, ENOUGH, LEVELS, MOVE, POWDER, 
 import { GOALS, goalDone, pathDone, taskProgress, type Goal, type Task } from './goals';
 import { Charters, type CharterEvent } from './charters';
 import { Pride } from './pride';
-import { Meals } from './meals';
 import { goalNow, modernise } from './old';
 import { CORPS, DRILL, headcount, worth, type Corps, type Mix, type Place } from './corps';
 import { ERAS } from './eras';
@@ -42,7 +41,6 @@ export interface Building {
   hurt?: number;          // 0..1: estragos de um assalto (sem isto, está inteiro)
   fire?: number;          // segundos que ainda vai arder
   mending?: number;       // estão a arranjá-lo: os estragos que tinha quando começaram
-  fed?: number;           // segundos de trabalho que a merenda ainda dura
 }
 
 export interface Carrier {
@@ -123,7 +121,7 @@ export interface Start { settlers?: number; soldiers?: number; stock?: Partial<S
 export interface Finale { men: number; guns: number; seconds: number; warn: number; relief?: { men: number; dir: Vec2; from: number } }
 
 export interface GameState {
-  version: 12;
+  version: 13;
   era: number;            // época em que se está (índice em ERAS)
   level?: Level;          // dificuldade (sem isto, normal)
   advance?: number;       // 0..1: obras para passar à época seguinte
@@ -172,7 +170,7 @@ const SHORT = GOALS.filter(g => !g.solo);
 /** A cadeia do pão, do campo ao forno. */
 export const FOOD: BuildingType[] = ['quinta', 'padaria'];
 /** De onde se tira gente primeiro, quando falta para o pão. */
-const SPARE: BuildingType[] = ['moinho', 'queijaria', 'mercado', 'corticeiro', 'lagar', 'fundicao', 'polvorista', 'armeiro', 'torre', 'pedreira', 'lenhador'];
+const SPARE: BuildingType[] = ['moinho', 'mercado', 'corticeiro', 'lagar', 'fundicao', 'torre', 'pedreira', 'lenhador'];
 
 /** Declive máximo (1 = 45°): os edifícios fazem socalcos; a seara pede encosta mais mansa. */
 export const MAX_SLOPE = { building: 0.72, field: 0.5 };
@@ -207,7 +205,6 @@ export class Game {
   readonly happenings: Happenings;
   readonly charters: Charters;
   readonly pride: Pride;
-  readonly meals: Meals;
   /** Castela do outro lado da raia, quando se joga a sós. */
   readonly castile?: Castile;
   /** Os outros jogadores, quando se joga na sala. */
@@ -231,18 +228,17 @@ export class Game {
   constructor(private seat: Vec2 & { rot?: number }, raidSpawn: Vec2, public ground: Ground, state?: GameState) {
     this.grid = new Grid(seat);
     this.fixed = new Set([...PLAZA, ...(ground.streets ?? [])]);
-    if (state && (state.version as number) < 12) modernise(state);
+    if (state && (state.version as number) < 13) modernise(state);
     const from = ground.start?.stock ? { ...emptyStock(), ...ground.start.stock } : { ...START_STOCK }, { start } = RULES[ground.level ?? 'normal'];
     if (start !== 1) for (const r of RESOURCES) from[r] = Math.round(from[r] * start);
     const fresh: GameState = {
-      version: 12, era: ground.eras?.from ?? 0, level: ground.level, time: 0, stock: from, settlers: ground.start?.settlers ?? BALANCE.startSettlers, soldiers: ground.start?.soldiers ?? BALANCE.startSoldiers,
+      version: 13, era: ground.eras?.from ?? 0, level: ground.level, time: 0, stock: from, settlers: ground.start?.settlers ?? BALANCE.startSettlers, soldiers: ground.start?.soldiers ?? BALANCE.startSoldiers,
       buildings: [], streets: [], walls: [], wallQueue: [], wallWork: 0, wallStone: 0, carriers: [], raids: [], trade: freshTrade(), threat: 0, raidsSurvived: 0, raidCount: 0, nextId: 1,
       growthTimer: 0, hungerTimer: 0, seed: 20261221, raidSpawn, goal: 0, won: false
     };
     this.s = { ...fresh, ...state, stock: { ...emptyStock(), ...(state ?? fresh).stock }, trade: { ...freshTrade(), ...state?.trade } };
     if (!state) this.s.buildings.push({ id: this.s.nextId++, type: 'camara', x: seat.x, z: seat.z, rot: seat.rot ?? 0, lot: [0, 0, 0], built: 1, progress: 0, working: false, workers: 0 });
     this.charters = new Charters(this);
-    this.meals = new Meals(this);
     this.walls = new Walls(this);
     this.history = new History(this);
     this.war = new War(this, new Rng(this.s.seed + Math.floor(this.s.time)));
@@ -253,7 +249,7 @@ export class Game {
     this.happenings = new Happenings(this, new Rng(this.s.seed + 211 + Math.floor(this.s.time)));
     if (ground.raia) { this.s.castile ??= freshCastile(ground.raia, this.s.time); this.castile = new Castile(this, ground.raia, new Rng(this.s.seed + 131 + Math.floor(this.s.time))); this.castile.newEra(); }
     const was = this.s.version as number;
-    this.s.version = 12;
+    this.s.version = 13;
     if (was < 5 && this.s.goal >= 4) this.s.goal++; // entrou um objetivo novo: as récuas
     if (was < 6 && this.castile && this.s.goal >= 6) this.s.goal++; // e outro: a primeira atalaia
     // As épocas vieram depois: quem estava a acabar (ou já tinha ganhado) segue para o século XVI.
@@ -771,8 +767,7 @@ export class Game {
 
   /** As obras para o nível seguinte (sem nada: já está no último, ou não tem níveis). */
   nextLevel(b: Building): Upgrade | undefined {
-    const u = LEVELS[b.type]?.[(b.level ?? 1) - 1], k = this.charters.times('upgrade');
-    return !u || k === 1 ? u : { ...u, cost: Object.fromEntries((Object.keys(u.cost) as Resource[]).map(r => [r, Math.max(1, Math.round(u.cost[r]! * k))])) };
+    return LEVELS[b.type]?.[(b.level ?? 1) - 1];
   }
   /** Quantas vezes mais depressa trabalha do que no primeiro nível. */
   speed(b: Building) { return (b.level && b.level > 1 ? LEVELS[b.type]?.[b.level - 2].speed ?? 1 : 1) * HAVOC.speed[this.havoc.stage(b)]; }
@@ -903,14 +898,10 @@ export class Game {
   }
   /** Canhões montados nos baluartes. */
   get guns(): number { return this.s.buildings.reduce((n, b) => n + (b.guns ?? 0), 0); }
-  /** Medidas de pólvora que uma luta com estes homens gasta. */
-  powderFor(men: number) { return this.era ? Math.ceil(men / POWDER.perMen) : 0; }
-  /** Há pólvora para a tropa toda e para os canhões? */
-  get powder(): boolean { return this.era > 0 && this.s.stock.polvora >= Math.max(1, this.powderFor(this.ranks)); }
+  /** Há pólvora para a tropa e para os canhões? Há, enquanto a Casa da Pólvora estiver de pé. */
+  get powder(): boolean { return this.era > 0 && this.s.buildings.some(b => BUILDINGS[b.type].powder && b.built >= 1 && this.havoc.stage(b) < 3); }
   /** Quanto vale agora cada soldado nosso. */
   get arms(): number { return this.powder ? POWDER.arms[this.era] : 1; }
-  /** Gasta a pólvora de uma luta. */
-  fire(men: number) { this.s.stock.polvora = Math.max(0, this.s.stock.polvora - this.powderFor(men)); }
   /** Baixas que sobram depois de tratar os feridos na Misericórdia. */
   heal(lost: number) { return Math.floor(lost * this.s.buildings.reduce((k, b) => (b.built >= 1 ? Math.min(k, BUILDINGS[b.type].heals ?? 1) : k), 1)); }
   /** Os canhões que saem da fundição vão para os baluartes que ainda têm lugar. */
@@ -987,17 +978,16 @@ export class Game {
 
   private stepConstruction(dt: number) {
     let ready = false;
-    const fast = dt * this.charters.times('build');
     for (const b of this.s.buildings) {
       if (this.havoc.idle(b)) continue; // os pedreiros também fugiram
-      if (b.up !== undefined && (b.up += fast / this.nextLevel(b)!.seconds) >= 1) {
+      if (b.up !== undefined && (b.up += dt / this.nextLevel(b)!.seconds) >= 1) {
         b.up = undefined; b.level = (b.level ?? 1) + 1; ready = true;
         this.events.push({ kind: 'upgraded', buildingId: b.id, type: b.type, level: b.level });
       }
       if (b.built >= 1) continue;
       // A obra só avança depois de os materiais chegarem (carregador a caminho = built 0 e sem avanço).
       if (this.s.carriers.some(c => c.to.x === b.x && c.to.z === b.z && c.cargo === undefined && c.amount === 0)) continue;
-      b.built = Math.min(1, b.built + fast / BUILDINGS[b.type].buildTime);
+      b.built = Math.min(1, b.built + dt / BUILDINGS[b.type].buildTime);
       if (b.built >= 1) { ready = true; this.events.push({ kind: 'built', buildingId: b.id, type: b.type }); }
     }
     if (ready) this.touch();
@@ -1071,8 +1061,7 @@ export class Game {
         }
         b.working = true; b.progress = 0;
       }
-      this.meals.step(b, dt);
-      b.progress += dt * this.speed(b) * this.pace(b.type) * this.meals.pace(b) * this.milled(b);
+      b.progress += dt * this.speed(b) * this.pace(b.type) * this.milled(b);
       if (b.progress >= this.cycle(b)) {
         b.working = false; b.progress = 0;
         if (def.trains && this.idle > 0) {
@@ -1095,7 +1084,7 @@ export class Game {
     const d = n === undefined || n === null ? Math.hypot(to.x - from.x, to.z - from.z) : (n + 3) * CELL;
     this.s.carriers.push({
       id: this.s.nextId++, from: { x: from.x, z: from.z }, to: { x: to.x, z: to.z }, t: 0,
-      dur: Math.max(2, d / (BALANCE.carrierSpeed * this.charters.times('carry'))), cargo, amount: visualOnly ? -1 : amount
+      dur: Math.max(2, d / BALANCE.carrierSpeed), cargo, amount: visualOnly ? -1 : amount
     });
   }
 
@@ -1123,7 +1112,7 @@ export class Game {
     const s = this.s;
     // Consumo de pão.
     s.hungerTimer += dt;
-    const now = SEASONS[this.season.index], period = 60 / Math.max(0.0001, BALANCE.breadPerSettlerPerMinute * now.bread * this.charters.times('bread') * (s.settlers + this.ranks + (this.castile?.away ?? 0)));
+    const now = SEASONS[this.season.index], period = 60 / Math.max(0.0001, BALANCE.breadPerSettlerPerMinute * now.bread * (s.settlers + this.ranks + (this.castile?.away ?? 0)));
     let hungry = false;
     while (s.hungerTimer >= period) {
       s.hungerTimer -= period;

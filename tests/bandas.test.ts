@@ -2,30 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { heads } from '../src/sim/bands';
 import type { BuildingType } from '../src/sim/data';
 import { Game, type Building } from '../src/sim/game';
-import { MEAL } from '../src/sim/meals';
 
 type G = ConstructorParameters<typeof Game>[2];
 const land: G = { slope: () => 0, inBounds: () => true };
 const newGame = (state?: string) => { const g = new Game({ x: 0, z: 0 }, { x: 1300, z: 0 }, land, state && JSON.parse(state)); if (!state) Object.assign(g.s.stock, { madeira: 300, pedra: 300, pao: 200, moeda: 200 }); return g; };
 const run = (g: Game, seconds: number) => { for (let t = 0; t < seconds; t += 0.25) g.step(0.25); };
 const ready = (g: Game, type: BuildingType): Building => { const b = g.build(g.findSpot(type, 60, 0, 500)!); if (typeof b === 'string') throw new Error(`${type}: ${b}`); b.built = 1; g.touch(); return b; };
-
-describe('merenda das oficinas', () => {
-  const made = (treats: number) => {
-    const g = newGame(); ready(g, 'pedreira'); g.s.stock.petiscos = treats; g.s.trade.truce = 1e9;
-    run(g, 5); g.s.stock.pedra = 0; run(g, 240);
-    return { n: g.s.stock.pedra, g };
-  };
-  it('havendo petiscos, as oficinas comem e trabalham mais depressa, sem ninguém mandar', () => {
-    const none = made(0), treat = made(20);
-    expect(treat.n / none.n).toBeGreaterThan(MEAL.pace - 0.25);
-    expect(treat.g.s.stock.petiscos).toBe(17); // uma merenda a cada minuto e meio
-  });
-  it('só merenda quem tem oficina, e quem faz os petiscos não os come', () => {
-    const g = newGame(), l = (['fonte', 'casa', 'quartel', 'torre', 'queijaria', 'padaria'] as const).map(t => ready(g, t));
-    expect(l.map(b => g.meals.serves(b))).toEqual([false, false, false, false, false, true]);
-  });
-});
 
 describe('prestígio', () => {
   it('o segundo igual conta metade, e o que ardeu não conta', () => {

@@ -1,8 +1,7 @@
-"""Os petiscos e a vila bonita (usado por edificios.py): queijaria, fonte, pelourinho, cruzeiro e jardim.
+"""A vila bonita (usado por edificios.py): fonte, pelourinho, cruzeiro e jardim.
 
 Mesmas convenções: frente em -y, edifícios com a porta nesse lado.
-Referências: queijarias de ovelha de Nisa e de Serpa (queijos a curar em prateleiras), a Fonte da Vila de Castelo de Vide
-(telheiro de pedra sobre colunas), os pelourinhos manuelinos de Elvas e de Castelo de Vide e os jardins de buxo com tanque dos solares.
+Referências: a Fonte da Vila de Castelo de Vide (telheiro de pedra sobre colunas), os pelourinhos manuelinos de Elvas e de Castelo de Vide e os jardins de buxo com tanque dos solares.
 """
 import math, random
 from geo2 import *
@@ -18,7 +17,6 @@ GOLD = (0.95, 0.72, 0.2)
 VINE = (0.25, 0.52, 0.13)
 BUXO = (0.2, 0.44, 0.15)
 WATER = (0.3, 0.64, 0.8)
-CHEESE = (0.98, 0.84, 0.46)
 TALHA = (0.78, 0.4, 0.22)
 SAUSAGE = (0.6, 0.15, 0.09)
 
@@ -26,57 +24,6 @@ SAUSAGE = (0.6, 0.15, 0.09)
 def install(edif):
     house, posts, chimney_top, geranium_pot, laranjeira, ovelha, porco, fence, quoins = (
         edif[k] for k in ('house', 'posts', 'chimney_top', 'geranium_pot', 'laranjeira', 'ovelha', 'porco', 'fence', 'quoins'))
-
-    def cheese(G, c, r=0.3, h=0.2, col=CHEESE):
-        x, y, z = c
-        lathe(G, (x, y, z), [(0.0, 0.0), (r * 0.94, 0.0), (r, h * 0.3), (r, h * 0.7), (r * 0.9, h), (0.0, h)], 12, ROUGH, col)
-
-    # ------------------------------------------------------------------ queijaria
-
-    V_QUEI = dict(w=7.2, d=5.8, h=3.6, rh=1.8, chimney=2.0, shutter=casas.BLUE, door=casas.BLUE, pots=2)
-
-    def queijaria(high, rng):
-        """Queijaria: casa caiada com alpendre de prateleiras cheias de queijos a curar, mesa de coalhar, cântaros de
-        leite e o bardo com três ovelhas à espera da ordenha."""
-        G = Geo(); rr = random.Random(5)
-        hx, hy = -2.6, 1.0
-        house(G, hx, hy, V_QUEI, high, rng)
-        # alpendre das prateleiras
-        x0, x1, y0, y1 = hx + 3.6, hx + 8.6, hy - 2.7, hy + 2.6
-        block(G, (x0 + x1) / 2, y1 + 0.1, x1 - x0, 0.36, -1.4, 3.1, CAL)
-        lean_to(G, x0, x1 + 0.1, y0, y1 + 0.1, 2.5, 3.5, high, rng, '-y')
-        posts(G, [(x, y0 + 0.2) for x in (x0 + 0.4, (x0 + x1) / 2, x1 - 0.2)], 2.5, 0.12)
-        beam(G, (x0, y0 + 0.2, 2.47), (x1 + 0.1, y0 + 0.2, 2.47), 0.18, 0.18, WOOD, WOOD_D)
-        for k, z in enumerate((0.55, 1.2, 1.85)):
-            y = y1 - 0.55
-            G.box(((x0 + x1) / 2, y, z), (x1 - x0 - 0.5, 0.85, 0.09), WOOD, WOOD_L)
-            for i in range(6):
-                x = x0 + 0.65 + i * (x1 - x0 - 1.3) / 5
-                cheese(G, (x + rr.uniform(-0.05, 0.05), y - 0.05, z + 0.045), 0.33, 0.24, tuple(c * rr.uniform(0.86, 1.06) for c in CHEESE))
-        for x in (x0 + 0.3, x1 - 0.3): block(G, x, y1 - 0.55, 0.12, 0.8, 0.0, 2.2, WOOD, WOOD_D)
-        # mesa de coalhar, com um queijo enorme partido
-        mx, my = (x0 + x1) / 2, y0 + 0.9
-        table(G, (mx, my, 0), 2.5, 1.0)
-        cheese(G, (mx - 0.6, my, 0.85), 0.46, 0.34); cheese(G, (mx + 0.35, my + 0.1, 0.85), 0.34, 0.24, (1.0, 0.92, 0.7)); cheese(G, (mx + 0.35, my + 0.1, 1.09), 0.3, 0.2, (0.95, 0.72, 0.36))
-        lathe(G, (mx + 1.0, my, 0.85), [(0.0, 0.0), (0.16, 0.0), (0.24, 0.2), (0.2, 0.2), (0.0, 0.14)], 9, ROUGH, (0.98, 0.96, 0.9))
-        # cântaros de leite e a tabuleta: um queijo com uma fatia a menos
-        for x, y, s in ((x0 - 0.4, y0 - 0.5, 1.0), (x0 + 0.3, y0 - 0.75, 0.85), (x0 - 1.1, y0 - 0.9, 0.9)):
-            lathe(G, (x, y, 0), [(0.0, 0.0), (0.22 * s, 0.0), (0.36 * s, 0.4 * s), (0.17 * s, 0.75 * s), (0.22 * s, 0.9 * s), (0.0, 0.88 * s)], 10, ROUGH, TALHA)
-            lathe(G, (x, y, 0), [(0.16 * s, 0.9 * s), (0.0, 0.93 * s)], 8, ROUGH, (1.0, 0.98, 0.94))
-        yf = hy - V_QUEI['d'] / 2
-        tube(G, (hx + 1.6, yf, 3.05), (hx + 1.6, yf - 1.35, 3.05), 0.05, 6, METAL, IRON)
-        for s in (-1, 1):
-            pts = [(0.0, 0.0)] + [(math.cos(a) * 0.5, math.sin(a) * 0.5) for a in [0.9 + k * (2 * math.pi - 0.8) / 14 for k in range(15)]]
-            for k in range(1, 15): face_out(G, [(hx + 1.6 + s * 0.09, yf - 0.8 + u, 2.45 + v) for u, v in (pts[0], pts[k], pts[k + 1])], (s, 0, 0), WOOD, (1.0, 0.8, 0.3))
-        for k in range(1, 15):
-            a, b = pts[k], pts[k + 1]; m = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-            face_out(G, [(hx + 1.51, yf - 0.8 + a[0], 2.45 + a[1]), (hx + 1.69, yf - 0.8 + a[0], 2.45 + a[1]), (hx + 1.69, yf - 0.8 + b[0], 2.45 + b[1]), (hx + 1.51, yf - 0.8 + b[0], 2.45 + b[1])], (0, m[0], m[1]), WOOD, (0.8, 0.5, 0.16))
-        # bardo das ovelhas
-        fence(G, [(-6.1, -5.3), (-1.7, -5.3), (-1.7, -2.6), (-6.1, -2.6)], 0.95, gap=0, rails=2)
-        for x, y, r in ((-5.0, -3.6, 0.6), (-3.5, -4.3, -1.2), (-2.6, -3.4, 2.2)): merge(G, ovelha(high, rng), x, y, 0, r)
-        block(G, -3.9, -2.95, 1.7, 0.45, -0.1, 0.42, WOOD, WOOD_L)
-        out = Geo(); merge(out, G, 0.0, 0.4)
-        return out
 
     # ------------------------------------------------------------------ a vila bonita
 
@@ -232,8 +179,7 @@ def install(edif):
 
     deco = dict(wobble=0.0, lean=0.0, bevel=0.03)
     return [
-        ('queijaria', queijaria, 1024, dict(smoke=chimney_top(V_QUEI, -2.6, 1.4))),
-        None, None,  # houve aqui um fumeiro e uma adega: os números dos outros ficam como estavam
+        None, None, None,  # houve aqui uma queijaria, um fumeiro e uma adega: os números dos outros ficam como estavam
         ('fonte', fonte, 1024, deco),
         ('pelourinho', pelourinho, 512, dict(deco, ao_samples=24)),
         ('cruzeiro', cruzeiro, 512, dict(deco, ao_samples=24)),

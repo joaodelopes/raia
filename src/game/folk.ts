@@ -33,7 +33,7 @@ export interface Dog extends P { yaw: number; phase: number; moving: boolean; le
 export interface Mood { people: number; /** Fim do dia: acaba o trabalho, acende-se a fogueira e recolhe-se. */ late: boolean; /** Há festa no largo, seja a que horas for. */ party?: boolean; foes: { x: number; z: number; r: number }[]; /** De que se fala agora, do mais importante para o menos. */ topics: string[] }
 
 /** Vontade de ir a cada sítio durante o dia, e onde se fica à porta em vez de entrar. */
-const PULL: Partial<Record<Place['type'], number>> = { fonte: 6, mercado: 6, padaria: 4, jardim: 5, igreja: 3, cruzeiro: 2.5, pelourinho: 2.5, estalagem: 4, casa: 1, largo: 4, queijaria: 2 };
+const PULL: Partial<Record<Place['type'], number>> = { fonte: 6, mercado: 6, padaria: 4, jardim: 5, igreja: 3, cruzeiro: 2.5, pelourinho: 2.5, estalagem: 4, casa: 1, largo: 4 };
 const OUTSIDE = new Set<Place['type']>(['fonte', 'mercado', 'jardim', 'cruzeiro', 'pelourinho', 'largo']);
 /** Quantos dançam à volta da fogueira, o raio da roda e a distância (m) a que duas pessoas se cruzam e param. */
 export const DANCE = { most: 14, r: 3.7 }, MEET = 2.6;

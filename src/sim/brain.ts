@@ -42,7 +42,7 @@ export interface Neighbour { id: string; seat: number; here: boolean; points: nu
 export interface Mind { t: number; hit: number; ask: number; swap: number; wall: number; seed: number; /** Contas por ajustar com quem os atacou. */ sore: Record<string, number>; /** Trocas feitas com cada um: não se aceita outra logo a seguir. */ deals: Record<string, number>; /** Quando se responde a cada proposta. */ mull: Record<string, number> }
 
 /** O que vale cada bem, para saber se uma troca é boa. */
-const PRICE: Record<Resource, number> = { madeira: 1, pedra: 1.3, cereal: 0.6, pao: 1.1, petiscos: 2, cortica: 1.5, azeite: 2, moeda: 1.6, armas: 3, polvora: 2, canhao: 9 };
+const PRICE: Record<Resource, number> = { madeira: 1, pedra: 1.3, cereal: 0.6, pao: 1.1, cortica: 1.5, moeda: 1.6, canhao: 9 };
 type Wish = { type: BuildingType; at: number };
 
 /**
@@ -100,24 +100,22 @@ const set = g.charters.due;
     const prey = this.lord.bold > 0.4 && this.mind.t > this.skill.calm - 240 ? Math.min(...this.others().filter(o => o.here).map(o => o.defence)) : Infinity;
     return Math.max(4, Math.min(44, Math.round(Math.max(need, prey < 60 ? prey / RIVAL.force * 1.2 + 3 : 0, (4 + this.people * (0.12 + 0.2 * this.lord.bold)) * this.skill.army))));
   }
-  /** Quem trabalha e quem descansa: não se fazem armas sem lenha, nem soldados a mais. */
+  /** Quem treina e quem descansa: nem soldados a mais, nem o cofre vazio por causa deles. */
   private staff() {
-    const g = this.game, { stock } = g.s, full = g.ranks >= this.wanted && g.war.next.seconds > 90, arms = stock.armas > 4;
+    const g = this.game, { stock } = g.s, full = g.ranks >= this.wanted && g.war.next.seconds > 90;
     // Quem sabe olha para quem aí vem: os que lhe fazem frente treinam primeiro, e os outros só com moeda de sobra.
     const k = this.skill.clever && !g.s.raids.length && stock.moeda > 14 ? answerTo(g.war.next.mix) : undefined, first = !!k && g.room(k) && g.camps(k).length > 0;
     for (const b of g.s.buildings) {
       const kind = BUILDINGS[b.type].trains;
       if (kind) b.paused = full || stock.moeda < (kind === 'lanca' ? 4 : 9) || (first && kind !== k && stock.moeda < 32);
-      if (b.type === 'armeiro') b.paused = stock.madeira < 10 || (arms && full);
     }
   }
 
-  // ---------- Récuas e presentes ----------
+  // ---------- Récuas e pedidos ----------
 
   private trade() {
-    const T = this.game.trade, { stock } = this.game.s, { word, trade } = this.lord;
+    const T = this.game.trade, { stock } = this.game.s, { trade } = this.lord;
     T.help();
-    if (stock.pao > 24 + 20 * (1 - word) && T.s.friend < 97) T.gift();
     if (T.sendError()) return;
     const rich = stock.moeda > 24, id = stock.pedra < 8 && rich ? 'pedra' : stock.madeira < 8 && rich ? 'madeira' : stock.pao > 26 ? 'pao' : stock.cortica >= 6 ? 'cortica' : stock.moeda > 60 ? 'pedra' : null;
     if (id && (trade > 0.3 || this.rng.next() < 0.5) && this.has(DEALS.find(d => d.id === id)!.give, id === 'pao' ? TRADE.keepBread : 0)) T.send(id);
@@ -189,12 +187,12 @@ const set = g.charters.due;
     if (room <= 1 + P / 14 && stock.pao > 2) out.push({ type: 'casa', at: 95 - Math.max(0, room) * 2 });
     want('corticeiro', 1, 88); want('mercado', 1, 86);
     if (P > 11) { want('pedreira', 2, 84); want('corticeiro', 2, 80); }
-    if (P > 12) { want('armeiro', 1, 78 + 14 * weak); want('quartel', 1, 77 + 15 * weak); }
+    if (P > 12) want('quartel', 1, 77 + 15 * weak);
     if (P > 15) { want('castelo', 1, 74 + 6 * L.guard + 8 * weak); want('igreja', 1, 70 + 6 * L.folk + 3 * L.pride); want('lenhador', 3, 72); }
     if (P > 18) { want('mercado', 1 + Math.round(1 + 1.4 * L.trade), 62 + 14 * L.trade); want('corticeiro', 2 * n('mercado'), 60 + 10 * L.trade); want('pedreira', 3, 66); }
     if (P > 18) { want('fonte', 1, 58 + 16 * L.pride); want('pelourinho', 1, 56 + 16 * L.pride); want('cruzeiro', 1, 54 + 16 * L.pride); want('castelo', 3, 60 + 12 * L.guard); }
-    if (P > 22) { want('jardim', 1, 52 + 16 * L.pride); want('queijaria', 1, 58); const own = PATH_BUILDING[L.way]; if (g.allows(own)) want(own, 1, 59); want('torre', 1 + Math.round(2 * L.guard), 48 + 16 * L.guard); want('quartel', Math.max(1, Math.ceil(this.wanted / 11) - 2), 56 + 14 * L.bold); want('tiro', 1, 57 + 14 * L.bold); if (this.wanted > 20) want('cavalos', 1, 54 + 14 * L.bold); want('armeiro', 2, 50 + 12 * L.bold); }
-    if (P > 30) { want('moinho', 1, 61); want('quinta', 2, 60); want('padaria', 2, 58); want('queijaria', 2, 46); want('lenhador', 4, 48); if (L.pride > 0.5) { want('jardim', 2, 44); want('fonte', 2, 42); } }
+    if (P > 22) { want('jardim', 1, 52 + 16 * L.pride); const own = PATH_BUILDING[L.way]; if (g.allows(own)) want(own, 1, 59); want('torre', 1 + Math.round(2 * L.guard), 48 + 16 * L.guard); want('quartel', Math.max(1, Math.ceil(this.wanted / 11) - 2), 56 + 14 * L.bold); want('tiro', 1, 57 + 14 * L.bold); if (this.wanted > 20) want('cavalos', 1, 54 + 14 * L.bold); }
+    if (P > 30) { want('moinho', 1, 61); want('quinta', 2, 60); want('padaria', 2, 58); want('lenhador', 4, 48); if (L.pride > 0.5) { want('jardim', 2, 44); want('fonte', 2, 42); } }
     // Quem está de braços cruzados serve para alguma coisa: casas dão gente, e gente dá pontos.
     if (room < 4) out.push({ type: 'casa', at: 64 });
     return out.sort((a, b) => b.at - a.at);
@@ -217,7 +215,7 @@ const set = g.charters.due;
     const g = this.game, h = g.hall;
     if (BUILDINGS[type].stages) return g.canPlace(type, 0, 0) === null && typeof g.place(type, 0, 0) !== 'string';
     // Cada coisa no seu canto: o que é barulhento um pouco mais longe da Câmara, os enfeites logo ali.
-    const far = ['lenhador', 'pedreira', 'quinta', 'corticeiro', 'armeiro'].includes(type) ? 85 : type === 'torre' ? 160 : BUILDINGS[type].beauty ? 25 : 45, a = this.rng.next() * Math.PI * 2;
+    const far = ['lenhador', 'pedreira', 'quinta', 'corticeiro'].includes(type) ? 85 : type === 'torre' ? 160 : BUILDINGS[type].beauty ? 25 : 45, a = this.rng.next() * Math.PI * 2;
     const p = g.findSpot(type, h.x + Math.cos(a) * far, h.z + Math.sin(a) * far, 260) ?? g.findSpot(type, h.x, h.z, 420);
     return !!p && typeof g.build(p) !== 'string';
   }

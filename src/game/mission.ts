@@ -2,7 +2,7 @@ import type { Game } from '../sim/game';
 import { GRIT } from '../sim/grit';
 import { taskProgress, type Task } from '../sim/goals';
 import { getTown, t, tk } from '../i18n';
-import { challenge, type PanelHooks } from './challenge';
+import type { PanelHooks } from './challenge';
 import { button, el, icon } from './dom';
 import { UI } from './icons';
 
@@ -13,6 +13,8 @@ export interface MissionHooks extends PanelHooks {
   /** Fazer o que uma tarefa pede (abre o sítio certo). */
   go(k: Task): void;
   path(id: string): void;
+  /** O painel da defesa: quem aí vem. */
+  defence(): void;
 }
 /** O que se pode fazer depois de a vila cair. */
 export interface FallHooks { back?: { minutes: number; go(): void }; again(): void; easy?(): void; title(): void }
@@ -27,8 +29,6 @@ export function gritBar(value: number) {
 
 /** O que se quer deste jogo: como se ganha, como se perde e o que aperta agora. */
 export class Mission {
-  /** O que está a mexer na janela aberta. */
-  live: (() => void) | null = null;
   constructor(private game: Game, private on: MissionHooks) {}
 
   /** Como se ganha e como se perde, em duas frases (também na abertura). */
@@ -40,11 +40,12 @@ export class Mission {
     return box;
   }
 
-  show() {
+  /** `more`: o que vem por baixo (a ajuda). */
+  show(...more: Node[]) {
     const g = this.game, s = g.s, goal = g.goals[s.goal], head = el('div', 'head'), kids: Node[] = [];
     head.append(el('h2', '', t('msTitle', { v: getTown() })), button('icon', '', () => this.on.close(), UI.close, t('close')));
     kids.push(head);
-    // Agora: o objetivo em curso e, por baixo, o ataque que aí vem.
+    // Agora: o objetivo em curso.
     if (goal) {
       const now = el('section', 'msnow'), n = goal.tasks.filter(k => taskProgress(k, g) >= k.n).length, todo = goal.tasks.find(k => taskProgress(k, g) < k.n);
       now.append(el('small', '', t('goalN', { n: s.goal + 1, of: g.goals.length })), el('b', '', tk('g_' + goal.id)), el('p', '', tk('gh_' + goal.id)));
@@ -52,8 +53,6 @@ export class Mission {
       if (todo) { const b = button('fix', this.on.label(todo), () => { this.on.close(); this.on.go(todo); }, UI.arrow); now.append(b); }
       kids.push(el('h3', '', t('msNow')), now);
     }
-    this.live = null;
-    if (g.castile && !s.fallen) { const c = challenge(g, this.on); c.live(); this.live = c.live; c.node.addEventListener('click', e => { if ((e.target as HTMLElement).closest('.fix')) this.on.close(); }, true); kids.push(el('h3', '', t('msAttack')), c.node); }
     // Ganhar.
     const end = g.goals[g.goals.length - 1], win = el('section', 'mswin');
     win.append(el('p', '', t(end.finale ? 'msWinLast' : end.paths ? 'msWinPaths' : 'msWinGoals', { n: g.goals.length })));
@@ -68,9 +67,11 @@ export class Mission {
     if (g.grit.on) {
       const lose = el('section', 'mslose'), top = el('div', 'gtop'), v = Math.ceil(g.grit.value);
       top.append(icon(UI.heart), el('b', '', t('grit')), el('b', 'n', `${v}/${GRIT.full}`)); lose.append(top, gritBar(v), el('p', '', t('msLoseHow')));
+      // Quem aí vem está no painel da defesa.
+      if (!g.war.over && !s.fallen) lose.append(button('fix', t('msAttack'), () => { this.on.close(); this.on.defence(); }, UI.swords));
       kids.push(el('h3', '', t('msLose')), lose);
     }
-    this.on.open('settings waits mission', ...kids);
+    this.on.open('settings waits mission', ...kids, ...more);
   }
 
   /** A vila caiu: porquê, o que se aprende com isso, e por onde continuar. */

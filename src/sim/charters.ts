@@ -7,7 +7,7 @@ export interface CharterRules {
   mules?: number;       // récuas a mais, desde que haja um mercado
   gain?: number;        // × o que cada récua traz
   friend?: number;      // amizade com Castelo de Vide, logo ali
-  gift?: number;        // × amizade de cada presente e de cada pedido atendido
+  help?: number;        // × amizade de cada pedido atendido
   truce?: number;       // × preço das tréguas
   threat?: number;      // × pressa de Castela
   growth?: number;      // × tempo entre chegadas de gente
@@ -21,18 +21,14 @@ export interface CharterRules {
   allies?: number;      // homens que acodem a cada incursão, sejamos ou não amigos de Castelo de Vide
   train?: number;       // × pressa dos quartéis
   riders?: number;      // moedas a menos por cada cavaleiro que se treina
-  carry?: number;       // × pressa de quem carrega
-  build?: number;       // × pressa das obras
-  bread?: number;       // × pão que a gente come
-  upgrade?: number;     // × preço das melhorias dos edifícios
 }
 export interface Charter extends CharterRules { id: string; /** O grupo de três a que pertence (índice em SETS). */ set: number; path: PathId }
 
-/** Os grupos de três: um por época, e dois que servem em qualquer uma. */
-export const SETS: { era?: number }[] = [{ era: 0 }, { era: 1 }, { era: 2 }, {}, {}];
+/** Os grupos de três: um por época. */
+export const SETS: { era: number }[] = [{ era: 0 }, { era: 1 }, { era: 2 }];
 /**
- * Os privilégios do reino: de cada vez que o prestígio da vila sobe um degrau, el-rei concede um, à escolha entre três,
- * um por cada caminho. O que se conta de cada um é da História de Portugal; o que dá é invenção do jogo.
+ * Os privilégios do reino: um em cada época, quando a vila tiver prestígio que chegue, à escolha entre três, um por cada
+ * caminho. O que se conta de cada um é da História de Portugal; o que dá é invenção do jogo.
  */
 export const CHARTERS: Charter[] = [
   { id: 'feira', set: 0, path: 'comercio', mules: 1, gain: 1.2 },
@@ -40,16 +36,10 @@ export const CHARTERS: Charter[] = [
   { id: 'alcanizes', set: 0, path: 'diplomacia', friend: 20, truce: 0.5, threat: 0.88 },
   { id: 'portoseco', set: 1, path: 'comercio', toll: 2.5, work: { mercado: 1.4, corticeiro: 1.3, lagar: 1.3 } },
   { id: 'ordenancas', set: 1, path: 'guerra', militia: 5 },
-  { id: 'casamento', set: 1, path: 'diplomacia', friend: 20, gift: 1.5, growth: 0.75 },
+  { id: 'casamento', set: 1, path: 'diplomacia', friend: 20, help: 1.5, growth: 0.75 },
   { id: 'assento', set: 2, path: 'comercio', paid: true, mules: 1 },
   { id: 'fortificacao', set: 2, path: 'guerra', walls: 2, rampart: 5, guns: 1 },
-  { id: 'franca', set: 2, path: 'diplomacia', allies: 9 },
-  { id: 'calcada', set: 3, path: 'comercio', carry: 1.6 },
-  { id: 'guarda', set: 3, path: 'guerra', train: 1.4, rampart: 2 },
-  { id: 'fama', set: 3, path: 'diplomacia', growth: 0.7 },
-  { id: 'oficios', set: 4, path: 'comercio', upgrade: 0.6 },
-  { id: 'mestres', set: 4, path: 'guerra', build: 1.5, rampart: 2 },
-  { id: 'celeiro', set: 4, path: 'diplomacia', bread: 0.7 }
+  { id: 'franca', set: 2, path: 'diplomacia', allies: 9 }
 ];
 /** O edifício que cada caminho abre, com o primeiro privilégio que se escolher dele. */
 export const PATH_BUILDING: Record<PathId, BuildingType> = { comercio: 'estalagem', guerra: 'comenda', diplomacia: 'paco' };
@@ -71,12 +61,12 @@ export class Charters {
     return this.cache.list;
   }
   has(path: PathId) { return this.mine.some(c => c.path === path); }
-  /** O próximo grupo por onde escolher: os das épocas a que já se chegou, do mais antigo para o mais novo, e depois os outros. */
+  /** O próximo grupo por onde escolher: os das épocas a que já se chegou, do mais antigo para o mais novo. */
   get set(): number | undefined {
-    const { game: g, mine } = this, i = SETS.findIndex(({ era }, k) => (era === undefined || (era >= g.firstEra && era <= g.era)) && !mine.some(c => c.set === k));
+    const { game: g, mine } = this, i = SETS.findIndex(({ era }, k) => era >= g.firstEra && era <= g.era && !mine.some(c => c.set === k));
     return i < 0 ? undefined : i;
   }
-  /** Há um privilégio à espera de escolha: a vila já subiu mais degraus do que os que gastou. */
+  /** Há um privilégio à espera de escolha: a época já o dá e a vila já subiu mais degraus do que os que gastou. */
   get due(): number | undefined { return this.mine.length < this.game.pride.level ? this.set : undefined; }
   options(set: number) { return CHARTERS.filter(c => c.set === set); }
   /** Escolhe um privilégio: fica para sempre. */
@@ -90,7 +80,7 @@ export class Charters {
   }
 
   sum(key: 'mules' | 'rampart' | 'guns' | 'allies' | 'riders') { return this.mine.reduce((n, c) => n + (c[key] ?? 0), 0); }
-  times(key: 'gain' | 'gift' | 'truce' | 'threat' | 'growth' | 'toll' | 'walls' | 'train' | 'carry' | 'build' | 'bread' | 'upgrade') { return this.mine.reduce((n, c) => n * (c[key] ?? 1), 1); }
+  times(key: 'gain' | 'help' | 'truce' | 'threat' | 'growth' | 'toll' | 'walls' | 'train') { return this.mine.reduce((n, c) => n * (c[key] ?? 1), 1); }
   work(type: BuildingType) { return this.mine.reduce((n, c) => n * (c.work?.[type] ?? 1), 1); }
   any(key: 'paid') { return this.mine.some(c => c[key]); }
   /** Defesa que os colonos dão quando se juntam à tropa. */

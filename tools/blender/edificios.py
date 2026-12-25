@@ -902,7 +902,6 @@ def bunting(G, p0, p1, n, cols, sag=0.55):
             face_out(G, [m - d + o, m + d + o, tip + o], o, CLOTH, col)
 
 
-V_ARM = dict(w=7.4, d=6.2, h=3.8, rh=1.9, chimney=2.2, shutter=casas.BROWN, door=casas.RED, pots=1)
 
 
 def rack(G, c, rz, n=6, shields=True):
@@ -918,40 +917,6 @@ def rack(G, c, rz, n=6, shields=True):
         shield(sub, (-0.6, -0.35, 0.5), (0.0, -1, 0.35))
         shield(sub, (0.55, -0.35, 0.5), (0.0, -1, 0.35), col=(0.2, 0.3, 0.6))
     merge(G, sub, c[0], c[1], c[2], rz)
-
-
-def armeiro(high, rng):
-    """Armeiro (ferreiro): casa de granito com chaminé, forja no alpendre com fole e bigorna, pia de têmpera,
-    armeiro com lanças e escudos e uma mó de afiar."""
-    G = Geo()
-    house(G, 1.4, 0.8, V_ARM, high, rng, granite=True)
-    lean_to(G, -6.2, -2.3, -2.2, 3.8, 2.4, 3.3, high, rng, '-x')
-    posts(G, [(-6.0, -2.0), (-6.0, 0.9), (-6.0, 3.6)], 2.4, 0.1)
-    beam(G, (-6.0, -2.3, 2.35), (-6.0, 3.9, 2.35), 0.16, 0.16, WOOD, WOOD_D)
-    block(G, -4.0, 2.4, 2.0, 1.3, -0.5, 0.9, GRANITE)
-    G.quad_out([(-4.8, 1.95, 0.92), (-3.2, 1.95, 0.92), (-3.2, 2.85, 0.92), (-4.8, 2.85, 0.92)], (0, 0, 1), ROUGH, (0.25, 0.2, 0.18))
-    if high:
-        rr = random.Random(3)
-        for k in range(40):
-            hot = rr.random() < 0.55
-            G.box((-4.0 + rr.uniform(-0.7, 0.7), 2.4 + rr.uniform(-0.35, 0.35), 0.95), (0.1, 0.1, 0.07), ROUGH, (1.0, 0.48, 0.12) if hot else (0.12, 0.1, 0.1), rz=rr.random())
-    block(G, -4.0, 3.25, 1.1, 0.8, 0.9, 5.4, GRANITE)
-    block(G, -4.0, 2.75, 1.7, 0.6, 1.9, 2.5, GRANITE)
-    box_rot(G, (-5.4, 2.0, 1.05), (1.0, 0.55, 0.22), ROUGH, (0.36, 0.23, 0.15), ry=0.15)
-    beam(G, (-4.95, 2.0, 1.0), (-4.75, 2.2, 0.95), 0.06, 0.06, METAL, IRON)
-    # bigorna cá fora, à frente do alpendre, para se ver o ferreiro a malhar
-    tube(G, (-3.4, -3.3, 0), (-3.4, -3.3, 0.5), 0.28, 8, WOOD, (0.4, 0.3, 0.2), cap_col=(0.75, 0.6, 0.42))
-    G.box((-3.4, -3.3, 0.58), (0.28, 0.24, 0.16), METAL, IRON)
-    G.box((-3.4, -3.3, 0.72), (0.62, 0.22, 0.12), METAL, IRON)
-    tube(G, (-3.09, -3.3, 0.72), (-2.8, -3.3, 0.74), 0.07, 6, METAL, IRON, r1=0.0)
-    barrel(G, (-5.3, -1.2, 0), 0.32, 0.7, water=True)
-    rack(G, (1.4, -3.4, 0), 0.0)
-    # mó de afiar
-    for s in (-1, 1):
-        G.box((4.6 + s * 0.15, -3.6, 0.45), (0.08, 0.5, 0.9), WOOD, WOOD_D, skip=('-z',))
-    tube(G, (4.53, -3.6, 0.75), (4.67, -3.6, 0.75), 0.45, 14, ROCK, (1.05, 1.02, 0.95), smooth=False)
-    tube(G, (4.4, -3.6, 0.75), (4.85, -3.6, 0.75), 0.03, 4, METAL, IRON)
-    return G
 
 
 def flag(G, x0, z0, w, h, y, high):
@@ -1667,10 +1632,10 @@ def laranjeira(high, rng):
 
 MODELS = []   # (nome, função, tamanho da textura, opções)
 # edifícios com cal e telha que levam o pormenor pintado (reboco estalado, musgo nas telhas)
-DETAILED = {'igreja', 'cisterna', 'lenhador', 'pedreira', 'quinta', 'moinho', 'padaria', 'corticeiro', 'mercado', 'armeiro', 'quartel', 'torre', 'poco', 'camara',
+DETAILED = {'igreja', 'cisterna', 'lenhador', 'pedreira', 'quinta', 'moinho', 'padaria', 'corticeiro', 'mercado', 'quartel', 'torre', 'poco', 'camara',
             'lagar', 'misericordia', 'polvorista', 'fundicao', 'guarita',
             'casa_pobre', 'casa_colmo', 'solar', 'solar_torre', 'telheiro', 'armazem', 'pombal', 'cavalarica', 'torre_telhado',
-            'estalagem', 'comenda', 'paco', 'queijaria', 'tiro', 'cavalos'}
+            'estalagem', 'comenda', 'paco', 'tiro', 'cavalos'}
 
 
 def make(name, fn, size, o):
@@ -1745,7 +1710,7 @@ MODELS += [
     ('padaria', padaria, 1024, dict(smoke=(3.4, -0.55, 3.5))),
     ('corticeiro', corticeiro, 1024, dict(smoke=(-2.6, -3.7, 3.7))),
     ('mercado', mercado, 1024, {}),
-    ('armeiro', armeiro, 1024, dict(smoke=(-4.0, 3.25, 5.7))),
+    None,  # houve aqui um armeiro: os números dos outros ficam como estavam
     ('quartel', quartel, 1024, dict(smoke=chimney_top(V_QUART, 0.0, 2.2))),
     ('torre', torre, 1024, {}),
     ('colono', colono, 512, dict(ext=0.05, ray=0.15, float=True, ao_samples=16)),

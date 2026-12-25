@@ -24,9 +24,9 @@ export type Place = keyof typeof CLASH.place;
 /** O que custa treinar um homem de cada tipo e quanto demora. */
 export interface Drill { cost: Partial<Stock>; seconds: number }
 export const DRILL: Record<Corps, Drill> = {
-  lanca: { cost: { pao: 1, armas: 1, moeda: 2 }, seconds: 15 },
-  besta: { cost: { pao: 1, armas: 1, madeira: 3, moeda: 3 }, seconds: 18 },
-  cavalo: { cost: { pao: 3, armas: 1, moeda: 5 }, seconds: 24 }
+  lanca: { cost: { pao: 1, madeira: 2, moeda: 2 }, seconds: 15 },
+  besta: { cost: { pao: 1, madeira: 5, moeda: 3 }, seconds: 18 },
+  cavalo: { cost: { pao: 3, madeira: 2, moeda: 5 }, seconds: 24 }
 };
 
 /** Quanto vale um homem deste tipo contra estes inimigos, neste sítio (1 = o normal). */

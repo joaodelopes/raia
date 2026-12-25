@@ -6,11 +6,11 @@ import { button, el, icon } from './dom';
 import { RES_ICON, UI } from './icons';
 
 /** Os sítios a que os botões de baixo levam. */
-export type Place = 'construir' | 'trocas' | 'tropa' | 'fronteira' | 'rivais';
-const LOOK: Record<Place, string> = { construir: UI.hammer, trocas: UI.again, tropa: RES_ICON.soldado, fronteira: UI.flag, rivais: UI.people };
+export type Place = 'construir' | 'trocas' | 'defesa' | 'rivais';
+const LOOK: Record<Place, string> = { construir: UI.hammer, trocas: UI.again, defesa: RES_ICON.soldado, rivais: UI.people };
 const SEEN = 'raia.visto';
 /** Segundos de jogo a partir dos quais um botão aparece mesmo que ainda não tenha feito falta. */
-const LATEST = { trocas: 420, fronteira: 660 };
+const LATEST = { trocas: 420, defesa: 660 };
 
 /**
  * Os botões grandes em baixo: cada um abre um painel e diz o que lá se faz. Os que ainda não servem para nada não se
@@ -48,9 +48,8 @@ export class Rail {
   private needed(p: Place): boolean {
     const g = this.game, s = g.s, C = g.castile;
     if (p === 'construir' || p === 'rivais') return true;
-    if (p === 'trocas') return g.count('mercado', false) > 0 || s.trade.done > 0 || !!s.trade.ask || s.time > LATEST.trocas;
-    if (p === 'tropa') return g.s.buildings.some(b => BUILDINGS[b.type].trains) || g.ranks > 2 || g.war.foes.length > 0 || s.raidCount > 0;
-    return !!C && (g.camps().length > 0 || C.s.posts.some(q => q.side !== 'livre') || s.raidCount > 0 || s.time > LATEST.fronteira);
+    if (p === 'trocas') return g.count('mercado', false) > 0 || s.trade.done > 0 || s.time > LATEST.trocas;
+    return s.buildings.some(b => BUILDINGS[b.type].trains) || g.ranks > 2 || g.war.foes.length > 0 || s.raidCount > 0 || !!C && (C.s.posts.some(q => q.side !== 'livre') || s.time > LATEST.defesa);
   }
   /** Mostra um botão já, porque um aviso ou um objetivo leva para lá. */
   unlock(p: Place) { if (this.open.has(p) || !this.places.includes(p)) return; this.open.add(p); this.show(); }

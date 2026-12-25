@@ -32,7 +32,7 @@ export function made(g: Game, r: Resource, depth = 0): number {
   }, 0);
 }
 /** O que a gente come por minuto. */
-export const eaten = (g: Game) => BALANCE.breadPerSettlerPerMinute * SEASONS[g.season.index].bread * g.charters.times('bread') * (g.s.settlers + g.ranks + (g.castile?.away ?? 0));
+export const eaten = (g: Game) => BALANCE.breadPerSettlerPerMinute * SEASONS[g.season.index].bread * (g.s.settlers + g.ranks + (g.castile?.away ?? 0));
 /** O que se gasta por minuto, com todos a trabalhar. */
 export function used(g: Game, r: Resource): number {
   const work = g.s.buildings.reduce((n, b) => {

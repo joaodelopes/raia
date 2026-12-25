@@ -2,20 +2,21 @@ import { Color3, DynamicTexture, Material, Matrix, Mesh, MeshBuilder, Scene, Sta
 import { RESOURCES, type Resource } from '../sim/data';
 import { RES_ICON } from './icons';
 
-export type Sign = Resource | 'gente' | 'parado';
-const NAMES: Sign[] = [...RESOURCES, 'gente', 'parado'];
+export type Sign = Resource | 'gente' | 'parado' | 'estrago';
+const NAMES: Sign[] = [...RESOURCES, 'gente', 'parado', 'estrago'];
 const MOST = 16;
 
 const svg = (body: string) => `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" width="24" height="24">${body}</svg>`;
 const DRAW: Record<Sign, string> = {
   ...RES_ICON,
   gente: svg('<circle cx="12" cy="8" r="4.4" fill="#e8b48a" stroke="#6b3d1c" stroke-width="1.3"/><path d="M3.8 21.5c0-5 3.400-8 8.200-8s8.200 3 8.200 8Z" fill="#3a6fd0" stroke="#22407c" stroke-width="1.300"/><path d="M5.500 6.200c2-3.800 11-3.800 13 0Z" fill="#e2b64a" stroke="#8a5a1c" stroke-width="1.200"/>'),
+  estrago: svg('<path d="m12.500 9.500 3 3-9.500 9.500a2.100 2.100 0 0 1-3-3Z" fill="#b9793f" stroke="#6b3d1c" stroke-width="1.200"/><path d="M8.500 6.500c3-3.500 7.500-4.500 11-2l-2.500 1.500 1.500 2 3.500 3-3.500 3.500-3-3-1.500.500-4-4Z" fill="#8f9aa6" stroke="#3d4650" stroke-width="1.200" stroke-linejoin="round"/>'),
   parado: svg('<path d="M4 6h8l-8 9h8M14.500 12h5.500l-5.500 7H20" fill="none" stroke="#3b4a8c" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"/>')
 };
 
 /**
  * O que falta a uma oficina parada, num balão por cima do telhado: a mercadoria que não há, gente que lá trabalhe, ou o
- * descanso que o jogador lhe mandou fazer. Fica lá enquanto durar, a balançar devagar.
+ * descanso que o jogador lhe mandou fazer. O martelo diz que há estragos por arranjar. Fica lá enquanto durar, a balançar devagar.
  */
 export class Signs {
   private pool: { m: Mesh; id: number; what: Sign | null; t: number; x: number; y: number; z: number }[] = [];

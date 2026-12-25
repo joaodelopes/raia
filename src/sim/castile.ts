@@ -220,7 +220,6 @@ export class Castile {
       b.fight = { t: 0, dur: battleTime(b.men + p.men), win, lostOut: win ? Math.min(b.men - 1, Math.floor(def / 3 / (b.ours ? g.arms : this.foe))) : Math.ceil(b.men * 0.65), lostIn: win ? Math.ceil(p.men * 0.6) : Math.min(p.men - 1, Math.floor(att / 3 / (b.ours ? this.foe : g.arms))) };
       // Quem é nosso tem a Misericórdia à espera.
       if (b.ours) b.fight.lostOut = g.heal(b.fight.lostOut); else b.fight.lostIn = g.heal(b.fight.lostIn);
-      g.fire(b.ours ? b.men : p.men);
       return;
     }
     leave();

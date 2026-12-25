@@ -8,7 +8,7 @@ const put = (g: Game, type: BuildingType) => { const b = g.build(g.findSpot(type
 
 describe('o que se vê de um edifício', () => {
   it('diz o que lhe falta, quem não tem gente, quem já fez que chegue e quem foi parado', () => {
-    const g = newGame(), b = put(g, 'padaria');
+    const g = newGame(), b = put(g, 'padaria'); g.s.era = 2;
     g.s.stock.pao = 0; g.s.stock.cereal = 0;
     expect(doing(g, b)).toEqual({ as: 'falta', r: 'cereal' });
     g.s.stock.cereal = 50;
@@ -17,8 +17,8 @@ describe('o que se vê de um edifício', () => {
     expect(doing(g, b).as).toBe('gente');
     b.workers = BUILDINGS.padaria.workers; b.paused = true;
     expect(doing(g, b).as).toBe('parado');
-    const a = put(g, 'armeiro');
-    g.s.stock.armas = 999;
+    const a = put(g, 'fundicao');
+    g.s.stock.canhao = 999;
     expect(doing(g, a).as).toBe('cheio');
   });
   it('obras, casas e edifícios a arder não dizem nada', () => {

@@ -14,7 +14,7 @@ export interface SeasonRules {
   threat: number;
 }
 export const SEASONS: SeasonRules[] = [
-  { id: 'primavera', work: { quinta: 1, corticeiro: 0.8, lagar: 0.6, queijaria: 1.4 }, growth: 0.75, bread: 1, threat: 1.1 },
+  { id: 'primavera', work: { quinta: 1, corticeiro: 0.8, lagar: 0.6 }, growth: 0.75, bread: 1, threat: 1.1 },
   { id: 'verao', work: { quinta: 1.6, corticeiro: 1.8, lagar: 0.6 }, growth: 1, bread: 0.9, threat: 1.2 },
   { id: 'outono', work: { quinta: 0.9, corticeiro: 0.8, lagar: 1.4 }, growth: 1, bread: 1, threat: 1 },
   { id: 'inverno', work: { quinta: 0.5, corticeiro: 0.6, lagar: 1.4 }, growth: 1.25, bread: 1.2, threat: 0.7 }

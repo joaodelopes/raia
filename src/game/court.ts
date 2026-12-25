@@ -29,15 +29,11 @@ export function perks(c: CharterRules): HTMLElement[] {
   if (c.rampart) add(UI.shield, t('kx_rampart', { n: `+${c.rampart}` }));
   if (c.guns) add(RES_ICON.canhao, t('kx_guns', { n: `+${c.guns}` }));
   if (c.friend) add(UI.hands, t('kx_friend', { n: `+${c.friend}` }));
-  if (c.gift) add(UI.gift, t('kx_gift', { n: pct(c.gift) }));
+  if (c.help) add(UI.hands, t('kx_help', { n: pct(c.help) }));
   if (c.truce) add(UI.flag, t('kx_truce'));
   if (c.threat) add(UI.swords, t('sx_threat', { n: pct(c.threat) }));
   if (c.growth) add(UI.people, t('sx_growth', { n: pct(1 / c.growth) }));
   if (c.allies) add(RES_ICON.soldado, t('kx_allies', { n: c.allies }));
-  if (c.carry) add(UI.people, t('kx_carry', { n: pct(c.carry) }));
-  if (c.build) add(UI.hammer, t('kx_build', { n: pct(c.build) }));
-  if (c.bread) add(RES_ICON.pao, t('kx_bread', { n: pct(c.bread) }));
-  if (c.upgrade) add(UI.up, t('kx_upgrade', { n: pct(c.upgrade) }));
   return out;
 }
 

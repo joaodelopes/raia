@@ -55,12 +55,12 @@ export interface Happening {
 const [SPRING, SUMMER, AUTUMN, WINTER] = [0, 1, 2, 3];
 export const HAPPENINGS: Happening[] = [
   // Todo o ano
-  { id: 'contrabando', choices: [{ stock: { moeda: 5 } }, { needs: { men: 2 }, stock: { armas: 3 }, friend: 4 }, { stock: { moeda: 12 }, clock: -60, then: 'fiscal' }] },
+  { id: 'contrabando', choices: [{ stock: { moeda: 5 } }, { needs: { men: 2 }, stock: { pao: 6 }, friend: 4 }, { stock: { moeda: 12 }, clock: -60, then: 'fiscal' }] },
   { id: 'fiscal', chained: true, choices: [{ cost: { moeda: 8 } }, { luck: { p: 0.5, good: {}, bad: { stock: { moeda: -14 }, friend: -5 } } }, { friend: -6 }] },
   { id: 'familias', when: g => g.housing - g.s.settlers - g.ranks >= 3, choices: [{ cost: { pao: 6 }, settlers: 3, clock: -45, then: 'gratidao' }, { cost: { pao: 3 }, friend: 4 }, { friend: -4 }] },
-  { id: 'gratidao', chained: true, choices: [{ stock: { armas: 5 } }, { stock: { moeda: 10 } }] },
+  { id: 'gratidao', chained: true, choices: [{ stock: { madeira: 8, pedra: 8 } }, { stock: { moeda: 10 } }] },
   { id: 'casamento', seasons: [SPRING, SUMMER, AUTUMN], choices: [{ cost: { pao: 8, moeda: 3 }, truce: 150 }, { cost: { pao: 2 }, clock: 60 }, { friend: -3 }] },
-  { id: 'almoxarife', when: g => g.s.time > 800, choices: [{ cost: { moeda: 12 }, stock: { armas: 4, pedra: 8 } }, { cost: { pao: 12 }, clock: 75 }, { luck: { p: 0.5, good: {}, bad: { stock: { moeda: -15 } } } }] },
+  { id: 'almoxarife', when: g => g.s.time > 800, choices: [{ cost: { moeda: 12 }, stock: { madeira: 8, pedra: 12 } }, { cost: { pao: 12 }, clock: 75 }, { luck: { p: 0.5, good: {}, bad: { stock: { moeda: -15 } } } }] },
   { id: 'espia', when: g => g.s.raidCount > 0, choices: [{ needs: { men: 1 }, clock: 60 }, { cost: { moeda: 4 }, luck: { p: 0.65, good: { clock: 120 }, bad: { clock: -60 } } }, { clock: -45 }] },
   // Primavera
   { id: 'cegonhas', seasons: [SPRING], type: ['igreja'], choices: [{ cost: { madeira: 5 }, spell: { id: 'festa', seconds: 180 } }, { clock: 45 }, { spell: { id: 'festa', seconds: 180 }, clock: -45 }] },
@@ -80,7 +80,7 @@ export const HAPPENINGS: Happening[] = [
   { id: 'marinheiro', era: 1, choices: [{ cost: { moeda: 8 }, luck: { p: 0.6, good: { stock: { moeda: 20 } }, bad: {} } }, { cost: { pao: 2 }, spell: { id: 'festa', seconds: 120 } }, {}] },
   { id: 'desertores', era: 1, choices: [{ cost: { moeda: 6 }, soldiers: 2, clock: -45 }, { cost: { pao: 4 }, settlers: 2 }, {}] },
   // Século XVII
-  { id: 'canhao', era: 2, choices: [{ cost: { madeira: 4, polvora: 1 }, luck: { p: 0.7, good: { stock: { canhao: 1 } }, bad: { soldiers: -1 } } }, { stock: { moeda: 10 } }, {}] }
+  { id: 'canhao', era: 2, choices: [{ cost: { madeira: 6 }, luck: { p: 0.7, good: { stock: { canhao: 1 } }, bad: { soldiers: -1 } } }, { stock: { moeda: 10 } }, {}] }
 ];
 
 export interface HappeningState {
@@ -178,8 +178,8 @@ export class Happenings {
     let n = this.rng.next() * l.reduce((a, h) => a + h.w, 0);
     return (l.find(h => (n -= h.w) <= 0) ?? l[l.length - 1])?.id;
   }
-  /** Há paz para receber alguém? */
-  private get calm() { const g = this.game; return !this.quiet && !g.s.raids.length && !g.war.besieged && !g.s.last && g.war.next.seconds > 25; }
+  /** Há paz para receber alguém? (E ninguém de Castelo de Vide está já à espera.) */
+  private get calm() { const g = this.game; return !this.quiet && !g.s.trade.ask && !g.s.raids.length && !g.war.besieged && !g.s.last && g.war.next.seconds > 25; }
 
   step(dt: number) {
     if (!this.on) return;

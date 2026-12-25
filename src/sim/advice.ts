@@ -101,11 +101,11 @@ function bread(g: Game): Cause {
   return camp ? { why: 'soldiersEat', vars: { b: camp.type }, fix: { kind: 'look', id: camp.id } } : { why: 'breadWay' };
 }
 
-/** Falta pólvora para a tropa disparar? Ou alguém a faz, ou compra-se. */
+/** Já há armas de fogo, mas falta a Casa da Pólvora, ou está em ruínas. */
 function powder(g: Game): Cause | null {
   if (!g.era || g.powder || g.s.soldiers < 2) return null;
-  if (!g.count('polvorista', false)) return { ...make(g, 'polvorista'), why: 'noPowder', vars: { b: 'polvorista' } };
-  return supply(g, 'polvora') ?? { why: 'powderWay' };
+  const b = g.s.buildings.find(q => q.type === 'polvorista');
+  return b ? (b.built < 1 ? null : { ...mending(g, b), why: 'powderRuin' }) : { ...make(g, 'polvorista'), why: 'noPowder', vars: { b: 'polvorista' } };
 }
 
 /** Como ficar mais forte já: a pólvora e o castelo primeiro, depois soldados, baluartes e torres. */
@@ -162,7 +162,7 @@ export function advise(g: Game): Advice[] {
   const hurt = g.havoc.wounded.filter(b => !b.mending && !b.fire);
   if (hurt.length && !raid) {
     const ready = hurt.filter(b => !g.havoc.mendError(b));
-    out.push({ id: hurt.length > 1 ? 'hurts' : 'hurt', title: { n: hurt.length, b: hurt[0].type }, bad: false, ...(ready.length ? { why: hurt.length > 1 ? 'mendAll' : 'mend', fix: hurt.length > 1 ? { kind: 'mend' } : { kind: 'mend', id: ready[0].id } } : mending(g, hurt[0])) });
+    out.push({ id: hurt.length > 1 ? 'hurts' : 'hurt', title: { n: hurt.length, b: hurt[0].type }, bad: hurt.some(b => g.havoc.stage(b) > 2), ...(ready.length ? { why: hurt.length > 1 ? 'mendAll' : 'mend', fix: hurt.length > 1 ? { kind: 'mend' } : { kind: 'mend', id: ready[0].id } } : mending(g, hurt[0])) });
   }
   if (s.stock.pao < 1) out.push({ id: 'hunger', bad: true, ...bread(g) });
   else if (s.stock.pao < 5) { const c = bread(g); if (c.why !== 'breadWay' && c.why !== 'soldiersEat') out.push({ id: 'bread', bad: true, ...c }); }
@@ -187,7 +187,7 @@ export function advise(g: Game): Advice[] {
   if (peace) out.push({ id: 'peace', title: { p: g.rivals!.name(peace) }, bad: false, why: 'peace', vars: { n: RIVAL.truce / 60 }, fix: { kind: 'rivals' } });
   if (!g.charters.quiet && g.charters.due !== undefined) out.push({ id: 'charter', bad: false, why: 'charter', fix: { kind: 'charter' } });
   if (g.advanceError() === null) out.push({ id: 'era', title: { e: ERAS[g.era + 1].id }, bad: false, why: 'era', fix: { kind: 'era' } });
-  else if (!raid && !out.some(a => a.id === 'weak' || a.id === 'weakPost')) { const dry = powder(g); if (dry) out.push({ id: 'dry', bad: true, ...dry }); }
+  else if (!raid && !out.some(a => a.id === 'weak' || a.id === 'weakPost')) { const dry = powder(g); if (dry) out.push({ id: 'dry', bad: false, ...dry }); }
   const ask = s.trade.ask;
   if (ask) out.push({ id: 'ask', title: { n: ask.n, r: ask.res }, bad: false, why: g.trade.helpError() ? 'askLack' : 'askHave', fix: { kind: 'trade' } });
   if (s.goal > 0 && full(g)) out.push({ id: 'houses', bad: false, ...make(g, 'casa', 'house') });

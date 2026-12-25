@@ -308,14 +308,13 @@ export class War {
   private begin(r: Raid, parts: Part[], base: number, more: Partial<Fight> = {}) {
     const defence = base + parts.reduce((n, p) => n + p.force, 0), luck = 0.75 + this.rng.next() * 0.5, win = defence * luck >= this.force(r);
     r.fight = { t: 0, dur: battleTime(r.strength), win, lost: this.losses(r, win, parts), fallen: 0, defence, parts, base, luck, ...more };
-    if (parts.length) this.game.fire(this.engaged(parts));
     this.game.events.push({ kind: 'raidFight', raidId: r.id });
   }
   private settleField(r: Raid) {
     const s = this.game.s, f = r.fight!;
     if (f.win) {
       if (r.from && this.game.rivals) { this.game.rivals.settle(r); s.raids = s.raids.filter(q => q !== r); return; }
-      const get: Partial<Record<Resource, number>> = { moeda: Math.ceil(r.strength / 3), armas: Math.ceil(r.strength / 6) };
+      const get: Partial<Record<Resource, number>> = { moeda: Math.ceil(r.strength / 3), madeira: Math.ceil(r.strength / 3) };
       for (const [k, n] of Object.entries(get)) s.stock[k as Resource] += n;
       this.game.havoc.recover(r);
       if (r.siege) this.lifted(r); else { if (!r.scouts) s.raidsSurvived++; s.raids = s.raids.filter(q => q !== r); if (s.last?.raid === r.id) s.last.won = true; }
@@ -591,7 +590,6 @@ export class War {
     const q = r.siege!, s = this.game.s;
     r.fight = { t: 0, dur: RAIA.siege.battle, win: true, lost: 0, fallen: 0, defence: q.relief!.men, relief: true, parts: [] };
     if (s.soldiers) q.sortie = true;
-    this.game.fire(s.soldiers);
     this.game.events.push({ kind: 'reliefFight', men: q.relief!.men });
   }
   /** Quanto os nossos canhões atrapalham os deles. */
@@ -604,7 +602,7 @@ export class War {
     if (!q.guns) return;
     q.batter = (q.batter ?? 0) + (dt * (q.guns / 2)) / (RAIA.siege.batter * (1 + this.cover * 0.5));
     if (this.cover && (q.duel = (q.duel ?? 0) + (dt * this.cover) / 2) >= RAIA.siege.duel) {
-      q.duel = 0; q.guns--; g.s.stock.polvora = Math.max(0, g.s.stock.polvora - 1);
+      q.duel = 0; q.guns--;
       g.events.push({ kind: 'gunLost', n: q.guns });
     }
     if (q.batter < 1 || !g.walls.breach(r)) return;

@@ -36,8 +36,8 @@ describe('campanha', () => {
   });
 
   it('cada capítulo ganho ajuda os outros, e nunca a si próprio', () => {
-    expect(inherited('elvas', ['marvao', 'vide', 'campomaior'])).toEqual({ pedra: 20, moeda: 25, canhao: 2, polvora: 6 });
+    expect(inherited('elvas', ['marvao', 'vide', 'campomaior'])).toEqual({ pedra: 20, moeda: 25, canhao: 2 });
     expect(inherited('marvao', ['marvao', 'campomaior'])).toEqual({}); // na Idade Média não há onde usar canhões
-    expect(inherited('vide', ['campomaior'])).toEqual({ polvora: 6 });
+    expect(inherited('vide', ['campomaior'])).toEqual({}); // nem no século XVI
   });
 });

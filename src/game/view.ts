@@ -61,7 +61,7 @@ const DOORS: Partial<Record<BuildingType, [number, number, number, number]>> = {
 };
 /** Edifícios com lume aceso: fumo na chaminé quando trabalham (posição local da chaminé). */
 const SMOKE: Partial<Record<BuildingType, [number, number, number]>> = {
-  padaria: [4.5, 5.2, 0], armeiro: [3, 7.8, 1.5], quinta: [-10, 7.2, 0], casa: [2, 8.4, 0.9]
+  padaria: [4.5, 5.2, 0], quinta: [-10, 7.2, 0], casa: [2, 8.4, 0.9]
 };
 
 /** Um edifício no mapa. `key`: sítio e nível com que foi feito; `flame`: de onde sai o fumo. */
@@ -489,15 +489,16 @@ export class GameView {
 
   /** Como corre o trabalho, visto de fora: o monte à porta, as cores apagadas de quem parou e o balão com o que lhe falta. */
   private tell(b: Building, e: Shown, dt: number, done: boolean) {
+    const broken = !!b.hurt && !b.mending && !b.fire && !this.game.s.raids.length;
     const d = doing(this.game, b), out = BUILDINGS[b.type].outputs, r = out && (Object.keys(out)[0] as Resource);
-    if (!e.front && d.as === 'nada') return;
+    if (!e.front && d.as === 'nada') { this.signs.set(b.id, broken ? 'estrago' : null, b.x, e.body.position.y + 9, b.z); return; }
     const f = (e.front ??= new Front(d, !!r)), came = f.step(dt, d, done), idle = f.now.as === 'falta' || f.now.as === 'gente' || f.now.as === 'parado';
     if (r) {
       const q = this.bounds.get(b.type)!, [side, away, back] = SPOT[b.type] ?? [1, -1.6, -0.9], lx = q.cx + side * (q.hx + away), lz = q.cz - q.hz + back, c = Math.cos(b.rot), s = Math.sin(b.rot), x = b.x + lx * c + lz * s, z = b.z - lx * s + lz * c;
       this.wares.set(b.id, r, { x, y: this.ground(x, z), z, yaw: b.rot }, f.heap, came);
     }
     if (idle !== !!e.dull && !e.harm) { e.dull = idle; char([e.body, ...e.body.getChildMeshes(), ...(e.extras ?? [])].filter(m => !/^(seara|espigas)/.test(m.name)), idle ? -1 : 0, twin); }
-    this.signs.set(b.id, f.now.as === 'falta' ? f.now.r! : f.now.as === 'gente' || f.now.as === 'parado' ? f.now.as : null, b.x, e.body.position.y + (b.type === 'moinho' ? 15 : b.type === 'mercado' || b.type === 'pedreira' ? 6 : 9), b.z);
+    this.signs.set(b.id, broken ? 'estrago' : f.now.as === 'falta' ? f.now.r! : f.now.as === 'gente' || f.now.as === 'parado' ? f.now.as : null, b.x, e.body.position.y + (b.type === 'moinho' ? 15 : b.type === 'mercado' || b.type === 'pedreira' ? 6 : 9), b.z);
   }
 
   /** Edifício que ardeu: chamas e fumo enquanto arde, fuligem e buracos conforme os estragos, e entulho à volta quando está em ruínas. */

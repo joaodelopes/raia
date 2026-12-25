@@ -11,7 +11,7 @@ import { around } from './bot';
 
 type G = ConstructorParameters<typeof Game>[2];
 const land: G = { slope: () => 0, inBounds: () => true, eras: { from: 0, to: 2 }, raia: around(MARVAO, { x: 2741, z: -513 }) };
-const newGame = (more: Partial<G> = {}, state?: string) => { const g = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { ...land, ...more }, state && JSON.parse(state)); if (!state) Object.assign(g.s.stock, { madeira: 300, pedra: 300, pao: 300, moeda: 300, armas: 50 }); return g; };
+const newGame = (more: Partial<G> = {}, state?: string) => { const g = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, { ...land, ...more }, state && JSON.parse(state)); if (!state) Object.assign(g.s.stock, { madeira: 300, pedra: 300, pao: 300, moeda: 300 }); return g; };
 const run = (g: Game, seconds: number) => { for (let t = 0; t < seconds; t += 0.25) g.step(0.25); };
 const ready = (g: Game, type: BuildingType) => { const b = g.build(g.findSpot(type, 60, 0, 500)!); if (typeof b === 'string') throw new Error(b); b.built = 1; g.touch(); return b; };
 const town = (more?: Partial<G>) => { const g = newGame(more); for (const t of ['casa', 'casa', 'lenhador', 'pedreira'] as const) ready(g, t); return g; };
@@ -30,14 +30,14 @@ describe('privilégios', () => {
   it('com o guia no ecrã ninguém chama', () => {
     const g = town(); ready(g, 'fonte'); g.charters.quiet = true; g.drainEvents(); run(g, 2); expect(g.drainEvents().some(e => e.kind === 'charterDue')).toBe(false);
   });
-  it('cada degrau dá um, para sempre: primeiro os da época, depois os outros', () => {
+  it('cada época dá um, para sempre, quando há prestígio que chegue', () => {
     const g = town(), f = ready(g, 'fonte');
     expect(g.charters.choose('casamento')).toBe('none'); // ainda não é a vez dele
     expect(g.charters.choose('feira')).toBeNull();
-    expect(g.charters.due).toBeUndefined(); expect(g.charters.choose('fama')).toBe('none'); // falta prestígio
+    expect(g.charters.due).toBeUndefined();
     ready(g, 'pelourinho'); ready(g, 'cruzeiro'); ready(g, 'jardim');
-    expect(g.pride.level).toBe(2); expect(g.charters.due).toBe(3); // na Idade Média ainda não há os do século XVI
-    g.s.era = 2; expect(g.charters.due).toBe(1);
+    expect(g.pride.level).toBeGreaterThan(1); expect(g.charters.due).toBeUndefined(); // na Idade Média ainda não há os do século XVI
+    g.s.era = 1; expect(g.charters.due).toBe(1);
     expect(g.charters.choose('casamento')).toBeNull(); expect(g.charters.due).toBeUndefined();
     g.demolish(f.id); expect(newGame({}, g.serialize()).charters.mine.map(c => c.id)).toEqual(['feira', 'casamento']);
   });
@@ -79,12 +79,8 @@ describe('o que cada privilégio dá', () => {
     const [a] = pair('alcanizes'), was = a.trade.s.friend, price = a.trade.truceCost, wait = a.war.next.seconds;
     ready(a, 'fonte'); a.charters.choose('alcanizes');
     expect(a.trade.s.friend).toBe(was + 20); expect(a.trade.truceCost).toBe(Math.round(price / 2)); expect(a.war.next.seconds).toBeGreaterThan(wait);
-    const [c, d] = pair('casamento'); expect(d.trade.giftFriend).toBe(Math.round(TRADE.gift.friend * 1.5)); expect(c.trade.giftFriend).toBe(TRADE.gift.friend);
+    const [c, d] = pair('casamento'); expect(d.trade.askFriend).toBe(Math.round(TRADE.ask.friend * 1.5)); expect(c.trade.askFriend).toBe(TRADE.ask.friend);
     const [e, f] = pair('franca'); expect(f.trade.allies).toBe(e.trade.allies + 9); expect(f.war.defence).toBe(e.war.defence + 9);
     ready(d, 'paco'); d.s.trade.friend = 0; run(d, 121); expect(d.trade.s.friend).toBeCloseTo(3, 0);
-  });
-  it('os que servem em qualquer época', () => {
-    const at = (id: string, k: 'carry' | 'growth' | 'upgrade' | 'build' | 'bread' | 'train') => pair(id)[1].charters.times(k);
-    expect([at('calcada', 'carry'), at('guarda', 'train'), at('fama', 'growth'), at('oficios', 'upgrade'), at('mestres', 'build'), at('celeiro', 'bread')]).toEqual([1.6, 1.4, 0.7, 0.6, 1.5, 0.7]);
   });
 });

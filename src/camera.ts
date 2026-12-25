@@ -77,9 +77,6 @@ export class RtsCamera {
     this.halt();
     this.fly = { a: c.target.clone(), b: target.clone(), r0: c.radius, r1: radius, al0: c.alpha, al1: c.alpha + turn(alpha - c.alpha), t: 0, dur };
   }
-  rotate(delta: number) { this.flyTo(this.cam.target, this.cam.radius, (this.fly?.al1 ?? this.cam.alpha) + delta, 0.45); }
-  /** Aproxima (f < 1) ou afasta (f > 1) a partir do centro do ecrã. */
-  zoomBy(f: number) { this.zoomAt(f, this.canvas.clientWidth / 2, this.canvas.clientHeight / 2); }
 
   /** Ponteiro quando não se está a arrastar (mira ao construir, dedo em cima de um edifício). */
   setCursor(c: 'grab' | 'crosshair' | 'pointer') { this.cursor = c; if (!this.mode) this.canvas.style.cursor = c; }

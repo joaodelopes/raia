@@ -274,8 +274,8 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
       const T = game.trade, q = T.s.trips.find(o => o.deal === id && !o.ready);
       if (what === 'send') { if (q) T.unload(q.id); else T.send(id!); }
       else if (what === 'repeat') T.s.repeat = T.s.repeat === id ? null : id!;
-      else if (what === 'gift') { if (!T.gift()) hud.toast(t('ev_gift', { n: T.giftFriend }), 'good'); }
       else if (what === 'help') { if (!T.help()) hud.toast(t('ev_help', { n: T.askFriend }), 'good'); }
+      else if (what === 'refuse') T.refuse();
       else truce();
       save();
     },
@@ -306,8 +306,6 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
       else if (what === 'peace' || what === 'swap') hud.toast(t(R.s.truces[id] ? 'ev_peaceYes' : 'ev_asked', { p: q?.name ?? '' }), 'good');
       save();
     },
-    onRotate: d => rig.rotate((d * Math.PI) / 4),
-    onZoom: f => rig.zoomBy(f),
     onHome: home,
     onRaid: () => seeRaid(),
     onPost(what, id, men) {
@@ -409,7 +407,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     else if (f.kind === 'sortie') sally();
     else if (f.kind === 'truce') { truce(); hud.update(); }
     else if (f.kind === 'era') hud.eraSheet();
-    else if (f.kind === 'orders') hud.openTroops(true);
+    else if (f.kind === 'orders') hud.openDefence(true);
     else if (f.kind === 'scores') hud.scores();
     else if (f.kind === 'charter') court.ask();
     else if (f.kind === 'home') stand('todos', 'back');
@@ -439,7 +437,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     if (what === 'back') { bands.callBack(k === 'todos' ? undefined : k); hud.toast(t('ev_standBack', { w: forceName(game, k) }), 'good'); save(); hud.update(); return; }
     if (k === 'todos') return;
     const at = bands.standOf(k), band = bands.list.find(b => b.stand === k), camp = game.camps(k)[0] ?? game.camps()[0] ?? game.hall, p = band ?? at ?? camp;
-    if (!matchMedia('(min-width: 1024px)').matches) { hud.select(null); hud.closeTroops(); }
+    if (!matchMedia('(min-width: 1024px)').matches) { hud.select(null); hud.closePanel(); }
     rig.flyTo(new Vector3(p.x, terrain.heightAt(p.x, p.z), p.z), 70);
   };
   /** Tipos de tropa de que já se explicou, nesta partida, onde ficam os soldados novos. */
@@ -478,7 +476,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   const sally = () => {
     const { war } = game;
     if (war.sallying) war.retreat();
-    else { const e = war.sortie(); if (e) hud.toast(tk('oe_' + e), 'bad'); else { hud.toast(t('ev_sortie'), 'gold'); sound.play('grito', vila.hall.x, vila.hall.z, 0.8); hud.closeTroops(); seeRaid(); } }
+    else { const e = war.sortie(); if (e) hud.toast(tk('oe_' + e), 'bad'); else { hud.toast(t('ev_sortie'), 'gold'); sound.play('grito', vila.hall.x, vila.hall.z, 0.8); hud.closePanel(); seeRaid(); } }
     save(); hud.update();
   };
   /** Recuar da luta que se está a ver: quem lá estiver volta para a vila. */
@@ -489,7 +487,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   /** Escolher no mapa para onde vai esta tropa: num sítio espera lá, em cima deles ataca-os. A linha vermelha é por onde vêm. */
   const startPost = (who: Force) => {
     stopPlacing();
-    hud.select(null); hud.closeTroops();
+    hud.select(null); hud.closePanel();
     posting = { who, err: null, ask: false };
     rig.holding = true; rig.setCursor('crosshair');
     const { war } = game, f = war.foresee();
@@ -632,7 +630,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   hud.addWall(walling.nodes);
 
   /** Tocaram num edifício: salta e ouve-se o que lá se faz. */
-  const VOICE: Partial<Record<BuildingType, string>> = { igreja: 'sineta', quinta: 'galinha', queijaria: 'chocalho', lenhador: 'machado', corticeiro: 'cortica', pedreira: 'pedra', armeiro: 'bigorna', fundicao: 'bigorna', moinho: 'ranger', mercado: 'moeda', cavalos: 'chocalho', quartel: 'espada', tiro: 'seta', camara: 'sineta' };
+  const VOICE: Partial<Record<BuildingType, string>> = { igreja: 'sineta', quinta: 'galinha', lenhador: 'machado', corticeiro: 'cortica', pedreira: 'pedra', fundicao: 'bigorna', moinho: 'ranger', mercado: 'moeda', cavalos: 'chocalho', quartel: 'espada', tiro: 'seta', camara: 'sineta' };
   const greet = (id: number) => {
     const b = game.s.buildings.find(q => q.id === id);
     if (!b || b.built < 1) return;
@@ -753,25 +751,24 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     // Esc larga o que se está a fazer; sem nada na mão, abre o menu.
     if (e.key === 'Escape' && !hud.asking && !hud.modalOpen && command.drop()) return;
     if (e.key === 'Escape' && walling.mode && !hud.modalOpen) { if (!walling.drop()) stopPlacing(); return; }
-    if (e.key === 'Escape' && !hud.asking && !hud.closeModal()) { if (placingType || tool || posting || hud.busy) { stopPlacing(); hud.select(null); hud.closeTroops(); } else hud.openMenu(); return; }
-    if (e.key === 'h' || e.key === 'H') { if (!hud.modalOpen) hud.help(); return; }
+    if (e.key === 'Escape' && !hud.asking && !hud.closeModal()) { if (placingType || tool || posting || hud.busy) { stopPlacing(); hud.select(null); hud.closePanel(); } else hud.openMenu(); return; }
+    if (e.key === 'h' || e.key === 'H') { if (!hud.modalOpen) hud.showMission(); return; }
     if (hud.modalOpen) return;
     if (e.ctrlKey || e.metaKey) { if (e.key.toLowerCase() === 'z' && !e.shiftKey) { if (!walling.mode || !walling.back()) undo(); e.preventDefault(); } return; }
     if (e.key === 'Enter' && walling.mode) walling.confirm(); else if (e.key === 'Enter' && (placingType || posting)) hud.cb.onConfirm();
     if (e.key === ' ' && !online) { setSpeed(speed ? 0 : 1); e.preventDefault(); }
     if (e.key === 'r' || e.key === 'R') turnGhost();
     if (e.key === 'b' || e.key === 'B') hud.toggleMenu();
-    if (e.key === 't' || e.key === 'T') { if (posting) stopPlacing(); hud.openTroops(); }
+    if (e.key === 't' || e.key === 'T') { if (posting) stopPlacing(); hud.openDefence(); }
     if (e.key === 'c' || e.key === 'C') command.toggle();
     if (e.key === 'm' || e.key === 'M') hud.toggleMap();
-    if (e.key === 'e' || e.key === 'E') door.ask();
     if (e.key === 'p' || e.key === 'P') court.ask();
     if (e.key === 'f' || e.key === 'F') goSee(alarm.top ?? alarm.hots[0]);
   });
 
   const door = new Door(game, hud, scene, (x, z) => terrain.heightAt(x, z));
   const court = new Court(game, hud, id => { if (!game.charters.choose(id)) save(); });
-  hud.addDoor(session ? null : door, court);
+  hud.addDoor(door, court);
   // A paisagem segue o calendário. Neva na serra; quanto mais baixa a terra, menos (em Elvas e Campo Maior, chove).
   const weather = new Weather(scene, settings.high), hallY = terrain.heightAt(vila.hall.x, vila.hall.z), cold = Math.max(0.1, Math.min(1, (hallY - 330) / 330));
   seen.low = hallY - 60; seen.high = hallY + 170;
@@ -830,7 +827,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
         case 'mended': hud.toast(t('ev_mended', { b: name(e.type) }), 'good'); break;
         case 'trip': hud.toast(t('ev_trip', { x: Object.entries(e.get).map(([r, n]) => `${n} ${tk('r_' + r).toLowerCase()}`).join(', ') }), 'good'); break;
         case 'friend': hud.toast(`${tk('ev_friend_' + e.level)} ${tk('perk_' + e.level)}.`, 'gold'); break;
-        case 'ask': hud.toast(t('ev_ask', { n: e.n, r: tk('r_' + e.res).toLowerCase() }), 'info', { why: '', fix: { kind: 'trade' } }); break;
+        case 'ask': door.update(); if (innerWidth >= 1024) hud.toast(t('ev_ask', { n: e.n, r: tk('r_' + e.res).toLowerCase() }), 'gold', undefined, EVENT_MEDAL.pedido); break;
         case 'askGone': hud.toast(t('ev_askGone')); break;
         case 'siege': if (idle()) seeRaid(); break;
         case 'siegeOver': moments.play(unbesieged(!!e.relief)); won(t(e.relief ? 'ev_relief' : 'ev_siegeOver')); view.troops.cheer(e.relief ? 12 : 4); break;

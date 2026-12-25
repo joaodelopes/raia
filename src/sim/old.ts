@@ -1,6 +1,7 @@
 import type { Corps } from './corps';
 import { RAIA } from './castile';
-import { CAMPS, type BuildingType } from './data';
+import { CHARTERS } from './charters';
+import { CAMPS, type Stock } from './data';
 import type { Building, GameState } from './game';
 import type { Goal } from './goals';
 
@@ -25,11 +26,11 @@ function rename(v: unknown) {
   }
 }
 
-/** Um quartel treinava os três tipos: o que treinava besteiros passa a campo de tiro, e o dos cavaleiros a cavalariça. O fumeiro e a adega passam a queijarias. */
+/** Um quartel treinava os três tipos: o que treinava besteiros passa a campo de tiro, e o dos cavaleiros a cavalariça. O fumeiro e a adega passaram a queijarias, que já também não há (ver `shed`). */
 function buildings(list: (Omit<Building, 'type'> & { type: string; trains?: Corps; pupil?: Corps; meal?: string; ate?: string })[]) {
   for (const b of list) {
     if (b.type === 'quartel' && b.trains) b.type = CAMPS[b.trains];
-    if (b.type === 'fumeiro' || b.type === 'adega') b.type = 'queijaria' satisfies BuildingType;
+    if (b.type === 'fumeiro' || b.type === 'adega') b.type = 'queijaria';
     delete b.trains; delete b.pupil; delete b.meal; delete b.ate;
   }
 }
@@ -83,15 +84,58 @@ function towers(s: GameState) {
   }
 }
 
+/** Bens que saíram do jogo, e quantas moedas se dão por cada um que ainda houvesse. */
+const GONE: Record<string, number> = { petiscos: 0.5, azeite: 2, armas: 1, polvora: 0.5 };
+/** O que custaram os edifícios que saíram; `UPS`, o que se gastou a melhorá-los (e à Casa da Pólvora, que já não tem níveis). */
+const CLOSED: Record<string, Partial<Stock>> = { armeiro: { madeira: 3, pedra: 3 }, queijaria: { madeira: 4, pedra: 3 } }, UPS: Partial<Stock>[] = [{ madeira: 3, pedra: 4 }, { madeira: 5, pedra: 8, moeda: 6 }];
+/** O que se dá por cada privilégio que deixou de haver. */
+const PARDON = 20;
+/** O que aqui houver dos bens que saíram passa a moeda. */
+function cash(l?: Rec) {
+  let coins = 0;
+  for (const [r, k] of Object.entries(GONE)) if (l && r in l) { coins += (Number(l[r]) || 0) * k; delete l[r]; }
+  if (l && coins) l.moeda = ((l.moeda as number) ?? 0) + Math.floor(coins);
+}
+/** Saíram as armas, o queijo, o azeite, a pólvora do armazém e os privilégios que não eram de nenhuma época: ninguém perde o que lá tinha posto. */
+function shed(s: GameState & { trade?: { giftIn?: number } }) {
+  const gone = (deal: string | null) => !!deal && deal.split('>').some(r => r in GONE), add = (c: Partial<Stock>) => { for (const [r, n] of Object.entries(c) as [keyof Stock, number][]) s.stock[r] = (s.stock[r] ?? 0) + n; };
+  const T = s.trade;
+  if (T) {
+    for (const q of T.trips ?? []) if (gone(q.deal)) { if (!q.ready) add(q.load); else { q.deal = 'cortica'; cash(q.load); cash(q.get); } }
+    T.trips = (T.trips ?? []).filter(q => !gone(q.deal));
+    if (gone(T.repeat)) T.repeat = null;
+    if (T.ask && T.ask.res in GONE) T.ask = null;
+    delete (T as { giftIn?: number }).giftIn;
+  }
+  cash(s.stock);
+  for (const r of s.raids ?? []) cash(r.booty);
+  s.carriers = (s.carriers ?? []).filter(c => !c.cargo || !(c.cargo in GONE));
+  const known = CHARTERS.map(c => c.id), kept = s.charters?.filter(id => known.includes(id));
+  if (kept) { add({ moeda: PARDON * (s.charters!.length - kept.length) }); s.charters = kept; }
+  for (const b of s.buildings as (Building & { fed?: number })[]) {
+    const cost = CLOSED[b.type];
+    delete b.fed;
+    if (!cost && (b.type as string) !== 'polvorista') continue;
+    UPS.slice(0, (b.level ?? 1) - (b.up === undefined ? 1 : 0)).forEach(add);
+    if (cost) add(cost); else { delete b.level; delete b.up; Object.assign(b, { workers: 0, working: false, progress: 0 }); }
+  }
+  s.buildings = s.buildings.filter(b => !CLOSED[b.type]);
+  const R = s.rivals, swap = <Q extends { give: [string, number]; want: [string, number] }>(l: Q[]) => l.filter(q => !(q.give[0] in GONE) && !(q.want[0] in GONE));
+  if (R) { R.offers = swap(R.offers); R.sent = swap(R.sent); for (const p of R.parties) p.loot = p.loot.filter(([r]) => !(r in GONE)); }
+}
+
 /** Põe em dia um jogo gravado por uma versão antiga (menos os objetivos e as muralhas de lanços, que precisam do mapa). */
 export function modernise(state: GameState) {
-  towers(state);
-  if ((state.version as number) >= 11) return;
+  if ((state.version as number) < 12) towers(state);
+  if ((state.version as number) < 11) eleven(state);
+  shed(state);
+}
+function eleven(state: GameState) {
   const s = state as GameState & { boons?: string[] };
   rename(s);
   buildings(s.buildings);
   captains(s);
-  // As benfeitorias do prestígio juntaram-se aos privilégios; as que deixaram de haver voltam a escolher-se.
-  if (s.boons) s.charters = [...(s.charters ?? []), ...s.boons.filter(id => ['calcada', 'mestres', 'celeiro', 'fama', 'oficios', 'guarda'].includes(id))];
+  // As benfeitorias do prestígio juntaram-se aos privilégios.
+  if (s.boons) s.charters = [...(s.charters ?? []), ...s.boons];
   delete s.boons;
 }

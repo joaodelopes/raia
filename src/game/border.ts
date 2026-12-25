@@ -2,9 +2,8 @@ import { RAIA, type PostError } from '../sim/castile';
 import type { Resource } from '../sim/data';
 import { stronger, type Cause } from '../sim/advice';
 import type { Game } from '../sim/game';
-import { TRADE } from '../sim/trade';
 import { clock, place, t, tk } from '../i18n';
-import { challenge, verdict, versus, type PanelHooks } from './challenge';
+import { verdict, versus, type PanelHooks } from './challenge';
 import { button, el, icon } from './dom';
 import { SIDE_COLOR } from './frontier';
 import type { PostAct } from './hud';
@@ -14,7 +13,6 @@ export interface BorderHooks extends PanelHooks {
   open(cls: string, ...kids: (Node | string)[]): void;
   close(): void;
   act(what: PostAct, id: string, men?: number): void;
-  truce(): void;
 }
 /** O que resolve cada razão para não se poder mandar gente. */
 const REMEDY: Partial<Record<PostError, (g: Game, id: string) => Cause | null>> = {
@@ -22,29 +20,18 @@ const REMEDY: Partial<Record<PostError, (g: Game, id: string) => Cause | null>> 
   road: (g, id) => { const C = g.castile!; return { why: '', fix: { kind: 'raia', id: C.tower(C.site(id).lane).id } }; }
 };
 
-/** O painel da fronteira: o próximo ataque e os três caminhos por onde Castela vem, cada um com a sua torre. */
+/** A fronteira: os três caminhos por onde Castela vem, cada um com a sua torre, e a janela de cada torre. */
 export class Border {
   constructor(private game: Game, private on: BorderHooks) {}
   private get C() { return this.game.castile!; }
 
-  build(): { nodes: HTMLElement[]; live: (() => void)[] } {
-    const { C, game: g } = this, live: (() => void)[] = [], next = challenge(g, this.on), lanes = el('section', 'lanes');
-    live.push(next.live);
-    // As tréguas ficam ao pé do ataque que adiam.
-    const peace = el('div', 'peace'), pt = el('small'), go = button('', t('negotiate'), () => { this.on.truce(); this.on.update(); }, UI.flag), price = el('span'); let cost = -1;
-    peace.append(el('b', '', t('truce')), price, pt, go); next.node.append(peace);
-    // Como se acaba com isto de vez: as três vilas deles.
-    const aim = el('div', 'aim'), got = el('b', 'n'), why = el('small'); aim.append(icon(UI.flag), el('b', '', t('aimTitle')), got, why);
-    live.push(() => {
-      const T = g.trade, e = T.truceError();
-      peace.classList.toggle('hidden', g.war.over); got.textContent = `${C.conquered.length}/${C.sites.villages.length}`; why.textContent = t(g.war.over ? 'aimDone' : g.era < 2 && !C.s.posts.some(p => p.town) ? 'aimLater' : 'aimNow');
-      if (cost !== T.truceCost) { cost = T.truceCost; price.replaceChildren(this.on.cost({ moeda: cost })); }
-      pt.textContent = e === 'truce' ? t('truceLeft', { t: clock(T.s.truce) }) : e === 'raid' ? t('truceRaid') : t('truceWhat', { m: TRADE.truce.seconds / 60 }); go.disabled = e !== null;
-    });
-    lanes.append(aim);
-    for (const v of C.sites.villages) lanes.append(this.lane(v.lane, live));
-    for (const f of live) f();
-    return { nodes: [next.node, lanes], live };
+  /** As três torres, e como se acaba com isto de vez: tomando as vilas deles. */
+  lanes(live: (() => void)[]): HTMLElement[] {
+    const { C, game: g } = this, box = el('section', 'lanes'), aim = el('div', 'aim'), got = el('b', 'n'), why = el('small');
+    aim.append(icon(UI.flag), el('b', '', t('aimTitle')), got, why);
+    live.push(() => { got.textContent = `${C.conquered.length}/${C.sites.villages.length}`; why.textContent = t(g.war.over ? 'aimDone' : g.era < 2 && !C.s.posts.some(p => p.town) ? 'aimLater' : 'aimNow'); });
+    box.append(el('h3', '', t('dfTowers')), ...C.sites.villages.map(v => this.lane(v.lane, live)));
+    return [box, aim];
   }
 
   /** Um caminho: a vila de onde vêm, a torre que o guarda, e se está travado. */

@@ -94,7 +94,7 @@ export const kitRef: { kit?: HouseKit; edif?: HouseKit; trees?: TreeKit } = {};
 function paint(m: StandardMaterial, c: Color3) { (m.pluginManager!.getPlugin('TintMask') as TintMaskPlugin).gain = [c.r, c.g, c.b]; }
 
 /** Edifícios com gente dentro: de noite têm luz nas janelas. As casas (casas.json) têm-na todas. */
-const LIT = new Set(['igreja', 'lenhador', 'quinta', 'moinho', 'padaria', 'corticeiro', 'armeiro', 'quartel', 'torre', 'camara', 'lagar', 'misericordia', 'polvorista', 'fundicao', 'casa_pobre', 'casa_colmo', 'solar', 'solar_torre', 'estalagem', 'comenda', 'paco', 'queijaria', 'tiro', 'cavalos', 'torre_galeria', 'menagem', 'porta']);
+const LIT = new Set(['igreja', 'lenhador', 'quinta', 'moinho', 'padaria', 'corticeiro', 'quartel', 'torre', 'camara', 'lagar', 'misericordia', 'polvorista', 'fundicao', 'casa_pobre', 'casa_colmo', 'solar', 'solar_torre', 'estalagem', 'comenda', 'paco', 'tiro', 'cavalos', 'torre_galeria', 'menagem', 'porta']);
 
 /** Coisas de madeira escura que andam espalhadas pela vila: clareiam-se, senão ao longe pareciam buracos no chão. */
 const DARK = new Set(['lenha', 'barris', 'carroca']);

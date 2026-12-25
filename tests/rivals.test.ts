@@ -61,7 +61,7 @@ const box = (g: Game, a: Cell, b: Cell) => { for (const p of [g.walls.plan(a, b)
 describe('planta de uma vila', () => {
   it('vai e volta igual, em pouco espaço', () => {
     const g = newGame(0);
-    for (const t of ['casa', 'casa', 'casa', 'lenhador', 'pedreira', 'quinta', 'moinho', 'padaria', 'corticeiro', 'mercado', 'armeiro', 'quartel', 'torre', 'igreja', 'casa', 'casa', 'casa', 'casa', 'quinta', 'padaria', 'casa', 'casa', 'casa', 'casa', 'lenhador', 'quartel', 'torre', 'casa', 'casa', 'casa'] as BuildingType[]) ready(g, t);
+    for (const t of ['casa', 'casa', 'casa', 'lenhador', 'pedreira', 'quinta', 'moinho', 'padaria', 'corticeiro', 'mercado', 'quartel', 'torre', 'igreja', 'casa', 'casa', 'casa', 'casa', 'quinta', 'padaria', 'casa', 'casa', 'casa', 'casa', 'lenhador', 'quartel', 'torre', 'casa', 'casa', 'casa'] as BuildingType[]) ready(g, t);
     box(g, [-22, -22], [22, 22]);
     g.s.buildings[3].built = 0.5;
     const text = encodeTown(g), town = decodeTown(text)!;
@@ -277,7 +277,6 @@ function bot(p: ReturnType<typeof room>['all'][number], style: number) {
   if (g.charters.due !== undefined) g.charters.choose(g.charters.options(g.charters.due)[style % 3].id);
   if (g.count('mercado')) T.send(style % 2 ? 'cortica' : T.s.trips.some(q => q.deal === 'cortica') ? 'pao' : 'cortica');
   T.help();
-  if (g.s.stock.pao > 25) T.gift();
   if (style % 3 === 0 && g.s.soldiers >= 10) {
     const foe = [...p.s.players.values()].filter(q => R.attackError(q.id) === null).sort((a, b) => a.defence - b.defence)[0];
     if (foe && R.odds(g.s.soldiers - 2, foe.defence) > 0.6) R.attack(foe.id, g.s.soldiers - 2);

@@ -19,9 +19,9 @@ export const pt = {
   'vide.introLead': 'Castelo de Vide, 1492. Castela expulsou os judeus, e todos os dias chegam famílias pela estrada. Trazem ofícios, trazem fregueses, e só lhes falta casa.',
   'vide.intro3': 'Aqui ganha-se pelo comércio. Chega gente depressa, e Marvão, que se vê no alto da serra, é o vizinho com quem negoceias.',
 
-  'vide.g_feira': 'A feira', 'vide.gh_feira': 'Cortiça e azeite: o que não gastares, o mercado leva-o para Marvão e traz moeda.',
+  'vide.g_feira': 'A feira', 'vide.gh_feira': 'O que não gastares da cortiça, o mercado leva-o para Marvão e traz moeda.',
 
-  'vide.g_irmas': 'Marvão, terra irmã', 'vide.gh_irmas': 'Récuas, presentes e ajuda fazem amigos. Com 55 de amizade, Marvão manda homens quando Castela ataca.',
+  'vide.g_irmas': 'Marvão, terra irmã', 'vide.gh_irmas': 'Récuas e ajuda fazem amigos. Com 55 de amizade, Marvão manda homens quando Castela ataca.',
   'vide.g_mercadores': 'Terra de mercadores', 'vide.gh_mercadores': 'Junta 26 colonos, traz 7 récuas de volta e guarda 65 moedas.',
   'vide.winTitle': 'Castelo de Vide, terra de mercadores!', 'vide.winText': 'Em {m} minutos deste casa a quem não a tinha e fizeste a melhor feira da raia, com {c} colonos. Os mercadores vão ajudar as outras terras.',
 
@@ -32,7 +32,7 @@ export const pt = {
   'campomaior.introLead': 'Campo Maior, dezembro de 1640. Portugal tem outra vez rei seu. A praça fica em campo aberto, sem serra que a guarde, e do outro lado estão os exércitos de Castela.',
   'campomaior.intro3': 'Não há escarpas que te protejam: tropa, muralha e pólvora primeiro. Depois vêm os baluartes, e com canhões já podes atravessar a raia.',
   'campomaior.g_soldo': 'Pagar o soldo', 'campomaior.gh_soldo': 'Não há tropa sem dinheiro. Tira cortiça dos sobreiros, abre um mercado e manda uma récua a Ouguela: a coroa pede 40 moedas para fazer daqui uma praça-forte.',
-  'campomaior.g_terco': 'Levantar um terço', 'campomaior.gh_terco': 'O armeiro faz armas, o quartel faz soldados e a casa da pólvora dá-lhes com que atirar. Junta 7.',
+  'campomaior.g_terco': 'Levantar um terço', 'campomaior.gh_terco': 'O quartel faz soldados e a casa da pólvora dá-lhes com que atirar. Junta 7.',
   'campomaior.g_cerca': 'Fechar a praça', 'campomaior.gh_cerca': 'Desenha uma muralha que dê a volta à vila. Os baluartes hão de encostar-se aos troços direitos, por isso deixa espaço do lado de fora.',
   'campomaior.g_aclamacao': 'Aclamar D. João IV', 'campomaior.gh_aclamacao': 'Com a casa da pólvora feita e 18 colonos, aclama o novo rei na Casa da Câmara. Castela vai responder com canhões.',
   'campomaior.g_cosmander': 'A estrela de Cosmander', 'campomaior.gh_cosmander': 'Encosta um baluarte à muralha e arma-o com 2 canhões da fundição.',
@@ -44,15 +44,15 @@ export const pt = {
 
   'elvas.town': 'Elvas', 'elvas.title': 'As Linhas de Elvas', 'elvas.story': 'Outubro de 1658. D. Luís de Haro cerca Elvas com o maior exército que a raia já viu, e dentro dos muros há fome e doença. Em Estremoz junta-se o socorro, que só rompe as linhas a 14 de janeiro.', 'elvas.win': 'Enche os celeiros, arma os baluartes e aguenta o grande cerco até chegar o socorro de Estremoz.',
   'elvas.introLead': 'Elvas, 1658. O ataque a Badajoz falhou, e agora são eles que vêm. Tens pouco tempo para encher os celeiros, fechar a praça e pôr canhões nos baluartes.',
-  'elvas.intro3': 'Tudo se prepara para um só cerco. Pão, pólvora e canhões: o que faltar nesse dia já não entra. O forte de Santa Luzia guarda o sul da praça.', 'elvas.intro4': 'O aqueduto da Amoreira já lá está, a trazer água à cidade.',
+  'elvas.intro3': 'Tudo se prepara para um só cerco. Pão e canhões: o que faltar nesse dia já não entra. O forte de Santa Luzia guarda o sul da praça.', 'elvas.intro4': 'O aqueduto da Amoreira já lá está, a trazer água à cidade.',
   'elvas.g_celeiros': 'Encher os celeiros', 'elvas.gh_celeiros': 'Num cerco come-se o que se guardou. Faz duas quintas e duas padarias.',
   'elvas.g_praca': 'Fechar a praça', 'elvas.gh_praca': 'Desenha uma muralha que dê a volta à vila, com troços direitos e espaço do lado de fora para os baluartes.',
   'elvas.g_tiro': 'Pólvora e bronze', 'elvas.gh_tiro': 'Faz as oficinas da guerra e junta 10 soldados. A fundição há de dar canhões para os baluartes.',
-  'elvas.g_luzia': 'O forte de Santa Luzia', 'elvas.gh_luzia': 'O forte em estrela a sul da cidade está vazio. Abre a Fronteira e manda homens guarnecê-lo.',
+  'elvas.g_luzia': 'O forte de Santa Luzia', 'elvas.gh_luzia': 'O forte em estrela a sul da cidade está vazio. Abre a Defesa e manda homens guarnecê-lo.',
   'elvas.g_estrela': 'Elvas em estrela', 'elvas.gh_estrela': 'Encosta 2 baluartes à muralha e monta 4 canhões. São eles que vão calar a artilharia do cerco.',
-  'elvas.g_mantimentos': 'Antes que eles cheguem', 'elvas.gh_mantimentos': 'Já se veem fogueiras do outro lado do Caia. Junta 20 colonos e 14 soldados, e guarda 40 pães e 12 de pólvora. Quando isto estiver feito, eles vêm.',
-  'elvas.g_linhas': 'As Linhas de Elvas', 'elvas.gh_linhas': 'D. Luís de Haro vem aí. Aguenta com pão e pólvora até chegar o conde de Cantanhede, ou sai tu a romper as linhas.',
-  'elvas.w_siegeHold': 'Há pão que chegue até vir o socorro. Enquanto houver pólvora, os baluartes vão calando os canhões deles.',
+  'elvas.g_mantimentos': 'Antes que eles cheguem', 'elvas.gh_mantimentos': 'Já se veem fogueiras do outro lado do Caia. Junta 20 colonos e 14 soldados, e guarda 40 pães. Quando isto estiver feito, eles vêm.',
+  'elvas.g_linhas': 'As Linhas de Elvas', 'elvas.gh_linhas': 'D. Luís de Haro vem aí. Aguenta com o pão que tens até chegar o conde de Cantanhede, ou sai tu a romper as linhas.',
+  'elvas.w_siegeHold': 'Há pão que chegue até vir o socorro. Enquanto a casa da pólvora estiver de pé, os baluartes vão calando os canhões deles.',
   'elvas.winTitle': 'As linhas romperam-se!', 'elvas.winText': 'O exército que cercava Elvas fugiu para Badajoz. Em {m} minutos preparaste a praça, juntaste {c} colonos e aguentaste o maior cerco da raia.',
 
   'elvas.p_graca': 'Outeiro da Graça', 'elvas.p_conceicao': 'Torre da Conceição', 'elvas.p_luzia': 'Forte de Santa Luzia', 
@@ -75,9 +75,9 @@ export const en: typeof pt = {
   'vide.introLead': 'Castelo de Vide, 1492. Castile has expelled the Jews, and families arrive by road every day. They bring crafts and customers, and all they lack is a home.',
   'vide.intro3': 'Here you win through trade. People arrive quickly, and Marvão, which you can see up on the ridge, is the neighbour you trade with.',
 
-  'vide.g_feira': 'The fair', 'vide.gh_feira': 'Cork and olive oil: the market takes what you do not need to Marvão and brings coins.',
+  'vide.g_feira': 'The fair', 'vide.gh_feira': 'The cork you do not need goes to Marvão from the market and brings coins.',
 
-  'vide.g_irmas': 'Marvão, sister town', 'vide.gh_irmas': 'Mule trains, gifts and help make friends. At 55 friendship, Marvão sends men when Castile attacks.',
+  'vide.g_irmas': 'Marvão, sister town', 'vide.gh_irmas': 'Mule trains and help make friends. At 55 friendship, Marvão sends men when Castile attacks.',
   'vide.g_mercadores': 'A town of merchants', 'vide.gh_mercadores': 'Gather 26 settlers, bring 7 mule trains back and store 65 coins.',
   'vide.winTitle': 'Castelo de Vide, town of merchants!', 'vide.winText': 'In {m} minutes you gave a home to those who had none and built the best fair on the border, with {c} settlers. The merchants will help the other towns.',
 
@@ -88,7 +88,7 @@ export const en: typeof pt = {
   'campomaior.introLead': 'Campo Maior, December 1640. Portugal has its own king again. The town lies in open country, with no ridge to guard it, and the armies of Castile are on the other side.',
   'campomaior.intro3': 'No cliffs protect you here: troops, walls and powder come first. Then come the bastions, and with cannons you can cross the border.',
   'campomaior.g_soldo': 'Paying the troops', 'campomaior.gh_soldo': 'No money, no soldiers. Strip cork from the cork oaks, open a market and send a mule train to Ouguela: the crown asks for 40 coins to turn this into a stronghold.',
-  'campomaior.g_terco': 'Raise a terço', 'campomaior.gh_terco': 'The armourer makes weapons, the barracks make soldiers and the powder house gives them something to fire. Gather 7.',
+  'campomaior.g_terco': 'Raise a terço', 'campomaior.gh_terco': 'The barracks make soldiers and the powder house gives them something to fire. Gather 7.',
   'campomaior.g_cerca': 'Close the town', 'campomaior.gh_cerca': 'Draw a wall all the way round the town. The bastions will lean on its straight stretches, so leave room on the outside.',
   'campomaior.g_aclamacao': 'Acclaim King João IV', 'campomaior.gh_aclamacao': 'With the powder house built and 18 settlers, acclaim the new king at the town hall. Castile will answer with cannons.',
   'campomaior.g_cosmander': "Cosmander's star", 'campomaior.gh_cosmander': 'Build a bastion against the wall and arm it with 2 cannons from the foundry.',
@@ -100,15 +100,15 @@ export const en: typeof pt = {
 
   'elvas.town': 'Elvas', 'elvas.title': 'The Lines of Elvas', 'elvas.story': 'October 1658. Don Luis de Haro besieges Elvas with the largest army the border has seen, and inside the walls there is hunger and disease. A relief army gathers in Estremoz, and only breaks the lines on 14 January.', 'elvas.win': 'Fill the granaries, arm the bastions and hold out in the great siege until help comes from Estremoz.',
   'elvas.introLead': 'Elvas, 1658. The attack on Badajoz failed, and now they are the ones coming. You have little time to fill the granaries, close the town and put cannons on the bastions.',
-  'elvas.intro3': 'Everything prepares for a single siege. Bread, powder and cannons: whatever is missing that day will not get in. The fort of Santa Luzia guards the south of the town.', 'elvas.intro4': 'The Amoreira aqueduct is already there, bringing water to the city.',
+  'elvas.intro3': 'Everything prepares for a single siege. Bread and cannons: whatever is missing that day will not get in. The fort of Santa Luzia guards the south of the town.', 'elvas.intro4': 'The Amoreira aqueduct is already there, bringing water to the city.',
   'elvas.g_celeiros': 'Fill the granaries', 'elvas.gh_celeiros': 'In a siege you eat what you stored. Build two farmsteads and two bakeries.',
   'elvas.g_praca': 'Close the town', 'elvas.gh_praca': 'Draw a wall all the way round the town, with straight stretches and room on the outside for the bastions.',
   'elvas.g_tiro': 'Powder and bronze', 'elvas.gh_tiro': 'Build the workshops of war and gather 10 soldiers. The foundry will cast cannons for the bastions.',
-  'elvas.g_luzia': 'The fort of Santa Luzia', 'elvas.gh_luzia': 'The star fort south of the city stands empty. Open Border and send men to garrison it.',
+  'elvas.g_luzia': 'The fort of Santa Luzia', 'elvas.gh_luzia': 'The star fort south of the city stands empty. Open Defence and send men to garrison it.',
   'elvas.g_estrela': 'Elvas in a star', 'elvas.gh_estrela': 'Build 2 bastions against the wall and mount 4 cannons. They are what will silence the siege guns.',
-  'elvas.g_mantimentos': 'Before they come', 'elvas.gh_mantimentos': 'Campfires can already be seen beyond the Caia. Gather 20 settlers and 14 soldiers, and store 40 bread and 12 powder. Once that is done, they come.',
-  'elvas.g_linhas': 'The Lines of Elvas', 'elvas.gh_linhas': 'Don Luis de Haro is coming. Hold out with bread and powder until the Count of Cantanhede arrives, or sally out and break the lines yourself.',
-  'elvas.w_siegeHold': 'There is enough bread until relief comes. While there is powder, the bastions keep silencing their cannons.',
+  'elvas.g_mantimentos': 'Before they come', 'elvas.gh_mantimentos': 'Campfires can already be seen beyond the Caia. Gather 20 settlers and 14 soldiers, and store 40 bread. Once that is done, they come.',
+  'elvas.g_linhas': 'The Lines of Elvas', 'elvas.gh_linhas': 'Don Luis de Haro is coming. Hold out with the bread you have until the Count of Cantanhede arrives, or sally out and break the lines yourself.',
+  'elvas.w_siegeHold': 'There is enough bread until relief comes. While the powder house stands, the bastions keep silencing their cannons.',
   'elvas.winTitle': 'The lines are broken!', 'elvas.winText': 'The army besieging Elvas fled to Badajoz. In {m} minutes you prepared the town, gathered {c} settlers and held out in the greatest siege on the border.',
 
   'elvas.p_graca': 'Graça hill', 'elvas.p_conceicao': 'Conceição tower', 'elvas.p_luzia': 'Fort of Santa Luzia', 

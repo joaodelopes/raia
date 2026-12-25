@@ -5,13 +5,11 @@ import type { BuildingType, Resource } from '../sim/data';
 import { HEAP } from '../sim/doing';
 
 type P3 = [x: number, y: number, z: number, yaw?: number];
-/** Como se arruma cada mercadoria: em pirâmide deitada, de pé em duas filas, em colunas, em camadas ou encostada em fila. */
-const LAY: Record<'pyramid' | 'rows' | 'columns' | 'layers' | 'line', (w: number, h: number) => P3[]> = {
+/** Como se arruma cada mercadoria: em pirâmide deitada, de pé em duas filas ou em camadas. */
+const LAY: Record<'pyramid' | 'rows' | 'layers', (w: number, h: number) => P3[]> = {
   pyramid: (w, h) => [[-w, 0, 0], [0, 0, 0], [w, 0, 0], [-w / 2, h, 0], [w / 2, h, 0], [0, 2 * h, 0]],
   rows: (w, h) => [[-w, 0, w * 0.45], [0, 0, w * 0.5], [w, 0, w * 0.42], [-w / 2, 0, -w * 0.5, 1], [w / 2, 0, -w * 0.48, 2], [0, h, 0.1, 0.6]],
-  columns: (w, h) => [[-w / 2, 0, 0], [w / 2, 0, 0.1, 1], [-w / 2, h, 0.04, 2], [w / 2, h, 0.06, 0.4], [-w / 2, 2 * h, 0, 1.4], [w / 2, 2 * h, 0.1, 3]],
-  layers: (_w, h) => [0, 1, 2, 3, 4, 5].map(k => [(k % 2) * 0.12 - 0.06, k * h, ((k * 7) % 3) * 0.06, k % 2 ? 0.09 : -0.07]),
-  line: w => [0, 1, 2, 3, 4, 5].map(k => [(k - 2.5) * w, 0, (k % 2) * 0.12, 0])
+  layers: (_w, h) => [0, 1, 2, 3, 4, 5].map(k => [(k % 2) * 0.12 - 0.06, k * h, ((k * 7) % 3) * 0.06, k % 2 ? 0.09 : -0.07])
 };
 
 const WOOD: RGB = [0.72, 0.45, 0.22], RIM: RGB = [0.36, 0.22, 0.12], CUT: RGB = [1, 0.8, 0.5], GOLD: RGB = [1, 0.8, 0.18], IRON: RGB = [0.34, 0.36, 0.42];
@@ -32,25 +30,11 @@ const GOODS: Record<Resource, [make: (b: Builder) => void, P3[]]> = {
     b.cylinder(v(0, 0.22, 0), 0.72, 0.44, [0.76, 0.52, 0.26], 9, 1.25); b.cylinder(v(0, 0.45, 0), 0.96, 0.08, [0.6, 0.38, 0.17], 9);
     for (const [x, z, y] of [[-0.2, 0.12, 0.52], [0.22, 0.1, 0.52], [0, -0.2, 0.54], [0.02, 0.05, 0.68]]) b.puff(v(x, y, z), v(0.42, 0.28, 0.3), [0.82, 0.47, 0.16], [1, 0.75, 0.36], 1, 0);
   }, LAY.rows(1, 0.5)],
-  petiscos: [b => { b.cylinder(v(0, 0.2, 0), 0.92, 0.38, [1, 0.8, 0.32], 12); b.cylinder(v(0, 0.4, 0), 0.8, 0.04, [1, 0.92, 0.62], 12); }, LAY.columns(1.02, 0.42)],
   cortica: [b => { b.box(v(0, 0.1, 0), v(2, 0.18, 1.05), [0.76, 0.46, 0.25]); b.box(v(0, 0.2, 0), v(1.92, 0.05, 0.98), [0.94, 0.68, 0.44]); }, LAY.layers(0, 0.25)],
-  azeite: [b => {
-    b.cylinder(v(0, 0.24, 0), 0.4, 0.48, [0.86, 0.44, 0.22], 9, 1.75); b.cylinder(v(0, 0.66, 0), 0.7, 0.36, [0.9, 0.5, 0.26], 9, 0.5);
-    b.cylinder(v(0, 0.92, 0), 0.32, 0.2, [0.86, 0.44, 0.22], 8, 1.2); b.cylinder(v(0, 1.03, 0), 0.3, 0.07, [0.62, 0.7, 0.16], 8);
-  }, LAY.rows(0.84, 0.86)],
   moeda: [b => {
     b.box(v(0, 0.27, 0), v(0.98, 0.54, 0.72), WOOD); for (const x of [-0.36, 0.36]) b.box(v(x, 0.28, 0), v(0.1, 0.57, 0.76), RIM);
     b.puff(v(0, 0.56, 0), v(0.84, 0.3, 0.6), GOLD, [1, 0.95, 0.5], 1, 0);
   }, LAY.rows(1.16, 0.62)],
-  armas: [b => {
-    // Um escudo encostado à lança.
-    b.boxR(v(0, 1.05, 0.16), v(0.09, 2.2, 0.09), WOOD, 0, -0.14, 0); b.cone(v(0, 2.28, 0), 0.24, 0.42, [0.88, 0.92, 0.98], 4);
-    b.boxR(v(0, 0.52, -0.06), v(0.66, 0.84, 0.1), [0.2, 0.42, 0.88], 0, -0.16, 0); b.boxR(v(0, 0.53, -0.13), v(0.14, 0.78, 0.05), [1, 0.96, 0.86], 0, -0.16, 0); b.boxR(v(0, 0.6, -0.13), v(0.6, 0.14, 0.05), [1, 0.96, 0.86], 0, -0.16, 0);
-  }, LAY.line(0.72, 0)],
-  polvora: [b => {
-    b.cylinder(v(0, 0.24, 0), 0.62, 0.48, WOOD, 10, 1.16); b.cylinder(v(0, 0.7, 0), 0.72, 0.46, WOOD, 10, 0.86);
-    for (const y of [0.2, 0.74]) b.cylinder(v(0, y, 0), 0.76, 0.09, RIM, 10); b.cylinder(v(0, 0.94, 0), 0.54, 0.03, [0.2, 0.18, 0.2], 10);
-  }, LAY.rows(0.88, 0.95)],
   canhao: [b => {
     b.cylinderR(v(0, 0.3, 0.05), 0.46, 2.2, [0.95, 0.66, 0.24], 10, 0, Math.PI / 2, 0); for (const [z, d] of [[-1.05, 0.6], [-0.4, 0.55], [0.5, 0.53], [1.12, 0.56]]) b.cylinderR(v(0, 0.3, z), d, 0.13, [0.78, 0.48, 0.14], 10, 0, Math.PI / 2, 0);
     b.cylinderR(v(0, 0.3, 1.2), 0.26, 0.05, IRON, 8, 0, Math.PI / 2, 0);
