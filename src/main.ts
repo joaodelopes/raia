@@ -82,7 +82,10 @@ async function main() {
   const tmesh = terrain.build(scene);
   const water = rivers.build(scene, high, terrain.meta.widthM / (terrain.meta.n - 1));
   look.addReceiver(water);
-  look.addReceiver(tmesh);
+  look.addReceiver(tmesh, true);
+  // O chão é o material mais caro: desenha-se no fim, e o que as casas e as árvores tapam nem chega a ser calculado.
+  const last = (s: { getMaterial(): unknown }) => (s.getMaterial() === tmesh.material ? 1 : 0);
+  scene.setRenderingOrder(0, (a, b) => last(a) - last(b));
 
   kitRef.kit = kit;
   kitRef.edif = edif;
@@ -95,7 +98,7 @@ async function main() {
   // Dentro das muralhas o chão é calçada de granito e terra batida.
   for (const tw of built) terrain.paintPolygon(tw.wall, [0.2, 0.22, 0.08]); // erva entre as casas, com terra batida e pouca rocha
   const streetCells = new Set<string>();
-  for (const tw of towns) { const st = buildStreets(scene, terrain, tw.streets, tw.streetW, streetCells); if (st) look.addReceiver(st); }
+  for (const tw of towns) { const st = buildStreets(scene, terrain, tw.streets, tw.streetW, streetCells); if (st) look.addReceiver(st, true); }
   const castile = map.castile && terrain.lonLatToWorld(...map.castile);
   // Estradas reais entre as portas das vilas e a fronteira; os caminhos dos edifícios ligam-se a elas.
   const roads = new Roads(scene, terrain, look, towns, castile);
@@ -117,11 +120,13 @@ async function main() {
 
   const veg = new Vegetation(scene, terrain, {
     density: quality === 'high' ? 0.6 : 0.3,
-    chunkSize: 500,
+    chunkSize: high ? 580 : 680,
     detail: high ? 2 : 1,
     nearDist: high ? 340 : 200,
-    shadeDist: high ? 520 : 0,
-    exclusions: [{ x: mine.hall.x, z: mine.hall.z, r: 42 }, ...(canal?.spots ?? []), ...forts.map(p => ({ x: p.x, z: p.z, r: 58 }))], // clareiras onde a vila começa, por baixo dos arcos e nos fortes
+    shadeDist: high ? 520 : 240,
+    tinyDist: high ? 820 : 620,
+    cragDist: high ? 1700 : 1200,
+    exclusions: [{ x: mine.hall.x, z: mine.hall.z, r: 42 }, ...mine.stages.flatMap(s => s.spots).map(p => ({ x: p.x, z: p.z, r: 15 })), ...(canal?.spots ?? []), ...forts.map(p => ({ x: p.x, z: p.z, r: 58 }))], // clareiras onde a vila começa, onde se há de erguer o castelo, por baixo dos arcos e nos fortes
     walls: built.map(s => s.wall),
     rivers,
     villages: towns.map(s => ({ x: s.center.x, z: s.center.z })),

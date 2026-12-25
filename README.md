@@ -215,9 +215,11 @@ python3 -m venv ~/bpyenv && ~/bpyenv/bin/pip install bpy pillow
 ~/bpyenv/bin/python tools/blender/copas.py     # árvores (menos de 1 min)
 ~/bpyenv/bin/python tools/blender/muralhas.py  # muralhas e castelo (cerca de 3 min)
 ~/bpyenv/bin/python tools/blender/castelos.py  # torres próprias de Castelo de Vide, Elvas e Campo Maior
-~/bpyenv/bin/python tools/blender/edificios.py # igreja, cisterna, edifícios, pessoas, estevas, penedos e seara
+~/bpyenv/bin/python tools/blender/edificios.py # igreja, cisterna, edifícios, pessoas, estevas, penedos, fragas e seara
 RAIA_ONLY=padaria,seara ~/bpyenv/bin/python tools/blender/edificios.py  # só alguns
 ```
+
+A luz, a sombra e o mato pintados no chão até ao horizonte (`public/tex/manto.jpg`) saem de `python3 tools/manto.py`.
 
 ## Dados
 

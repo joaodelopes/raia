@@ -4,7 +4,7 @@ import { CLOUD, seen } from './season-look';
 
 /**
  * Mistura de texturas do terreno (erva, erva seca, terra e rocha), com pesos por vértice
- * no atributo "splat" (x = erva seca, y = terra, z = rocha; o resto é erva).
+ * no atributo "splat" (x = erva seca, y = terra, z = rocha, w = chão cuidado, sem mato; o resto é erva).
  * Cada textura é lida a duas escalas para não se ver a repetição; a rocha é projetada
  * pelos três eixos nas encostas (só em qualidade alta).
  */
@@ -17,7 +17,7 @@ class SplatPlugin extends MaterialPluginBase {
   prepareDefines(defines: Record<string, unknown>) { defines.SPLAT = true; defines.SPLAT_HIGH = this.high; defines.SPLAT_FIELDS = !!this.fields; }
   getAttributes(attributes: string[]) { attributes.push('splat'); }
   getSamplers(samplers: string[]) {
-    samplers.push('spGrass', 'spDry', 'spDirt', 'spRock');
+    samplers.push('spGrass', 'spDry', 'spDirt', 'spRock', 'spMantle');
     if (this.high) samplers.push('spGrassN', 'spDryN', 'spDirtN', 'spRockN');
     if (this.fields) samplers.push('fdTex');
   }
@@ -36,6 +36,7 @@ class SplatPlugin extends MaterialPluginBase {
     ubo.setTexture('spDry', this.t[1]);
     ubo.setTexture('spDirt', this.t[2]);
     ubo.setTexture('spRock', this.t[3]);
+    ubo.setTexture('spMantle', this.t[4]);
     if (this.fields) {
       ubo.setTexture('fdTex', this.fields.tex);
       ubo.updateFloat4('fdGrid', ...this.fields.grid);
@@ -63,6 +64,7 @@ uniform sampler2D spGrass;
 uniform sampler2D spDry;
 uniform sampler2D spDirt;
 uniform sampler2D spRock;
+uniform sampler2D spMantle;
 #ifdef SPLAT_HIGH
 uniform sampler2D spGrassN;
 uniform sampler2D spDryN;
@@ -106,53 +108,65 @@ vec4 fdField(vec2 p0) {
   return vec4(type, b - type * 16.0, t1.a * 3.14159, edge);
 }
 #endif
-float spHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float spNoise(vec2 p) {
-  vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(spHash(i), spHash(i + vec2(1.0, 0.0)), u.x), mix(spHash(i + vec2(0.0, 1.0)), spHash(i + vec2(1.0, 1.0)), u.x), u.y);
+// Quatro ruídos independentes de uma vez, sem senos: custam quase o mesmo que um.
+vec4 spHash(vec2 p) {
+  vec4 q = fract(p.xyxy * vec4(0.1031, 0.1030, 0.0973, 0.1099));
+  q += dot(q, q.wzxy + 33.33);
+  return fract((q.xxyz + q.yzzw) * q.zywx);
 }
+vec4 spNoise4(vec2 p) {
+  vec2 i = floor(p), f = p - i, u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(spHash(i), spHash(i + vec2(1.0, 0.0)), u.x), mix(spHash(i + vec2(0.0, 1.0)), spHash(i + 1.0), u.x), u.y);
+}
+float spNoise(vec2 p) { return spNoise4(p).r; }
 #endif
 `,
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `#ifdef SPLAT
 {
   vec2 p = vSpPos.xz;
   vec3 g = spTwo(spGrass, p);
+#ifdef SPLAT_HIGH
   vec3 d = spTwo(spDry, p + 17.0);
   vec3 e = spTwo(spDirt, p * 0.9 + 5.0);
-#ifdef SPLAT_HIGH
   vec3 bw = pow(abs(normalW), vec3(4.0)); bw /= (bw.x + bw.y + bw.z);
   vec3 r = texture2D(spRock, vSpPos.zy * spScale.z).rgb * bw.x
          + texture2D(spRock, vSpPos.xz * spScale.z).rgb * bw.y
          + texture2D(spRock, vSpPos.xy * spScale.z).rgb * bw.z;
 #else
+  vec3 d = texture2D(spDry, (p + 17.0) * spScale.x).rgb;
+  vec3 e = texture2D(spDirt, (p * 0.9 + 5.0) * spScale.x).rgb;
   vec3 r = texture2D(spRock, vSpPos.xz * spScale.z).rgb;
 #endif
   vec4 w = vec4(max(0.0, 1.0 - vSplat.x - vSplat.y - vSplat.z), vSplat.x, vSplat.y, vSplat.z);
   // Variação em grande: o prado tem zonas mais verdes e frescas, outras mais amarelas, e manchas de erva seca.
-  float m1 = spNoise(p / 70.0) * 0.65 + spNoise(p / 23.0) * 0.35;
-  float m2 = spNoise(p / 31.0 + 7.3) * 0.7 + spNoise(p / 9.0 + 3.1) * 0.3;
-  // Prado claro e alegre: menos contraste na textura, verdes de lima a esmeralda em grandes pinceladas.
-  g = mix(vec3(0.33, 0.52, 0.12), g, 0.72) * 1.2;
-  g *= mix(vec3(0.86, 1.0, 0.86), vec3(1.2, 1.08, 0.78), m1);
+  // (cinco leituras, da mancha maior para a mais pequena, servem para quase tudo o que varia no chão)
+  vec4 nA = spNoise4(p / 330.0 + 1.9), nB = spNoise4(p / 135.0 + 3.7), nC = spNoise4(p / 66.0), nD = spNoise4(p / 28.0 + 7.3), nE = spNoise4(p / 9.0 + 3.1);
+  float m1 = nC.r * 0.65 + nD.r * 0.35;
+  float m2 = nD.g * 0.7 + nE.r * 0.3;
+  // Prado de livro ilustrado: verde-azeitona ao sol e verde-fundo nas pregas, sem chegar ao verde fluorescente, para
+  // as casas serem o que mais brilha.
+  g = mix(vec3(spLum(g)), g, 0.88) * vec3(1.2, 1.08, 1.0);
+  g *= mix(vec3(0.86, 0.93, 0.86), vec3(1.2, 1.07, 0.92), m1);
   // Granito quente e claro; ao longe a textura esbate-se para não se ver o ladrilho repetido.
   float rFar = smoothstep(180.0, 700.0, length(vSpPos - vEyePosition.xyz));
-  r = mix(r, vec3(0.5, 0.47, 0.41) * (0.8 + 0.4 * spNoise(p / 19.0)), 0.25 + 0.55 * rFar) * vec3(1.42, 1.3, 1.12);
+  r = mix(r, vec3(0.5, 0.47, 0.41) * (0.8 + 0.4 * nD.b), 0.25 + 0.55 * rFar) * vec3(1.16, 1.08, 1.0);
   e *= vec3(1.12, 0.98, 0.84);   // terra avermelhada do Alentejo
   d *= mix(vec3(0.95, 0.95, 0.98), vec3(1.06, 1.02, 0.9), m1);
-  d = mix(d, g * vec3(1.28, 1.06, 0.72), 0.62) * 1.2;   // erva seca dourada, ainda com verde
+  d = mix(d, g * vec3(1.32, 1.06, 0.86), 0.5) * vec3(1.0, 0.97, 1.08);   // erva seca dourada, ainda com verde
   // Estações (spYear = primavera, verão, outono, inverno): no verão o prado fica cor de palha, no outono apaga-se e no
-  // inverno empalidece com a geada.
+  // inverno fica num verde fresco, um pouco pálido da geada.
   float su = spYear.y, au = spYear.z, wi = spYear.w;
   {
     float gl = spLum(g);
     vec3 straw = mix(vec3(1.26, 0.86, 0.44), vec3(1.22, 0.95, 0.54), m1) * (0.32 + 0.85 * gl);
     vec3 dull = mix(vec3(1.05, 0.72, 0.36), vec3(0.86, 0.78, 0.4), m1) * (0.28 + 0.9 * gl);
-    vec3 frost = mix(vec3(0.78, 0.76, 0.66), vec3(0.98, 0.94, 0.86), m1) * (0.34 + 0.8 * gl);
+    vec3 frost = mix(vec3(0.62, 0.84, 0.46), vec3(0.96, 1.0, 0.7), m1) * (0.34 + 0.85 * gl);   // no Alentejo o inverno é verde
     g = mix(g, straw, su * (0.74 + 0.22 * smoothstep(0.28, 0.6, m2)));
     g = mix(g, dull, au * (0.62 + 0.36 * smoothstep(0.25, 0.6, m2)));
-    g = mix(g, frost, wi * 0.84);
+    g = mix(g, frost, wi * 0.7);
+    d = mix(d, g * vec3(1.16, 1.02, 0.86), spYear.x * 0.45);   // na primavera até as encostas secas têm verde
     d = mix(d, d * vec3(1.06, 0.92, 0.72), au * 0.8);
-    d = mix(d, vec3(0.94, 0.92, 0.76) * (0.4 + 0.8 * spLum(d)), wi * 0.7);
+    d = mix(d, vec3(1.0, 0.94, 0.66) * (0.4 + 0.8 * spLum(d)), wi * 0.6);
     e *= mix(vec3(1.0), vec3(0.84, 0.8, 0.8), au * 0.7 + wi * 0.6);   // terra molhada, mais escura
   }
   float dry = smoothstep(0.66 - 0.22 * su - 0.1 * au, 0.86 - 0.14 * su, m2) * (0.5 + 0.3 * su);
@@ -166,17 +180,22 @@ float spNoise(vec2 p) {
   // Tapetes de flores da primavera alentejana no prado: azedas amarelas, soagem roxa, margaças
   // brancas. De longe são manchas de cor; de perto, pintas.
   {
-    float carpet = smoothstep(0.6, 0.78, spNoise(p / 150.0 + 11.0) * 0.7 + spNoise(p / 41.0) * 0.3);
-    float kind = spNoise(p / 420.0 + 4.0);
+    float carpet = smoothstep(0.6, 0.78, nB.r * 0.7 + nC.g * 0.3);
+    float kind = nA.r;
     vec3 fcol = kind < 0.45 ? vec3(1.05, 0.84, 0.16) : kind < 0.66 ? vec3(0.56, 0.3, 0.86) : vec3(0.98, 0.97, 0.9);
     float far = kind < 0.45 ? 0.2 : kind < 0.66 ? 0.16 : 0.07;          // de longe, o branco quase não se vê
-    float sp = smoothstep(0.55, 0.68, spNoise(p * 1.7 + kind * 9.0)) * 0.9 + smoothstep(0.7, 0.8, spNoise(p * 4.3)) * 0.4;
+    float sp = carpet * spNear > 0.0 ? smoothstep(0.55, 0.68, spNoise(p * 1.7 + 0.7)) * 0.9 + smoothstep(0.7, 0.8, spNoise(p * 4.3)) * 0.4 : 0.0;
     float amt = carpet * mix(far, sp * 0.85, spNear) * (1.0 - w.y * 0.7) * (spYear.x + 0.18 * su);
     g = mix(g, fcol * (0.75 + 0.35 * spLum(g)), amt);
   }
   // Tufos: o prado nunca é relva aparada; manchas mais escuras de erva alta e mais claras de rasa.
-  g *= mix(1.0, 0.82 + 0.3 * spNoise(p / 3.1 + 2.0), spNear * 0.8);
+  if (spNear > 0.0) g *= mix(1.0, 0.82 + 0.3 * spNoise(p / 3.1 + 2.0), spNear * 0.8);
   vec3 mixC = g * w.x + d * w.y + e * w.z + r * w.w;
+  // Manto da serra (tools/manto.py): relevo do prado e, de longe, as moitas que ao perto são plantas a sério.
+  float spDist = length(vSpPos - vEyePosition.xyz), wild = 1.0 - vSplat.w;
+  vec3 mt = texture2D(spMantle, p / 104.0).rgb, mt2 = texture2D(spMantle, vec2(p.y, -p.x) / 330.0 + 0.37).rgb;
+  float relief = (mt.b - 0.5) * 0.55 + (mt2.b - 0.5) * 0.7;
+  float bush = 0.0;
   float fType = 0.0, fk = 0.0, fu = 0.0;
   vec2 fdir = vec2(1.0, 0.0);
 #ifdef SPLAT_FIELDS
@@ -199,7 +218,7 @@ float spNoise(vec2 p) {
         fc = d * vec3(1.2, 1.1, 0.7) * mix(0.86, 1.1, st);              // seara com regos
         fc = mix(fc, fc * vec3(0.92, 1.0, 0.8), smoothstep(0.35, 0.8, spNoise(p / 16.0 + fd.y)) * 0.5);
         // Verde na primavera, dourada no verão, restolho e terra virada no outono, e no inverno a nascer aos regos.
-        vec3 young = vec3(0.42, 0.72, 0.16) * (0.55 + 0.9 * lumG) * mix(0.82, 1.12, st);
+        vec3 young = vec3(0.46, 0.63, 0.2) * (0.55 + 0.9 * lumG) * mix(0.82, 1.12, st);
         vec3 stub = mix(e * vec3(0.98, 0.84, 0.72), d * vec3(1.02, 0.86, 0.6), smoothstep(0.42, 0.6, spNoise(p / 21.0 + fd.y * 1.7))) * mix(0.78, 1.06, st);
         vec3 shoot = mix(e * 0.92, vec3(0.38, 0.56, 0.2) * (0.6 + 0.7 * lumG), smoothstep(0.35, 0.85, st) * 0.62);
         fc = young * spYear.x + fc * vec3(1.16, 1.02, 0.78) * su + stub * au + shoot * wi;
@@ -227,6 +246,19 @@ float spNoise(vec2 p) {
     }
   }
 #endif
+  // (quem tem lavoura não tem mato; os pastos têm algum)
+  float tilled = fType < 0.5 ? 0.0 : fk * (fType < 1.5 ? 0.6 : 1.0);
+  mixC *= 1.0 + relief * (1.0 - 0.75 * tilled) * (1.0 - 0.5 * vSplat.w);
+  {
+    float heath = smoothstep(0.47, 0.62, nB.g * 0.6 + nD.a * 0.4 + 0.25 * vSplat.z);
+    float wood = smoothstep(0.45, 0.7, nA.g * 0.65 + nC.b * 0.35);
+    float s1 = heath * smoothstep(110.0, 260.0, spDist), s2 = wood * smoothstep(420.0, 1100.0, spDist), k1 = mt.r * s1, k2 = mt2.r * s2;
+    float open_ = wild * (1.0 - tilled) * (1.0 - smoothstep(0.35, 0.6, vSplat.y));
+    vec3 low = mix(vec3(0.15, 0.23, 0.12), vec3(0.2, 0.15, 0.08), au * 0.5 + wi * 0.3), up = mix(vec3(0.45, 0.56, 0.22), vec3(0.5, 0.4, 0.2), au * 0.6 + su * 0.35 + wi * 0.25);
+    bush = max(k1, k2) * open_;
+    mixC *= mix(1.0, mt.g, s1 * (1.0 - mt.r) * open_) * mix(1.0, mt2.g, s2 * (1.0 - mt2.r) * open_);
+    mixC = mix(mixC, mix(low, up, k1 > k2 ? mt.g : mt2.g), bush * 0.92);
+  }
   // Neve: manchas que crescem com a altura; não pega nas paredes de rocha nem na terra pisada.
   float sn = 0.0;
   if (spSnow.x > 0.004) {
@@ -235,7 +267,7 @@ float spNoise(vec2 p) {
     float n = m1 * 0.38 + m2 * 0.32 + spNoise(p / 4.3 + 1.7) * 0.2 + spNoise(p / 1.3 + 4.0) * 0.1;
     sn = smoothstep(0.92 - k, 1.06 - k, n + 0.14) * smoothstep(0.62, 0.84, normalW.y);
     vec3 white = mix(vec3(0.74, 0.86, 1.08), vec3(0.94, 0.98, 1.12), smoothstep(0.25, 0.7, spNoise(p / 6.5) * 0.6 + spNoise(p / 1.9) * 0.4));
-    mixC = mix(mixC, white, sn * 0.95);
+    mixC = mix(mixC, white * 0.83, sn * 0.95);
   }
   baseColor.rgb *= mixC * spScale.w;
 #ifdef SPLAT_HIGH
@@ -282,7 +314,7 @@ export function createTerrainMaterial(scene: Scene, high: boolean, fields?: Terr
   const m = new StandardMaterial('terreno', scene);
   m.specularColor = Color3.Black();
   m.diffuseColor = Color3.White();
-  const t = ['erva', 'erva_seca', 'terra', 'rocha'].map(n => tex(n, scene));
+  const t = ['erva', 'erva_seca', 'terra', 'rocha', 'manto'].map(n => tex(n, scene));
   const nt = high ? ['erva_n', 'erva_seca_n', 'terra_n', 'rocha_n'].map(n => tex(n, scene)) : [];
   new SplatPlugin(m, t, high, nt, fields);
   return m;

@@ -114,7 +114,7 @@ export class Roads {
     const [mar, ...rest] = towns, h = mar.hall, G = this.grid = new Grid(h);
     this.hub = { x: h.x - Math.sin(h.rot) * HALL_FRONT, z: h.z - Math.cos(h.rot) * HALL_FRONT };
     this.tiles = new RoadTiles(scene, G, { paved: c, dirt: m }, (x, z) => this.heightAt(x, z) + LIFT,
-      (i, j) => { const p = G.center(i, j); return Math.hypot(p.x - this.hub.x, p.z - this.hub.z) < PAVED; }, q => look.addReceiver(q));
+      (i, j) => { const p = G.center(i, j); return Math.hypot(p.x - this.hub.x, p.z - this.hub.z) < PAVED; }, q => look.addReceiver(q, true));
 
     // Ruas de sempre: o largo da Câmara, uma rua a direito para cada porta e as estradas reais.
     const net = new Set(PLAZA), hall = new Set(lotCells(G.lot('camara', 0, 0, 0)));
@@ -165,7 +165,7 @@ export class Roads {
   /** Ruas da vila de outro jogador, na grelha dela. */
   rivalTiles(grid: Grid, hall: P): RoadTiles {
     return new RoadTiles(this.scene, grid, { paved: this.pavedMat, dirt: this.mat }, (x, z) => this.heightAt(x, z) + LIFT,
-      (i, j) => { const p = grid.center(i, j); return Math.hypot(p.x - hall.x, p.z - hall.z) < PAVED; }, m => this.look.addReceiver(m));
+      (i, j) => { const p = grid.center(i, j); return Math.hypot(p.x - hall.x, p.z - hall.z) < PAVED; }, m => this.look.addReceiver(m, true));
   }
 
   private gateToward(t: Settlement, p: P): Gate {
@@ -420,7 +420,7 @@ export class Roads {
       m.material = this.mat;
       m.isPickable = false;
       m.freezeWorldMatrix();
-      this.look.addReceiver(m);
+      this.look.addReceiver(m, true);
       out.push(m);
     }
     return out;

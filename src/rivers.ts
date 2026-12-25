@@ -1,4 +1,4 @@
-import { Mesh, Scene, StandardMaterial, Color3, VertexData, FresnelParameters, Texture, DynamicTexture, MaterialPluginBase, type Material, type UniformBuffer } from '@babylonjs/core';
+import { Mesh, Scene, StandardMaterial, SubMesh, Color3, VertexData, FresnelParameters, Texture, DynamicTexture, MaterialPluginBase, type Material, type UniformBuffer } from '@babylonjs/core';
 import { hour } from './daylight';
 import type { Terrain } from './terrain';
 import { tex } from './textures';
@@ -89,7 +89,9 @@ export class Rivers {
 
   /** Malha da água: fita com 6 colunas (margens que mergulham, baixios claros, fundo escuro). */
   build(scene: Scene, high: boolean, cellM: number): Mesh {
-    const pos: number[] = [], col: number[] = [], uv: number[] = [], idx: number[] = [];
+    const pos: number[] = [], col: number[] = [], uv: number[] = [];
+    // Os rios correm o mapa inteiro: repartidos por quadrículas, só se desenha a água que está à vista.
+    const cells = new Map<string, number[]>();
     const shallow = [0.3, 0.47, 0.4], deep = [0.09, 0.29, 0.35];
     let base = 0;
     this.lines.forEach((l, li) => {
@@ -112,12 +114,14 @@ export class Rivers {
           uv.push(off / 18, dist / 18);
         }
         if (i > 0) {
-          const s0 = base + (i - 1) * 6, s1 = base + i * 6;
+          const s0 = base + (i - 1) * 6, s1 = base + i * 6, key = `${Math.floor(p.x / 2000)}_${Math.floor(p.z / 2000)}`;
+          const idx = cells.get(key) ?? []; cells.set(key, idx);
           for (let k = 0; k < 5; k++) idx.push(s0 + k, s1 + k, s0 + k + 1, s0 + k + 1, s1 + k, s1 + k + 1);
         }
       }
       base += l.length * 6;
     });
+    const parts = [...cells.values()], idx = parts.flat();
     const vd = new VertexData();
     vd.positions = pos; vd.indices = idx; vd.colors = col; vd.uvs = uv;
     const nr: number[] = [];
@@ -130,6 +134,9 @@ export class Rivers {
     vd.normals = nr;
     const mesh = new Mesh('agua', scene);
     vd.applyToMesh(mesh, false);
+    mesh.subMeshes = [];
+    let from = 0;
+    for (const q of parts) { SubMesh.CreateFromIndices(0, from, q.length, mesh); from += q.length; }
     mesh.isPickable = false;
 
     const mat = new StandardMaterial('agua', scene);

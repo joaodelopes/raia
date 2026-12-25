@@ -538,5 +538,20 @@
   "i": 97,
   "name": "crianca",
   "tris": 472
+ },
+ {
+  "i": 98,
+  "name": "fraga_alta",
+  "tris": 306
+ },
+ {
+  "i": 99,
+  "name": "fraga_larga",
+  "tris": 334
+ },
+ {
+  "i": 100,
+  "name": "fraga_solta",
+  "tris": 200
  }
 ]

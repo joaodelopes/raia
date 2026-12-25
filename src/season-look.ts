@@ -24,7 +24,7 @@ export function showSeason(index: number, turn: number, cold: number) {
   for (const f of heard) f();
 }
 /** Cor da sombra de uma nuvem a passar (no chão, nas casas e nas copas): um pouco azulada. */
-export const CLOUD = 'vec3(0.75, 0.8, 0.88)';
+export const CLOUD = 'vec3(0.83, 0.87, 0.94)';
 /** O valor de cada estação, misturado como a paisagem o está. */
 export const blend = (v: readonly number[]) => v.reduce((a, x, i) => a + x * seen.w[i], 0);
 
@@ -100,10 +100,10 @@ ${SNOW}
     if (kind < 0.65) {
       // De folha caduca: cada árvore com o seu tom, entre o amarelo, o laranja e o vermelho tijolo.
       vec3 fall = id < 0.45 ? mix(vec3(2.05, 1.38, 0.24), vec3(2.0, 0.95, 0.18), id / 0.45) : mix(vec3(2.0, 0.95, 0.18), vec3(1.55, 0.5, 0.2), (id - 0.45) / 0.55);
-      fall *= 0.78 + 0.5 * n;
-      vec3 bud = baseColor.rgb * vec3(1.16, 1.14, 0.86);
-      if (kind < 0.45 && id < 0.5) bud = mix(bud, (id < 0.25 ? vec3(2.1, 1.42, 1.62) : vec3(2.0, 1.92, 1.86)) * (0.45 + 0.5 * lum), smoothstep(0.32, 0.5, n) * 0.92); // fruteiras em flor
-      vec3 bare = vec3(1.02, 0.72, 0.5) * (0.35 + 0.75 * lum);
+      fall *= 0.68 + 0.42 * n;
+      vec3 bud = baseColor.rgb * vec3(1.02, 0.95, 0.84);
+      if (kind < 0.45 && id < 0.26) bud = mix(bud, vec3(1.75, 1.14, 1.28) * (0.42 + 0.5 * lum), smoothstep(0.36, 0.56, n) * 0.85); // amendoeiras em flor
+      vec3 bare = vec3(0.88, 0.68, 0.53) * (0.35 + 0.75 * lum);
       baseColor.rgb = bud * leafS.x + baseColor.rgb * leafS.y + fall * (0.3 + 0.95 * lum) * leafS.z + bare * leafS.w;
       if (n < 0.62 * leafS.w + 0.2 * leafS.z - 0.06) discard;
     } else {

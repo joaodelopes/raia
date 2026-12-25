@@ -222,7 +222,7 @@ export class Pads {
     m.material = soil ? this.terrain.mesh.material : this.wallMat;
     m.isPickable = false;
     m.freezeWorldMatrix();
-    this.look.addReceiver(m);
+    this.look.addReceiver(m, soil);
     return m;
   }
 

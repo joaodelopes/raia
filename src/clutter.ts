@@ -115,7 +115,7 @@ function tuftModel(scene: Scene): Mesh {
 function flowerModel(scene: Scene): Mesh {
   const b = new Builder();
   b.box(v(0, 0.25, 0), v(0.05, 0.5, 0.05), [0.25, 0.45, 0.12]);
-  b.blob(v(0, 0.52, 0), v(0.55, 0.16, 0.55), [1, 1, 1], 0, 0);
-  b.blob(v(0, 0.58, 0), v(0.2, 0.1, 0.2), [1, 0.85, 0.2], 0, 0);
+  b.blob(v(0, 0.52, 0), v(0.55, 0.16, 0.55), [1, 1, 1], 0, 2);
+  b.blob(v(0, 0.58, 0), v(0.2, 0.1, 0.2), [1, 0.85, 0.2], 0, 1);
   return b.build('flor', scene);
 }

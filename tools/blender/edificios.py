@@ -1748,7 +1748,7 @@ MODELS += [
 ]
 
 # épocas seguintes (sempre no fim da lista: o jogo guarda os modelos pelo número)
-import epocas, cerco, niveis, privilegios, beleza, tropa, vila
+import epocas, cerco, niveis, privilegios, beleza, tropa, vila, fragas
 MODELS += epocas.install(globals())
 MODELS += cerco.install(globals())
 MODELS += niveis.install(globals())
@@ -1756,6 +1756,7 @@ MODELS += privilegios.install(globals())
 MODELS += beleza.install(globals())
 MODELS += tropa.install(globals())
 MODELS += vila.install(globals())
+MODELS += fragas.install(globals())
 
 if __name__ == '__main__':
     main()

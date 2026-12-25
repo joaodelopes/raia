@@ -197,6 +197,7 @@ export class Terrain {
       if (k <= 0) continue;
       const i = (row * n + col) * 4;
       for (let j = 0; j < 3; j++) this.splat[i + j] += (w[j] - this.splat[i + j]) * k;
+      this.splat[i + 3] = Math.max(this.splat[i + 3], k);
     }
     this.mesh.updateVerticesData('splat', this.splat);
   }
@@ -253,6 +254,7 @@ export class Terrain {
       if (k <= 0) continue;
       const i = (row * n + col) * 4;
       for (let j = 0; j < 3; j++) this.splat[i + j] += (w[j] - this.splat[i + j]) * k;
+      this.splat[i + 3] = Math.max(this.splat[i + 3], k);
     }
     this.mesh.updateVerticesData('splat', this.splat);
   }
@@ -295,9 +297,9 @@ export class Terrain {
           + this.raw(c, Math.min(n - 1, r + dd)) + this.raw(c, Math.max(0, r - dd)) - 4 * h) / (dd * dd);
         const curv = cv(2) * 0.6 + cv(6) * 3.0;                      // > 0 côncavo (vale), < 0 convexo (lomba)
         const hollow = smoothstep(0.15, 1.6, curv), crest = smoothstep(0.15, 1.6, -curv);
-        col = mix(col, [0.74, 0.98, 0.8], hollow * 0.75);
-        col = mix(col, [1.16, 1.06, 0.78], crest * 0.6);
-        col = mix(col, [0.86, 1.04, 0.86], smoothstep(0.55, 0.85, hn) * 0.6);
+        col = mix(col, [0.78, 0.94, 0.84], hollow * 0.75);
+        col = mix(col, [1.12, 1.04, 0.86], crest * 0.6);
+        col = mix(col, [0.95, 1.0, 0.86], smoothstep(0.55, 0.85, hn) * 0.6);
         col = mix(col, [0.84, 1.06, 0.84], wet * 0.7);
         colors[i * 4] = col[0]; colors[i * 4 + 1] = col[1]; colors[i * 4 + 2] = col[2]; colors[i * 4 + 3] = 1;
       }

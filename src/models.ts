@@ -99,7 +99,7 @@ const LIT = new Set(['igreja', 'lenhador', 'quinta', 'moinho', 'padaria', 'corti
 /** Coisas de madeira escura que andam espalhadas pela vila: clareiam-se, senão ao longe pareciam buracos no chão. */
 const DARK = new Set(['lenha', 'barris', 'carroca']);
 /** Os modelos que se veem em qualquer partida mal ela abre: as imagens destes pedem-se logo. */
-const FIRST = ['camara', 'colono', 'carga', 'esteva', 'penedo', 'marco'];
+const FIRST = ['camara', 'colono', 'carga', 'esteva', 'penedo', 'marco', 'fraga_alta', 'fraga_larga', 'fraga_solta'];
 
 /** Índices dos módulos em fortes.json. */
 export const FORT = { pano: 0, cubelo: 1, torre: 2, menagem: 3, porta: 4 } as const;

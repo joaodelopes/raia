@@ -1,3 +1,4 @@
+import '@babylonjs/core/Shaders/default.fragment';
 import {
   Scene, Color3, Color4, Vector3, HemisphericLight, DirectionalLight, CascadedShadowGenerator, ShadowGenerator,
   DefaultRenderingPipeline, Frustum, ImageProcessingConfiguration, Matrix, Camera, Mesh, MeshBuilder, StandardMaterial, DynamicTexture,
@@ -5,7 +6,7 @@ import {
 } from '@babylonjs/core';
 
 /** Raio máximo (px a 720p) do desfoque ao longe no efeito miniatura (?dof= para afinar). */
-const MINIATURE = Number(new URLSearchParams(location.search).get('dof')) || 4;
+const MINIATURE = Number(new URLSearchParams(location.search).get('dof')) || 2.6;
 
 /**
  * Acabamento, numa só passagem (cada uma a mais copia o ecrã inteiro):
@@ -63,7 +64,8 @@ export interface Look {
   uninked(m: Material): void;
   addCaster(m: AbstractMesh): void;
   removeCaster(m: AbstractMesh): void;
-  addReceiver(m: AbstractMesh): void;
+  /** `ground`: chão (terra, ruas, terreiros). Em qualidade baixa só o chão recebe sombra: é a que assenta as coisas na terra. */
+  addReceiver(m: AbstractMesh, ground?: boolean): void;
   attachCamera(camera: Camera): void;
   /** Vira o sol para a frente da vila (rotação da Casa da Câmara), para as fachadas ficarem à luz e não à sombra. */
   aim(rot: number): void;
@@ -103,6 +105,65 @@ function cullCasters(csm: CascadedShadowGenerator, sun: DirectionalLight, scene:
 }
 
 /**
+ * A sombra do modo leve: um só mapa à volta do que se está a ver, refeito de poucas em poucas imagens. Não entra na conta
+ * da luz das paredes, só no chão, e por isso custa uma leitura por píxel de terra.
+ */
+class GroundShadow {
+  readonly gen: ShadowGenerator;
+  /** De quantas em quantas imagens se refaz (0 = desligada). */
+  every = 3;
+  private wait = 0; private half = 0;
+  private list: AbstractMesh[] = [];
+  private mid = new Vector3(); private right = new Vector3(); private up = new Vector3();
+
+  constructor(scene: Scene, private sun: DirectionalLight, private size = 1024) {
+    const gen = this.gen = new ShadowGenerator(size, sun), map = gen.getShadowMap()!;
+    gen.usePercentageCloserFiltering = true;
+    gen.filteringQuality = ShadowGenerator.QUALITY_LOW;
+    gen.bias = 0.0015;
+    gen.darkness = 0.16;
+    gen.frustumEdgeFalloff = 0.35; // esbate-se para a orla, para não se ver onde acaba
+    sun.autoUpdateExtends = false; sun.autoCalcShadowZBounds = false;
+    sun.shadowMinZ = 1; sun.shadowMaxZ = 1500;
+    map.refreshRate = 0; // só quando `aim` manda, para a posição do sol e o desenho andarem sempre a par
+    map.getCustomRenderList = (_layer, all, count) => {
+      this.list.length = 0;
+      const texel = (2 * this.half) / this.size;
+      for (let k = 0; all && k < count; k++) {
+        const m = all[k];
+        if (!m.isVisible || !m.isEnabled() || (this.half > 130 && FINE.test(m.name))) continue;
+        if (!m.alwaysSelectAsActiveMesh) {
+          const s = m.getBoundingInfo().boundingSphere, r = s.radiusWorld, d = s.centerWorld.subtractToRef(this.mid, AWAY);
+          if (r < texel * 1.5 || Math.abs(Vector3.Dot(d, this.right)) > this.half + r || Math.abs(Vector3.Dot(d, this.up)) > this.half + r) continue;
+        }
+        this.list.push(m);
+      }
+      return this.list;
+    };
+  }
+
+  /** Aponta o mapa ao que a câmara vê, de texel em texel para a sombra não tremer. */
+  aim(cam: ArcRotateCamera) {
+    if (!this.every || --this.wait > 0) return;
+    this.wait = this.every;
+    const d = this.sun.direction, t = cam.target, STEP = 1.25;
+    const half = this.half = Math.min(340, 60 * STEP ** Math.ceil(Math.log(Math.max(1, (cam.radius * 1.05) / 60)) / Math.log(STEP)));
+    Vector3.CrossToRef(Vector3.UpReadOnly, d, this.right); this.right.normalize();
+    Vector3.CrossToRef(d, this.right, this.up);
+    // Um pouco para lá do centro do ecrã: para cima vê-se mais longe do que para baixo.
+    const fx = t.x - cam.position.x, fz = t.z - cam.position.z, f = (0.3 * half) / (Math.hypot(fx, fz) || 1), texel = (2 * half) / this.size;
+    this.mid.set(t.x + fx * f, t.y, t.z + fz * f);
+    for (const a of [this.right, this.up]) { const k = Vector3.Dot(this.mid, a); this.mid.addInPlace(a.scale(Math.round(k / texel) * texel - k)); }
+    this.sun.position = this.mid.subtract(d.scale(700));
+    this.sun.orthoLeft = this.sun.orthoBottom = -half; this.sun.orthoRight = this.sun.orthoTop = half;
+    this.gen.getShadowMap()!.resetRefreshCounter();
+  }
+}
+const AWAY = new Vector3();
+/** Gente, bichos e taludes: de longe a sombra deles não chega a um ponto do ecrã. */
+const FINE = /^(fig|animal|trab|terreno)/;
+
+/**
  * O mapa tem milhares de malhas (cada espécie de árvore em cada quadrícula, cada muro), quase todas escondidas. O Babylon
  * fazia contas a todas em cada imagem; assim só vê as que alguém mandou mostrar.
  */
@@ -118,11 +179,28 @@ export function onlyShown(scene: Scene) {
 export const HORIZON = new Color3(0.93, 0.88, 0.78);
 const ZENITH = new Color3(0.32, 0.55, 0.86);
 
+/**
+ * O material do Babylon corta a luz em 1. Com sol e céu juntos quase tudo passava de 1: a parede virada ao sol ficava igual
+ * à de lado e a sombra mal se notava. Aqui a luz forte é comprimida em vez de cortada, e as formas voltam a ver-se.
+ */
+function shapeLight() {
+  const store = Effect.ShadersStore, KEY = 'defaultPixelShader', cut = 'clamp(diffuseBase*diffuseColor+emissiveColor+vAmbientColor,0.0,1.0)';
+  if (!store[KEY].includes(cut)) return;
+  store[KEY] = store[KEY].replace(cut, 'clamp(LUZ(diffuseBase)*diffuseColor+emissiveColor+vAmbientColor,0.0,1.0)')
+    .replace('void main(', `#ifdef LIGHT0
+#define LUZ(l) min((l)*1.08,(l)*0.45+0.33)
+#else
+#define LUZ(l) l
+#endif
+void main(`);
+}
+
 export function setupLook(scene: Scene, high: boolean): Look {
   // Céu e nevoeiro quentes, como poeira de verão alentejano ao longe.
   scene.clearColor = new Color4(HORIZON.r, HORIZON.g, HORIZON.b, 1);
   scene.fogMode = Scene.FOGMODE_EXP2;
   scene.fogColor = HORIZON.scale(0.97);
+  shapeLight();
   scene.fogDensity = high ? 0.00016 : 0.0002; // perspetiva aérea: o longe esbate-se no ar quente
   scene.ambientColor = new Color3(0.25, 0.25, 0.28);
 
@@ -143,7 +221,7 @@ export function setupLook(scene: Scene, high: boolean): Look {
   const ip = scene.imageProcessingConfiguration;
   ip.toneMappingEnabled = true;
   ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
-  ip.exposure = 1.65;
+  ip.exposure = 1.79;
   ip.contrast = 1.16;
   ip.colorCurvesEnabled = true;
   const curves = new ColorCurves();
@@ -170,16 +248,16 @@ export function setupLook(scene: Scene, high: boolean): Look {
   const relight = () => {
     const { night, gold } = hour;
     hemi.diffuse = toned(mix([[0.78, 0.84, 1.08], [0.84, 0.82, 0.98], [0.86, 0.8, 0.98], [0.78, 0.9, 1.16]]), [0.9, 0.74, 1], [0.46, 0.64, 1.25]);
-    hemi.groundColor = toned(new Color3(0.74, 0.62, 0.44), [0.86, 0.56, 0.42], [0.28, 0.38, 0.66]);
-    hemi.intensity = lerp(blend([0.66, 0.64, 0.64, 0.62]), 0.68, night);
+    hemi.groundColor = toned(new Color3(1.3, 1.1, 0.94), [1.15, 0.78, 0.62], [0.28, 0.38, 0.66]);
+    hemi.intensity = lerp(blend([0.78, 0.76, 0.75, 0.76]), 0.7, night);
     sun.diffuse = toned(mix([[1, 0.9, 0.7], [1, 0.87, 0.6], [1, 0.8, 0.54], [0.95, 0.93, 0.88]]), [1, 0.7, 0.42], [0.56, 0.72, 1]);
-    sun.intensity = lerp(lerp(blend([1.2, 1.22, 1.12, 0.94]), 1.18, gold), 0.62, night);
+    sun.intensity = lerp(lerp(blend([1.2, 1.22, 1.12, 0.96]), 1.18, gold), 0.62, night);
     // O sol anda à frente da vila, da esquerda para a direita, nunca por trás dela.
     const az = front + 0.62 - hour.swing * 0.5, el = 0.44 + 0.5 * hour.high, c = Math.cos(el);
     sun.direction = new Vector3(-Math.sin(az) * c, -Math.sin(el), -Math.cos(az) * c);
     const fog = toned(mix([[HORIZON.r, HORIZON.g, HORIZON.b], [0.97, 0.88, 0.72], [0.95, 0.84, 0.72], [0.85, 0.89, 0.95]], 0.97), [0.98, 0.72, 0.5], [0.24, 0.33, 0.56]);
     scene.fogColor = fog;
-    curves.globalSaturation = lerp(blend(high ? [36, 24, 32, 14] : [16, 12, 13, 2]) - 12 * gold, high ? 34 : 12, night);
+    curves.globalSaturation = lerp(blend(high ? [30, 22, 28, 12] : [16, 12, 13, 2]) - 12 * gold, high ? 34 : 12, night);
     sky(blend([0, 6, -8, -46]), blend([1, 1.02, 0.98, 0.95]), fog, night, gold);
   };
   onSeason(relight);
@@ -206,7 +284,18 @@ export function setupLook(scene: Scene, high: boolean): Look {
     shadows = csm;
   }
 
-  let ease = (_level: number) => {};
+  const low = high ? null : new GroundShadow(scene, sun);
+  if (low) {
+    const map = low.gen.getShadowMap()!;
+    map.onBeforeBindObservable.add(() => { for (const f of onShadows) f(true); });
+    map.onAfterUnbindObservable.add(() => { for (const f of onShadows) f(false); });
+  }
+
+  let ease = (level: number) => {
+    if (!low) return;
+    low.every = [3, 4, 8, 0][level];
+    sun.shadowEnabled = low.every > 0;
+  };
   return {
     onShadows,
     ease: level => ease(level),
@@ -214,11 +303,11 @@ export function setupLook(scene: Scene, high: boolean): Look {
     sun,
     shadows,
     uninked(m) { scene.prePassRenderer?.excludedMaterials.push(m); },
-    addCaster(m) { shadows?.addShadowCaster(m, false); },
-    removeCaster(m) { shadows?.removeShadowCaster(m, false); },
-    addReceiver(m) { if (shadows) m.receiveShadows = true; },
+    addCaster(m) { (shadows ?? low?.gen)?.addShadowCaster(m, false); },
+    removeCaster(m) { (shadows ?? low?.gen)?.removeShadowCaster(m, false); },
+    addReceiver(m, ground = false) { if (shadows || ground) m.receiveShadows = true; },
     attachCamera(camera) {
-      if (!high) return;
+      if (low) { scene.onBeforeRenderObservable.add(() => low.aim(camera as ArcRotateCamera)); return; }
       // Pós-processamento só em qualidade alta: suavização de arestas e um brilho leve nas zonas claras.
       const pipe = new DefaultRenderingPipeline('pos', true, scene, [camera]);
       pipe.imageProcessingEnabled = false; // já tratado nos materiais
@@ -231,7 +320,7 @@ export function setupLook(scene: Scene, high: boolean): Look {
       // Oclusão de ambiente: escurece cantos, beirais e o pé das paredes, o que dá o ar de maqueta.
       const ao = new SSAO2RenderingPipeline('ao', scene, { ssaoRatio: 0.5, blurRatio: 0.5 }, [camera], false);
       ao.radius = 3.5;
-      ao.totalStrength = 1.1;
+      ao.totalStrength = 0.95;
       ao.base = 0.12;
       ao.samples = 12;
       ao.maxZ = 900;
