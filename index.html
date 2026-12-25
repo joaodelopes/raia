@@ -393,7 +393,7 @@
     /* Um painel aberto em ecrãs baixos fica com o lugar dos cartões da esquerda. */
     @media (max-height: 940px) { #gamehud.deep .left > :not(.era) { display: none; } }
     .left .door:not(.hidden) ~ .door { display: none; }
-    @media (min-width: 1024px) and (max-width: 1239px) { #gamehud .rail { left: auto; right: calc(var(--r) + 58px); transform: none; } #gamehud .rail button { padding: 0 11px 0 9px; font-size: 14px; } }
+    @media (min-width: 1024px) and (max-width: 1239px) { .mini { bottom: calc(var(--b) + var(--rail)); } #gamehud .rail { left: auto; right: calc(var(--r) + 58px); transform: none; } #gamehud .rail button { padding: 0 11px 0 9px; font-size: 14px; } }
     @media (max-width: 1023px), (max-height: 619px) {
       #gamehud { --rail: 60px; } #gamehud .rail button { height: 48px; min-width: 62px; padding: 4px 8px 3px; flex-direction: column; gap: 1px; font-size: 11.5px; font-weight: 650; } .rail .ic svg { width: 22px; height: 22px; } .rail .n { position: absolute; top: 3px; left: calc(50% + 12px); font-size: 12px; } .rail .want:has(.n:not(:empty))::after { right: auto; left: calc(50% - 23px); }
       #gamehud .dock { left: 10px; right: 10px; width: auto !important; max-width: none; max-height: calc(100dvh - var(--b) - var(--t) - var(--rail) - 48px); overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain; }
@@ -415,6 +415,8 @@
     @media (max-width: 760px) and (orientation: landscape) { .deck { flex-direction: column-reverse; align-items: flex-start; } }
     /* Ecrãs pequenos: só os recursos de que se precisa agora (os outros a um toque) e o objetivo numa linha que se abre. */
     .goals .sum { display: none; }
+    @media (min-width: 1024px) and (min-height: 620px) { .goals.shut.line .sum { display: block; color: var(--dim); font-size: 13px; } .goals.shut.line .head small { display: none; } }
+    .info .owed .c .ic svg { width: 21px; height: 21px; } .info .owed { gap: 12px; font-weight: 650; }
     #gamehud:not(.allres) .chip.spare { display: none; } #gamehud:not(.allres) .bar .group:not(:has(.chip:not(.spare, .hidden))) { display: none; }
     #gamehud .top .allbtn { width: 30px; height: 32px; min-height: 0; padding: 0; margin-left: 4px; border-radius: 9px; background: rgba(255,255,255,.1); } #gamehud .top .allbtn.hidden { display: none; } .allbtn .ic svg { width: 17px; height: 17px; display: block; transition: transform .2s; } .allres .allbtn .ic svg { transform: rotate(180deg); }
     @media (max-width: 1023px), (max-height: 619px) {

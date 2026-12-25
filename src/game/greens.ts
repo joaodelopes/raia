@@ -7,6 +7,7 @@ import type { Vegetation } from '../vegetation';
 import { BUILDINGS } from '../sim/data';
 import { furnish, type Piece } from './decor';
 import { popScale } from './motion';
+import { dress } from '../branches';
 
 const PROPS = ['candeeiro', 'canteiro', 'cipreste', 'sebe', 'gato', 'banco', 'lenha', 'barris', 'carroca', 'poco', 'estendal', 'laranjeira'];
 const TREES = ['oliveira', 'freixo', 'castanheiro'];
@@ -37,7 +38,7 @@ export class Greens {
       const base = kitRef.trees?.nearModel(sp);
       if (!base) continue;
       const m = base.clone(`enfeite_${sp}`), cap = 80;
-      m.makeGeometryUnique(); m.isPickable = false; m.alwaysSelectAsActiveMesh = true;
+      m.makeGeometryUnique(); m.isPickable = false; m.alwaysSelectAsActiveMesh = true; dress(m);
       const buf = new Float32Array(16 * cap), col = new Float32Array(4 * cap).fill(1);
       m.thinInstanceSetBuffer('matrix', buf, 16, false); m.thinInstanceSetBuffer('color', col, 4, false);
       m.setEnabled(false); look.addCaster(m); look.addReceiver(m);

@@ -18,7 +18,7 @@ import { Mission, type FallHooks } from './mission';
 import { standKey, standRow, type Force, type StandAct } from './stands';
 import { Rail, lead, type Place } from './rail';
 import { TOLD } from './alarm';
-import { advise, maker, stuck, supply, type Cause, type Fix, type Vars } from '../sim/advice';
+import { advise, stuck, type Cause, type Fix, type Vars } from '../sim/advice';
 import { HAVOC } from '../sim/havoc';
 import type { OrderError, Survey } from '../sim/war';
 import { BEATEN, BEATS, DRILL, type Corps } from '../sim/corps';
@@ -156,7 +156,9 @@ export class Hud {
   private tab = 0;
   private tip = el('div', 'tip glass hidden');
   /** Os botões de baixo, e o que está aberto por cima deles. */
-  private rail: Rail; private at: Place | null = null; private dockKey = '';
+  /** A causa que está à vista no cartão dos avisos. */
+  private adviceTop?: string;
+  private rail: Rail; private under = false; private at: Place | null = null; private dockKey = '';
   /** Edifícios que alguém mandou procurar: mostram-se já, mesmo que ainda fosse cedo. */
   private named = new Set<BuildingType>();
   private barter: Barter; private border: Border | null = null; private defence: Defence; private goods: Goods; private mission: Mission; private helper: Helper;
@@ -262,7 +264,7 @@ export class Hud {
     if (this.session) this.renderBoard();
     this.root.append(top, this.left, this.info, ...(this.session ? [this.board] : []), this.deck, ...(this.map ? [this.map.root] : []), cam, ...rail, this.dock, this.tip, this.placeBar, ...(this.pick ? [this.pick.bar] : []), ...this.walling, this.whyTip, this.toasts, ...(this.door ? [this.door.pin] : []), ...this.marks);
     this.showMap(this.mapOn);
-    this.go(this.at ?? (wide() && this.guided('build') ? 'construir' : null));
+    this.go(this.at ?? (wide() && this.guided('build') && (this.game.s.goal < 3 || innerHeight >= 900) ? 'construir' : null));
     window.addEventListener('pointermove', e => { this.pointing = e.pointerType === 'mouse' && e.target instanceof HTMLCanvasElement; this.whyTip.style.transform = `translate(${Math.min(e.clientX + 20, innerWidth - this.whyTip.offsetWidth - 8)}px, ${Math.min(e.clientY + 22, innerHeight - 120)}px)`; this.whyTip.classList.toggle('off', !this.pointing); });
     this.setSpeed(this.speed);
     this.update();
@@ -278,6 +280,11 @@ export class Hud {
   /** Um privilégio novo abre edifícios. */
   charter() { this.renderDock(); this.goalKey = ''; this.update(); }
   addGuide(card: HTMLElement | null, ...marks: HTMLElement[]) { this.guide = card; this.marks = marks; this.renderAll(); }
+  /** Acabou de pôr um edifício com o dedo: se o objetivo ainda pede outros, o painel volta, para seguir logo para o próximo. */
+  carryOn() {
+    if (wide() || this.root.classList.contains('guiding')) return;
+    if (this.game.goals[this.game.s.goal]?.tasks.some(k => k.kind === 'build' && this.game.count(k.type, false) < k.n)) this.go('construir');
+  }
   /** O guia chegou às construções: abre o menu onde houver espaço para ele. */
   openBuild() { this.tab = 0; this.go(wide() ? 'construir' : null); }
   /** O que se tem de tocar a seguir para ter isto na mão, e como se diz. */
@@ -389,6 +396,7 @@ export class Hud {
   /** Abre um dos painéis de baixo, ou fecha o que estiver aberto (null). */
   go(p: Place | null) {
     if (p) this.rail.unlock(p);
+    if (p && p !== 'construir' && this.at !== p) this.under = this.at === 'construir'; // para voltar a ele quando este se fechar
     if (p && !wide()) { if (this.selected !== null) this.select(null); if (this.mapOn) { this.mapOn = false; this.map?.show(false); this.mapBtn.classList.remove('on'); } }
     this.at = p; this.tip.classList.add('hidden');
     this.dock.classList.toggle('hidden', !p); this.dock.dataset.at = p ?? '';
@@ -396,7 +404,7 @@ export class Hud {
     this.rail.mark(p);
     if (p) this.renderDock();
     this.place();
-    if (p) this.update();
+    if (p) this.update(); else this.tidy();
   }
   /** O painel fica ao meio, mas chega-se para a esquerda se tapasse o mapa pequeno, os botões da câmara ou o edifício escolhido. */
   private place() {
@@ -687,7 +695,7 @@ export class Hud {
     this.why(null);
     if (!type) return;
     const def = BUILDINGS[type], go = this.moving, lack = go ? [] : (Object.keys(def.cost) as Resource[]).filter(r => this.game.s.stock[r] < def.cost[r]!);
-    const msg = el('p', err ? 'bad' : '');
+    const msg = el('p', err && err !== 'cost' ? 'bad' : '');
     const phase = this.game.count(type, false) + 1;
     const cause = !err || err === 'none' ? '' : err === 'road' && who ? t('x_roadOf', { b: tk('b_' + who) }) : hasText('x_' + err) ? tk('x_' + err, { b: who ? tk('b_' + who) : '' }) : tk('e_' + err);
     if (mouse && err && err !== 'none' && !def.stages) {
@@ -695,12 +703,12 @@ export class Hud {
       else this.why('bad', cause);
     }
     if (err === 'cost') {
+      // Sem materiais, a obra fica marcada e começa sozinha quando eles chegarem.
       msg.append(t('missing')); for (const r of lack) msg.append(' ', String(Math.ceil(def.cost[r]! - this.game.s.stock[r])), icon(RES_ICON[r]));
-      // Se ninguém o produz, diz onde se arranja.
-      const c = supply(this.game, lack[0]); if (c) msg.append('. ', c.why === 'none' || c.why === 'lack' ? t('from', { b: tk('b_' + maker(lack[0])) }) : reason(c));
+      msg.append(el('br'), t('markNow'));
     } else msg.textContent = near ? (mouse ? t('x_near') : `${cause}. ${t('x_near')}`) : err === 'none' ? t(def.guns ? (this.game.walls.built.size ? 'e_noWallHere' : 'e_noWall') : 'noSpot') : err ? tk('e_' + err) : def.stages ? `${tk('cs_' + phase)}. ${tk('cp_' + phase)}.` : err === undefined && def.guns ? t('bastionHint') : offered && !err ? t(fine() ? 'offered' : 'offeredTouch') : mouse ? t(go ? 'relocateHint' : def.guns ? 'clickToPlaceFixed' : 'clickToPlace') : err === null ? t(go ? 'relocateAgain' : 'tapAgain') : t(go ? 'relocateTouch' : 'tapToPlace');
     const text = el('div', 'text'); text.append(el('h3', '', go ? t('relocating', { b: tk('b_' + type) }) : this.label(type)), msg);
-    const ok = button('primary', t(go ? 'relocateGo' : 'build'), () => this.cb.onConfirm(), UI.check); ok.disabled = err !== null;
+    const ok = button('primary', t(go ? 'relocateGo' : err === 'cost' ? 'mark' : 'build'), () => this.cb.onConfirm(), UI.check); ok.disabled = err !== null && err !== 'cost';
     this.placeBar.replaceChildren(thumb(type, 'pic'), text);
     if (!def.stages && !def.guns) this.placeBar.append(button('ghost', t('turn'), () => this.cb.onTurn(), UI.rotR));
     if (!mouse || def.stages) this.placeBar.append(ok);
@@ -777,6 +785,35 @@ export class Hud {
   /** Em ecrãs pequenos o objetivo volta a ser uma linha depois de se escolher o que fazer. */
   fold() { if (!wide()) this.goals.classList.add('shut'); }
 
+  private tidyKey = ''; private tucked = false;
+  /** Até onde a coluna da esquerda pode descer sem tapar o que está em baixo, nem ser tapada. */
+  private get floor() {
+    const L = this.left.getBoundingClientRect(), over = (e: HTMLElement) => { const r = e.getBoundingClientRect(); return r.height && r.left < L.right ? r.top : Infinity; };
+    return Math.min(innerHeight, over(this.dock), over(this.deck), over(this.placeBar)) - 8;
+  }
+  /** Num ecrã baixo não cabe tudo: o objetivo encolhe para o que falta fazer já, e volta quando houver lugar. */
+  private tidy() {
+    if (!wide()) return;
+    const s = this.game.s, key = [this.at, this.inHand, this.dock.offsetHeight, this.advice.offsetHeight, this.door?.card.offsetHeight, s.goal, innerHeight, innerWidth].join();
+    if (key === this.tidyKey) return;
+    this.tidyKey = key;
+    if (this.tucked) this.goals.classList.remove('shut');
+    if (this.goals.classList.contains('shut')) return; // foi o jogador que o fechou
+    this.tucked = this.left.getBoundingClientRect().bottom > this.floor;
+    this.goals.classList.toggle('shut', this.tucked);
+  }
+  /** Abre ou fecha o objetivo; se não couber com o painel de baixo, é o painel que sai. */
+  private toggleGoals() {
+    this.tucked = false;
+    if (!this.goals.classList.toggle('shut') && wide() && this.at && this.left.getBoundingClientRect().bottom > this.floor) this.go(null);
+  }
+  /** O bocado do ecrã que fica livre entre as barras e os painéis, em píxeis. */
+  get clear() {
+    const box = (e: Element) => e.getBoundingClientRect(), L = box(this.left), low = [this.dock, this.placeBar, this.rail.root].map(box).filter(r => r.height).map(r => r.top);
+    const top = Math.max(...[...this.root.querySelectorAll('.top .bar')].map(e => box(e).bottom), wide() ? 0 : L.bottom);
+    return { x0: wide() ? L.right : 0, x1: innerWidth, y0: Math.min(top, innerHeight * 0.4), y1: Math.max(innerHeight * 0.6, Math.min(innerHeight, ...low)) };
+  }
+
   private renderGoals() {
     const goals = this.game.goals, i = this.game.s.goal, g = goals[i];
     const prog = g ? g.tasks.map(k => taskProgress(k, this.game)) : [];
@@ -786,7 +823,7 @@ export class Hud {
     const shut = this.goals.classList.contains('shut');
     this.goals.replaceChildren();
     const head = el('button', 'head');
-    head.onclick = () => this.goals.classList.toggle('shut');
+    head.onclick = () => this.toggleGoals();
     const ttl = el('div'); ttl.append(el('small', '', g ? t('goalN', { n: i + 1, of: goals.length }) : t('goalsDone')), el('h2', '', g ? tk('g_' + g.id) : t(this.session ? 'roomPlay' : 'freePlay')));
     head.append(icon(UI.flag), ttl, icon(UI.chevron, 'ic chev'));
     this.goals.append(head);
@@ -794,7 +831,7 @@ export class Hud {
     // Fechado, em ecrãs pequenos, é uma linha só: o que falta fazer já.
     const now = g?.tasks.findIndex((k, j) => prog[j] < k.n) ?? -1, way = g?.paths && now < 0 ? t('anyPath') : '';
     this.goals.classList.toggle('line', now >= 0 || !!way);
-    if (now >= 0 || way) ttl.append(el('span', 'sum', way || `${this.taskLabel(g!.tasks[now])} ${prog[now]}/${g!.tasks[now].n}`));
+    if (now >= 0 || way) ttl.append(el('span', 'sum', way || `${this.taskLabel(g!.tasks[now])}${g!.tasks[now].n > 1 ? ` ${prog[now]}/${g!.tasks[now].n}` : ''}`));
     if (!g) return;
     const body = el('div', 'body');
     body.append(el('p', '', tk('gh_' + g.id)));
@@ -930,9 +967,7 @@ export class Hud {
     if (list.length < 2) this.allAdvice = false;
     const key = JSON.stringify([list, this.allAdvice]);
     if (key === this.adviceKey) return;
-    this.adviceKey = key;
-    // Em ecrãs baixos não cabem os dois: o aviso recolhe o objetivo, que volta quando o aviso passar.
-    if (wide() && innerHeight < 720 && this.advice.classList.contains('hidden') === list.length > 0) this.goals.classList.toggle('shut', list.length > 0);
+    this.adviceKey = key; this.adviceTop = list[0]?.why;
     this.advice.classList.toggle('hidden', !list.length); this.advice.classList.toggle('urgent', !!list[0]?.bad);
     this.advice.replaceChildren(...(this.allAdvice ? list : list.slice(0, 1)).map(a => {
       const e = el('div', a.bad ? 'adv bad' : 'adv'), text = el('div');
@@ -964,14 +999,15 @@ export class Hud {
     const b = this.game.s.buildings.find(q => q.id === this.selected);
     if (!b) { this.select(null); return; }
     const def = BUILDINGS[b.type], done = b.built >= 1, works = !!def.cycle || !!def.trains, k = def.trains, g = this.game;
-    const why = done ? stuck(this.game, b) : null, fix = why?.fix && !(why.fix.kind === 'look' && why.fix.id === b.id) ? why.fix : undefined;
-    const guns = def.guns ? b.guns ?? 0 : 0, key = `${b.id}${done}${guns}/${b.level}${k ? JSON.stringify([g.inputs(b), g.housed(k), g.beds(k), standKey(g, k)]) : ''}${def.boost ? g.boost(b) : g.milled(b)}${b.up !== undefined}${def.beauty ? this.game.pride.next(b.type) : ''}${this.game.upgradeError(b)}${this.game.moveError(b)}/${this.game.era}${works ? this.game.pace(b.type) : ''}${def.guns ? this.game.powder : ''}${b.hurt ? `${this.game.havoc.stage(b)}${!!b.fire}${this.game.havoc.mendError(b)}${b.mending ? '' : JSON.stringify(this.game.havoc.cost(b))}` : ''}${why ? why.why + JSON.stringify([why.vars, fix]) : ''}`;
+    const why = done || b.waits ? stuck(this.game, b) : null, fix = why?.fix && !(why.fix.kind === 'look' && why.fix.id === b.id) ? why.fix : undefined;
+    const guns = def.guns ? b.guns ?? 0 : 0, key = `${b.id}${done}${!!b.waits}${guns}/${b.level}${k ? JSON.stringify([g.inputs(b), g.housed(k), g.beds(k), standKey(g, k)]) : ''}${def.boost ? g.boost(b) : g.milled(b)}${b.up !== undefined}${def.beauty ? this.game.pride.next(b.type) : ''}${this.game.upgradeError(b)}${this.game.moveError(b)}/${this.game.era}${works ? this.game.pace(b.type) : ''}${def.guns ? this.game.powder : ''}${b.hurt ? `${this.game.havoc.stage(b)}${!!b.fire}${this.game.havoc.mendError(b)}${b.mending ? '' : JSON.stringify(this.game.havoc.cost(b))}` : ''}${why ? why.why + JSON.stringify([why.vars, fix]) : ''}`;
     if (this.infoFor !== key) { // só o estado muda a cada passo; os botões ficam (e as confirmações armadas também)
       this.infoFor = key;
       const head = el('div', 'head'); head.append(thumb(b.type, 'pic'), el('h2', '', tk('b_' + b.type)));
       const status = el('p', 'status'), bar = el('span', 'track'), fill = el('span', 'fill'); bar.append(fill);
       this.info.replaceChildren(head, el('p', 'desc', tk('d_' + b.type)));
       const harm = this.harmCard(b); if (harm) this.info.append(harm);
+      if (b.waits) this.info.append(this.costRow(def.cost, 'io owed'));
       if (works) {
         const pace = this.game.pace(b.type), S = SEASONS[this.game.season.index].work[b.type] ?? 1, row = el('span', 'fxs');
         if (pace && this.game.speed(b)) this.info.append(this.flowRow(b.type, this.game.speed(b) * pace * g.milled(b), b));
@@ -1015,8 +1051,8 @@ export class Hud {
     const f = !done ? b.built : soon !== undefined ? soon : b.working && works ? b.progress / this.game.cycle(b) : 0;
     if (live.harm && b.hurt) { live.harm.text.textContent = b.mending ? t('mendWork', { n: Math.floor((1 - b.hurt / b.mending) * 100) }) : ''; live.harm.bar.style.width = `${b.hurt * 100}%`; }
     if (live.up && b.up !== undefined) { live.up.text.textContent = t('upWork', { n: Math.floor(b.up * 100) }); live.up.bar.style.width = `${b.up * 100}%`; }
-    this.info.querySelectorAll<HTMLElement>('.lvl .c').forEach(q => q.classList.toggle('lack', this.game.s.stock[q.dataset.r as Resource] < Number(q.dataset.n)));
-    live.status.textContent = this.game.cutOff(b) && works ? t('st_siege') : !done ? `${t('st_building')} · ${Math.floor(b.built * 100)}%` : soon !== undefined ? t('eraWork', { n: Math.floor(soon * 100) }) : def.guns ? t('st_guns', { n: guns, of: def.guns }) : b.paused && !b.working ? t('st_paused') : b.workers < def.workers ? t('st_noWorker')
+    this.info.querySelectorAll<HTMLElement>(':is(.lvl, .owed) .c').forEach(q => q.classList.toggle('lack', this.game.s.stock[q.dataset.r as Resource] < Number(q.dataset.n)));
+    live.status.textContent = this.game.cutOff(b) && works ? t('st_siege') : b.waits ? t('st_marked') : !done ? `${t('st_building')} · ${Math.floor(b.built * 100)}%` : soon !== undefined ? t('eraWork', { n: Math.floor(soon * 100) }) : def.guns ? t('st_guns', { n: guns, of: def.guns }) : b.paused && !b.working ? t('st_paused') : b.workers < def.workers ? t('st_noWorker')
       : b.working ? t(k ? 'st_training' : 'st_working') : k && !g.room(k) ? t('st_full') : def.boost ? t('st_mill') : k || def.inputs ? t('st_waiting') : t('st_idle');
     live.bar.style.width = `${f * 100}%`;
     live.bar.parentElement!.classList.toggle('hidden', !f);
@@ -1096,11 +1132,13 @@ export class Hud {
   /** Abre (ou fecha) o painel da defesa: quem aí vem, a tropa e as torres. */
   openDefence(on = this.at !== 'defesa') { this.go(on ? 'defesa' : null); }
   /** Fecha o painel que estiver aberto; em ecrãs grandes volta o de construir. Diz se havia algum. */
-  closePanel() { if (!this.at || this.at === 'construir') return false; this.go(wide() && this.guided('build') ? 'construir' : null); return true; }
+  closePanel() { if (!this.at || this.at === 'construir') return false; this.go(wide() && this.under && this.guided('build') ? 'construir' : null); return true; }
 
   // ---------- Avisos e janelas ----------
 
   toast(msg: string, kind: 'info' | 'bad' | 'good' | 'gold' = 'info', how?: Cause, medal?: string) {
+    // Se o cartão do lado já conta porquê e tem o botão, a mensagem diz só o que aconteceu.
+    if (how?.why && wide() && how.why === this.adviceTop) how = undefined;
     const e = el('div', `toast${kind === 'info' ? '' : ' ' + kind}`), stay = how ? 9000 : kind === 'gold' || medal ? 6500 : 4200;
     if (medal) { e.classList.add('told'); e.append(icon(medal, 'medal')); }
     e.append(el('span', '', msg));
@@ -1235,9 +1273,10 @@ export class Hud {
     this.renderAge();
     this.renderGoals();
     this.renderAdvice();
+    this.tidy();
 
     // Cartões: esbatidos sem materiais, com a fase das obras e o que o objetivo pede agora.
-    const goal = g.goals[s.goal], wanted = new Set(!this.guided('goals') ? [] : goal?.tasks.filter(k => k.kind === 'build' && taskProgress(k, g) < k.n).map(k => (k as { type: BuildingType }).type));
+    const goal = g.goals[s.goal], wanted = new Set(!this.guided('goals') ? [] : goal?.tasks.filter(k => k.kind === 'build' && g.count(k.type, false) < k.n).map(k => (k as { type: BuildingType }).type));
     this.cards.querySelectorAll<HTMLButtonElement>('.card[data-type]').forEach(c => {
       const type = c.dataset.type as BuildingType, def = BUILDINGS[type], n = g.count(type, false);
       c.classList.toggle('poor', !g.affordable(def.cost));

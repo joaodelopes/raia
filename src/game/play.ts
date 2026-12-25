@@ -257,14 +257,19 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
       stopPlacing(); save();
       return;
     }
-    const type = placingType, keep = turned, r = spot === 'marcado' ? game.place(type, 0, 0) : game.build(spot);
+    const type = placingType, keep = turned, r = game.plan(type, spot === 'marcado' ? null : spot);
     if (typeof r === 'string') { hud.toast(tk('e_' + r), 'bad'); return; }
     sound.play('pousar', r.x, r.z);
+    if (r.waits) hud.toast(t('ev_marked', { b: name(type) }));
     stopPlacing();
     save();
-    if (again) { startPlacing(type); turned = keep; }
+    if (again) { startPlacing(type); turned = keep; } else hud.carryOn();
   };
-  const home = () => rig.flyTo(new Vector3(vila.hall.x, terrain.heightAt(vila.hall.x, vila.hall.z), vila.hall.z), 150);
+  /** Volta à vila e mostra-a toda no bocado do ecrã que os painéis deixam livre (as torres e o castelo ficam de fora da conta). */
+  const home = (dur = 1.2) => {
+    const at = vila.hall, near = game.s.buildings.filter(b => b.type !== 'torre' && !BUILDINGS[b.type].stages && !BUILDINGS[b.type].guns && Math.hypot(b.x - at.x, b.z - at.z) < 190);
+    rig.frame(near.map(b => ({ x: b.x, z: b.z, r: BUILDINGS[b.type].footprint / 2 })), hud.clear, 150, innerWidth < innerHeight ? 230 : 250, dur);
+  };
   const sound = new Sound();
   const hud = new Hud(game, {
     onPick: startPlacing,
@@ -306,7 +311,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
       else if (what === 'peace' || what === 'swap') hud.toast(t(R.s.truces[id] ? 'ev_peaceYes' : 'ev_asked', { p: q?.name ?? '' }), 'good');
       save();
     },
-    onHome: home,
+    onHome: () => home(),
     onRaid: () => seeRaid(),
     onPost(what, id, men) {
       const C = game.castile!, p = C.site(id);
@@ -855,6 +860,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
         case 'bandHome': hud.toast(t('ev_back', { n: e.men })); break;
         case 'truceOver': hud.toast(t('ev_truceOver'), 'bad'); break;
         case 'walled': hud.toast(t('ev_walled', { n: e.n }), 'gold'); break;
+        case 'begun': hud.toast(t('ev_begun', { b: name(e.type) })); break;
         case 'built':
           if (e.type === 'castelo') {
             // Cada fase tem festa; a última tem uma cena.
@@ -1014,6 +1020,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
 
   // Quem nunca jogou entra logo no guia. A quem já sabe, ou num capítulo, a abertura diz onde se está, com o relógio parado. Quem deixou o guia a meio continua onde ia.
   const half = guideAt();
+  home(0);
   if (session) { if (!saved) hud.roomIntro(); }
   else if (game.s.fallen) fall();
   else if (!saved && !chapter && !guideDone() && !new URLSearchParams(location.search).has('novo')) startGuide(0);

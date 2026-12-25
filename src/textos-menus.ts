@@ -3,6 +3,8 @@ export const pt = {
   // Quando o 3D não abre
   glOpen: 'O jogo não conseguiu abrir o 3D', glLost: 'O ecrã perdeu a imagem', glWhy: 'Quase sempre é falta de memória para gráficos, por haver muitos separadores abertos. Fecha alguns e tenta outra vez. O jogo guardado não se perde.',
   glStill: 'Se continuar, fecha o navegador por completo e volta a abri-lo.', glLoad: 'O jogo não acabou de abrir', glNet: 'Pode ter sido a ligação à internet. Tenta outra vez. O jogo guardado não se perde.', glRetry: 'Tentar outra vez', glBack: 'A voltar ao jogo…',
+  // Obras marcadas à espera de materiais
+  mark: 'Marcar obra', markNow: 'Podes marcar já: a obra começa sozinha.', st_marked: 'Marcada, à espera de materiais', ev_marked: 'Marcada: {b}. Começa quando houver materiais.', ev_begun: 'Já há materiais. Começou: {b}', w_waits: 'A obra começa sozinha quando houver tudo isto.',
   // Botões de baixo
   nav_construir: 'Construir', nav_trocas: 'Trocas', nav_defesa: 'Defesa', nav_rivais: 'Rivais',
   navWhat_construir: 'Escolhe o que queres fazer e põe-no no mapa.',
@@ -62,6 +64,8 @@ export const pt = {
   friendTag: 'vila amiga, toca para trocar', friendWhat: 'É uma vila portuguesa, nossa vizinha. Compra e vende tudo e, com amizade, manda homens ajudar-te contra Castela.'
 };
 export const en: Record<keyof typeof pt, string> = {
+  // Obras marcadas à espera de materiais
+  mark: 'Plan it', markNow: 'You can plan it now: work starts by itself.', st_marked: 'Planned, waiting for materials', ev_marked: 'Planned: {b}. Work starts when there are materials.', ev_begun: 'Materials arrived. Started: {b}', w_waits: 'Work starts by itself once you have all of this.',
   // When 3D does not open
   glOpen: 'The game could not open its 3D view', glLost: 'The screen lost its picture', glWhy: 'Most often the device is out of graphics memory because many tabs are open. Close some and try again. Your saved game is safe.',
   glStill: 'If it keeps happening, close the browser completely and open it again.', glLoad: 'The game did not finish opening', glNet: 'It may have been the internet connection. Try again. Your saved game is safe.', glRetry: 'Try again', glBack: 'Going back to the game…',

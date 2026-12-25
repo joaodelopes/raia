@@ -78,6 +78,37 @@ export class RtsCamera {
     this.fly = { a: c.target.clone(), b: target.clone(), r0: c.radius, r1: radius, al0: c.alpha, al1: c.alpha + turn(alpha - c.alpha), t: 0, dur };
   }
 
+  /**
+   * Escolhe sítio e distância para que estes pontos caibam todos no bocado livre do ecrã (em píxeis), e voa para lá.
+   * `least`/`most`: a distância fica entre estas duas; se não couberem, ficam ao meio.
+   */
+  frame(pts: { x: number; z: number; r: number }[], free: { x0: number; x1: number; y0: number; y1: number }, least: number, most: number, dur = 1.2) {
+    if (!pts.length) return;
+    const c = this.cam, T = this.terrain, W = this.canvas.clientWidth || 1, H = this.canvas.clientHeight || 1, al = c.alpha, h = Math.tan(c.fov / 2), w = (h * W) / H;
+    // O retângulo livre, em coordenadas de -1 a 1 (y para cima), com uma pequena margem.
+    const box = { x0: (free.x0 / W) * 2 - 1 + 0.04, x1: (free.x1 / W) * 2 - 1 - 0.04, y0: 1 - (free.y1 / H) * 2 + 0.04, y1: 1 - (free.y0 / H) * 2 - 0.04 };
+    const at = new Vector3(pts.reduce((n, p) => n + p.x, 0) / pts.length, 0, pts.reduce((n, p) => n + p.z, 0) / pts.length);
+    const all = pts.flatMap(p => { const y = T.heightAt(p.x, p.z); return [[-p.r, 0, 0], [p.r, 0, 0], [0, 0, -p.r], [0, 0, p.r], [0, 9, 0]].map(([dx, dy, dz]) => new Vector3(p.x + dx, y + dy, p.z + dz)); });
+    let r = clamp((least + most) / 2, least, most);
+    for (let k = 0; k < 24; k++) {
+      const be = this.tiltFor(r), sb = Math.sin(be), cb = Math.cos(be), f = new Vector3(-Math.cos(al) * sb, -cb, -Math.sin(al) * sb), right = new Vector3(f.z / sb, 0, -f.x / sb), up = Vector3.Cross(f, right);
+      at.y = T.heightAt(at.x, at.z);
+      const eye = at.subtract(f.scale(r));
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const p of all) {
+        const d = p.subtract(eye), z = Math.max(1, Vector3.Dot(d, f)), x = Vector3.Dot(d, right) / (z * w), y = Vector3.Dot(d, up) / (z * h);
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      }
+      const dx = ((x0 + x1 - box.x0 - box.x1) / 2) * r * w, dy = (((y0 + y1 - box.y0 - box.y1) / 2) * r * h) / Math.max(0.3, cb), k2 = 0.7;
+      at.x += (right.x * dx + (f.x / sb) * dy) * k2; at.z += (right.z * dx + (f.z / sb) * dy) * k2;
+      r = clamp(r * Math.max((x1 - x0) / (box.x1 - box.x0), (y1 - y0) / (box.y1 - box.y0)) ** 0.7, least, most);
+    }
+    at.y = T.heightAt(at.x, at.z);
+    if (dur) { this.flyTo(at, r, al, dur); return; }
+    this.halt();
+    c.target.copyFrom(at); c.radius = this.lastR = r; c.beta = this.tiltFor(r);
+  }
+
   /** Ponteiro quando não se está a arrastar (mira ao construir, dedo em cima de um edifício). */
   setCursor(c: 'grab' | 'crosshair' | 'pointer') { this.cursor = c; if (!this.mode) this.canvas.style.cursor = c; }
 

@@ -335,7 +335,7 @@ export class War {
     const { s, walls, hall } = this.game;
     let out = hall, best = Infinity;
     for (const b of s.buildings) {
-      if (BUILDINGS[b.type].stages || BUILDINGS[b.type].guns) continue; // ninguém deita abaixo um castelo à paulada
+      if (BUILDINGS[b.type].stages || BUILDINGS[b.type].guns || b.waits) continue; // ninguém deita abaixo um castelo à paulada, nem uma obra por começar
       const d = Math.hypot(b.x - from.x, b.z - from.z) + (walls.shelters(b.lot) ? 1e6 : 0);
       if (d < best) { best = d; out = b; }
     }
@@ -662,7 +662,7 @@ export class War {
   private sack(r: Raid, t: Building): Building {
     const { havoc, walls, grid } = this.game;
     if (r.gate) {
-      const at = grid.center(...r.gate), near = this.game.s.buildings.filter(b => b.lot && !BUILDINGS[b.type].stages && !BUILDINGS[b.type].guns && walls.shelters(b.lot)).map(b => [Math.hypot(b.x - at.x, b.z - at.z), b] as const).sort((a, b) => a[0] - b[0])[0];
+      const at = grid.center(...r.gate), near = this.game.s.buildings.filter(b => b.lot && !b.waits && !BUILDINGS[b.type].stages && !BUILDINGS[b.type].guns && walls.shelters(b.lot)).map(b => [Math.hypot(b.x - at.x, b.z - at.z), b] as const).sort((a, b) => a[0] - b[0])[0];
       this.breach(r.gate);
       t = near?.[1] ?? t;
     }

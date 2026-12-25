@@ -3,6 +3,7 @@ import type { RGB } from './builder';
 import { loadPack } from './assets';
 import { caricature, shapeOf, warpPoint } from './caricature';
 import { hour } from './daylight';
+import { dress, withTwigs } from './branches';
 import { CLOUD, LEAF_KIND, LeafSeasonPlugin, SnowPlugin } from './season-look';
 import type { Geo } from './pack';
 import { skins } from './skins';
@@ -381,20 +382,24 @@ export class TreeKit {
     mm.subMaterials.push(bark, leaf);
     // Ao longe o tronco usa o material das folhas (metade dos desenhos), com a cor média da casca nos vértices.
     const BARK = [138 / 209 * 1.12 / 1.18, 129 / 216 / 1.18, 118 / 198 * 0.9 / 1.05];
-    const mk = (name: string, sp: string, g: Geo, lite = false) => {
-      const n = g.positions.length / 3, [bark, cut] = g.bark!, c = g.colors!; // (primeiro a casca, depois as folhas)
-      for (let i = bark; i < n; i++) c[i * 4 + 3] = LEAF_KIND[sp] ?? 0.9; // que árvore é
+    const mk = (name: string, sp: string, src: Geo, lite = false) => {
+      const leaves = src.positions.length / 3, [bark, cut] = src.bark!; // (primeiro a casca, depois as folhas)
+      // Os ramos: de perto entre a casca e as folhas, ao longe antes de tudo (aí a casca e as folhas são uma parte só).
+      const g = withTwigs(sp, src, lite ? 0 : high ? 2 : 1, lite ? 0 : cut), T = g.twigs, end = g.indices.length;
+      const n = g.positions.length / 3, c = g.colors!;
+      for (let i = bark; i < leaves; i++) c[i * 4 + 3] = LEAF_KIND[sp] ?? 0.9; // que árvore é
       if (lite) for (let i = 0; i < bark; i++) for (let j = 0; j < 3; j++) c[i * 4 + j] *= BARK[j];
       const m = geoMesh(name, g, scene);
       if (!lite) {
         m.subMeshes = [];
         new SubMesh(0, 0, n, 0, cut, m);
-        new SubMesh(1, 0, n, cut, g.indices.length - cut, m);
+        new SubMesh(1, 0, n, cut, end - cut, m);
       }
-      m.metadata = { leaf: cut };
+      m.metadata = { leaf: cut + T, twigs: T ? { twig: lite ? 0 : cut, bare: lite ? T : cut + T, wood: cut + T, end } : undefined };
       m.material = lite ? leaf : mm;
       m.isPickable = false;
       m.setEnabled(false);
+      dress(m);
       return m;
     };
     const near = new Map<string, Mesh>(), far = new Map<string, Mesh>();

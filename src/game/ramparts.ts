@@ -16,7 +16,7 @@ type P = { x: number; z: number };
 /** Altura (m) que cada quadrado sobe do chão e a do adarve. */
 const RISE = 15, WALK = 6.8;
 /** O que ainda não está feito vê-se em transparente: a obra marcada, e a que se está a desenhar (dá a volta, ainda não dá, ou não cabe). */
-const SKETCH = { later: [new Color3(0.86, 0.93, 1), 0.2], good: [new Color3(0.42, 1, 0.34), 0.5], open: [new Color3(1, 0.8, 0.25), 0.5], bad: [new Color3(1, 0.25, 0.14), 0.55] } as const;
+const SKETCH = { later: [new Color3(1, 0.84, 0.5), 0.17], good: [new Color3(0.42, 1, 0.34), 0.5], open: [new Color3(1, 0.8, 0.25), 0.5], bad: [new Color3(1, 0.25, 0.14), 0.55] } as const;
 export type Sketch = Exclude<keyof typeof SKETCH, 'later'>;
 /** Uma muralha: os quadrados, onde leva torres e o que fica lá dentro. */
 interface Line { at: ReadonlySet<number>; towers: ReadonlySet<number>; inner: ReadonlySet<number> }

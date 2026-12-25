@@ -372,6 +372,7 @@ export class GameView {
   sync(realDt: number) {
     this.time += realDt;
     this.dtFig = realDt;
+    this.syncMarked();
     const cam = this.scene.activeCamera as { radius?: number } | null;
     this.figScale = Math.max(1.3, Math.min(FIG_SCALE, (cam?.radius ?? 300) / 100));
     const s = this.game.s;
@@ -700,6 +701,24 @@ export class GameView {
     const b = this.border = new Mesh('fronteira', this.scene);
     vd.applyToMesh(b);
     b.material = this.borderMat; b.isPickable = false; b.freezeWorldMatrix();
+  }
+
+  /** Obras marcadas, à espera de materiais: o balão diz o que falta, e os andaimes ficam pelos pés. */
+  private marked = new Set<number>();
+  private syncMarked() {
+    for (const b of this.game.s.buildings) {
+      if (!b.waits) continue;
+      this.marked.add(b.id);
+      const at = this.works.get(b.id)?.stage.spots[0] ?? b, sc = this.meshes.get(b.id)?.scaffold;
+      this.signs.set(b.id, this.game.lacks(b)[0] ?? null, at.x, this.ground(at.x, at.z) + 5, at.z);
+      if (sc) sc.scaling.y = 0.22;
+    }
+    for (const id of this.marked) {
+      const b = this.game.s.buildings.find(q => q.id === id), sc = this.meshes.get(id)?.scaffold;
+      if (b?.waits) continue;
+      this.marked.delete(id); this.signs.set(id, null);
+      if (sc) sc.scaling.y = 1;
+    }
   }
 
   // ---------- Castelo, por fases ----------

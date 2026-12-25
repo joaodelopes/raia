@@ -28,6 +28,7 @@ export interface Building {
   type: BuildingType;
   x: number; z: number; rot: number;
   built: number;          // 0..1 (1 = pronto)
+  waits?: boolean;        // obra marcada à espera de materiais: ainda não se pagou nada
   progress: number;       // progresso do ciclo atual (s)
   paused?: boolean;       // o jogador mandou parar o trabalho
   working: boolean;       // ciclo em curso (entradas já retiradas)
@@ -63,7 +64,7 @@ export type GameEvent =
   | { kind: 'friend'; level: number }
   | { kind: 'ask'; res: Resource; n: number }
   | { kind: 'askGone' | 'truceOver' }
-  | { kind: 'built'; buildingId: number; type: BuildingType }
+  | { kind: 'built' | 'begun'; buildingId: number; type: BuildingType }
   | { kind: 'upgraded'; buildingId: number; type: BuildingType; level: number }
   | { kind: 'recruited'; soldiers: number; corps: Corps; buildingId: number }
   | { kind: 'goal'; index: number }
@@ -694,13 +695,18 @@ export class Game {
   }
   /** Constrói neste lote e faz a rua que faltar até à Câmara. */
   build(l: Lot): Building | PlaceError { return this.check(l) ?? this.start(l.type, l); }
+  /** Como `place` e `build`, mas sem materiais a obra fica marcada e começa sozinha quando os houver. */
+  plan(type: BuildingType, l: Lot | null): Building | PlaceError {
+    const e = l ? this.check(l) : this.canPlace(type, 0, 0);
+    return e && e !== 'cost' ? e : this.start(type, l, e === 'cost');
+  }
 
-  private start(type: BuildingType, lot: Lot | null): Building | PlaceError {
+  private start(type: BuildingType, lot: Lot | null, waits = false): Building | PlaceError {
     const def = BUILDINGS[type], works = lot && this.detour(lot);
     if (lot && !works) return 'noway';
-    for (const r of Object.keys(def.cost) as Resource[]) this.s.stock[r] -= def.cost[r]!;
+    if (!waits) this.spend(def.cost);
     const at = lot ?? this.ground.site?.(type, this.count(type, false)) ?? this.hall;
-    const b: Building = { id: this.s.nextId++, type, x: at.x, z: at.z, rot: lot?.rot ?? 0, built: 0, progress: 0, working: false, workers: 0 };
+    const b: Building = { id: this.s.nextId++, type, x: at.x, z: at.z, rot: lot?.rot ?? 0, built: 0, ...(waits ? { waits } : {}), progress: 0, working: false, workers: 0 };
     this.s.buildings.push(b);
     if (!lot) { this.s.streets.push(...this.castleStreet()); this.touch(); return b; }
     b.lot = [lot.i, lot.j, lot.r];
@@ -709,15 +715,19 @@ export class Game {
     this.touch();
     this.history.push({ kind: 'build', id: b.id, works: works!, paid: def.cost });
     // Os materiais saem do castelo às costas de um colono.
-    this.dispatch(this.hall, b, undefined, 0);
+    if (!waits) this.dispatch(this.hall, b, undefined, 0);
     return b;
   }
+  private spend(cost: Partial<Stock>) { for (const r of Object.keys(cost) as Resource[]) this.s.stock[r] -= cost[r]!; }
+  /** O que falta juntar para esta obra começar. */
+  lacks(b: Building): Resource[] { const { cost } = BUILDINGS[b.type]; return b.waits ? (Object.keys(cost) as Resource[]).filter(r => this.s.stock[r] < cost[r]!) : []; }
 
   /** Muda as ruas para um edifício caber. */
   rework({ cut, add }: Detour) { const out = new Set(cut); this.s.streets = [...this.s.streets.filter(k => !out.has(k)), ...add]; }
 
   /** O que este edifício custou até agora, com as melhorias. */
   worth(b: Building): Partial<Stock> {
+    if (b.waits) return {};
     const out: Partial<Stock> = {}, ups = (LEVELS[b.type] ?? []).slice(0, (b.level ?? 1) - (b.up === undefined ? 1 : 0));
     for (const cost of [BUILDINGS[b.type].cost, ...ups.map(u => u.cost)]) for (const r of Object.keys(cost) as Resource[]) out[r] = (out[r] ?? 0) + cost[r]!;
     return out;
@@ -985,6 +995,15 @@ export class Game {
         this.events.push({ kind: 'upgraded', buildingId: b.id, type: b.type, level: b.level });
       }
       if (b.built >= 1) continue;
+      if (b.waits) {
+        // Marcada à espera de materiais: quem pediu primeiro é servido primeiro, mas uma obra cara não empata as outras.
+        const { cost } = BUILDINGS[b.type];
+        if (this.war.besieged || !this.affordable(cost)) continue;
+        this.spend(cost); b.waits = undefined;
+        this.events.push({ kind: 'begun', buildingId: b.id, type: b.type });
+        this.dispatch(this.hall, b, undefined, 0);
+        continue;
+      }
       // A obra só avança depois de os materiais chegarem (carregador a caminho = built 0 e sem avanço).
       if (this.s.carriers.some(c => c.to.x === b.x && c.to.z === b.z && c.cargo === undefined && c.amount === 0)) continue;
       b.built = Math.min(1, b.built + dt / BUILDINGS[b.type].buildTime);

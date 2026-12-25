@@ -329,7 +329,8 @@ export class Vegetation {
     }
 
     // 1b) Fragas: nas encostas a pique a rocha rompe em bancadas, umas por cima das outras, viradas para baixo.
-    const near = (o.walls ?? []).map(w => zone(w, 7)), CELL = 48, STEP = o.density > 0.5 ? 12 : 15;
+    // (com sorte própria: mexer nelas não pode mudar os pomares e olivais de sítio)
+    const luck = new Rng(4307), near = (o.walls ?? []).map(w => zone(w, 7)), CELL = 48, STEP = o.density > 0.5 ? 12 : 15, set = new Map<string, [number, number, number][]>();
     if (crags.length) for (let Z = t.zMin + CELL; Z < t.zMax - CELL; Z += CELL) for (let X = t.xMin + CELL; X < t.xMax - CELL; X += CELL) {
       if (Math.max(t.slopeAt(X, Z), t.slopeAt(X + CELL / 2, Z), t.slopeAt(X, Z + CELL / 2), t.slopeAt(X + CELL / 2, Z + CELL / 2)) < 0.42) continue;
       for (let z = Z; z < Z + CELL; z += STEP) for (let x = X; x < X + CELL; x += STEP) {
@@ -338,25 +339,32 @@ export class Vegetation {
         if (!bare) continue;
         // De 24 em 24 metros de altura, uma bancada, com falhas por onde se passa.
         const band = (((h + 26 * fbm(px / 130, pz / 130, 2, 41)) / 24) % 1 + 1) % 1, gap = fbm(px / 55, pz / 55, 2, 43);
-        const p = band < 0.42 && gap > 0.36 ? 0.35 + 0.6 * bare : 0.07 * bare;
+        const p = band < 0.42 && gap > 0.4 ? 0.35 + 0.6 * bare : 0.07 * bare;
         if (k > p || near.some(w => w(px, pz)) || o.exclusions.some(e => (px - e.x) ** 2 + (pz - e.z) ** 2 < e.r * e.r) || (o.rivers ? o.rivers.distToWater(px, pz) < 12 : false) || o.cultivated?.(px, pz)) continue;
-        const S = (0.5 + 0.42 * bare) * rng.range(0.75, 1.2), sp = crags[band >= 0.42 ? crags.length - 1 : a < 0.4 ? 0 : a < 0.85 ? 1 : crags.length - 1];
-        add(sp, px, pz, S, Math.atan2(g.x, g.z) + rng.range(-0.3, 0.3), undefined, S * (3.4 + 3 * s));
+        // Grandes e pequenas, com espaço à volta de cada uma: empilhadas umas nas outras pareciam colunas.
+        const S = (0.46 + 0.42 * bare) * (0.72 + 0.8 * luck.next() ** 2), room = S * 10.5, bx = Math.floor(px / 24), bz = Math.floor(pz / 24);
+        let tight = false;
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [qx, qz, r] of set.get(`${bx + i},${bz + j}`) ?? []) if (Math.hypot(qx - px, qz - pz) < (room + r) / 2) tight = true;
+        if (tight) continue;
+        const box = `${bx},${bz}`; (set.get(box) ?? set.set(box, []).get(box)!).push([px, pz, room]);
+        const sp = crags[band >= 0.42 ? crags.length - 1 : a < 0.4 ? 0 : a < 0.85 ? 1 : crags.length - 1];
+        add(sp, px, pz, S, Math.atan2(g.x, g.z) + luck.range(-0.3, 0.3), undefined, S * (3.4 + 3 * s));
       }
     }
 
-    // 2) Olival em linhas à volta das vilas, em parcelas com orientação própria.
+    // 2) Olival em linhas à volta das vilas, em parcelas com orientação própria (com sorte própria, como as fragas).
+    const grove = new Rng(71);
     for (const vil of o.villages) {
       for (let p = 0; p < 28 * o.density + 6; p++) {
-        const ang = rng.next() * Math.PI * 2, dist = rng.range(250, 1100);
+        const ang = grove.next() * Math.PI * 2, dist = grove.range(250, 1100);
         const cx = vil.x + Math.cos(ang) * dist, cz = vil.z + Math.sin(ang) * dist;
         if (t.slopeAt(cx, cz) > 0.3) continue;
-        const rot = rng.next() * Math.PI, w = rng.range(70, 160), d = rng.range(60, 140), sp = 8;
+        const rot = grove.next() * Math.PI, w = grove.range(70, 160), d = grove.range(60, 140), sp = 8;
         const ca = Math.cos(rot), sa = Math.sin(rot);
         for (let i = -w / 2; i < w / 2; i += sp) for (let j = -d / 2; j < d / 2; j += sp) {
           const x = cx + i * ca - j * sa, z = cz + i * sa + j * ca;
           if (excluded(x, z) || t.slopeAt(x, z) > 0.35) continue;
-          add('oliveira', x + rng.range(-0.6, 0.6), z + rng.range(-0.6, 0.6), rng.range(0.8, 1.15), rng.next() * 6);
+          add('oliveira', x + grove.range(-0.6, 0.6), z + grove.range(-0.6, 0.6), grove.range(0.8, 1.15), grove.next() * 6);
         }
       }
     }

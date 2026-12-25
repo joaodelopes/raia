@@ -1,14 +1,15 @@
 import { Material, MaterialPluginBase, Mesh, Scene, VertexData, type UniformBuffer } from '@babylonjs/core';
 import { CELL, cellOf, keyOf, type Grid } from './sim/grid';
 import { hash2 } from './noise';
+import { seen } from './season-look';
 
 /** Meia-largura (m) do piso; o resto do quadrado é berma. */
 export const HALF = 2.5;
-const EDGE = CELL / 2, FADE = 0.5;
+const EDGE = CELL / 2, FADE = 1;
 /** Raio (m) dos cantos: por fora, onde a rua dobra ou acaba, e por dentro, onde duas ruas se juntam. */
-const ROUND = 2.1, NOOK = EDGE - HALF;
+const ROUND = 2.5, NOOK = EDGE - HALF;
 /** Linhas de vértices de um lado ao outro do quadrado (mais juntas na beira), ao comprido nas retas, e nos cantos. */
-const ACROSS = [-HALF - FADE, -HALF, -HALF + 0.5, -HALF + 1.1, 0, HALF - 1.1, HALF - 0.5, HALF, HALF + FADE], ALONG = [-EDGE, -EDGE / 3, EDGE / 3, EDGE];
+const ACROSS = [-HALF - FADE, -HALF, -HALF + 0.55, -HALF + 1.1, -HALF + 1.6, 0, HALF - 1.6, HALF - 1.1, HALF - 0.55, HALF, HALF + FADE], ALONG = [-EDGE, -EDGE / 3, EDGE / 3, EDGE];
 const FINE = Array.from({ length: 15 }, (_, k) => -EDGE + (k * CELL) / 14);
 /** Quadrados por lado de cada malha. */
 const CHUNK = 10;
@@ -22,23 +23,25 @@ const ramp = (stops: [number, RGB][], d: number): RGB => {
   return stops[stops.length - 1][1];
 };
 /** Calçada: lancil escuro na beira e o meio mais gasto. Terra: trilhos das carroças e erva ao meio. */
-const PAVED: [number, RGB][] = [[-FADE, [0.72, 0.72, 0.6]], [0.1, [0.74, 0.71, 0.64]], [0.7, [0.98, 0.95, 0.9]], [HALF, [1.12, 1.1, 1.06]]];
-const DIRT: [number, RGB][] = [[-FADE, [0.8, 0.84, 0.62]], [0.2, [0.86, 0.87, 0.76]], [1, [1.1, 1.08, 1.04]], [HALF, [0.96, 0.97, 0.86]]];
+const PAVED: [number, RGB][] = [[-FADE, [0.7, 0.72, 0.5]], [0.1, [0.72, 0.69, 0.6]], [0.7, [0.98, 0.95, 0.9]], [HALF, [1.12, 1.1, 1.06]]];
+const DIRT: [number, RGB][] = [[-FADE, [0.74, 0.74, 0.5]], [0, [0.86, 0.84, 0.7]], [0.55, [1.06, 1.04, 0.98]], [1.1, [0.8, 0.77, 0.72]], [1.6, [1.06, 1.03, 0.95]], [HALF, [0.86, 0.92, 0.66]]];
 const TINT = { paved: [1.4, 1.27, 1.08] as RGB, dirt: [1.42, 1.72, 1.75] as RGB };
 
 /**
- * Beira das ruas e estradas: em vez de um corte a régua, as pedras (ou a terra) acabam aos bocados na erva. O alfa dos
- * vértices diz quão dentro da rua se está; o desenho da pedra e um ruído do sítio decidem, ponto a ponto, onde acaba.
+ * Beira das ruas e estradas: em vez de um corte a régua, as pedras (ou a terra) acabam aos bocados na erva, e a erva ao
+ * lado está pisada. O alfa dos vértices diz quão dentro da rua se está; o desenho da pedra e um ruído do sítio decidem,
+ * ponto a ponto, onde acaba. O piso também muda com o ano: escurece com a chuva e no inverno guarda neve na beira.
  */
 export class RoadEdgePlugin extends MaterialPluginBase {
-  constructor(material: Material, private ragged: number) {
+  /** `verge`: quanta erva pisada fica à beira (só nas ruas da grelha, que têm onde a pôr). */
+  constructor(material: Material, private ragged: number, private verge = 0) {
     super(material, 'RoadEdge', 190, { ROADEDGE: false });
     this._enable(true);
   }
   getClassName() { return 'RoadEdgePlugin'; }
   prepareDefines(defines: Record<string, unknown>) { defines.ROADEDGE = true; }
-  getUniforms() { return { ubo: [{ name: 'roadK', size: 1, type: 'float' }], fragment: '#ifdef ROADEDGE\nuniform float roadK;\n#endif\n' }; }
-  bindForSubMesh(ubo: UniformBuffer) { ubo.updateFloat('roadK', this.ragged); }
+  getUniforms() { return { ubo: [{ name: 'roadK', size: 4, type: 'vec4' }], fragment: '#ifdef ROADEDGE\nuniform vec4 roadK;\n#endif\n' }; }
+  bindForSubMesh(ubo: UniformBuffer) { ubo.updateFloat4('roadK', this.ragged, this.verge, seen.w[2] * 0.5 + seen.w[3], seen.snow); }
   getCustomCode(shaderType: string): { [pointName: string]: string } | null {
     if (shaderType === 'vertex') return null;
     return {
@@ -54,8 +57,11 @@ float reNoise(vec2 p) {
 #ifdef VERTEXALPHA
 {
   float n = reNoise(vPositionW.xz * 0.8) * 0.55 + reNoise(vPositionW.xz * 3.1) * 0.45, lum = dot(baseColor.rgb, vec3(0.34));
-  float cut = 0.18 + roadK * n - 0.3 * clamp(lum - 0.45, -0.3, 0.3);
-  alpha = smoothstep(cut, cut + 0.16, vColor.a);
+  float cut = 0.18 + roadK.y * 0.42 + roadK.x * n - 0.3 * clamp(lum - 0.45, -0.3, 0.3), a = vColor.a;
+  alpha = max(smoothstep(cut, cut + 0.16, a), roadK.y * 0.62 * smoothstep(0.0, 0.55, a + 0.3 * (n - 0.5)) * step(0.004, a));
+  baseColor.rgb *= 1.0 - 0.2 * roadK.z;
+  // A neve fica na beira, onde ninguém passa.
+  baseColor.rgb = mix(baseColor.rgb, vec3(0.82, 0.85, 0.92), smoothstep(0.5, 0.62, n + 0.75 * roadK.w - 0.62 * a) * step(0.004, roadK.w) * 0.85);
 }
 #endif
 #endif
@@ -165,7 +171,7 @@ export class RoadTiles {
     const p: Piece = { pos: [], nor: [], uv: [], col: [], idx: [], paved }, w = U.length, alpha: number[] = [];
     V.forEach((v, b) => U.forEach((u, a) => {
       const gx = i * CELL + u, gz = j * CELL + v, { x, z } = this.grid.world(gx, gz), d = depth(u, v);
-      const al = Math.max(0, Math.min(1, (d + FADE) / (FADE + 0.6)));
+      const al = Math.max(0, Math.min(1, (d + FADE) / (FADE + 0.7)));
       const c = ramp(paved ? PAVED : DIRT, d), k = 0.95 + 0.1 * hash2(Math.round(gx / CELL), Math.round(gz / CELL), 5);
       p.pos.push(x, this.height(x, z), z);
       p.uv.push(gx / size, gz / size); // as pedras alinham com a rua

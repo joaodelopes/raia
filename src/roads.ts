@@ -94,7 +94,7 @@ export class Roads {
     m.specularColor = Color3.Black();
     m.zOffset = -2;
     m.backFaceCulling = false;
-    new RoadEdgePlugin(m, 0.5);
+    new RoadEdgePlugin(m, 0.5, 1);
     this.mat = m;
     const s = new StandardMaterial('ponte', scene);
     s.diffuseTexture = tex('pedra', scene);
@@ -108,7 +108,7 @@ export class Roads {
     c.specularColor = Color3.Black();
     c.zOffset = -3;
     c.backFaceCulling = false;
-    new RoadEdgePlugin(c, 0.42);
+    new RoadEdgePlugin(c, 0.42, 1);
     this.pavedMat = c;
 
     const [mar, ...rest] = towns, h = mar.hall, G = this.grid = new Grid(h);

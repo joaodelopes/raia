@@ -55,6 +55,7 @@ function make(g: Game, type: BuildingType, why = 'none', depth = 0): Cause {
 /** Porque é que este edifício não está a trabalhar (null se estiver tudo bem). */
 export function stuck(g: Game, b: Building, depth = 0): Cause | null {
   const def = BUILDINGS[b.type], inputs = g.inputs(b), v = { b: b.type };
+  if (b.waits) { const r = g.lacks(b)[0], c = r && depth < 4 ? supply(g, r, depth + 1) : null; return { why: 'waits', vars: v, fix: c?.fix ?? { kind: 'look', id: b.id } }; }
   if (b.built < 1) return { why: 'building', vars: v, fix: { kind: 'look', id: b.id } };
   if (g.cutOff(b)) return { why: 'siege', vars: v, fix: { kind: 'raid' } };
   if (b.fire) return { why: 'fire', vars: v };
@@ -190,7 +191,8 @@ export function advise(g: Game): Advice[] {
   else if (!raid && !out.some(a => a.id === 'weak' || a.id === 'weakPost')) { const dry = powder(g); if (dry) out.push({ id: 'dry', bad: false, ...dry }); }
   const ask = s.trade.ask;
   if (ask) out.push({ id: 'ask', title: { n: ask.n, r: ask.res }, bad: false, why: g.trade.helpError() ? 'askLack' : 'askHave', fix: { kind: 'trade' } });
-  if (s.goal > 0 && full(g)) out.push({ id: 'houses', bad: false, ...make(g, 'casa', 'house') });
+  // Quem já está a fazer uma casa, ou a tem no objetivo, não precisa de ouvir outra vez que faz falta.
+  if (s.goal > 0 && full(g) && !s.buildings.some(b => b.type === 'casa' && (b.built < 1 || b.up !== undefined)) && !g.goals[s.goal]?.tasks.some(k => k.kind === 'build' && k.type === 'casa' && g.count('casa') < k.n)) out.push({ id: 'houses', bad: false, ...make(g, 'casa', 'house') });
   for (const r of ['madeira', 'pedra'] as const) if (s.stock[r] < 3 && !g.count(maker(r), false)) out.push({ id: 'none', title: { r }, bad: true, ...make(g, maker(r)) });
   for (const b of s.buildings) {
     if (b.built < 1 || b.paused || out.length > 3) continue;

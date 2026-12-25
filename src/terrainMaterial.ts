@@ -158,11 +158,11 @@ float spNoise(vec2 p) { return spNoise4(p).r; }
   float su = spYear.y, au = spYear.z, wi = spYear.w;
   {
     float gl = spLum(g);
-    vec3 straw = mix(vec3(1.26, 0.86, 0.44), vec3(1.22, 0.95, 0.54), m1) * (0.32 + 0.85 * gl);
-    vec3 dull = mix(vec3(1.05, 0.72, 0.36), vec3(0.86, 0.78, 0.4), m1) * (0.28 + 0.9 * gl);
+    vec3 straw = mix(vec3(1.22, 0.85, 0.42), vec3(1.18, 0.96, 0.52), m1) * (0.32 + 0.84 * gl);
+    vec3 dull = mix(vec3(1.2, 0.8, 0.32), vec3(0.98, 0.86, 0.36), m1) * (0.3 + 0.9 * gl);
     vec3 frost = mix(vec3(0.62, 0.84, 0.46), vec3(0.96, 1.0, 0.7), m1) * (0.34 + 0.85 * gl);   // no Alentejo o inverno é verde
-    g = mix(g, straw, su * (0.74 + 0.22 * smoothstep(0.28, 0.6, m2)));
-    g = mix(g, dull, au * (0.62 + 0.36 * smoothstep(0.25, 0.6, m2)));
+    g = mix(g * (1.0 + 0.1 * su), straw, su * (0.55 + 0.4 * smoothstep(0.3, 0.52, m2)));   // seca às manchas: nas baixas ainda há verde
+    g = mix(g, dull, au * (0.3 + 0.6 * smoothstep(0.38, 0.62, m2)));   // com as primeiras chuvas volta o verde, às manchas
     g = mix(g, frost, wi * 0.7);
     d = mix(d, g * vec3(1.16, 1.02, 0.86), spYear.x * 0.45);   // na primavera até as encostas secas têm verde
     d = mix(d, d * vec3(1.06, 0.92, 0.72), au * 0.8);
@@ -263,11 +263,13 @@ float spNoise(vec2 p) { return spNoise4(p).r; }
   float sn = 0.0;
   if (spSnow.x > 0.004) {
     float hi = smoothstep(spSnow.y, spSnow.z, vSpPos.y);
-    float k = spSnow.x * (0.7 + 0.42 * hi) * (1.0 - 0.35 * w.z);
+    float k = spSnow.x * (0.7 + 0.42 * hi) * (1.0 - 0.35 * w.z) - 0.3 * (1.0 - smoothstep(spSnow.y - 110.0, spSnow.y + 20.0, vSpPos.y));   // na planície, em baixo, o inverno é verde
     float n = m1 * 0.38 + m2 * 0.32 + spNoise(p / 4.3 + 1.7) * 0.2 + spNoise(p / 1.3 + 4.0) * 0.1;
-    sn = smoothstep(0.92 - k, 1.06 - k, n + 0.14) * smoothstep(0.62, 0.84, normalW.y);
-    vec3 white = mix(vec3(0.74, 0.86, 1.08), vec3(0.94, 0.98, 1.12), smoothstep(0.25, 0.7, spNoise(p / 6.5) * 0.6 + spNoise(p / 1.9) * 0.4));
-    mixC = mix(mixC, white * 0.83, sn * 0.95);
+    // Manta de borda nítida, com uma sombra azulada à beira que lhe dá altura; por cima, branca e lisa.
+    float e = n + 0.2 + k - 0.98;
+    sn = smoothstep(0.0, 0.05, e) * smoothstep(0.5, 0.7, normalW.y);
+    vec3 white = mix(vec3(0.7, 0.8, 1.0), vec3(0.98, 0.98, 1.02), smoothstep(0.02, 0.17, e)) * (0.94 + 0.08 * smoothstep(0.25, 0.7, spNoise(p / 6.5)));
+    mixC = mix(mixC, white * 0.86, sn * 0.97);
   }
   baseColor.rgb *= mixC * spScale.w;
 #ifdef SPLAT_HIGH

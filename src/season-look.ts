@@ -1,4 +1,5 @@
 import { MaterialPluginBase, type Material, type UniformBuffer } from '@babylonjs/core';
+import { hour } from './daylight';
 
 /**
  * O que se vê das estações: um só estado, lido por todos os materiais que mudam com o ano (chão, copas, telhados,
@@ -53,10 +54,12 @@ export class SnowPlugin extends MaterialPluginBase {
       CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef SNOWY\n${SNOW}\n#endif\n`,
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `#ifdef SNOWY
 if (snowK.x > 0.004) {
-  float up = smoothstep(0.42, 0.72, normalize(vNormalW).y);
-  float n = snNoise(vPositionW.xz * 0.45) * 0.6 + snNoise(vPositionW.xz * 1.7 + vPositionW.y) * 0.4;
-  float k = snowK.x * (0.85 + 0.35 * smoothstep(snowK.y, snowK.z, vPositionW.y));
-  baseColor.rgb = mix(baseColor.rgb, vec3(0.93, 0.96, 1.0), up * smoothstep(0.92 - k, 1.12 - k, n + 0.12) * 0.94);
+  // Uma manta quase inteira, que só abre em clareiras redondas; a borda, em sombra, dá-lhe grossura.
+  float up = smoothstep(0.34, 0.5, normalize(vNormalW).y);
+  float n = snNoise(vPositionW.xz * 0.32 + vPositionW.y * 0.2) * 0.75 + snNoise(vPositionW.xz * 1.1 + vPositionW.y) * 0.25;
+  float k = snowK.x * (1.6 + 0.35 * smoothstep(snowK.y, snowK.z, vPositionW.y)) + n - 1.08;
+  float c = up * smoothstep(0.0, 0.05, k);
+  baseColor.rgb = mix(baseColor.rgb, mix(vec3(0.66, 0.75, 0.92), vec3(0.97, 0.97, 0.98), smoothstep(0.02, 0.2, k)) * (0.86 + 0.22 * smoothstep(0.1, 0.6, dot(baseColor.rgb, vec3(0.4, 0.5, 0.1)))), c * 0.95);
 }
 #endif
 `
@@ -77,11 +80,13 @@ export class LeafSeasonPlugin extends MaterialPluginBase {
   }
   getClassName() { return 'LeafSeasonPlugin'; }
   prepareDefines(defines: Record<string, unknown>) { defines.LEAFSEASON = true; }
-  getUniforms() { return { ubo: [{ name: 'leafS', size: 4, type: 'vec4' }, { name: 'leafN', size: 4, type: 'vec4' }], fragment: '#ifdef LEAFSEASON\nuniform vec4 leafS;\nuniform vec4 leafN;\n#endif\n' }; }
-  bindForSubMesh(ubo: UniformBuffer) { ubo.updateFloat4('leafS', ...seen.w); ubo.updateFloat4('leafN', seen.snow, seen.low, seen.high, 0); }
+  getUniforms() { return { ubo: [{ name: 'leafS', size: 4, type: 'vec4' }, { name: 'leafN', size: 4, type: 'vec4' }], vertex: '#ifdef LEAFSEASON\nuniform vec4 leafS;\n#endif\n', fragment: '#ifdef LEAFSEASON\nuniform vec4 leafS;\nuniform vec4 leafN;\n#endif\n' }; }
+  bindForSubMesh(ubo: UniformBuffer) { ubo.updateFloat4('leafS', ...seen.w); ubo.updateFloat4('leafN', seen.snow, seen.low, seen.high, hour.night); }
   getCustomCode(shaderType: string): { [pointName: string]: string } | null {
     if (shaderType === 'vertex') return {
       CUSTOM_VERTEX_DEFINITIONS: '#ifdef LEAFSEASON\nvarying vec4 vLeafO;\nvarying float vLeafK;\n#endif\n',
+      // No inverno as folhas somem-se de vez e ficam os ramos; no resto do ano são eles que se escondem dentro do tronco.
+      CUSTOM_VERTEX_UPDATE_POSITION: '#ifdef LEAFSEASON\nif (color.a < 0.28) positionUpdated = mix(vec3(0.0, 2.0, 0.0), positionUpdated, smoothstep(0.12, 0.45, leafS.w)); else if (color.a < 0.65 && leafS.w > 0.9) positionUpdated = vec3(0.0);\n#endif\n',
       // (posição em relação ao pé da árvore, para os buracos da copa não andarem com o vento, e um número por árvore)
       CUSTOM_VERTEX_MAIN_END: '#ifdef LEAFSEASON\nvLeafO = vec4(positionUpdated * length(finalWorld[1].xyz), fract(sin(dot(floor(finalWorld[3].xz * 2.0), vec2(12.9898, 78.233))) * 43758.5453));\nvLeafK = color.a;\n#endif\n'
     };
@@ -97,23 +102,27 @@ ${SNOW}
   float kind = vLeafK, id = vLeafO.w, lum = dot(baseColor.rgb, vec3(0.3, 0.55, 0.15));
   if (kind < 0.97) {
     float n = snNoise(vLeafO.xz * 0.9 + vLeafO.y * 0.7) * 0.6 + snNoise(vLeafO.zy * 2.1 + vLeafO.x) * 0.4;
-    if (kind < 0.65) {
+    if (kind < 0.28) baseColor.rgb = vec3(0.47, 0.37, 0.3) * (0.85 + 0.3 * id);
+    else if (kind < 0.65) {
       // De folha caduca: cada árvore com o seu tom, entre o amarelo, o laranja e o vermelho tijolo.
-      vec3 fall = id < 0.45 ? mix(vec3(2.05, 1.38, 0.24), vec3(2.0, 0.95, 0.18), id / 0.45) : mix(vec3(2.0, 0.95, 0.18), vec3(1.55, 0.5, 0.2), (id - 0.45) / 0.55);
+      vec3 fall = id < 0.45 ? mix(vec3(1.78, 1.12, 0.2), vec3(1.72, 0.76, 0.14), id / 0.45) : mix(vec3(1.72, 0.76, 0.14), vec3(1.42, 0.4, 0.17), (id - 0.45) / 0.55);
       fall *= 0.68 + 0.42 * n;
       vec3 bud = baseColor.rgb * vec3(1.02, 0.95, 0.84);
       if (kind < 0.45 && id < 0.26) bud = mix(bud, vec3(1.75, 1.14, 1.28) * (0.42 + 0.5 * lum), smoothstep(0.36, 0.56, n) * 0.85); // amendoeiras em flor
       vec3 bare = vec3(0.88, 0.68, 0.53) * (0.35 + 0.75 * lum);
       baseColor.rgb = bud * leafS.x + baseColor.rgb * leafS.y + fall * (0.3 + 0.95 * lum) * leafS.z + bare * leafS.w;
-      if (n < 0.62 * leafS.w + 0.2 * leafS.z - 0.06) discard;
+      if (n < 1.15 * leafS.w + 0.2 * leafS.z - 0.06) discard;
     } else {
       baseColor.rgb *= vec3(1.05, 1.06, 0.98) * leafS.x + vec3(1.06, 0.96, 0.8) * leafS.y + vec3(0.98, 0.84, 0.76) * leafS.z + vec3(0.74, 0.78, 0.98) * leafS.w;
     }
     if (leafN.x > 0.004) {
-      float k = leafN.x * (0.7 + 0.45 * smoothstep(leafN.y, leafN.z, vPositionW.y));
-      baseColor.rgb = mix(baseColor.rgb, vec3(0.93, 0.96, 1.0) * 0.86, smoothstep(0.3, 0.75, normalize(vNormalW).y) * smoothstep(0.86 - k, 1.08 - k, n + 0.14) * 0.9);
+      // Um barrete branco no alto de cada bola de folhas, com a borda aos recortes.
+      float k = leafN.x * (0.8 + 0.4 * smoothstep(leafN.y, leafN.z, vPositionW.y)), up = normalize(vNormalW).y + (n - 0.5) * 0.7 - (1.15 - k * 0.9);
+      baseColor.rgb = mix(baseColor.rgb, mix(vec3(0.6, 0.72, 0.9), vec3(0.95, 0.96, 0.97), smoothstep(0.02, 0.22, up)) * 0.9, smoothstep(0.0, 0.06, up) * 0.96);
     }
   }
+  // De noite as copas apagam-se com o resto da paisagem (o verde delas parecia aceso).
+  baseColor.rgb *= mix(vec3(1.0), vec3(0.46, 0.58, 0.8), leafN.w);
 }
 #endif
 `

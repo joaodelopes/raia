@@ -1,4 +1,5 @@
 import { BoundingInfo, Mesh, SubMesh, Vector3 } from '@babylonjs/core';
+import { dress } from './branches';
 
 /**
  * Cópia de um modelo para levar as suas próprias instâncias: a geometria tem de ser só dela, senão o WebGL usava as
@@ -13,6 +14,7 @@ export function stamp(src: Mesh, name: string): Mesh {
   m.subMeshes = [];
   for (const s of src.subMeshes) new SubMesh(s.materialIndex, s.verticesStart, s.verticesCount, s.indexStart, s.indexCount, m);
   m.isPickable = false;
+  if (src.metadata?.twigs) { m.metadata = src.metadata; dress(m); }
   return m;
 }
 

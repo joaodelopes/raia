@@ -62,7 +62,7 @@ export class History {
     if (q.kind === 'build') {
       const b = this.at(q.id)!;
       if (g.moveError(b) === 'hit') return false;
-      this.pay(q.paid, 1);
+      if (!b.waits) this.pay(q.paid, 1);
       if (b.guns) s.stock.canhao += b.guns;
       s.buildings = s.buildings.filter(o => o !== b);
       s.carriers = s.carriers.filter(c => !(c.to.x === b.x && c.to.z === b.z));
