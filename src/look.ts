@@ -160,8 +160,8 @@ class GroundShadow {
   }
 }
 const AWAY = new Vector3();
-/** Gente, bichos e taludes: de longe a sombra deles não chega a um ponto do ecrã. */
-const FINE = /^(fig|animal|trab|terreno)/;
+/** Gente, bichos, taludes e enfeites: de longe a sombra deles não chega a um ponto do ecrã. */
+const FINE = /^(fig|animal|trab|terreno|vila_(colono|mulher)|enfeite|povo|galhardete|horta)/;
 
 /**
  * O mapa tem milhares de malhas (cada espécie de árvore em cada quadrícula, cada muro), quase todas escondidas. O Babylon

@@ -24,13 +24,16 @@ interface Walker { line: { x: number; z: number }[]; seg: number; t: number; dir
 export interface Foe { x: number; z: number; r: number }
 export interface Shelter { on: boolean; foes: Foe[]; out(): { x: number; z: number }[]; doors(): { x: number; z: number }[]; way(p: { x: number; z: number }): { x: number; z: number }[] }
 
+/** Para lá disto (m) da câmara uma pessoa não chega a dois pontos do ecrã. */
+const SEEN = 750;
+
 export class TownLife {
   private kinds: { mesh: Mesh; buf: Float32Array; tint: Float32Array; n: number }[] = [];
   private walkers: Walker[] = [];
   private time = 0;
   private st = 99;
 
-  constructor(scene: Scene, private roads: Roads, look: Look, towns: Settlement[]) {
+  constructor(private scene: Scene, private roads: Roads, look: Look, towns: Settlement[]) {
     const edif = kitRef.edif;
     if (!edif) return;
     for (const name of ['colono', 'mulher']) {
@@ -97,6 +100,7 @@ export class TownLife {
     const foes = shelter?.foes ?? [];
     this.time += dt;
     for (const k of this.kinds) k.n = 0;
+    const eye = this.scene.activeCamera?.globalPosition;
     this.runners = this.runners.filter(w => (w.dir > 0 ? w.seg < w.line.length - 2 || w.t < 0.98 : w.seg > 0 || w.t > 0.02));
     const hurry = new Set(this.runners);
     for (const w of [...this.walkers, ...this.runners]) {
@@ -132,6 +136,7 @@ export class TownLife {
       while (dy > Math.PI) dy -= Math.PI * 2;
       while (dy < -Math.PI) dy += Math.PI * 2;
       w.yaw += dy * Math.min(1, dt * 6);
+      if (eye && (x - eye.x) ** 2 + (z - eye.z) ** 2 > SEEN * SEEN) continue; // anda na mesma, mas dali não se vê
       const y = this.roads.heightAt(x, z) + 0.24;
       const k = this.kinds[w.woman ? 1 : 0];
       if (k.n >= MAX) continue;

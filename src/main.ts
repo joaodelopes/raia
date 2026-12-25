@@ -123,7 +123,7 @@ async function main() {
     chunkSize: high ? 580 : 680,
     detail: high ? 2 : 1,
     nearDist: high ? 340 : 200,
-    shadeDist: high ? 520 : 240,
+    shadeDist: high ? 520 : 130,
     tinyDist: high ? 820 : 620,
     cragDist: high ? 1700 : 1200,
     exclusions: [{ x: mine.hall.x, z: mine.hall.z, r: 42 }, ...mine.stages.flatMap(s => s.spots).map(p => ({ x: p.x, z: p.z, r: 15 })), ...(canal?.spots ?? []), ...forts.map(p => ({ x: p.x, z: p.z, r: 58 }))], // clareiras onde a vila começa, onde se há de erguer o castelo, por baixo dos arcos e nos fortes
