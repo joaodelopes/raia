@@ -119,9 +119,9 @@ const wood = (f: number, seed: number, crack: number) => {
   mix(o, shape(filter(noise(0.12, seed), 'band', 1500, 0.8), hit(0.0008, 0.016)), crack);
   return done(o, 0.9, 0.05);
 };
-const clang = (list: number[], seed: number, dec: number, sec: number) => {
+const clang = (list: number[], seed: number, dec: number, sec: number, peak = 0.9) => {
   const r = rng(seed), o = modes(sec, list.flatMap(f => { const g = f * (0.985 + r() * 0.03), a = 0.4 + r() * 0.6, d = dec * (0.4 + r() * 0.9) * (2600 / (1400 + g)); return [[g, a, d], [g * 1.004, a * 0.5, d * 0.8]]; }), 0.0008);
-  return done(mix(o, shape(filter(noise(0.05, seed + 1), 'high', 3000), hit(0.0005, 0.007)), 0.9), 0.9, 0.05);
+  return done(mix(o, shape(filter(noise(0.05, seed + 1), 'high', 3000), hit(0.0005, 0.007)), 0.9), peak, 0.05);
 };
 /** Pio: o tom vai de `a` a `b`. */
 const chirp = (o: Float32Array, at: number, dur: number, a: number, b: number, gain = 1, bend = 1) => {
@@ -139,6 +139,12 @@ function crowd(sec: number, glide: (t: number) => number, seed: number, n = 12) 
   return o;
 }
 
+/** Pele esticada: além do fundo, que um telemóvel não toca, a pancada da mão na madeira e na pele, que se ouve em qualquer altifalante. */
+const skin = (o: Float32Array, list: number[][], slap: number, seed: number) => {
+  mix(o, modes(0.3, list, 0.001));
+  return mix(o, shape(filter(noise(0.12, seed), 'band', 1100, 0.7), hit(0.0008, 0.016)), slap);
+};
+
 export type SampleName = keyof typeof SAMPLES;
 /** Amostras feitas uma só vez. Os instrumentos têm uma por cada quarta nota; o resto muda de tom ao tocar. */
 export const SAMPLES = {
@@ -146,11 +152,16 @@ export const SAMPLES = {
   sineta: () => bell(660, 2.6),
   chocalho: () => { const o = new Float32Array(RATE * 0.9 | 0); [0, 0.21, 0.5].forEach((at, i) => mix(o, modes(0.4, [[1180, 1, 0.07], [1710, 0.6, 0.05], [2630, 0.5, 0.035], [3900, 0.2, 0.02]]), [1, 0.55, 0.7][i], at)); return done(o, 0.8, 0.05); },
   bigorna: () => clang([2140, 3170, 4420, 5630, 6900, 1390], 41, 0.34, 0.8),
+  bigorna2: () => clang([2140, 2890, 3960, 5210, 1390], 43, 0.26, 0.7, 0.5),
   machado: () => wood(265, 51, 1.1),
+  machado2: () => wood(238, 57, 1.3),
+  machado3: () => wood(291, 58, 0.9),
   cortica: () => wood(420, 52, 0.8),
   martelo: () => wood(560, 53, 0.7),
+  martelo2: () => wood(505, 59, 0.9),
+  martelo3: () => wood(610, 60, 0.55),
   pedra: () => done(mix(modes(0.16, [[1750, 0.7, 0.022], [2650, 0.7, 0.016], [3900, 0.5, 0.012], [840, 0.4, 0.02]]), shape(filter(noise(0.14, 54), 'high', 2300), hit(0.0006, 0.018)), 0.9), 0.9, 0.03),
-  enxada: () => done(mix(shape(filter(noise(0.3, 55), 'low', t => 900 - 1800 * t, 0.8), hit(0.012, 0.06)), modes(0.2, [[120, 1, 0.04]]), 0.5), 0.8, 0.05),
+  enxada: () => done(mix(shape(filter(noise(0.3, 55), 'low', t => 900 - 1800 * t, 0.8), hit(0.012, 0.06)), modes(0.2, [[120, 0.7, 0.04], [340, 0.6, 0.03], [590, 0.3, 0.02]]), 0.5), 0.8, 0.05),
   ranger: () => { const o = voice(1.1, t => 62 + 26 * Math.sin(TAU * 0.9 * t) + 9 * Math.sin(TAU * 7 * t), [[520, 1, 9], [930, 0.7, 10], [1650, 0.3, 9]], 0.1, 56); return done(shape(o, t => hold(1.1, 0.25, 0.35)(t) * (0.7 + 0.3 * Math.sin(TAU * 3.1 * t))), 0.6); },
   // ---------- Bichos ----------
   ovelha: () => { const o = voice(0.95, t => 318 - 45 * t + 9 * Math.sin(TAU * 8.5 * t), [[680, 1, 6], [1750, 0.75, 8], [2700, 0.4, 9]], 0.14, 61); return done(shape(o, t => hold(0.95, 0.06, 0.28)(t) * (0.62 + 0.38 * Math.sin(TAU * 8.5 * t))), 0.8); },
@@ -165,6 +176,10 @@ export const SAMPLES = {
   toutinegra: () => { const o = new Float32Array(RATE * 2.3 | 0), r = rng(82); for (let at = 0; at < 2.05;) { const d = 0.05 + r() * 0.11, a = 2300 + r() * 2300; chirp(o, at, d, a, a * (0.7 + r() * 0.65), 0.5 + r() * 0.5, 0.7 + r()); at += d + 0.012 + r() * 0.05; } return done(o, 0.55); },
   abelharuco: () => { let ph = 0; const o = new Float32Array(RATE * 1.2 | 0); for (const at of [0, 0.42, 0.78]) mix(o, make(0.3, t => { ph += (2250 + 330 * Math.sin(TAU * 31 * t) - 500 * t) / RATE; return Math.sin(TAU * ph) * (0.55 + 0.45 * Math.sin(TAU * 31 * t)) * hold(0.3, 0.03, 0.1)(t); }), 1, at); return done(o, 0.5); },
   cuco: () => { const o = new Float32Array(RATE * 3.1 | 0); for (const at of [0, 1.15, 2.3]) for (const [d, f, l] of [[0, 632, 0.2], [0.3, 508, 0.34]]) mix(o, make(l, t => (Math.sin(TAU * f * t) + 0.1 * Math.sin(TAU * 2 * f * t)) * hold(l, 0.035, 0.1)(t)), 1, at + d); return done(o, 0.5); },
+  // Mocho-de-orelhas: um assobio curto e redondo, sempre igual, nas noites quentes.
+  mocho: () => done(make(0.34, t => Math.sin(TAU * (1290 * t - 60 * t * t)) * hold(0.34, 0.05, 0.16)(t) + 0.06 * Math.sin(TAU * 2580 * t) * hold(0.34, 0.05, 0.2)(t)), 0.6, 0.02),
+  // Grilos: três toques seguidos de asa, sem pressa.
+  grilo: () => { const o = new Float32Array(RATE * 1.5 | 0); for (const [at, f] of [[0, 4150], [0.52, 4120], [1.02, 4160]]) for (let k = 0; k < 3; k++) mix(o, make(0.04, t => Math.sin(TAU * f * t) * Math.sin((Math.PI * t) / 0.04) ** 2), 0.8 + 0.1 * k, at + k * 0.058); return done(o, 0.5, 0.02); },
   // ---------- Ar ----------
   vento: () => {
     // Fecha sobre si mesmo: o fim entra por baixo do começo.
@@ -178,20 +193,20 @@ export const SAMPLES = {
   espada: () => clang([1830, 2710, 3650, 4480, 5320, 6350, 7400], 101, 0.2, 0.55),
   espada2: () => clang([1520, 2380, 3140, 4050, 5890, 6720], 111, 0.13, 0.45),
   seta: () => done(shape(filter(noise(0.34, 121), 'band', t => 900 + 2600 * Math.sin(Math.PI * Math.min(1, t / 0.34)), 2.2), t => Math.sin(Math.PI * Math.min(1, t / 0.34)) ** 1.5), 0.7),
-  queda: () => done(mix(make(0.32, t => Math.sin(TAU * (62 * t + 1.6 * (1 - Math.exp(-t / 0.03)))) * hit(0.003, 0.07)(t)), shape(filter(noise(0.3, 122), 'low', 700), hit(0.004, 0.05)), 0.8), 0.9, 0.05),
+  queda: () => done(mix(make(0.32, t => Math.sin(TAU * (62 * t + 1.6 * (1 - Math.exp(-t / 0.03)))) * hit(0.003, 0.07)(t)), shape(filter(noise(0.3, 122), 'low', 1100), hit(0.004, 0.05)), 1.5), 0.9, 0.05),
   viva: () => done(crowd(1.9, u => 1 + 0.45 * Math.sin(Math.PI * Math.min(1, u * 1.15)), 131, 14), 0.8),
   grito: () => done(crowd(1.5, u => 0.85 + 0.35 * u, 151, 12), 0.8),
   desabar: () => { const o = new Float32Array(RATE * 1.8 | 0), r = rng(141); mix(o, shape(filter(noise(1.8, 142), 'low', t => 900 * Math.exp(-t / 0.6) + 120, 0.8), hit(0.02, 0.42)), 1.2); for (let i = 0; i < 26; i++) mix(o, modes(0.12, [[260 + r() * 900, 1, 0.018], [900 + r() * 1800, 0.6, 0.01]]), 0.15 + r() * 0.35, r() ** 1.6 * 1.3); return done(o, 0.9, 0.2); },
   // ---------- Percussão ----------
-  canhao: () => { const o = make(2.4, t => Math.sin(TAU * (38 * t + 3.4 * (1 - Math.exp(-t / 0.05)))) * hit(0.002, 0.3)(t)); mix(o, shape(filter(noise(2.4, 143), 'low', t => 2600 * Math.exp(-t / 0.09) + 150, 0.7), t => hit(0.001, 0.12)(t) + 0.35 * Math.exp(-t / 0.7) * Math.min(1, t / 0.05)), 1.5); return done(o, 0.95, 0.3); },
+  canhao: () => { const o = make(2.4, t => Math.sin(TAU * (38 * t + 3.4 * (1 - Math.exp(-t / 0.05)))) * hit(0.002, 0.3)(t)); mix(o, shape(filter(noise(2.4, 143), 'low', t => 2600 * Math.exp(-t / 0.09) + 150, 0.7), t => hit(0.001, 0.12)(t) + 0.35 * Math.exp(-t / 0.7) * Math.min(1, t / 0.05)), 1.5); mix(o, shape(filter(noise(0.9, 145), 'band', t => 900 * Math.exp(-t / 0.3) + 380, 0.8), hit(0.002, 0.16)), 1.6); return done(o, 0.95, 0.3); },
   mosquete: () => done(mix(shape(filter(noise(0.6, 144), 'low', t => 5200 * Math.exp(-t / 0.05) + 420, 0.8), t => hit(0.0008, 0.035)(t) + 0.2 * Math.exp(-t / 0.16)), make(0.3, t => Math.sin(TAU * (95 * t + 1.2 * (1 - Math.exp(-t / 0.02)))) * hit(0.001, 0.05)(t)), 0.8), 0.85, 0.08),
-  bombo: () => done(mix(make(0.9, t => Math.sin(TAU * (52 * t + 1.5 * (1 - Math.exp(-t / 0.045)))) * hit(0.002, 0.24)(t)), shape(filter(noise(0.1, 161), 'band', 700, 0.8), hit(0.001, 0.018)), 0.5), 0.95, 0.1),
-  adufe: () => done(mix(make(0.5, t => (Math.sin(TAU * (88 * t + 0.9 * (1 - Math.exp(-t / 0.03)))) + 0.4 * Math.sin(TAU * 171 * t) * Math.exp(-t / 0.05)) * hit(0.002, 0.12)(t)), shape(filter(noise(0.2, 162), 'high', 5200), hit(0.001, 0.035)), 0.13), 0.9, 0.05),
+  bombo: () => done(skin(make(0.9, t => Math.sin(TAU * (52 * t + 1.5 * (1 - Math.exp(-t / 0.045)))) * hit(0.002, 0.24)(t)), [[186, 0.6, 0.09], [312, 0.7, 0.065], [455, 0.7, 0.045], [640, 0.4, 0.03]], 1.4, 161), 0.95, 0.1),
+  adufe: () => done(skin(mix(make(0.5, t => (Math.sin(TAU * (88 * t + 0.9 * (1 - Math.exp(-t / 0.03)))) + 0.4 * Math.sin(TAU * 171 * t) * Math.exp(-t / 0.05)) * hit(0.002, 0.12)(t)), shape(filter(noise(0.2, 162), 'high', 5200), hit(0.001, 0.035)), 0.13), [[296, 0.6, 0.07], [452, 0.5, 0.05], [690, 0.35, 0.035]], 0.7, 165), 0.9, 0.05),
   estalo: () => done(mix(modes(0.16, [[345, 1, 0.03], [610, 0.5, 0.02]]), shape(filter(noise(0.16, 163), 'band', 2600, 0.9), hit(0.0008, 0.022)), 0.8), 0.85, 0.04),
   soalhas: () => done(shape(filter(noise(0.14, 164), 'high', 6800), t => hit(0.002, 0.03)(t)), 0.5),
   // ---------- Interface ----------
   toque: () => done(modes(0.09, [[1250, 0.6, 0.009], [540, 1, 0.014]]), 0.6, 0.02),
-  pousar: () => done(mix(make(0.35, t => Math.sin(TAU * (92 * t + 0.8 * (1 - Math.exp(-t / 0.02)))) * hit(0.002, 0.07)(t)), wood(310, 171, 0.6), 0.6), 0.9, 0.05),
+  pousar: () => done(mix(make(0.35, t => Math.sin(TAU * (92 * t + 0.8 * (1 - Math.exp(-t / 0.02)))) * hit(0.002, 0.07)(t)), wood(330, 171, 0.8), 1.1), 0.9, 0.05),
   moeda: () => { const o = new Float32Array(RATE * 0.55 | 0); [[0, 3150], [0.075, 3820]].forEach(([at, f]) => mix(o, modes(0.45, [[f, 1, 0.1], [f * 1.51, 0.45, 0.06], [f * 2.14, 0.25, 0.04]]), 1, at)); return done(o, 0.6, 0.05); },
   // ---------- Instrumentos (nota da amostra no nome) ----------
   ...notes('viola', [43, 47, 51, 55, 59, 63, 67, 71, 75, 79, 83], f => pluck(f, f < 200 ? 3 : 2.2)),
