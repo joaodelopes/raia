@@ -1,6 +1,6 @@
 import { FOOD, type Building, type Game } from './game';
 import { BALANCE, BUILDINGS, CAMPS, type BuildingType, type Resource } from './data';
-import { RAIA } from './castile';
+import { RAIA, oddsGrade } from './castile';
 import { RIVAL } from './rivals';
 import { ERAS } from './eras';
 import { answerTo, CORPS, mainOf } from './corps';
@@ -18,6 +18,7 @@ export type Fix =
   | { kind: 'mission' }
   | { kind: 'rivals' }
   | { kind: 'raia'; id?: string }
+  | { kind: 'press'; /** A vila para onde segue a tropa que acabou de tomar outra. */ id: string; /** As hipóteses, de 0 a 4. */ grade: number }
   | { kind: 'sortie' }
   | { kind: 'era' }
   | { kind: 'truce' }
@@ -145,6 +146,9 @@ function siege(g: Game): Advice {
 export function advise(g: Game): Advice[] {
   const s = g.s, out: Advice[] = [], war = g.war, march = s.rivals?.marches[0], raid = war.foes[0], thief = war.thieves[0];
   const C = g.castile, hit = C?.assault?.band;
+  // Só têm um minuto para receber ordens: é o primeiro aviso. Quem não tem hipóteses não se oferece.
+  const troop = C?.ready, [on, next2] = (C?.onward ?? []).filter(o => o.odds > 0).map((o): Fix => ({ kind: 'press', id: o.id, grade: oddsGrade(o.odds) }));
+  if (troop && on) out.push({ id: 'press', title: { o: troop.post }, bad: false, why: 'press', vars: { n: troop.men, d: troop.guns ?? 0 }, fix: on, also: next2 });
   if (hit) { const p = C!.post(hit.post), d = C!.defence(p), sure = d * 0.75 >= hit.men; out.push({ id: 'postRaid', title: { o: p.id, n: hit.men, d }, bad: !sure, why: sure ? 'postOk' : 'postWeak', fix: { kind: 'raia', id: p.id } }); }
   if (g.war.besieged) out.push(siege(g));
   else if ((raid && !raid.fight?.field) || march) {

@@ -121,7 +121,7 @@ const words = (v: Vars = {}) => {
 /** O nome de um tipo de tropa numa época: lanceiros, e mais tarde piqueiros. */
 export const corpsName = (k: Corps, era: number, one = false) => tk(`${one ? 'c1' : 'co'}_${k}_${era}`);
 export const reason = (c: Cause) => (c.why ? tk('w_' + c.why, words(c.vars)) : '');
-const FIX_ICON: Record<Fix['kind'], string> = { scores: UI.flag, build: UI.hammer, look: UI.home, resume: UI.play, move: UI.people, wall: UI.wall, raid: UI.swords, relief: UI.flag, trade: UI.hands, truce: UI.flag, rivals: UI.people, raia: UI.flag, sortie: UI.swords, era: UI.crown, orders: UI.flag, improve: UI.up, chase: UI.swords, mend: UI.hammer, home: UI.back, charter: UI.crown, mission: UI.heart };
+const FIX_ICON: Record<Fix['kind'], string> = { scores: UI.flag, build: UI.hammer, look: UI.home, resume: UI.play, move: UI.people, wall: UI.wall, raid: UI.swords, relief: UI.flag, trade: UI.hands, truce: UI.flag, rivals: UI.people, raia: UI.flag, press: UI.swords, sortie: UI.swords, era: UI.crown, orders: UI.flag, improve: UI.up, chase: UI.swords, mend: UI.hammer, home: UI.back, charter: UI.crown, mission: UI.heart };
 /** Um número com uma casa decimal, à maneira de cada língua. */
 const num = (v: number) => (Math.round(v * 10) / 10).toLocaleString(getLang());
 /** Hipóteses de ganhar, em palavras e em cor. */
@@ -950,18 +950,18 @@ export class Hud {
   // ---------- Avisos: o problema, a causa e um botão para resolver ----------
 
   fixButton(f: Fix, cls = 'fix') {
-    return button(cls, tk('fix_' + (f.kind === 'mend' && f.id === undefined ? 'mendAll' : f.kind), f.kind === 'build' ? { b: tk('b_' + f.type) } : undefined), () => this.cb.onFix(f), FIX_ICON[f.kind]);
+    return button(cls, tk('fix_' + (f.kind === 'mend' && f.id === undefined ? 'mendAll' : f.kind), f.kind === 'build' ? { b: tk('b_' + f.type) } : f.kind === 'press' ? { o: place(f.id), x: tk('odds' + f.grade).toLowerCase() } : undefined), () => this.cb.onFix(f), FIX_ICON[f.kind]);
   }
 
   private renderAdvice() {
     // Aqui só o que é urgente, e as casas cheias. O resto dizem-no os balões e o painel de cada edifício.
-    const now = performance.now(), told = this.game.war.foes.length ? [...TOLD, 'rival'] : TOLD, found = advise(this.game).filter(a => (a.bad || a.id === 'houses') && !told.includes(a.id)), alive = new Set<string>();
+    const now = performance.now(), told = this.game.war.foes.length ? [...TOLD, 'rival'] : TOLD, found = advise(this.game).filter(a => (a.bad || a.id === 'houses' || a.id === 'press') && !told.includes(a.id)), alive = new Set<string>();
     // O que passa num instante (um moinho à espera do próximo saco) não chega a aparecer.
     const list = found.filter(a => {
       const id = a.id + JSON.stringify(a.title ?? '') ;
       alive.add(id);
       if (!this.adviceSince.has(id)) this.adviceSince.set(id, now);
-      return a.bad || now - this.adviceSince.get(id)! > 4000;
+      return a.bad || a.id === 'press' || now - this.adviceSince.get(id)! > 4000;
     });
     for (const id of this.adviceSince.keys()) if (!alive.has(id)) this.adviceSince.delete(id);
     if (list.length < 2) this.allAdvice = false;

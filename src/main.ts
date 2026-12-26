@@ -23,6 +23,7 @@ import { startGame } from './game/play';
 import { again, idle, openTitle } from './game/lobby';
 import { LAST_KEY } from './game/going';
 import { chapterOf } from './sim/chapters';
+import { QUICK_ID } from './sim/quick';
 import { aqueduct } from './game/landmarks';
 import { CHAPTER_MAPS, homeMap, loadMap } from './maps';
 import { STYLES } from './castles';
@@ -73,6 +74,7 @@ async function main() {
   const choice = await chosen, chapter = choice.chapter && chapterOf(choice.chapter), map = chapter ? CHAPTER_MAPS[chapter.id] : homeMap(choice.seat);
   if (choice.room) setTown(landName(choice.seat, choice.room.session.land));
   if (chapter) setChapter(chapter.id, map.home.name, map.neighbour.name);
+  if (choice.quick) setChapter(QUICK_ID, 'Marvão', map.neighbour.name);
   const { terrain: full, rivers } = await (map.file ? loadMap(base, map) : marvao);
   // As torres e as casas próprias destas terras (castles.ts).
   await Promise.all([...new Set([map.home, map.neighbour].map(d => d.style))].flatMap(id => id && STYLES[id].sets ? [fort?.add(scene, base, high, `fortes_${id}`, 'forte', 'fortes', id), kit?.add(scene, base, high, `casas_${id}`, 'casa', 'casas', id)] : [])).catch(e => console.warn('castelos', e));
@@ -165,13 +167,13 @@ async function main() {
     }
   });
 
-  const back = choice.room?.table ? 'mesa' : choice.room ? 'sala' : chapter ? `cap:${chapter.id}` as const : 'solo';
+  const back = choice.room?.table ? 'mesa' : choice.room ? 'sala' : chapter ? `cap:${chapter.id}` as const : choice.quick ? 'rapida' : 'solo';
   store.set(LAST_KEY, back); // é o que o botão "Jogar" continua da próxima vez
   const { hud, ...play } = startGame(scene, rig, terrain, mine, towns.slice(1), look, roads, veg, fort, {
     quality: auto ? 'auto' : quality, high,
     setQuality(q) { store.set('raia.q', q); store.remove('raia.leve'); again(back); },
     stats: () => `${engine.getFps().toFixed(0)} fps · ${veg.count.toLocaleString()}`
-  }, choice.room && { ...choice.room, full }, { chapter, castile, canal: canal?.near });
+  }, choice.room && { ...choice.room, full }, { chapter, quick: choice.quick, castile, canal: canal?.near });
   wake = () => again(back); keep = play.keep; sleep = play.leave;
   // Um primeiro frame para pôr tudo no mapa (a vegetação entra a seguir a ele), e só se abre com o que está à vista já vestido.
   scene.render();

@@ -14,11 +14,12 @@ import * as missao from './textos-missao';
 import * as menus from './textos-menus';
 import * as tropa from './textos-tropa';
 import * as gente from './textos-gente';
+import * as rapida from './textos-rapida';
 export type Lang = 'pt' | 'en';
 
 const dict = {
   pt: {
-    ...epocas.pt, ...campanha.pt, ...luta.pt, ...ordens.pt, ...guia.pt, ...acontecimentos.pt, ...privilegios.pt, ...ataque.pt, ...vila.pt, ...rivais.pt, ...missao.pt, ...menus.pt, ...tropa.pt, ...gente.pt,
+    ...epocas.pt, ...campanha.pt, ...luta.pt, ...ordens.pt, ...guia.pt, ...acontecimentos.pt, ...privilegios.pt, ...ataque.pt, ...vila.pt, ...rivais.pt, ...missao.pt, ...menus.pt, ...tropa.pt, ...gente.pt, ...rapida.pt,
     loading: 'A carregar o relevo…',
     quality: 'Qualidade', volFx: 'Sons', volMusic: 'Música', auto: 'Automática', slowGame: 'O jogo está a custar a este aparelho. Na qualidade leve fica mais rápido, sem sombras. A partida continua onde está.', slowGo: 'Passar a leve', slowStay: 'Ficar assim', high: 'Alta', low: 'Baixa',
     trees: 'árvores', offlineReady: 'Pronto para jogar offline',
@@ -121,7 +122,7 @@ const dict = {
     play: 'Jogar', goNew: 'Começa uma vila em Marvão', goSolo: 'Continuas em Marvão, com {m} min de jogo', goFallen: 'Marvão caiu: volta atrás ou recomeça', goRoom: 'Voltas à sala dos rivais, faltam {t}', goMesa: 'Continuas contra o computador, faltam {t}', goChapter: 'Continuas em {town}, {y}', newSolo: 'Nova partida em Marvão', newSoloNote: 'A vila que tens a meio perde-se'
   },
   en: {
-    ...epocas.en, ...campanha.en, ...luta.en, ...ordens.en, ...guia.en, ...acontecimentos.en, ...privilegios.en, ...ataque.en, ...vila.en, ...rivais.en, ...missao.en, ...menus.en, ...tropa.en, ...gente.en,
+    ...epocas.en, ...campanha.en, ...luta.en, ...ordens.en, ...guia.en, ...acontecimentos.en, ...privilegios.en, ...ataque.en, ...vila.en, ...rivais.en, ...missao.en, ...menus.en, ...tropa.en, ...gente.en, ...rapida.en,
     loading: 'Loading terrain…',
     quality: 'Quality', volFx: 'Sounds', volMusic: 'Music', auto: 'Automatic', slowGame: 'This device is struggling with the game. Light quality runs faster, without shadows. Your match carries on where it is.', slowGo: 'Switch to light', slowStay: 'Stay like this', high: 'High', low: 'Low',
     trees: 'trees', offlineReady: 'Ready to play offline',

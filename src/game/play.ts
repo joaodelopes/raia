@@ -61,6 +61,7 @@ import type { TownScene } from './towns';
 import { MARVAO } from '../sim/castile';
 import { CHAPTERS, inherited, type Chapter } from '../sim/chapters';
 import type { Stock } from '../sim/data';
+import { QUICK, QUICK_KEY } from '../sim/quick';
 import { chapterSave, markWon, nextChapter, wonList } from '../campaign';
 import { showHour } from '../daylight';
 import { level as chosen, markLevel, setLevel } from '../level';
@@ -73,10 +74,12 @@ const STEP = 0.1; // passo fixo da simulação (s)
 const sum = (a: Partial<Stock>, b: Partial<Stock>): Partial<Stock> => Object.fromEntries(RESOURCES.map(r => [r, (a[r] ?? 0) + (b[r] ?? 0)]));
 
 /** Junta simulação, desenho e interface; trata de toques, gravação e do relógio do jogo. */
-export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: Settlement, others: Settlement[], look: Look, roads: Roads, veg: Vegetation, fort: HouseKit | undefined, settings: HudSettings, room?: RoomPlay, level: { chapter?: Chapter; castile?: { x: number; z: number }; canal?: (x: number, z: number) => number } = {}) {
-  const cam = rig.cam, { chapter } = level;
+export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: Settlement, others: Settlement[], look: Look, roads: Roads, veg: Vegetation, fort: HouseKit | undefined, settings: HudSettings, room?: RoomPlay, level: { chapter?: Chapter; /** A partida rápida. */ quick?: boolean; castile?: { x: number; z: number }; canal?: (x: number, z: number) => number } = {}) {
+  const cam = rig.cam, { chapter, quick } = level;
   // Cada capítulo tem a sua gravação; no jogo livre, a antiga passa para a grelha ao abrir.
-  const [SAVE_KEY, OLD_KEY] = chapter ? [chapterSave(chapter.id), undefined] : SOLO_KEYS;
+  const [SAVE_KEY, OLD_KEY] = chapter ? [chapterSave(chapter.id), undefined] : quick ? [QUICK_KEY, undefined] : SOLO_KEYS;
+  /** Para onde se volta ao recarregar a página. */
+  const here = chapter ? `cap:${chapter.id}` as const : quick ? 'rapida' : 'solo';
   const gift = chapter ? inherited(chapter.id, wonList()) : {}, sites = chapter?.raia ?? MARVAO;
   // Castela fica a nascente (num capítulo, para onde o mapa disser): as incursões avistam-se a 1300 m da Câmara, a uns minutos de marcha.
   const beyond = level.castile ?? { x: terrain.xMax, z: vila.summit.z - 400 }, east = Math.atan2(beyond.z - vila.hall.z, beyond.x - vila.hall.x);
@@ -114,7 +117,8 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     eras: room ? undefined : chapter?.eras ?? { from: 0, to: 2 }, // … e o tempo passa da Idade Média ao século XVII
     level: table?.setup.level ?? (room ? undefined : chosen()), goals: chapter?.goals, growth: chapter?.growth, season: chapter?.season, happenings: !room, land: chapter?.id ?? 'marvao', finale: chapter?.finale,
     // Os capítulos já ganhos ajudam os outros a começar.
-    start: chapter && { ...chapter.start, stock: sum(chapter.start?.stock ?? START_STOCK, gift) }
+    start: chapter && { ...chapter.start, stock: sum(chapter.start?.stock ?? START_STOCK, gift) },
+    ...(quick ? { eras: QUICK.eras, goals: QUICK.goals, growth: QUICK.growth, start: QUICK.start } : {})
   };
   let saved = room?.saved;
   if (!room) try { const raw = store.get(SAVE_KEY) ?? (OLD_KEY && store.get(OLD_KEY)); if (raw) saved = JSON.parse(raw); } catch { /* gravação estragada: começa de novo */ }
@@ -299,7 +303,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
       if (table) { over = true; forget(); again('mesa'); return; }
       if (session) { hud.cb.onTitle(); return; } // uma partida nova na sala começa-se na abertura
       over = true; store.remove(SAVE_KEY); store.remove(`${SAVE_KEY}.antes`); if (OLD_KEY) store.remove(OLD_KEY);
-      again(chapter ? `cap:${chapter.id}` : 'solo');
+      again(here);
     },
     onRival(what, id, a) {
       const R = rivals!, q = session!.players.get(id);
@@ -415,6 +419,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
     else if (f.kind === 'rivals') hud.openRivals();
     else if (f.kind === 'raia') hud.openRaia(f.id);
     else if (f.kind === 'sortie') sally();
+    else if (f.kind === 'press') press(f.id);
     else if (f.kind === 'truce') { truce(); hud.update(); }
     else if (f.kind === 'era') hud.eraSheet();
     else if (f.kind === 'orders') hud.openDefence(true);
@@ -431,6 +436,14 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
       else { const from = game.reassign(b.id); if (from) hud.toast(t('ev_moved', { a: name(from.type), b: name(b.type) }), 'good'); }
       save(); hud.update();
     }
+  };
+  /** A tropa que acabou de tomar uma vila segue para outra. */
+  const press = (id: string) => {
+    const C = game.castile!, on = C.onward.find(o => o.id === id);
+    if (!on || !C.press(id)) return;
+    hud.toast(t('ev_press', { o: place(id), t: clock(on.seconds) }), 'gold');
+    const { x, z } = C.site(id); sound.play('pousar', x, z);
+    save(); hud.update();
   };
   /** Repara um edifício, ou todos os que se puderem pagar. */
   const mend = (id?: number) => {
@@ -855,7 +868,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
         case 'postLost': hud.toast(t('ev_postLost', { o: post(e.post) }), 'bad', { why: '', fix: { kind: 'raia', id: e.post } }); break;
         case 'postWon': hud.toast(t('ev_postWon', { o: post(e.post), n: e.lost ?? 0 }), 'gold'); break;
         case 'postFail': hud.toast(t(isTown(e.post) ? 'ev_townFail' : 'ev_postFail', { o: post(e.post), n: e.lost ?? 0, m: e.men }), 'bad'); break;
-        case 'townWon': hud.toast(t('ev_townWon', { o: post(e.post), n: e.lost ?? 0 }), 'gold'); view.troops.cheer(); break;
+        case 'townWon': hud.toast(t('ev_townWon', { o: post(e.post), n: e.lost ?? 0 }) + (game.castile!.s.posts.some(p => p.town && p.side === 'deles') ? ` ${t('ev_fear')}` : ''), 'gold'); view.troops.cheer(); break;
         case 'conquest': hud.toast(t('ev_conquest'), 'gold'); view.troops.cheer(); break;
         case 'mounted': hud.toast(t('ev_mounted', { n: e.guns }), 'good'); break;
         case 'gunLost': hud.toast(e.n ? t('ev_gunLost', { n: e.n }) : t('ev_gunsOut'), e.n ? 'good' : 'gold'); break;
@@ -921,9 +934,9 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   /** A vila caiu: a janela conta porquê e deixa voltar atrás. */
   const fall = () => {
     setSpeed(0); stopPlacing(); hud.select(null);
-    const l = marks(), back = l.filter(q => q.at <= game.s.time - BACK.gap).at(-1) ?? l[0], where = chapter ? `cap:${chapter.id}` as const : 'solo';
+    const l = marks(), back = l.filter(q => q.at <= game.s.time - BACK.gap).at(-1) ?? l[0];
     hud.fallen({
-      back: back && { minutes: Math.max(1, Math.round((game.s.time - back.at) / 60)), go: () => { over = true; store.set(SAVE_KEY, back.save); store.set(BACK_KEY, JSON.stringify(l.filter(q => q.at <= back.at))); again(where); } },
+      back: back && { minutes: Math.max(1, Math.round((game.s.time - back.at) / 60)), go: () => { over = true; store.set(SAVE_KEY, back.save); store.set(BACK_KEY, JSON.stringify(l.filter(q => q.at <= back.at))); again(here); } },
       again: () => hud.cb.onNewGame(),
       easy: chosen() === 'facil' ? undefined : () => { setLevel('facil'); hud.cb.onNewGame(); },
       title: () => hud.cb.onTitle()
@@ -1028,10 +1041,10 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   home(0);
   if (session) { if (!saved) hud.roomIntro(); }
   else if (game.s.fallen) fall();
-  else if (!saved && !chapter && !guideDone() && !new URLSearchParams(location.search).has('novo')) startGuide(0);
+  else if (!saved && !chapter && !quick && !guideDone() && !new URLSearchParams(location.search).has('novo')) startGuide(0);
   else if (!saved && !new URLSearchParams(location.search).has('novo')) { setSpeed(0); hud.intro(g => { setSpeed(1); if (g) startGuide(0); else keepGuide(null); }, guideDone()); }
   else if (saved && half !== null && !game.s.won) startGuide(half);
-  else if (chapter && game.s.won) { setSpeed(0); hud.victory(() => setSpeed(1)); } // voltou a um capítulo já ganho
+  else if ((chapter || quick) && game.s.won) { setSpeed(0); hud.victory(() => setSpeed(1)); } // voltou a um capítulo já ganho
 
   // Atalho para testes e depuração.
   (window as unknown as { raiaGame: unknown }).raiaGame = { get guide() { return guide; }, moments, square, table, door, court, flags, session, rivals, rivalTowns, frontier, see, sound, game, view, village, hud, zone, setSpeed, startPlacing, startMove, startPost, movePost, confirmPost, charge, sally, stand, undo, mini, alarm, startTool, walling, fix, moveGhost, turnGhost, build, focus: (x: number, z: number) => cam.target.copyFrom(new Vector3(x, terrain.heightAt(x, z), z)) };

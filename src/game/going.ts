@@ -1,7 +1,7 @@
 import type { ChapterId } from '../sim/chapters';
 
-/** Onde se jogou: a sós em Marvão, contra o computador, na sala, ou num capítulo da campanha. */
-export type Where = 'solo' | 'mesa' | 'sala' | `cap:${ChapterId}`;
+/** Onde se jogou: a sós em Marvão, numa partida rápida, contra o computador, na sala, ou num capítulo da campanha. */
+export type Where = 'solo' | 'rapida' | 'mesa' | 'sala' | `cap:${ChapterId}`;
 /** Onde se jogou pela última vez (o que o botão "Jogar" continua). */
 export const LAST_KEY = 'raia.ultima';
 

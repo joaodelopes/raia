@@ -1,4 +1,4 @@
-import { RAIA, type PostError } from '../sim/castile';
+import { RAIA, oddsGrade, type PostError } from '../sim/castile';
 import type { Resource } from '../sim/data';
 import { stronger, type Cause } from '../sim/advice';
 import type { Game } from '../sim/game';
@@ -77,6 +77,10 @@ export class Border {
     kids.push(el('h3', '', t(side === 'nossa' ? 'useMine' : 'useYou')), use);
     if (guns) kids.push(el('p', 'hint', t('townGuns', { n: guns, f: guns * RAIA.town.gun })));
 
+    // Quem acabou de tomar outra vila pode seguir direito para esta.
+    const on = C.onward.find(o => o.id === id), band = C.ready;
+    if (on && band) kids.push(el('p', 'hint', t('pressHere', { o: place(band.post), n: band.men, g: band.guns ?? 0 })), this.fixClose({ kind: 'press', id, grade: oddsGrade(on.odds) }));
+
     if (side === 'nossa') {
       // O próximo ataque, se vier por aqui.
       const hit = C.assault?.band.post === id ? C.assault : undefined, foe = hit ? hit.band.men : g.war.next.post === id ? g.war.next.strength : 0, holds = el('div', 'holds');
@@ -109,7 +113,7 @@ export class Border {
       const draw = () => {
         const n = +range.value;
         men.textContent = String(n);
-        if (side === 'deles') { const us = C.force(n, guns), k = C.odds(n, id), w = k >= 0.95 ? 4 : k > 0.65 ? 3 : k > 0.3 ? 2 : k > 0 ? 1 : 0; odds.replaceChildren(versus(C.defence(p), us, w), el('p', `verdict k${w}`, tk('odds' + w))); }
+        if (side === 'deles') { const us = C.force(n, guns), k = C.odds(n, id), w = oddsGrade(k); odds.replaceChildren(versus(C.defence(p), us, w), el('p', `verdict k${w}`, tk('odds' + w))); }
         left.textContent = `${t('attackLeft', { n: home - n })} ${t('postTime', { t: clock(C.travel(id)) })}`;
         go.lastElementChild!.textContent = t(side === 'livre' ? 'menOccupy' : 'menAttack', { n });
       };
@@ -119,7 +123,7 @@ export class Border {
       kids.push(left);
       if (C.needsTower(id)) { const c = el('p', 'costline'); c.append(t('postTower'), this.on.cost(RAIA.cost)); c.querySelectorAll<HTMLElement>('.c').forEach(q => q.classList.toggle('lack', g.s.stock[q.dataset.r as Resource] < Number(q.dataset.n))); kids.push(c); go.disabled = e === 'cost'; }
       kids.push(go);
-    } else {
+    } else if (!on) {
       kids.push(el('p', 'why', tk('pe_' + e)));
       const f = REMEDY[e]?.(g, id); if (f?.fix) kids.push(this.fixClose(f.fix));
     }

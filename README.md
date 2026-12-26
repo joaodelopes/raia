@@ -41,7 +41,9 @@ Estado: **passo 3 — Marvão e a campanha pela raia** (em curso). Por cima do p
 - em campo aberto contam os homens, a altura do terreno e as torres ali perto, e a muralha não ajuda; as hipóteses veem-se antes de atacar
 - escolhe-se um edifício e ele aparece logo num bom sítio, encostado a uma rua e na linha dos vizinhos: é só confirmar, ou levá-lo para outro
 - edifícios que evoluem em três níveis: a casa pobre passa a casa caiada e depois a solar (4, 6 e 9 pessoas), as oficinas ganham anexos e trabalham mais depressa, o quartel leva mais soldados e a torre vê mais longe
-- um só botão para entrar: «Jogar» continua a última partida, seja ela qual for, ou começa uma vila; campanha, rivais, dificuldade e língua estão em «Mais»
+- uma partida rápida em Marvão, que se ganha em 15 a 20 minutos com as mesmas regras: começa com mais gente e mais materiais, só tem duas épocas e chega tomar uma vila de Castela (ou duas récuas, ou a amizade do vizinho)
+- a tropa que toma uma vila de Castela espera um minuto por ordens e pode seguir já para a próxima, com o que lhe resta de homens e canhões; as outras vilas ficam com menos gente
+- um só botão para entrar: «Jogar» continua a última partida, seja ela qual for, ou começa uma vila; partida rápida, campanha, rivais, dificuldade e língua estão em «Mais»
 - um guia para quem nunca jogou: em seis passos curtos, o Mestre Vasco ensina a mexer no mapa, a construir, a dar pão à vila, a levantar uma torre e a aguentar um primeiro ataque pequeno, que a vila vence sempre; um anel mostra onde tocar, uma seta mostra um bom sítio no chão, e os painéis vão aparecendo à medida que fazem falta. Pode saltar-se, continua onde ia depois de fechar o jogo, e volta a ver-se pelo menu
 - a vila tem dias: manhã, tarde dourada e uma noite curta e clara, com candeeiros e janelas acesas e uma fogueira no largo, onde o povo dança. Só muda o que se vê
 - gente com destino: sai de casa, vai à fonte, ao mercado, à padaria e à igreja, para a conversar (o balão diz o que falta à vila), dá vivas quando acaba uma obra; crianças a correr no largo e cães atrás delas
@@ -67,7 +69,7 @@ npm test               # testes da simulação
 npm run build && npm run servidor  # o jogo e a sala de rivais em http://localhost:8080
 ```
 
-Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade; `?cap=vide` (ou `marvao`, `campomaior`, `elvas`) abre logo um capítulo.
+Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade; `?cap=vide` (ou `marvao`, `campomaior`, `elvas`) abre logo um capítulo; `?rapida` abre a partida rápida.
 
 ## Estrutura
 
@@ -108,6 +110,7 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade; `?cap=vide` (ou `m
 | `src/sim/castile.ts` | Castela a sós com o jogador: vilas que crescem, atalaias (levantar a torre, guarnição, portagem, território), colunas dos dois lados, por onde vem cada incursão e quando é cerco. Todos os números em `RAIA`, os sítios em `MARVAO` |
 | `src/sim/eras.ts` | As três épocas: o que cada uma pede, custa e traz, e quanto valem a pólvora e as armas novas |
 | `src/sim/chapters.ts` | Os capítulos da campanha: ano, épocas, objetivos, com que se começa, o cerco final, atalaias e vilas de Castela, e o que cada um deixa aos outros |
+| `src/sim/quick.ts`, `src/textos-rapida.ts` | A partida rápida: épocas, objetivos e com que se começa; os textos dela e os da ordem de seguir para outra vila |
 | `src/maps.ts`, `src/campaign.ts` | O mapa de cada capítulo (relevo, vila, vizinho, estrada para Castela, aqueduto) e o que já se ganhou, guardado no aparelho |
 | `src/game/landmarks.ts` | Monumentos que já lá estão: o aqueduto de arcos em andares e o forte em estrela |
 | `src/sim/bastion.ts` | Baluartes: encaixe na muralha (rumo e forma saem do traçado), quadrados que ocupam e contorno para desenhar |
