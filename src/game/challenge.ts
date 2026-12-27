@@ -1,6 +1,7 @@
 import type { Stock } from '../sim/data';
 import { stronger, type Cause, type Fix } from '../sim/advice';
 import type { Game } from '../sim/game';
+import { RAIA } from '../sim/castile';
 import { clock, place, t, tk } from '../i18n';
 import { el, icon } from './dom';
 import { UI } from './icons';
@@ -36,7 +37,7 @@ export function challenge(g: Game, on: PanelHooks): { node: HTMLElement; live():
     const now = !!raid || !!hit, foe = raid ? raid.strength : hit ? hit.band.men : next.strength, post = raid ? undefined : hit ? hit.band.post : next.post;
     const us = post ? C!.defence(C!.post(post)) : war.defence, k = verdict(g, us, foe), kind = raid ? (raid.siege ? 'siege' : 'raid') : hit ? 'post' : next.kind;
     const fight = !!raid?.fight; // já se luta: não há nada para contar
-    left.textContent = fight ? '' : now ? clock(war.arrives ?? 0) : clock(next.seconds);
+    left.textContent = fight ? '' : war.camp?.siege ? clock(war.camp.siege.left / (g.trade.allies ? RAIA.siege.helped : 1)) : now ? clock(war.arrives ?? 0) : clock(next.seconds);
     const how = k < 3 ? (post ? (C!.sendError(post) ? stronger(g) : ({ why: 'reinforce', fix: { kind: 'raia', id: post } } as Cause)) : stronger(g)) : null;
     asking = !!how && how.why !== 'reinforce';
     const sig = JSON.stringify([now, fight, foe, Math.floor(us), k, kind, post, how, truce > 0, next.host, raid?.host, g.trade.truceError(), war.besieged, Math.ceil(g.grit.value)]);
@@ -44,7 +45,7 @@ export function challenge(g: Game, on: PanelHooks): { node: HTMLElement; live():
     key = sig;
     title.textContent = t(war.besieged ? 'chSiege' : fight ? 'chFight' : now ? 'chNow' : truce > 0 ? 'chTruce' : 'chNext');
     const host = raid ? raid.host : !hit && next.host, way = C && !raid && !hit ? ` ${t('chWay', { v: C.sites.villages.find(v => v.lane === C.lane)!.name })}` : '';
-    const what = `${t(host ? 'chHost' : kind === 'siege' ? 'chIsSiege' : kind === 'post' ? 'chIsPost' : 'chIsRaid', { o: post ? place(post) : '' })}${way}`;
+    const what = `${t(host ? 'chHost' : kind === 'siege' ? (war.besieged ? 'chCamped' : 'chIsSiege') : kind === 'post' ? 'chIsPost' : 'chIsRaid', { o: post ? place(post) : '' })}${way}`;
     const cost = kind !== 'post' && g.grit.on ? g.grit.cost(foe, us) : 0;
     node.dataset.k = String(k);
     body.replaceChildren(el('p', '', what), versus(foe, us, k), el('p', 'verdict', tk((post ? 'chPost' : 'chTown') + k)),

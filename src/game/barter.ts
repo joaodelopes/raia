@@ -89,7 +89,7 @@ export class Barter {
       if (k !== trips || !list.children.length) {
         trips = k; rows.clear();
         const free = Math.max(0, T.mules - S.trips.length);
-        list.replaceChildren(...S.trips.map(row), ...(T.mules ? [el('small', 'st', free ? t('mulesFree', { n: free, of: T.mules }) : t('mulesNone', { of: T.mules }))] : [el('small', 'st', t('needMarket'))]));
+        list.replaceChildren(...S.trips.map(row), ...(T.mules ? [el('small', 'st', free ? t('mulesFree', { n: free, of: T.mules }) : t(T.mules > 1 ? 'mulesNone' : 'mulesOne', { of: T.mules }))] : [el('small', 'st', t('needMarket'))]));
       }
       for (const f of rows.values()) f();
     });

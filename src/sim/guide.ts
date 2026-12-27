@@ -32,7 +32,7 @@ export const stepAt = (id: string | null) => GUIDE.findIndex(s => s.id === (OLD[
 export interface Watch { x: number; z: number; radius: number }
 
 /** Metros que o mapa tem de andar, e quanto tem de mudar a distância, para se dar o gesto por aprendido. */
-const MOVED = 60, ZOOMED = Math.log(1.25);
+const MOVED = 25, ZOOMED = Math.log(1.25);
 
 /**
  * Em que passo do guia se está. Só olha para a vila e para a câmara: quem se adianta não repete nada, e quem fecha o jogo
@@ -54,7 +54,7 @@ export class GuideLine {
 
   /** O edifício que falta pôr agora, e quantos já há. */
   get wants(): { type: BuildingType; have: number; n: number } | null {
-    const q = this.step?.build?.find(([type, n]) => this.game.count(type, false) < n);
+    const left = this.step?.build?.filter(([type, n]) => this.game.count(type, false) < n), q = left?.find(([type]) => type === this.hand) ?? left?.[0];
     return q ? { type: q[0], have: this.game.count(q[0], false), n: q[1] } : null;
   }
 
@@ -70,6 +70,9 @@ export class GuideLine {
   /** Já está tudo no mapa, mas a obra ainda não acabou. */
   get waiting() { return !!this.step?.ready && !this.wants && !this.built(this.step); }
   private built(s: GuideStep) { return s.build!.every(([type, n]) => this.game.count(type) >= n); }
+
+  /** O que o jogador tem na mão: se o passo também pede isso, é por aí que se vai, seja qual for a ordem. */
+  hand: string | null = null;
 
   /** O jogador passa este passo à frente. */
   pass() { this.passed = true; }

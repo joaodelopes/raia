@@ -411,7 +411,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
   /** Botão de um aviso: faz (ou mostra) o que resolve o problema. */
   const fix = (f: Fix) => {
     if (f.kind === 'build') startPlacing(f.type);
-    else if (f.kind === 'wall') { startTool('muralha', 'make'); home(); }
+    else if (f.kind === 'wall') { startTool('muralha', 'make'); if (game.walls.at.size) home(); } // (sem muralha, a proposta já mostra a volta toda)
     else if (f.kind === 'raid') seeRaid();
     else if (f.kind === 'relief') seeRelief();
     else if (f.kind === 'trade') hud.openTrade(f.get);
@@ -874,7 +874,7 @@ export function startGame(scene: Scene, rig: RtsCamera, terrain: Terrain, vila: 
         case 'gunLost': hud.toast(e.n ? t('ev_gunLost', { n: e.n }) : t('ev_gunsOut'), e.n ? 'good' : 'gold'); break;
         case 'breach': hud.toast(t('ev_breachGuns', { n: e.n }), 'bad', { why: '', fix: { kind: 'raid' } }); break;
         case 'era': flags.era(game.era); moments.play({ over: t('moEra'), title: tk('era_' + ERAS[game.era].id), ...square(), then: newEra }); break;
-        case 'villageGrew': if ((e.size === 3 || e.size === 6) && !alarm.hots.some(h => h.home)) hud.toast(t(e.size === 3 ? 'ev_grew' : 'ev_walls', { v: sites.villages.find(q => q.id === e.village)!.name }), 'info', { why: '', fix: { kind: 'raia' } }); break;
+        case 'villageGrew': if (!(quick && innerWidth < 1024) && (e.size === 3 || e.size === 6) && !alarm.hots.some(h => h.home)) hud.toast(t(e.size === 3 ? 'ev_grew' : 'ev_walls', { v: sites.villages.find(q => q.id === e.village)!.name }), 'info', { why: '', fix: { kind: 'raia' } }); break;
         case 'bandHome': hud.toast(t('ev_back', { n: e.men })); break;
         case 'truceOver': hud.toast(t('ev_truceOver'), 'bad'); break;
         case 'walled': hud.toast(t('ev_walled', { n: e.n }), 'gold'); break;

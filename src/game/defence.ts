@@ -45,7 +45,7 @@ export class Defence {
     next.node.append(this.foes(live), peace);
     live.push(() => {
       const T = g.trade, e = T.truceError();
-      peace.classList.toggle('hidden', g.war.over);
+      peace.classList.toggle('hidden', g.war.over || g.war.besieged);
       if (cost !== T.truceCost) { cost = T.truceCost; price.replaceChildren(this.on.cost({ moeda: cost })); }
       what.textContent = e === 'truce' ? t('truceLeft', { t: clock(T.s.truce) }) : e === 'raid' ? t('truceRaid') : t('truceWhat', { m: TRADE.truce.seconds / 60 }); go.disabled = e !== null; go.classList.toggle('hidden', e === 'raid' || e === 'truce');
     });
