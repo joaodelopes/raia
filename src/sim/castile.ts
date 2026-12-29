@@ -13,6 +13,7 @@ export const RAIA = {
   cost: { madeira: 3, pedra: 5 } as Partial<Stock>, raise: 30, // levantar a torre numa atalaia livre: materiais e segundos
   pace: 9,                             // m/s da nossa tropa em viagem, sem carga
   men: 8, stay: 2, leave: 4,           // homens que cabem numa torre nossa; quantos ficam numa vila que tomámos, e numa torre que eles tomem (os outros voltam)
+  halt: 60,                            // segundos que a tropa que tomou uma vila espera por ordens, antes de voltar para casa
   force: 1.3,                          // quem ataca escolhe os melhores: 10 homens valem 13
   toll: 25,                            // segundos por cada moeda de portagem
   reach: 500,                          // território (m) à volta de cada torre
@@ -20,7 +21,7 @@ export const RAIA = {
   road: 11,                            // m/s a que um exército vem pela estrada, da vila dele até se dar o alarme
   siege: { from: 2, extra: 3, seconds: 150, dare: 0.7, helped: 1.6, wear: 45, back: 105, clear: 55, battle: 26, sortie: 1.2, loot: { pao: 12, moeda: 15 } as Partial<Stock>,
     guns: 2, gunsMax: 5, batter: 280, duel: 55 }, // canhões que trazem no século XVII, segundos que dois levam a abrir uma brecha, e a cada quantos lhes calamos um
-  town: { wall: 4, high: 2, gun: 5, reach: 700, toll: 9 } // tomar uma vila deles: muralha (e a das grandes), quanto vale um canhão nosso, terra e portagem
+  town: { fear: 3, /* homens que fogem de cada uma das outras vilas quando lhes tomamos uma */ wall: 4, high: 2, gun: 5, reach: 700, toll: 9 } // tomar uma vila deles: muralha (e a das grandes), quanto vale um canhão nosso, terra e portagem
 };
 
 /**
@@ -53,7 +54,7 @@ export interface Village { id: string; size: number; grow: number }
 /** Uma luta numa atalaia: já se sabe como acaba, e os homens vão caindo até ao fim. */
 export interface PostFight { t: number; dur: number; win: boolean; lostIn: number; lostOut: number }
 /** Homens em viagem entre uma vila e uma atalaia (nossos ou deles). */
-export interface Band extends Vec2 { id: number; ours: boolean; men: number; guns?: number; post: string; path: Vec2[]; back?: boolean; raid?: boolean; fight?: PostFight }
+export interface Band extends Vec2 { id: number; ours: boolean; men: number; guns?: number; post: string; path: Vec2[]; back?: boolean; raid?: boolean; fight?: PostFight; /** Acabou de tomar uma vila e espera ordens: segundos que ainda lá fica antes de voltar para casa. */ wait?: number }
 export interface CastileState { villages: Village[]; posts: Post[]; bands: Band[]; moveIn: number; sieges: number; /** Cercos aguentados. */ held?: number; /** As vilas são todas nossas: a guerra acabou. */ over?: boolean }
 
 export type CastileEvent =
@@ -77,6 +78,9 @@ const beside = (to: Vec2, from: Vec2): Vec2 => { const d = Math.hypot(from.x - t
 
 /** Homens de pé numa atalaia (`inside`) ou num grupo que a ataca, enquanto a luta corre. */
 export const upright = (men: number, f: PostFight | undefined, inside: boolean) => (f ? Math.max(0, men - Math.round((inside ? f.lostIn : f.lostOut) * (f.t / f.dur))) : men);
+
+/** As hipóteses de um ataque em cinco graus, de perder de certeza (0) a ganhar de certeza (4): são os textos odds0 a odds4. */
+export const oddsGrade = (k: number) => (k >= 0.95 ? 4 : k > 0.65 ? 3 : k > 0.3 ? 2 : k > 0 ? 1 : 0);
 
 /**
  * Castela do outro lado da raia: vilas que crescem, atalaias que vão ocupando, e de onde vem cada incursão. O jogador
@@ -139,7 +143,7 @@ export class Castile {
   /** Canhões que podem ir com a tropa: os que estão no armazém, só contra uma vila. */
   train(id: string) { return this.post(id).town && this.post(id).side === 'deles' ? Math.min(4, Math.floor(this.game.s.stock.canhao)) : 0; }
   /** Hipótese de estes homens tomarem a atalaia (0..1). */
-  odds(men: number, id: string) { const p = this.post(id); return p.side !== 'deles' ? 1 : Math.max(0, Math.min(1, (this.force(men, this.train(id)) / Math.max(1, this.defence(p)) - 0.75) / 0.5)); }
+  odds(men: number, id: string, guns = this.train(id)) { const p = this.post(id); return p.side !== 'deles' ? 1 : Math.max(0, Math.min(1, (this.force(men, guns) / Math.max(1, this.defence(p)) - 0.75) / 0.5)); }
   /** Segundos de marcha da vila até lá, em linha reta. */
   travel(id: string) { const p = this.site(id), h = this.game.hall, d = Math.hypot(p.x - h.x, p.z - h.z); return marchTime(RAIA.pace, d, Math.min(d, ROAD.home * 2)); }
   /** Metros que faltam a esta tropa. */
@@ -172,13 +176,37 @@ export class Castile {
     if (e) return e;
     men = Math.max(1, Math.min(this.room(id), Math.floor(men)));
     if (this.needsTower(id)) for (const [r, n] of Object.entries(RAIA.cost)) g.s.stock[r as keyof Stock] -= n;
-    if (p.side === 'deles' && g.s.trade.truce > 0) { g.s.trade.truce = 0; g.events.push({ kind: 'truceOver' }); }
+    if (p.side === 'deles') this.breakTruce();
     const guns = this.train(id);
     g.s.soldiers -= men; g.s.stock.canhao -= guns;
     const to = this.site(id), path = g.war.way(to).reverse(), from = path.shift() ?? g.hall;
     this.s.bands.push({ id: g.s.nextId++, ours: true, men, guns: guns || undefined, post: id, x: from.x, z: from.z, path: [...path, beside(to, path[path.length - 1] ?? from)] });
     return null;
   }
+  private breakTruce() { const g = this.game; if (g.s.trade.truce > 0) { g.s.trade.truce = 0; g.events.push({ kind: 'truceOver' }); } }
+
+  // ---------- De uma vila tomada para a seguinte ----------
+
+  /** A tropa que acabou de tomar uma vila e espera ordens. */
+  get ready(): Band | undefined { return this.s.bands.find(b => b.wait !== undefined); }
+  /** Para onde pode seguir dali: as vilas que ainda são deles, primeiro a que tiver melhores hipóteses e, em caso de empate, a mais perto. */
+  get onward(): { id: string; odds: number; seconds: number }[] {
+    const b = this.ready;
+    if (!b) return [];
+    return this.s.posts.filter(p => p.town && p.side === 'deles' && !this.fightAt(p.id)).map(p => {
+      const to = this.site(p.id), d = Math.hypot(to.x - b.x, to.z - b.z);
+      return { id: p.id, odds: this.odds(b.men, p.id, b.guns ?? 0), seconds: marchTime(RAIA.pace, d, Math.min(d, ROAD.home * 2)) };
+    }).sort((a, q) => q.odds - a.odds || a.seconds - q.seconds);
+  }
+  /** Segue direita para outra vila de Castela, sem voltar a casa: chega-se lá por trás, e por isso não é preciso a torre desse caminho. */
+  press(id: string): boolean {
+    const b = this.ready;
+    if (!b || !this.onward.some(o => o.id === id)) return false;
+    this.breakTruce();
+    b.wait = undefined; b.back = undefined; b.post = id; b.path = [beside(this.site(id), b)];
+    return true;
+  }
+
   /** Quantos se podem chamar a casa: numa atalaia, todos (e fica livre, com a torre de pé); numa vila tomada fica sempre alguém. */
   spare(id: string) { const p = this.post(id); return p.side !== 'nossa' || this.fightAt(id) ? 0 : Math.max(0, p.men - (p.town ? 1 : 0)); }
   /** Chama homens a casa; devolve quantos vêm. */
@@ -194,6 +222,9 @@ export class Castile {
   private home(id: string, men: number, guns = 0) { const { x, z } = this.site(id); this.s.bands.push({ id: this.game.s.nextId++, ours: true, back: true, men, guns: guns || undefined, post: id, x, z, path: this.game.war.way({ x, z }) }); }
 
   // ---------- Castela ----------
+
+  /** Homens que uma vila deste tamanho junta para se defender: menos por cada uma das outras que já caiu. */
+  private levy(size: number) { return Math.max(2, 2 + size - RAIA.town.fear * this.conquered.length); }
 
   /** A incursão desta vez bate numa atalaia nossa; devolve false se o caminho até à vila estiver aberto. */
   raid(strength: number): boolean {
@@ -245,12 +276,17 @@ export class Castile {
     const s = this.s, g = this.game, f = b.fight!, p = this.post(b.post), men = b.men - f.lostOut, in_ = p.men - f.lostIn;
     s.bands = s.bands.filter(q => q !== b);
     if (f.win) {
-      // Os canhões que abriram a muralha voltam para casa com um homem.
-      if (b.guns) g.s.stock.canhao += b.guns;
-      // Fica só quem lá faz falta: os outros voltam logo para casa.
-      const stay = Math.min(men, b.ours ? (p.town ? RAIA.stay : RAIA.men) : RAIA.leave);
+      // Fica só quem lá faz falta, e os canhões não ficam sem ninguém: os outros voltam para casa ou, tomada uma vila, esperam por ordens.
+      const stay = Math.min(men, b.ours ? (p.town ? Math.min(RAIA.stay, Math.max(1, men - 2)) : RAIA.men) : RAIA.leave), free = men - stay;
       this.take(p, b.ours ? 'nossa' : 'deles', stay, b.ours ? 'postWon' : 'postLost', b.ours ? f.lostOut : f.lostIn);
-      if (b.ours && stay < men) this.home(p.id, men - stay);
+      // Sabida a notícia, foge gente das vilas que ainda são deles.
+      if (b.ours && p.town) for (const q of s.posts) if (q.town && q.side === 'deles') q.men = Math.max(2, q.men - RAIA.town.fear);
+      if (b.guns && !free) g.s.stock.canhao += b.guns;
+      if (b.ours && free) {
+        this.home(p.id, free, b.guns);
+        const out = s.bands[s.bands.length - 1];
+        if (p.town) { Object.assign(out, { x: b.x, z: b.z, wait: RAIA.halt }); if (!this.onward.some(o => o.odds > 0)) out.wait = undefined; }
+      }
       if (!b.ours && in_ > 0) this.home(p.id, in_); // os que escaparam voltam para a vila
       return;
     }
@@ -265,6 +301,7 @@ export class Castile {
     const s = this.s, g = this.game;
     s.over = true;
     s.bands = s.bands.filter(b => b.ours);
+    for (const b of s.bands) b.wait = undefined;
     for (const p of s.posts) if (p.side === 'deles') Object.assign(p, { side: 'livre', men: 0, watch: 0 });
     g.s.raids = g.s.raids.filter(r => r.from); g.s.threat = 0; g.s.trade.truce = 0; g.s.last = undefined;
     g.touch();
@@ -284,7 +321,7 @@ export class Castile {
       if (p.side === 'livre') continue;
       p.up = Math.min(1, p.up + dt / RAIA.raise);
       if (p.side === 'nossa' && (p.toll += dt * g.charters.times('toll')) >= (p.town ? RAIA.town.toll : RAIA.toll)) { p.toll = 0; g.s.stock.moeda++; }
-      if (p.side === 'deles' && (p.watch += dt * g.rules.pace) >= RAIA.watchEvery) { p.watch = 0; const size = this.village(this.site(p.id).lane)?.size ?? 1; if (p.men < 2 + (p.town ? size : Math.floor(size / 2))) p.men++; }
+      if (p.side === 'deles' && (p.watch += dt * g.rules.pace) >= RAIA.watchEvery) { p.watch = 0; const size = this.village(this.site(p.id).lane)?.size ?? 1; if (p.men < (p.town ? this.levy(size) : 2 + Math.floor(size / 2))) p.men++; }
     }
     // Com tréguas, Castela não ocupa mais terra.
     if (!s.over && !(g.s.trade.truce > 0) && (s.moveIn -= dt * g.rules.pace) <= 0) {
@@ -293,6 +330,7 @@ export class Castile {
       if (to) this.march(to.id, 2);
     }
     for (const b of [...s.bands]) {
+      if (b.wait !== undefined) { if ((b.wait -= dt) > 0) continue; b.wait = undefined; }
       if (b.fight) { if ((b.fight.t += dt) >= b.fight.dur) this.settle(b); continue; }
       if (this.fightAt(b.post) && Math.hypot(b.x - this.site(b.post).x, b.z - this.site(b.post).z) < 40 && !b.back) continue; // espera que a luta acabe
       if (!g.war.walk(b, b.path, this.pace(b) * dt)) this.arrive(b);

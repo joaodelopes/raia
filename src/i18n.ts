@@ -14,11 +14,13 @@ import * as missao from './textos-missao';
 import * as menus from './textos-menus';
 import * as tropa from './textos-tropa';
 import * as gente from './textos-gente';
+import * as rapida from './textos-rapida';
+import * as passo from './textos-passo';
 export type Lang = 'pt' | 'en';
 
 const dict = {
   pt: {
-    ...epocas.pt, ...campanha.pt, ...luta.pt, ...ordens.pt, ...guia.pt, ...acontecimentos.pt, ...privilegios.pt, ...ataque.pt, ...vila.pt, ...rivais.pt, ...missao.pt, ...menus.pt, ...tropa.pt, ...gente.pt,
+    ...epocas.pt, ...campanha.pt, ...luta.pt, ...ordens.pt, ...guia.pt, ...acontecimentos.pt, ...privilegios.pt, ...ataque.pt, ...vila.pt, ...rivais.pt, ...missao.pt, ...menus.pt, ...tropa.pt, ...gente.pt, ...rapida.pt, ...passo.pt,
     loading: 'A carregar o relevo…',
     quality: 'Qualidade', volFx: 'Sons', volMusic: 'Música', auto: 'Automática', slowGame: 'O jogo está a custar a este aparelho. Na qualidade leve fica mais rápido, sem sombras. A partida continua onde está.', slowGo: 'Passar a leve', slowStay: 'Ficar assim', high: 'Alta', low: 'Baixa',
     trees: 'árvores', offlineReady: 'Pronto para jogar offline',
@@ -68,7 +70,7 @@ const dict = {
     g_castelo: 'O castelo de Marvão', gh_castelo: 'Ergue o castelo no cume, em 3 fases. Dá 12 de defesa, mais território, lugar para mais soldados e água para mais gente.',
     g_muralhas: 'Vila muralhada', gh_muralhas: 'Desenha uma muralha que dê a volta à vila, ou usa o traçado antigo. Só protege quando fecha.',
 
-    w_truce: 'Já não há tempo para obras. Tens {n} moedas para comprar tréguas.', a_raid: 'Vem aí uma incursão de força {n}. A tua defesa é {d}.', a_weak: 'A próxima incursão traz força {n} e a tua defesa é {d}.', a_hunger: 'Falta pão: a gente está a ir-se embora.', a_bread: 'O pão está a acabar.',
+    w_truce: 'Já não há tempo para obras, mas podes comprar tréguas por {n} moedas.', a_raid: 'Vem aí uma incursão de força {n}. A tua defesa é {d}.', a_weak: 'A vila pode não aguentar a próxima incursão: força {n} contra {d} de defesa.', a_hunger: 'Falta pão: a gente está a ir-se embora.', a_bread: 'O pão está a acabar.',
     a_houses: 'As casas estão cheias.', a_none: 'Quase não há {r}.', a_worker: '{b}: não há quem lá trabalhe.', a_starved: '{b}: parou por falta de {r}.', a_wallStone: 'A muralha espera por pedra.', a_wallOpen: 'A muralha ainda não protege ninguém.',
     w_none: 'Constrói: {b}.', w_lack: 'Para fazer {b} é preciso mais {n} de {r}, já a caminho.', w_twigs: 'A Câmara está a juntar lenha. Daqui a uns segundos já dá para um lenhador.', w_lackMaker: 'Para fazer {b} é preciso mais {n} de {r}. Faz primeiro: {c}.',
     w_building: '{b}: ainda em obra. Espera só um pouco.', w_paused: '{b}: mandaste parar o trabalho.', w_move: '{b}: não tem ninguém. Muda para lá um colono de outra oficina.', w_coming: '{b}: vem um colono a caminho.',
@@ -121,7 +123,7 @@ const dict = {
     play: 'Jogar', goNew: 'Começa uma vila em Marvão', goSolo: 'Continuas em Marvão, com {m} min de jogo', goFallen: 'Marvão caiu: volta atrás ou recomeça', goRoom: 'Voltas à sala dos rivais, faltam {t}', goMesa: 'Continuas contra o computador, faltam {t}', goChapter: 'Continuas em {town}, {y}', newSolo: 'Nova partida em Marvão', newSoloNote: 'A vila que tens a meio perde-se'
   },
   en: {
-    ...epocas.en, ...campanha.en, ...luta.en, ...ordens.en, ...guia.en, ...acontecimentos.en, ...privilegios.en, ...ataque.en, ...vila.en, ...rivais.en, ...missao.en, ...menus.en, ...tropa.en, ...gente.en,
+    ...epocas.en, ...campanha.en, ...luta.en, ...ordens.en, ...guia.en, ...acontecimentos.en, ...privilegios.en, ...ataque.en, ...vila.en, ...rivais.en, ...missao.en, ...menus.en, ...tropa.en, ...gente.en, ...rapida.en, ...passo.en,
     loading: 'Loading terrain…',
     quality: 'Quality', volFx: 'Sounds', volMusic: 'Music', auto: 'Automatic', slowGame: 'This device is struggling with the game. Light quality runs faster, without shadows. Your match carries on where it is.', slowGo: 'Switch to light', slowStay: 'Stay like this', high: 'High', low: 'Low',
     trees: 'trees', offlineReady: 'Ready to play offline',

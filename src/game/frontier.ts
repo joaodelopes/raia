@@ -128,7 +128,7 @@ export class Frontier extends Towns {
     for (const b of C.s.bands) {
       if (b.fight || !this.near(b, 1400)) continue;
       const q = b.path[0];
-      out.push({ key: `b${b.id}`, ours: b.ours, n: b.men, x: b.x, z: b.z, yaw: q ? Math.atan2(q.x - b.x, q.z - b.z) : 0, form: 'column' });
+      out.push({ key: `b${b.id}`, ours: b.ours, n: b.men, x: b.x, z: b.z, yaw: q ? Math.atan2(q.x - b.x, q.z - b.z) : 0, ...(b.wait === undefined ? { form: 'column' as const } : { form: 'ring' as const, r: 4 }) });
     }
     const c = this.front;
     if (c && this.near(c, 1400)) out.push({ key: 'coluna', ours: false, n: c.n, x: c.x, z: c.z, yaw: c.yaw, form: 'column', wide: c.n > 40 ? 6 : c.n > 18 ? 5 : c.n > 8 ? 4 : 3, mix: c.mix });

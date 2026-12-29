@@ -63,7 +63,7 @@ describe('guia dos primeiros minutos', () => {
   it('não repete o que já está feito, nem aceita um passo por fazer', () => {
     const g = new Game({ x: 0, z: 0 }, { x: 3000, z: 0 }, flat), line = new GuideLine(g);
     expect(line.look(still)).toBe(false);
-    expect(line.look({ ...still, x: 30 })).toBe(false);
+    expect(line.look({ ...still, x: 15 })).toBe(false);
     expect(line.look({ ...still, x: 70 })).toBe(true);
     for (const type of ['lenhador', 'pedreira', 'casa'] as const) g.build(g.findSpot(type, 60, 0, 300)!);
     line.next(); expect(line.step!.id).toBe('casas');

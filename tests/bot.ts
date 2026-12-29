@@ -50,7 +50,7 @@ export function playthrough(g: Game, path: PathId, limit: number): { log: string
     const tasks = [...goal.tasks, ...(goal.paths?.find(p => p.id === path)?.tasks ?? [])], open = (k: string) => tasks.some(t => t.kind === k && taskProgress(t, g) < t.n);
     const drill = open('soldiers');
     const wants = (res: Resource) => tasks.some(t => t.kind === 'stock' && t.res === res && taskProgress(t, g) < t.n);
-    if (open('trips') || open('helped') || (goal.paths && path !== 'guerra')) T.send(T.s.trips.some(q => q.deal === 'cortica') ? 'pao' : 'cortica');
+    if (open('trips') || open('helped') || (goal.paths && path !== 'guerra')) T.send(g.s.stock.pao > 40 || T.s.trips.some(q => q.deal === 'cortica') ? 'pao' : 'cortica');
     if (path === 'diplomacia' || open('helped') || open('friend')) T.help();
     if (path !== 'guerra' && !drill) for (const b of g.s.buildings) if (BUILDINGS[b.type].trains) b.paused = g.s.soldiers >= 8;
     if (path !== 'guerra' && goal.paths && g.s.stock.moeda > 120) T.makeTruce();
@@ -59,10 +59,13 @@ export function playthrough(g: Game, path: PathId, limit: number): { log: string
     if (drill && g.s.stock.moeda < 2) for (const type of ['corticeiro', 'mercado'] as const) if (!g.count(type, false)) put(type);
     // Uma vila de Castela: primeiro a torre desse caminho (a mais fácil), depois a tropa com os canhões.
     if (open('villages')) {
+      // Tomada uma, quem a tomou segue para a próxima se tiver boas hipóteses.
+      const on = C.onward[0];
+      if (on && on.odds >= 0.5 && !process.env.PARADO) C.press(on.id);
       const need = (id: string, guns = 0) => Math.max(2, Math.ceil((C.defence(C.post(id)) * 1.3 - guns * RAIA.town.gun) / C.force(1))), town = (lane: number) => C.sites.villages.find(q => q.lane === lane)!.id;
       const way = posts.filter(p => C.post(town(p.lane))?.side !== 'nossa').sort((a, b) => Number(C.post(b.id).side === 'nossa') - Number(C.post(a.id).side === 'nossa') || C.post(a.id).men - C.post(b.id).men)[0], v = way && town(way.lane), spare = g.s.soldiers - 4;
       if (way && C.post(way.id).side !== 'nossa') { const men = C.post(way.id).side === 'livre' ? 3 : need(way.id); if (spare >= men) C.send(way.id, men); }
-      else if (way && g.s.stock.canhao >= 2 && spare >= need(v, C.train(v))) C.send(v, need(v, C.train(v)));
+      else if (way && g.s.stock.canhao >= 3 && spare >= need(v, C.train(v))) C.send(v, Math.min(spare, need(v, C.train(v)) + 8));
       // Sem fundição não há canhões, e a tropa leva a moeda que ela custa; e quem é soldado não trabalha.
       if (!g.count('fundicao', false)) put('fundicao');
       for (const b of g.camps()) b.paused = g.s.soldiers >= (g.count('fundicao', false) ? 24 : 14);

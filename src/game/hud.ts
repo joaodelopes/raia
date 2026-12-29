@@ -18,6 +18,7 @@ import { Mission, type FallHooks } from './mission';
 import { standKey, standRow, type Force, type StandAct } from './stands';
 import { Rail, lead, type Place } from './rail';
 import { TOLD } from './alarm';
+import { nextStep, stepOf, type Step as Todo } from '../sim/todo';
 import { advise, stuck, type Cause, type Fix, type Vars } from '../sim/advice';
 import { HAVOC } from '../sim/havoc';
 import type { OrderError, Survey } from '../sim/war';
@@ -121,7 +122,7 @@ const words = (v: Vars = {}) => {
 /** O nome de um tipo de tropa numa época: lanceiros, e mais tarde piqueiros. */
 export const corpsName = (k: Corps, era: number, one = false) => tk(`${one ? 'c1' : 'co'}_${k}_${era}`);
 export const reason = (c: Cause) => (c.why ? tk('w_' + c.why, words(c.vars)) : '');
-const FIX_ICON: Record<Fix['kind'], string> = { scores: UI.flag, build: UI.hammer, look: UI.home, resume: UI.play, move: UI.people, wall: UI.wall, raid: UI.swords, relief: UI.flag, trade: UI.hands, truce: UI.flag, rivals: UI.people, raia: UI.flag, sortie: UI.swords, era: UI.crown, orders: UI.flag, improve: UI.up, chase: UI.swords, mend: UI.hammer, home: UI.back, charter: UI.crown, mission: UI.heart };
+const FIX_ICON: Record<Fix['kind'], string> = { scores: UI.flag, build: UI.hammer, look: UI.home, resume: UI.play, move: UI.people, wall: UI.wall, raid: UI.swords, relief: UI.flag, trade: UI.hands, truce: UI.flag, rivals: UI.people, raia: UI.flag, press: UI.swords, sortie: UI.swords, era: UI.crown, orders: UI.flag, improve: UI.up, chase: UI.swords, mend: UI.hammer, home: UI.back, charter: UI.crown, mission: UI.heart };
 /** Um número com uma casa decimal, à maneira de cada língua. */
 const num = (v: number) => (Math.round(v * 10) / 10).toLocaleString(getLang());
 /** Hipóteses de ganhar, em palavras e em cor. */
@@ -282,8 +283,7 @@ export class Hud {
   addGuide(card: HTMLElement | null, ...marks: HTMLElement[]) { this.guide = card; this.marks = marks; this.renderAll(); }
   /** Acabou de pôr um edifício com o dedo: se o objetivo ainda pede outros, o painel volta, para seguir logo para o próximo. */
   carryOn() {
-    if (wide() || this.root.classList.contains('guiding')) return;
-    if (this.game.goals[this.game.s.goal]?.tasks.some(k => k.kind === 'build' && this.game.count(k.type, false) < k.n)) this.go('construir');
+    if (!wide() && this.needs) this.go('construir');
   }
   /** O guia chegou às construções: abre o menu onde houver espaço para ele. */
   openBuild() { this.tab = 0; this.go(wide() ? 'construir' : null); }
@@ -383,6 +383,10 @@ export class Hud {
       } else this.cards.append(card);
     }
     this.dock.replaceChildren(tabs, this.cards, button('icon shut', '', close, UI.close, t('close')));
+    // Num ecrã estreito correm para o lado: o separador aberto e o cartão de que se precisa ficam à vista.
+    const show = (e: HTMLElement | null | undefined) => { const row = e?.parentElement; if (e && row && row.scrollWidth > row.clientWidth) row.scrollLeft = e.offsetLeft - row.offsetLeft - (row.clientWidth - e.offsetWidth) / 2; };
+    const need = this.needs;
+    show(tabs.querySelector<HTMLElement>('.on')); if (need) show(this.cards.querySelector<HTMLElement>(`[data-type=${need}]`)); else this.cards.scrollLeft = 0;
     // A roda do rato anda para os lados quando os cartões não cabem todos.
     this.cards.onwheel = e => { if (this.cards.scrollWidth > this.cards.clientWidth && !e.deltaX) { this.cards.scrollLeft += e.deltaY; e.preventDefault(); } };
     this.place();
@@ -393,8 +397,24 @@ export class Hud {
   private asked = '';
   private get askKey() { return String(this.game.era); }
 
+  /** O edifício que o guia está a pedir (null: não há guia). */
+  asks: (() => BuildingType | null) | null = null;
+  /** O que falta construir agora, para o guia ou para o objetivo. */
+  private get needs(): BuildingType | null {
+    if (this.asks) return this.asks();
+    const s = this.step;
+    return s?.say === 'build' ? s.type! : null;
+  }
+  /** Abre o painel de construir já no separador e no cartão do que faz falta. */
+  private aimDock() {
+    const type = this.needs, tab = type ? TABS.findIndex(([, l]) => l.includes(type)) : -1;
+    if (!type || tab < 0) return;
+    this.named.add(type); this.tab = tab;
+  }
+
   /** Abre um dos painéis de baixo, ou fecha o que estiver aberto (null). */
   go(p: Place | null) {
+    if (p === 'construir' && this.at !== p) this.aimDock();
     if (p) this.rail.unlock(p);
     if (p && p !== 'construir' && this.at !== p) this.under = this.at === 'construir'; // para voltar a ele quando este se fechar
     if (p && !wide()) { if (this.selected !== null) this.select(null); if (this.mapOn) { this.mapOn = false; this.map?.show(false); this.mapBtn.classList.remove('on'); } }
@@ -665,8 +685,7 @@ export class Hud {
   /** Vai ao separador deste edifício e faz o cartão piscar. */
   suggest(type: BuildingType) {
     this.named.add(type);
-    this.tab = TABS.findIndex(([, l]) => l.includes(type));
-    this.go('construir');
+    this.go(null); this.go('construir'); this.tab = TABS.findIndex(([, l]) => l.includes(type)); this.renderDock(); this.update();
     const card = this.cards.querySelector(`[data-type=${type}]`);
     card?.classList.add('pulse'); card?.scrollIntoView({ inline: 'center', block: 'nearest' });
   }
@@ -765,6 +784,8 @@ export class Hud {
 
   /** Onde se trata de uma tarefa (null: não há botão que ajude). */
   private taskGo(k: Task): (() => void) | null {
+    const step = stepOf(this.game, k);
+    if (step?.fix) return () => this.cb.onFix(step.fix!);
     const type = k.kind === 'build' ? k.type : k.kind === 'settlers' ? 'casa' : k.kind === 'soldiers' ? 'quartel' : k.kind === 'guns' ? 'fundicao' : null;
     if (type) return () => this.suggest(type);
     switch (k.kind) {
@@ -780,7 +801,19 @@ export class Hud {
     }
     return null;
   }
-  private pathGo(id: string) { if (id !== 'guerra') this.openTrade(); else if (this.game.castile) this.openRaia(); else this.suggest('quartel'); }
+  /** O passo seguinte por palavras: «Construir: Quartel», «Muralha em obra: 40%». */
+  private stepLabel(s: Todo) {
+    const a = taskProgress(s.task, this.game), { n, kind } = s.task, plain = this.taskLabel(s.task);
+    return s.say === 'task' ? (n > 1 && kind !== 'era' ? `${plain} ${a}/${n}` : plain) : tk('nx_' + s.say, { a, n, p: s.done ?? 0, b: s.type ? tk('b_' + s.type) : '' });
+  }
+  /** O caminho que o jogador escolheu para acabar: a linha do objetivo passa a dizer o que falta nele. */
+  private way?: string;
+  /** O que falta fazer agora: no objetivo ou, cumpridas as tarefas dele, no caminho escolhido. */
+  private get step(): Todo | null {
+    const g = this.game.goals[this.game.s.goal], way = g?.paths?.find(p => p.id === this.way);
+    return g ? nextStep(this.game, g) ?? (way ? nextStep(this.game, way) : null) : null;
+  }
+  private pathGo(id: string) { this.way = id; if (id !== 'guerra') this.openTrade(); else if (this.game.castile) this.openRaia(); else this.suggest('quartel'); }
 
   /** Em ecrãs pequenos o objetivo volta a ser uma linha depois de se escolher o que fazer. */
   fold() { if (!wide()) this.goals.classList.add('shut'); }
@@ -805,6 +838,7 @@ export class Hud {
   /** Abre ou fecha o objetivo; se não couber com o painel de baixo, é o painel que sai. */
   private toggleGoals() {
     this.tucked = false;
+    if (!wide()) for (const e of this.toasts.querySelectorAll('.toast')) e.remove(); // não ficam por cima do que se quer ler
     if (!this.goals.classList.toggle('shut') && wide() && this.at && this.left.getBoundingClientRect().bottom > this.floor) this.go(null);
   }
   /** O bocado do ecrã que fica livre entre as barras e os painéis, em píxeis. */
@@ -817,7 +851,7 @@ export class Hud {
   private renderGoals() {
     const goals = this.game.goals, i = this.game.s.goal, g = goals[i];
     const prog = g ? g.tasks.map(k => taskProgress(k, this.game)) : [];
-    const soon = this.game.s.advance, key = `${this.game.era}${soon === undefined ? '' : Math.floor(soon * 25)}${this.game.advanceError()}${i}:${prog.join()}:${(g?.paths ?? []).flatMap(p => p.tasks.map(k => taskProgress(k, this.game))).join()}`;
+    const soon = this.game.s.advance, key = `${this.game.era}${soon === undefined ? '' : Math.floor(soon * 25)}${this.game.advanceError()}${i}:${prog.join()}:${JSON.stringify(this.step)}:${(g?.paths ?? []).flatMap(p => p.tasks.map(k => taskProgress(k, this.game))).join()}`;
     if (key === this.goalKey) return;
     this.goalKey = key;
     const shut = this.goals.classList.contains('shut');
@@ -828,10 +862,14 @@ export class Hud {
     head.append(icon(UI.flag), ttl, icon(UI.chevron, 'ic chev'));
     this.goals.append(head);
     this.goals.classList.toggle('shut', shut);
-    // Fechado, em ecrãs pequenos, é uma linha só: o que falta fazer já.
-    const now = g?.tasks.findIndex((k, j) => prog[j] < k.n) ?? -1, way = g?.paths && now < 0 ? t('anyPath') : '';
-    this.goals.classList.toggle('line', now >= 0 || !!way);
-    if (now >= 0 || way) ttl.append(el('span', 'sum', way || `${this.taskLabel(g!.tasks[now])}${g!.tasks[now].n > 1 ? ` ${prog[now]}/${g!.tasks[now].n}` : ''}`));
+    // Fechado, é uma linha só: o que falta fazer já. Em ecrãs pequenos é um botão que o faz; a seta abre o objetivo.
+    const { step } = this, sum = step ? this.stepLabel(step) : g?.paths ? t('nx_paths') : '', act = step && (step.fix || !step.busy) ? this.taskGo(step.task) : null;
+    this.goals.classList.toggle('line', !!sum);
+    if (sum) {
+      ttl.append(el('span', 'sum', sum));
+      const next = button(step?.busy ? 'next busy' : 'next', sum, () => (act ? act() : this.toggleGoals()), step?.busy ? UI.clock : step?.say === 'build' ? UI.hammer : UI.arrow);
+      next.title = sum; head.setAttribute('aria-label', t('nx_open')); this.goals.append(next);
+    }
     if (!g) return;
     const body = el('div', 'body');
     body.append(el('p', '', tk('gh_' + g.id)));
@@ -839,7 +877,7 @@ export class Hud {
       const done = prog[j] >= k.n, row = el('button', done ? 'task done' : 'task');
       const mark = el('i', 'mark'); if (done) mark.innerHTML = UI.check;
       const bar = el('span', 'track'), fill = el('span', 'fill'); fill.style.width = `${(100 * prog[j]) / k.n}%`; bar.append(fill);
-      row.append(mark, el('span', 'what', this.taskLabel(k)), el('b', '', `${prog[j]}/${k.n}`), bar);
+      row.append(mark, el('span', 'what', this.taskLabel(k)), el('b', '', k.kind === 'era' ? '' : `${prog[j]}/${k.n}`), bar);
       const go = !done && this.taskGo(k);
       if (go) { row.classList.add('go'); row.title = t('showMe'); row.onclick = () => { this.fold(); go(); }; }
       if (k.kind === 'era' && !done && soon !== undefined) fill.style.width = `${soon * 100}%`;
@@ -950,18 +988,18 @@ export class Hud {
   // ---------- Avisos: o problema, a causa e um botão para resolver ----------
 
   fixButton(f: Fix, cls = 'fix') {
-    return button(cls, tk('fix_' + (f.kind === 'mend' && f.id === undefined ? 'mendAll' : f.kind), f.kind === 'build' ? { b: tk('b_' + f.type) } : undefined), () => this.cb.onFix(f), FIX_ICON[f.kind]);
+    return button(cls, tk('fix_' + (f.kind === 'mend' && f.id === undefined ? 'mendAll' : f.kind), f.kind === 'build' ? { b: tk('b_' + f.type) } : f.kind === 'press' ? { o: place(f.id), x: tk('odds' + f.grade).toLowerCase() } : undefined), () => this.cb.onFix(f), FIX_ICON[f.kind]);
   }
 
   private renderAdvice() {
     // Aqui só o que é urgente, e as casas cheias. O resto dizem-no os balões e o painel de cada edifício.
-    const now = performance.now(), told = this.game.war.foes.length ? [...TOLD, 'rival'] : TOLD, found = advise(this.game).filter(a => (a.bad || a.id === 'houses') && !told.includes(a.id)), alive = new Set<string>();
+    const now = performance.now(), told = this.game.war.foes.length ? [...TOLD, 'rival'] : TOLD, found = advise(this.game).filter(a => (a.bad || a.id === 'houses' || a.id === 'press') && !told.includes(a.id)), alive = new Set<string>();
     // O que passa num instante (um moinho à espera do próximo saco) não chega a aparecer.
     const list = found.filter(a => {
       const id = a.id + JSON.stringify(a.title ?? '') ;
       alive.add(id);
       if (!this.adviceSince.has(id)) this.adviceSince.set(id, now);
-      return a.bad || now - this.adviceSince.get(id)! > 4000;
+      return a.bad || a.id === 'press' || now - this.adviceSince.get(id)! > 4000;
     });
     for (const id of this.adviceSince.keys()) if (!alive.has(id)) this.adviceSince.delete(id);
     if (list.length < 2) this.allAdvice = false;
@@ -1147,7 +1185,7 @@ export class Hud {
     this.toasts.prepend(e);
     setTimeout(() => e.classList.add('out'), stay);
     setTimeout(() => e.remove(), stay + 600);
-    for (const old of [...this.toasts.querySelectorAll('.toast')].slice(3)) old.remove();
+    for (const old of [...this.toasts.querySelectorAll('.toast')].slice(wide() ? 3 : 2)) old.remove();
   }
 
   /** Fecha a janela aberta; diz se havia alguma. */
@@ -1181,9 +1219,11 @@ export class Hud {
     const gift = c && Object.keys(c.gift).length ? [this.costRow(c.gift, 'reward')] : [];
     for (const g of gift) g.prepend(t('aboutLegacy'));
     const how = el('details'); how.append(el('summary', '', t('howTo')), list(['intro1', 'intro2', 'intro3', ...(this.game.lastEra && !c ? ['intro4'] : [])].filter(k => !own.includes(k))), this.controls());
-    const go = (guide: boolean) => () => { this.closeModal(); start(guide); }, acts = el('div', 'acts2');
+    const go = (guide: boolean) => () => { this.closeModal(); start(guide); }, acts = el('div', 'acts2'), brief = el('details');
+    // Quem vem de novo lê isto no fim do guia, quando já sabe do que se fala.
+    brief.append(el('summary', '', t('introWhy')), this.mission.brief());
     acts.append(button('primary big', t(seen ? 'start' : 'guideStart'), go(!seen), UI.flag), button('ghost', t(seen ? 'guideAgain' : 'guideKnow'), go(seen)));
-    this.open('intro opening', ...(c ? [el('small', 'over', `${t('chapterN', { n: c.n })} · ${c.year}`)] : []), el('h1', '', c ? tk('title') : 'Raia'), el('p', 'lead', t('introLead')), ...own.map(k => el('p', '', tk(k))), ...gift, this.mission.brief(), acts, how);
+    this.open('intro opening', ...(c ? [el('small', 'over', `${t('chapterN', { n: c.n })} · ${c.year}`)] : []), el('h1', '', c ? tk('title') : 'Raia'), el('p', 'lead', t('introLead')), ...own.map(k => el('p', '', tk(k))), ...gift, ...(seen ? [this.mission.brief()] : []), acts, ...(seen ? [] : [brief]), how);
   }
 
   victory(after: () => void) {
