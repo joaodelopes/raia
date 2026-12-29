@@ -42,3 +42,14 @@ describe('som', () => {
     expect(midi('A4')).toBe(69);
   });
 });
+
+describe('som no altifalante de um telemóvel', () => {
+  // Um telemóvel quase não toca abaixo de 450 Hz: os tambores e as pancadas têm de levar também com que se ouça aí.
+  it.each(['bombo', 'adufe', 'queda', 'pousar', 'canhao'] as const)('%s não se perde', name => {
+    const x = SAMPLES[name](), a = Math.exp((-2 * Math.PI * 450) / RATE); let all = 0, high = 0;
+    let y = x;
+    for (let k = 0; k < 2; k++) { const o = new Float32Array(y.length); let p = 0, q = 0; for (let i = 0; i < y.length; i++) { p = a * (p + y[i] - q); q = y[i]; o[i] = p; } y = o; }
+    for (let i = 0; i < x.length; i++) { all += x[i] ** 2; high += y[i] ** 2; }
+    expect(10 * Math.log10(high / all)).toBeGreaterThan(-17);
+  });
+});

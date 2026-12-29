@@ -72,7 +72,7 @@
     #gamehud .adv .act { padding: 0 11px; gap: 7px; font-size: 13px; }
     .advice { max-height: 46vh; overflow-y: auto; scrollbar-width: none; } .adv { display: flex; gap: 9px; padding: 11px 13px; border-left: 4px solid var(--gold); } .adv + .adv { border-top: 1px solid var(--line); } .adv.bad { border-left-color: var(--red); background: rgba(226,80,47,.16); }
     .adv > .ic { color: var(--gold); } .adv.bad > .ic { color: #ff9c85; } .adv > div { display: grid; gap: 4px; flex: 1; justify-items: start; } .adv b { font-size: 13.5px; line-height: 1.25; } .adv p { color: var(--dim); font-size: 13px; }
-    #gamehud button.fix { min-height: 34px; padding: 0 12px; margin-top: 3px; background: var(--gold); color: #3a2a06; font-size: 13px; } #gamehud button.fix:hover { background: #ffd070; } .fix .ic svg, .act .ic svg { width: 17px; height: 17px; }
+    #gamehud button.fix { min-height: 34px; padding: 5px 12px; line-height: 1.2; margin-top: 3px; background: var(--gold); color: #3a2a06; font-size: 13px; } #gamehud button.fix:hover { background: #ffd070; } .fix .ic svg, .act .ic svg { width: 17px; height: 17px; }
     #gamehud button.more { width: 100%; min-height: 32px; border-radius: 0; border-top: 1px solid var(--line); color: var(--dim); font-size: 12.5px; }
     .c { display: inline-flex; align-items: center; gap: 3px; } .c .ic svg { width: 17px; height: 17px; } .c.lack b { color: #ff8d73; }
 
@@ -415,7 +415,16 @@
     @media (max-height: 479px) { #gamehud .plead { padding: 5px 13px; } #gamehud .plead p { display: none; } #gamehud .plead .icon { width: 30px; height: 30px; margin: 0; } #gamehud .bgrid button { height: 42px; } .bsum { padding-top: 6px; } .barter { gap: 6px 14px; padding: 7px 10px; } }
     @media (max-width: 760px) and (orientation: landscape) { .deck { flex-direction: column-reverse; align-items: flex-start; } }
     /* Ecrãs pequenos: só os recursos de que se precisa agora (os outros a um toque) e o objetivo numa linha que se abre. */
-    .goals .sum { display: none; }
+    .goals .sum, #gamehud .goals .next { display: none; }
+    /* Em ecrãs pequenos a linha do objetivo é um botão que faz o que falta; a seta ao lado abre o objetivo. */
+    @media (max-width: 1023px), (max-height: 619px) {
+      #gamehud:not(.guiding) .goals.shut.line { display: flex; flex-direction: row-reverse; align-items: center; gap: 0; } #gamehud .goals.shut.line .head { width: 40px; flex: none; justify-content: center; padding: 0; } #gamehud .goals.shut.line .head :is(div, .ic:first-child) { display: none; }
+      #gamehud .goals.shut.line .next { display: flex; flex: 1; min-width: 0; height: 34px; justify-content: flex-start; gap: 7px; padding: 0 10px; border-radius: 11px; background: var(--gold); color: #3a2a06; font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+      #gamehud .goals.shut.line .next.busy { background: none; color: var(--ink); font-weight: 600; } .goals .next .ic svg { width: 18px; height: 18px; display: block; } #gamehud .goals .next span:last-child { min-width: 0; line-height: 1.1; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-align: left; }
+      #gamehud.easywall .wallbar { width: min(430px, calc(100vw - 20px)); max-width: none; grid-template-columns: 1fr; } #gamehud.easywall .wallbar .text p { display: block; font-size: 13.5px; line-height: 1.4; } #gamehud.easywall .wallbar .wacts { display: grid; grid-template-columns: auto 1fr; gap: 8px; } #gamehud.easywall .wallbar .wacts > button:not(.icon) { grid-column: auto; min-height: 44px; padding: 0 13px; font-size: 14px; }
+      #gamehud .rail .want:not(:has(.n:not(:empty)))::after { right: auto; left: calc(50% - 23px); }
+      #gamehud.guiding.alarmed .camctl { display: none; }
+    }
     @media (min-width: 1024px) and (min-height: 620px) { .goals.shut.line .sum { display: block; color: var(--dim); font-size: 13px; } .goals.shut.line .head small { display: none; } }
     .info .owed .c .ic svg { width: 21px; height: 21px; } .info .owed { gap: 12px; font-weight: 650; }
     #gamehud:not(.allres) .chip.spare { display: none; } #gamehud:not(.allres) .bar .group:not(:has(.chip:not(.spare, .hidden))) { display: none; }
@@ -443,10 +452,12 @@
     /* Com um painel aberto num ecrã pequeno, o aviso do ataque é uma linha por cima dele, sem lhe tapar o título; na defesa nem é preciso, porque o painel já diz tudo. */
     @media (max-width: 1023px), (max-height: 619px) {
       #gamehud.alarmed.panel .left, #gamehud.panel:has(.dock[data-at=defesa]) .battle { display: none; } #gamehud.alarmed.panel .toasts { top: calc(var(--t) + 40px); left: 50%; transform: translateX(-50%); align-items: center; }
-      #gamehud.alarmed.panel .battle { grid-template-columns: 1fr auto; align-items: center; padding: 5px 7px 5px 10px; gap: 10px; border-radius: 13px; min-height: 0; } #gamehud.alarmed.panel .battle :is(.row, .why, .toll, .go, .words small, .flee) { display: none; } #gamehud.alarmed.panel .battle .words { padding: 0; min-width: 0; } #gamehud.alarmed.panel .battle .head { min-width: 0; } #gamehud.alarmed.panel .battle .words b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #gamehud.alarmed.panel .battle button.do { white-space: nowrap; max-width: none; padding: 0 11px; font-size: 12.5px; } #gamehud.alarmed.panel .battle .acts { position: static; }
+      #gamehud.alarmed.panel .battle { grid-template-columns: 1fr auto; align-items: center; padding: 5px 7px 5px 10px; gap: 10px; border-radius: 13px; min-height: 0; } #gamehud.alarmed.panel .battle :is(.row, .why, .toll, .go, .words small, .flee) { display: none; } #gamehud.alarmed.panel .battle .words { padding: 0; min-width: 0; } #gamehud.alarmed.panel .battle .head { min-width: 0; } #gamehud.alarmed.panel .battle .words b { font-size: 13px; line-height: 1.15; } #gamehud.alarmed.panel .battle button.do { white-space: normal; line-height: 1.15; text-align: left; max-width: 190px; padding: 3px 11px; font-size: 12.5px; } #gamehud.alarmed.panel .battle .acts { position: static; }
       #gamehud.alarmed.panel .dock:not([data-at=defesa]) { max-height: calc(100dvh - var(--b) - var(--t) - var(--rail) - 94px); }
     }
+    /* Com o painel de construir aberto durante um ataque, ao alto, a linha do objetivo continua à vista por cima do aviso. */
     @media (max-width: 559px) { #gamehud.alarmed.panel .toasts { top: calc(var(--t) + 84px); } #gamehud.alarmed.panel .dock:not([data-at=defesa]) { max-height: calc(100dvh - var(--b) - var(--t) - var(--rail) - 138px); } }
+    @media (max-width: 559px) and (min-height: 620px) { #gamehud.alarmed.panel:not(.deep, .guiding, .fighting):has(.goals.shut.line) .left { display: grid; } #gamehud.alarmed.panel:not(.deep, .guiding, .fighting):has(.goals.shut.line) .left > :not(.era, .goals) { display: none; } #gamehud.alarmed.panel:not(.deep, .guiding, .fighting):has(.goals.shut.line) .toasts { top: calc(var(--t) + 130px); } }
     /* Momentos grandes: o ecrã limpa-se, ficam duas barras e o título por cima da vila em festa. */
     #gamehud > * { transition: opacity .35s; }
     #gamehud.cinema > :not(.moment) { opacity: 0 !important; pointer-events: none !important; } #gamehud.cinema > :not(.moment) * { pointer-events: none !important; }

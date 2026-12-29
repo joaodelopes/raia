@@ -55,9 +55,15 @@ export class WallPlan {
     this.mode = mode; this.from = this.to = null; this.key = '';
     this.w.hud.root.classList.add('building', 'walling'); this.bar.classList.remove('hidden');
     if (mode === 'box' && !this.draft.cells.length && !this.w.game.walls.at.size) this.around();
+    // Num ecrã pequeno mostra-se primeiro só a muralha já pronta; as ferramentas vêm para quem as pedir.
+    this.tools(!(this.past.length && !this.draft.bad.length && (innerWidth < 1024 || innerHeight < 620)));
     this.refresh();
   }
+  /** Só a proposta e um botão (`easy`), ou todas as ferramentas de desenho. Na proposta, o dedo mexe o mapa em vez de desenhar. */
+  private easy = false;
+  private tools(on: boolean) { this.easy = !on; this.w.rig.drawing = on; this.w.hud.root.classList.toggle('easywall', !on); }
   shut() {
+    this.easy = false; this.w.hud.root.classList.remove('easywall');
     this.mode = null; this.draft = NONE; this.past = []; this.from = this.to = null; this.held = false; this.side = null; this.plan = null;
     this.w.hud.root.classList.remove('walling'); this.bar.classList.add('hidden'); for (const p of this.pins) p.classList.add('hidden');
     this.w.ramparts.draw(null); this.w.hud.why(null);
@@ -109,10 +115,10 @@ export class WallPlan {
 
   // ---------- Rato e dedos no chão ----------
 
-  down(c: Cell) { this.held = true; if (!this.from) { this.from = c; this.fresh = true; } else this.fresh = false; this.move(c); }
+  down(c: Cell) { if (this.easy) return; this.held = true; if (!this.from) { this.from = c; this.fresh = true; } else this.fresh = false; this.move(c); }
   private fresh = true;
   move(c: Cell | null) {
-    if (!c || this.side) return;
+    if (!c || this.side || this.easy) return;
     this.to = c;
     this.refresh();
   }
@@ -201,9 +207,16 @@ export class WallPlan {
 
   private render(err: string | null = null) {
     const { game } = this.w, { walls } = game, o = this.plan, s = game.s, left = s.wallQueue.length, mode = this.mode!;
-    const key = JSON.stringify([mode, err, o && [o.metres, o.stone, o.closed, o.gates, o.inside.length, o.outside.length], left, walls.version, this.next.length, this.past.length, Math.floor(s.stock.pedra)]);
+    const key = JSON.stringify([mode, err, this.easy, o && [o.metres, o.stone, o.closed, o.gates, o.inside.length, o.outside.length], left, walls.version, this.next.length, this.past.length, Math.floor(s.stock.pedra)]);
     if (key === this.key) return;
     this.key = key;
+    if (this.easy && o && !err) {
+      const text = el('div', 'text'), acts = el('div', 'wacts');
+      text.append(el('h3', '', t('wpEasyTitle')), el('p', '', t('wpEasy', { n: o.inside.length, s: o.stone })), button('icon shut', '', () => this.w.close(), UI.close, t('close')));
+      acts.append(button('ghost', t('wpDraw'), () => { this.tools(true); this.key = ''; this.refresh(); }, UI.pull), button('primary', t('wpDo'), () => this.confirm(), UI.hammer));
+      this.bar.replaceChildren(text, acts);
+      return;
+    }
     const text = el('div', 'text'), chips = el('div', 'fxs'), p = el('p', err ? 'bad' : ''), acts = el('div', 'wacts');
     const chip = (svg: string, label: string, cls = '', tip = '') => { const c = el('span', `fx ${cls}`); c.append(icon(svg), label); c.title = tip; chips.append(c); };
     if (o && !err) {
@@ -235,7 +248,7 @@ export class WallPlan {
   /** As setas nos lados do retângulo acompanham o mapa. */
   sync() {
     if (!this.mode) return;
-    const { box } = this.draft, on = this.mode === 'box' && !!box && !this.held, { scene, game } = this.w, cam = scene.activeCamera!, engine = scene.getEngine();
+    const { box } = this.draft, on = this.mode === 'box' && !!box && !this.held && !this.easy, { scene, game } = this.w, cam = scene.activeCamera!, engine = scene.getEngine();
     if (this.w.game.walls.version !== this.seen) { this.seen = this.w.game.walls.version; if (!this.held && !this.side) this.refresh(); }
     const vp = cam.viewport.toGlobal(engine.getRenderWidth(), engine.getRenderHeight()), k = engine.getHardwareScalingLevel(), m = scene.getTransformMatrix(), g = game.grid;
     const at = (i: number, j: number) => { const c = g.center(i, j), v = Vector3.Project(new Vector3(c.x, this.w.height(c.x, c.z) + 5, c.z), IDENTITY, m, vp); return { x: v.x * k, y: v.y * k, z: v.z }; };

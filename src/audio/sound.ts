@@ -1,6 +1,7 @@
 import { store } from '../store';
 import { RATE, SAMPLES, echo } from './samples';
 import { CUES, PIECES, PLAYLIST, type Note, type Piece } from './music';
+import { hour } from '../daylight';
 
 const KEY = 'raia.som';
 /** Uma amostra de voz de instrumento a cada quatro notas (cinco na trompa). */
@@ -10,15 +11,22 @@ for (const k of Object.keys(SAMPLES)) { const m = /^([a-z]+?)(\d+)$/.exec(k); if
 /** Som no mapa: volume, distância a que se ouve bem (m), segundos no mínimo entre dois iguais e quanto o tom varia. */
 interface Def { vol: number; reach: number; gap: number; wander?: number }
 const DEFS: Record<string, Def> = {
-  machado: { vol: 0.5, reach: 45, gap: 0.12, wander: 0.08 }, cortica: { vol: 0.42, reach: 45, gap: 0.12, wander: 0.08 }, martelo: { vol: 0.4, reach: 40, gap: 0.1, wander: 0.1 },
-  pedra: { vol: 0.34, reach: 45, gap: 0.08, wander: 0.12 }, bigorna: { vol: 0.26, reach: 60, gap: 0.12, wander: 0.03 }, enxada: { vol: 0.4, reach: 35, gap: 0.15, wander: 0.1 }, ranger: { vol: 0.16, reach: 45, gap: 1.2, wander: 0.08 },
-  ovelha: { vol: 0.26, reach: 60, gap: 0.8, wander: 0.14 }, chocalho: { vol: 0.16, reach: 60, gap: 0.8, wander: 0.12 }, porco: { vol: 0.3, reach: 50, gap: 0.9, wander: 0.12 }, galinha: { vol: 0.2, reach: 40, gap: 0.8, wander: 0.08 }, galo: { vol: 0.22, reach: 110, gap: 12, wander: 0.04 },
-  cao: { vol: 0.3, reach: 70, gap: 0.5, wander: 0.07 }, cegonha: { vol: 0.24, reach: 90, gap: 6, wander: 0.06 }, sino: { vol: 0.5, reach: 260, gap: 0.3 }, sineta: { vol: 0.5, reach: 400, gap: 0.1 },
-  espada: { vol: 0.3, reach: 75, gap: 0.09, wander: 0.12 }, espada2: { vol: 0.3, reach: 75, gap: 0.09, wander: 0.12 }, seta: { vol: 0.3, reach: 70, gap: 0.07, wander: 0.14 }, queda: { vol: 0.5, reach: 60, gap: 0.08, wander: 0.1 }, viva: { vol: 0.5, reach: 130, gap: 2 }, grito: { vol: 0.42, reach: 130, gap: 3 }, desabar: { vol: 0.6, reach: 120, gap: 0.5 },
-  canhao: { vol: 0.8, reach: 220, gap: 0.1, wander: 0.07 }, mosquete: { vol: 0.3, reach: 90, gap: 0.06, wander: 0.12 },
-  pousar: { vol: 0.5, reach: 120, gap: 0.05, wander: 0.05 }, toque: { vol: 0.22, reach: 0, gap: 0.03 }, moeda: { vol: 0.24, reach: 60, gap: 1, wander: 0.04 }
+  machado: { vol: 0.5, reach: 45, gap: 0.12, wander: 0.06 }, cortica: { vol: 0.42, reach: 45, gap: 0.12, wander: 0.08 }, martelo: { vol: 0.34, reach: 40, gap: 0.1, wander: 0.05 },
+  pedra: { vol: 0.36, reach: 45, gap: 0.08, wander: 0.12 }, bigorna: { vol: 0.17, reach: 60, gap: 0.12, wander: 0.03 }, enxada: { vol: 0.46, reach: 35, gap: 0.15, wander: 0.1 }, ranger: { vol: 0.18, reach: 45, gap: 1.2, wander: 0.08 },
+  ovelha: { vol: 0.15, reach: 60, gap: 0.8, wander: 0.14 }, chocalho: { vol: 0.16, reach: 60, gap: 0.8, wander: 0.12 }, porco: { vol: 0.2, reach: 50, gap: 0.9, wander: 0.12 }, galinha: { vol: 0.12, reach: 40, gap: 0.8, wander: 0.08 }, galo: { vol: 0.08, reach: 110, gap: 12, wander: 0.04 },
+  cao: { vol: 0.15, reach: 70, gap: 0.5, wander: 0.07 }, cegonha: { vol: 0.22, reach: 90, gap: 6, wander: 0.06 }, sino: { vol: 0.32, reach: 260, gap: 0.3 }, sineta: { vol: 0.34, reach: 400, gap: 0.1 },
+  pardal: { vol: 0.05, reach: 110, gap: 0.5, wander: 0.1 }, toutinegra: { vol: 0.036, reach: 110, gap: 0.5, wander: 0.1 }, abelharuco: { vol: 0.05, reach: 110, gap: 0.5, wander: 0.1 }, cuco: { vol: 0.065, reach: 110, gap: 25, wander: 0.02 },
+  mocho: { vol: 0.08, reach: 130, gap: 2, wander: 0.02 }, grilo: { vol: 0.035, reach: 110, gap: 0.4, wander: 0.05 },
+  espada: { vol: 0.2, reach: 75, gap: 0.09, wander: 0.12 }, espada2: { vol: 0.22, reach: 75, gap: 0.09, wander: 0.12 }, seta: { vol: 0.2, reach: 70, gap: 0.07, wander: 0.14 }, queda: { vol: 0.5, reach: 60, gap: 0.08, wander: 0.1 }, viva: { vol: 0.36, reach: 130, gap: 2 }, grito: { vol: 0.36, reach: 130, gap: 3 }, desabar: { vol: 0.5, reach: 120, gap: 0.5 },
+  canhao: { vol: 0.62, reach: 220, gap: 0.1, wander: 0.07 }, mosquete: { vol: 0.32, reach: 90, gap: 0.06, wander: 0.12 },
+  pousar: { vol: 0.42, reach: 120, gap: 0.05, wander: 0.05 }, toque: { vol: 0.42, reach: 0, gap: 0.03 }, moeda: { vol: 0.15, reach: 60, gap: 1, wander: 0.04 }
 };
-const BIRDS = ['pardal', 'pardal', 'toutinegra', 'abelharuco', 'cuco'];
+/** Pancadas que se ouvem muitas vezes seguidas: cada uma sai de uma amostra diferente, para não parecer uma máquina. */
+const TAKES: Record<string, string[]> = { machado: ['machado', 'machado2', 'machado3'], martelo: ['martelo', 'martelo2', 'martelo3'], bigorna: ['bigorna', 'bigorna2'] };
+/** Avisos: passam sempre, mesmo no meio de uma luta cheia de sons, e a música baixa para os deixar ouvir. */
+const HERALDS = new Set(['sineta', 'viva', 'grito', 'desabar']);
+/** Acerto do volume de cada peça, para nenhuma saltar aos ouvidos ao começar (medido em LUFS). */
+const LEVEL: Record<string, number> = { morning: 0.63, dusk: 0.83, fair: 0.6, song: 0.8, battle: 0.86 };
 
 export interface Listener { x: number; z: number; /** Distância da câmara ao chão. */ radius: number; /** Lado direito do ecrã. */ rx: number; rz: number }
 
@@ -30,7 +38,7 @@ export class Sound {
   private ctx?: AudioContext;
   private fx!: GainNode; private tune!: GainNode; private air!: GainNode; private wet!: GainNode; private windGain!: GainNode;
   /** O eco da música segue o volume dela. */
-  private echoed!: GainNode; private cues!: GainNode;
+  private echoed!: GainNode; private cues!: GainNode; private duck!: GainNode;
   private buffers = new Map<string, AudioBuffer>();
   private last = new Map<string, number>();
   private live = 0;
@@ -40,16 +48,19 @@ export class Sound {
   /** Volumes de 0 a 1, escolhidos nas definições. */
   readonly volume = { fx: 0.8, music: 0.55 };
   private playing?: { piece: Piece; name: string; start: number; next: number; out: GainNode };
-  private turn = 0; private rest = 0; private war = false; private calm = 0;
-  private birdAt = 0;
+  private rest = 0; private war = false; private calm = 0;
+  private tuned = '';
   /** Quantas vezes tocou cada som (para os testes). */
   readonly count: Record<string, number> = {};
 
   constructor() {
     try { const v = JSON.parse(store.get(KEY) ?? 'null'); if (v) Object.assign(this.volume, { fx: clamp(v.fx), music: clamp(v.music) }); } catch { /* definição estragada */ }
     if (typeof AudioBuffer !== 'undefined') this.bake();
-    const wake = () => { this.start(); if (this.ctx?.state === 'running') for (const e of WAKE) removeEventListener(e, wake, true); };
+    // Fica sempre à escuta: uma chamada ou outra aplicação podem calar o jogo, e o toque seguinte acorda-o.
+    const wake = () => this.start();
     for (const e of WAKE) addEventListener(e, wake, true);
+    // Quem carregou em Jogar já tocou na página: a música pode começar com a vila, sem esperar por outro toque.
+    if (navigator.userActivation?.hasBeenActive && !document.hidden) this.start();
     addEventListener('visibilitychange', () => { if (document.hidden) void this.ctx?.suspend(); else void this.ctx?.resume(); });
   }
 
@@ -59,6 +70,7 @@ export class Sound {
     this.volume[what] = clamp(v);
     store.set(KEY, JSON.stringify(this.volume));
     this.levels();
+    if (what === 'fx') this.play('toque'); // para se ouvir a quanto fica
   }
   private levels() {
     if (!this.ctx) return;
@@ -73,17 +85,22 @@ export class Sound {
     if (!C) return;
     const ctx = this.ctx = new C({ latencyHint: 'interactive' });
     void ctx.resume();
-    // Saída com travão: muitos sons ao mesmo tempo não distorcem.
-    const out = ctx.createDynamicsCompressor(); out.threshold.value = -14; out.ratio.value = 5; out.attack.value = 0.004; out.release.value = 0.2; out.connect(ctx.destination);
-    const mix = ctx.createGain(); mix.gain.value = 1.7; mix.connect(out);
+    // Saída em dois passos: um travão que só segura os momentos cheios, e um limite curvo que nunca deixa distorcer.
+    const top = ctx.createWaveShaper(); top.curve = ceiling(); top.connect(ctx.destination);
+    const out = ctx.createDynamicsCompressor(); out.threshold.value = -9; out.knee.value = 6; out.ratio.value = 12; out.attack.value = 0.002; out.release.value = 0.16;
+    // O travão do browser sobe tudo por conta própria; aqui desconta-se.
+    const trim = ctx.createGain(); trim.gain.value = 0.68; out.connect(trim); trim.connect(top);
+    const mix = ctx.createGain(); mix.gain.value = 2.6; mix.connect(out);
     const bus = (to: AudioNode) => { const g = ctx.createGain(); g.gain.value = 0; g.connect(to); return g; };
-    this.fx = bus(mix); this.tune = bus(mix); this.air = bus(mix);
+    this.duck = ctx.createGain(); this.duck.connect(mix);
+    this.fx = bus(mix); this.tune = bus(this.duck); this.air = bus(mix);
     const room = ctx.createConvolver(), ir = echo(), k = RATE / ctx.sampleRate, b = ctx.createBuffer(2, Math.floor(ir[0].length / k) - 2, ctx.sampleRate); // (a sala tem de estar ao ritmo do aparelho)
     ir.forEach((c, i) => { const o = b.getChannelData(i); for (let n = 0; n < o.length; n++) { const p = n * k, m = Math.floor(p); o[n] = c[m] + (c[m + 1] - c[m]) * (p - m); } });
     room.buffer = b;
     this.wet = ctx.createGain(); this.wet.gain.value = 0.5; this.wet.connect(room); room.connect(mix);
     this.echoed = bus(this.wet);
-    this.cues = this.channel();
+    // Os toques curtos dão notícias: seguem o volume dos sons, e ouvem-se com a música desligada.
+    this.cues = ctx.createGain(); this.cues.gain.value = 0.42; this.cues.connect(this.fx); const cw = ctx.createGain(); cw.gain.value = 0.2; this.cues.connect(cw); cw.connect(this.wet);
     this.windGain = ctx.createGain(); this.windGain.gain.value = 0; this.windGain.connect(this.air);
     this.levels();
     this.rest = 1.5;
@@ -119,12 +136,13 @@ export class Sound {
   /** Toca um som; com x e z, vem desse sítio do mapa e perde-se com a distância. `late`: segundos de espera. */
   play(name: string, x?: number, z?: number, vol = 1, late = 0, tone = 1) {
     const d = DEFS[name] ?? { vol: 0.3, reach: 80, gap: 0.05 }, ctx = this.ctx;
-    if (!ctx || ctx.state !== 'running' || this.volume.fx <= 0 || !this.buffers.has(name) || this.live > 28) return;
+    if (!ctx || ctx.state !== 'running' || this.volume.fx <= 0 || !this.buffers.has(name) || this.live > (HERALDS.has(name) ? 60 : 26)) return;
     const now = ctx.currentTime + late;
     if (now - (this.last.get(name) ?? -9) < d.gap && !late) return;
-    let g = d.vol * vol, pan = 0;
+    let g = d.vol * vol, pan = 0, dull = 0;
     if (x !== undefined && z !== undefined && d.reach) {
       const e = this.ear, dx = x - e.x, dz = z - e.z, far = Math.hypot(dx, dz, e.radius * 0.55) / d.reach;
+      dull = far;
       g *= Math.min(1, 1.25 / (1 + far * far));
       if (g < 0.012) return; // longe demais para se ouvir
       pan = Math.max(-0.8, Math.min(0.8, (dx * e.rx + dz * e.rz) / Math.max(40, e.radius * 0.6)));
@@ -132,21 +150,33 @@ export class Sound {
     this.last.set(name, now);
     this.count[name] = (this.count[name] ?? 0) + 1;
     const s = ctx.createBufferSource(), v = ctx.createGain();
-    s.buffer = this.buffers.get(name)!; s.playbackRate.value = tone * (1 + (Math.random() - 0.5) * 2 * (d.wander ?? 0));
+    const takes = TAKES[name]; s.buffer = this.buffers.get(takes ? takes[Math.floor(Math.random() * takes.length)] : name) ?? this.buffers.get(name)!; s.playbackRate.value = tone * (1 + (Math.random() - 0.5) * 2 * (d.wander ?? 0));
     v.gain.value = g; s.connect(v);
     let end: AudioNode = v;
-    if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; v.connect(p); end = p; }
+    // O ar come os agudos: ao longe tudo soa mais macio.
+    if (dull > 0.7) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.5; f.frequency.value = Math.max(1400, 9000 / (dull + 0.3)); end.connect(f); end = f; }
+    if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; end.connect(p); end = p; }
     end.connect(this.fx);
-    if (name === 'sino' || name === 'sineta' || name === 'viva' || name === 'grito') { const w = ctx.createGain(); w.gain.value = 0.35 * this.volume.fx; end.connect(w); w.connect(this.wet); }
+    if (HERALDS.has(name)) this.hush(now, 1.2);
+    if (name === 'sino' || name === 'sineta' || name === 'viva' || name === 'grito' || name === 'mocho') { const w = ctx.createGain(); w.gain.value = 0.35 * this.volume.fx; end.connect(w); w.connect(this.wet); }
     this.live++; s.onended = () => { this.live--; };
     s.start(now);
   }
+
+  /** A música baixa por uns segundos, para se ouvir uma notícia, e volta devagar. */
+  private hush(at: number, sec: number) {
+    const g = this.duck.gain;
+    if (this.war) return; // na luta já são os tambores que contam
+    this.hushed = Math.max(this.hushed, at + sec);
+    g.cancelScheduledValues(at); g.setTargetAtTime(0.4, at, 0.06); g.setTargetAtTime(1, this.hushed, 0.6);
+  }
+  private hushed = 0;
 
   /** Sino a rebate: aviso de incursão, na torre da Câmara. */
   alarm(x: number, z: number) { for (let i = 0; i < 9; i++) this.play('sineta', x, z, i % 2 ? 0.75 : 1, i * 0.27, i % 2 ? 0.94 : 1); }
 
   /** Toque curto por cima da música. */
-  cue(name: keyof typeof CUES) { if (this.ready && this.volume.music > 0) { const p = CUES[name](); this.count['cue_' + name] = (this.count['cue_' + name] ?? 0) + 1; for (const n of p.notes) this.note(n, this.ctx!.currentTime + 0.03 + n.at, this.cues, 1.15); } }
+  cue(name: keyof typeof CUES) { if (this.ready && this.volume.fx > 0) { const p = CUES[name](), t = this.ctx!.currentTime; if (t - (this.last.get('cue_' + name) ?? -9) < 1.5) return; this.last.set('cue_' + name, t); this.hush(t, p.length); this.count['cue_' + name] = (this.count['cue_' + name] ?? 0) + 1; for (const n of p.notes) this.note(n, this.ctx!.currentTime + 0.03 + n.at, this.cues, 1.15); } }
 
   private note(n: Note, at: number, out: AudioNode, gain = 1) {
     const ctx = this.ctx!, list = BASES[n.by];
@@ -160,8 +190,14 @@ export class Sound {
     s.connect(v); v.connect(out);
     s.start(at + (Math.random() - 0.5) * 0.008); s.stop(at + dur + 0.4);
   }
+  /** De dia tocam as peças vivas; ao cair da tarde e de noite, a viola sozinha e o cante. Nunca a mesma duas vezes seguidas. */
+  private choose(): keyof typeof PIECES {
+    const l = PLAYLIST[hour.night > 0.3 || (hour.gold > 0.4 && hour.swing > 0) ? 'evening' : 'day'];
+    const next = l[(l.findIndex(n => n === this.tuned) + 1) % l.length];
+    return (this.tuned = next);
+  }
   private begin(name: keyof typeof PIECES) {
-    const out = this.channel();
+    const out = this.channel(); out.gain.value = LEVEL[name];
     this.count['tune_' + name] = (this.count['tune_' + name] ?? 0) + 1;
     this.playing = { piece: PIECES[name](), name, start: this.ctx!.currentTime + 0.15, next: 0, out };
   }
@@ -178,18 +214,12 @@ export class Sound {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;
     // De perto ouve-se a vila; de longe, só o vento.
-    this.windGain.gain.setTargetAtTime(Math.min(0.3, 0.05 + ear.radius / 2600), ctx.currentTime, 0.4);
-    if (!danger && ear.radius < 420 && (this.birdAt -= dt) < 0) {
-      this.birdAt = 2.5 + Math.random() * 6.5;
-      const a = Math.random() * 6.283, r = 25 + Math.random() * 70, name = BIRDS[Math.floor(Math.random() * BIRDS.length)];
-      DEFS[name] ??= { vol: name === 'cuco' ? 0.1 : 0.12, reach: 110, gap: name === 'cuco' ? 25 : 0.5, wander: name === 'cuco' ? 0.02 : 0.1 };
-      this.play(name, ear.x + Math.cos(a) * r, ear.z + Math.sin(a) * r, 0.6 + Math.random() * 0.4);
-    }
+    this.windGain.gain.setTargetAtTime(Math.min(0.14, 0.04 + ear.radius / 3500), ctx.currentTime, 0.4);
     this.calm = danger ? 0 : this.calm + dt;
     if (danger && !this.war) { this.war = true; this.stop(1); this.rest = 1.6; } else if (this.war && this.calm > 5) { this.war = false; this.stop(3); this.rest = 9; }
     if (this.volume.music <= 0) { this.stop(0.3); return; }
     const p = this.playing;
-    if (!p) { if ((this.rest -= dt) < 0 && this.whole) this.begin(this.war ? 'battle' : PLAYLIST[this.turn++ % PLAYLIST.length]); return; }
+    if (!p) { if ((this.rest -= dt) < 0 && this.whole) this.begin(this.war ? 'battle' : this.choose()); return; }
     const until = ctx.currentTime - p.start + 0.6;
     while (p.next < p.piece.notes.length && p.piece.notes[p.next].at < until) { const n = p.piece.notes[p.next++]; const at = p.start + n.at; if (at > ctx.currentTime - 0.05) this.note(n, Math.max(at, ctx.currentTime), p.out); }
     if (ctx.currentTime > p.start + p.piece.length) {
@@ -201,3 +231,5 @@ export class Sound {
 }
 const WAKE = ['pointerdown', 'pointerup', 'keydown', 'touchend'];
 const clamp = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.6);
+/** Curva do limite: até 0,75 não mexe em nada; daí para cima dobra devagar e nunca passa de 0,96. */
+function ceiling() { const n = 4097, c = new Float32Array(n), k = 0.75, r = 0.21; for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1, a = Math.abs(x); c[i] = Math.sign(x) * (a < k ? a : k + r * Math.tanh((a - k) / r)); } return c; }

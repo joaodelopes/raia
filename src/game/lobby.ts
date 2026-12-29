@@ -10,6 +10,7 @@ import { chapterSave, won } from '../campaign';
 import { CHAPTER_MAPS } from '../maps';
 import type { Resource, Stock } from '../sim/data';
 import { level, setLevel, wonLevels } from '../level';
+import { QUICK, QUICK_KEY } from '../sim/quick';
 import { store } from '../store';
 import type { Terrain } from '../terrain';
 import { RES_ICON, UI } from './icons';
@@ -28,8 +29,8 @@ const me = (() => {
 const own = (key: string) => (params.has('eu') ? `${key}.${me}` : key);
 export const ROOM_KEY = own('raia.sala.v1');
 const NAME_KEY = own('raia.nome'), LAND_KEY = own('raia.terra');
-/** Ao recarregar a página de propósito, salta-se a abertura: 'solo' e 'cap:<id>' seguem para o jogo, 'sala' e 'mesa' voltam à partida (na sala ou contra o computador), 'campanha' abre a escolha de capítulo. */
-export const again = (where: 'solo' | 'sala' | 'campanha' | 'mesa' | `cap:${ChapterId}` | null) => { if (where) store.set('raia.volta', where); location.reload(); };
+/** Ao recarregar a página de propósito, salta-se a abertura: 'solo', 'rapida' e 'cap:<id>' seguem para o jogo, 'sala' e 'mesa' voltam à partida (na sala ou contra o computador), 'campanha' abre a escolha de capítulo. */
+export const again = (where: 'solo' | 'rapida' | 'sala' | 'campanha' | 'mesa' | `cap:${ChapterId}` | null) => { if (where) store.set('raia.volta', where); location.reload(); };
 export const SOLO_KEYS = ['raia.save.v3', 'raia.save.v2'];
 /** `gap`: segundos de partida que esta vila não viveu (entrou a meio ou esteve fora). */
 /** Partida contra vilas do computador. */
@@ -37,7 +38,7 @@ export const TABLE_KEY = 'raia.mesa.v1';
 export interface TableGame { table: TableSave; gap: number; game: GameState }
 export interface RoomSave { ticket: Ticket; gap: number; game: GameState }
 /** O que se vai jogar: a sós em Marvão, um capítulo da campanha, ou na sala, num dos oito lugares (com `table`, a sala é só deste aparelho). */
-export interface Choice { seat: number; chapter?: ChapterId; room?: { session: Session; table?: Table; saved?: GameState; gap?: number } }
+export interface Choice { seat: number; chapter?: ChapterId; /** A partida rápida, em Marvão. */ quick?: boolean; room?: { session: Session; table?: Table; saved?: GameState; gap?: number } }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text?: string) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const button = (cls: string, label: string, svg: string | null, onclick: () => void, note?: string) => {
@@ -76,6 +77,11 @@ function soloNote(raw: string): string {
   try { const s = JSON.parse(raw) as GameState; return s.fallen ? t('goFallen') : t('goSolo', { m: Math.max(1, Math.round(s.time / 60)) }); } catch { return t('goNew'); /* gravação estragada: começa de novo */ }
 }
 
+/** A partida rápida que ficou a meio; a que já se ganhou não conta. */
+function quickNote(): string | null {
+  try { const s = JSON.parse(store.get(QUICK_KEY) ?? 'null') as GameState | null; return !s || s.won ? null : s.fallen ? t('goQuickFallen') : t('goQuick', { m: Math.max(1, Math.round(s.time / 60)) }); } catch { return null; /* gravação estragada */ }
+}
+
 /** Está no menu de abertura, sem sala nem partida: fechar e abrir outra vez não estraga nada a ninguém. */
 export const idle = () => !!document.querySelector('.title.idle');
 
@@ -83,10 +89,12 @@ export const idle = () => !!document.querySelector('.title.idle');
 export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
   const cap = chapterOf(params.get('cap') ?? '');
   if (cap) return Promise.resolve({ seat: 0, chapter: cap.id });
+  if (params.has('rapida')) return Promise.resolve({ seat: 0, quick: true });
   if (['shot', 'novo', 'solo', 'lugar'].some(k => params.has(k))) return Promise.resolve({ seat: Math.max(0, SEATS.findIndex(q => q.id === params.get('lugar'))) });
   const jump = store.get('raia.volta');
   store.remove('raia.volta');
   if (jump === 'solo') return Promise.resolve({ seat: 0 });
+  if (jump === 'rapida') return Promise.resolve({ seat: 0, quick: true });
   if (jump?.startsWith('cap:') && chapterOf(jump.slice(4))) return Promise.resolve({ seat: 0, chapter: jump.slice(4) as ChapterId });
   return new Promise(resolve => {
     const root = el('div', 'title');
@@ -100,11 +108,14 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
       const list = new Map<Where, { note: string; go(): void }>(), room = unfinished(), table = pausedTable(), solo = SOLO_KEYS.map(k => store.get(k)).find(Boolean), done = won();
       if (room) list.set('sala', { note: t('goRoom', { t: clock(room.ticket.minutes * 60 - room.ticket.elapsed - (Date.now() - room.ticket.at) / 1000) }), go: () => void connect(room) });
       if (solo) list.set('solo', { note: soloNote(solo), go: () => alone() });
+      const fast = quickNote(); if (fast) list.set('rapida', { note: fast, go: () => quick() });
       if (table) list.set('mesa', { note: t('goMesa', { t: clock(table.table.me.minutes * 60 - table.table.me.elapsed) }), go: () => sit(table) });
       for (const c of CHAPTERS) if (!done[c.id] && store.get(chapterSave(c.id))) list.set(`cap:${c.id}`, { note: t('goChapter', { town: t(`${c.id}.town` as Key), y: c.year }), go: () => alone(c.id) });
       return list;
     };
     const alone = (chapter?: ChapterId) => { clearInterval(beat); session?.close(); go({ seat: 0, chapter }); };
+
+    const quick = (fresh = false) => { if (fresh) for (const k of [QUICK_KEY, `${QUICK_KEY}.antes`]) store.remove(k); go({ seat: 0, quick: true }); };
 
     /** A entrada: um só botão, que continua a partida ou começa uma. O resto está em "Mais". */
     const front = () => {
@@ -123,6 +134,12 @@ export function openTitle(terrain: Promise<Terrain>): Promise<Choice> {
         const fresh = button('ghost big', t('newSolo'), UI.flag, () => { if (fresh.dataset.sure) { for (const k of [...SOLO_KEYS, `${SOLO_KEYS[0]}.antes`]) store.remove(k); alone(); } else { fresh.dataset.sure = '1'; fresh.classList.add('armed'); fresh.querySelector('small')!.textContent = t('sure'); } }, t('newSoloNote'));
         acts.append(fresh);
       } else if (at) acts.append(button('ghost big', t('solo'), UI.flag, () => alone(), solo ? solo.note : t('goNew')));
+      const half = games.get('rapida'), note = t('quickNote', { a: QUICK.minutes[0], b: QUICK.minutes[1] });
+      if (half && at !== 'rapida') acts.append(button('ghost big', t('quick'), UI.play, () => quick(), half.note));
+      else if (half) {
+        const fresh = button('ghost big', t('newQuick'), UI.play, () => { if (fresh.dataset.sure) quick(true); else { fresh.dataset.sure = '1'; fresh.classList.add('armed'); fresh.querySelector('small')!.textContent = t('sure'); } }, t('newSoloNote'));
+        acts.append(fresh);
+      } else acts.append(button('ghost big', t('quick'), UI.play, () => quick(true), note));
       acts.append(button('ghost big', t('campaign'), UI.crown, () => campaign(), t('campaignNote')));
       acts.append(button('ghost big', t('mesa'), UI.swords, () => mesa(), t('mesaNote')));
       acts.append(button('ghost big', t('room'), UI.people, () => connect(), t('roomNote')));

@@ -123,8 +123,8 @@ function battle(): Piece {
   return s.end(20);
 }
 export const PIECES = { morning, dusk, fair, song, battle };
-/** Ordem por que tocam em paz. */
-export const PLAYLIST = ['morning', 'fair', 'dusk', 'song'] as const;
+/** Ordem por que tocam em paz: de dia, e do fim da tarde até de manhã. */
+export const PLAYLIST = { day: ['morning', 'fair', 'dusk'], evening: ['song', 'dusk'] } as const;
 
 /** Toques curtos: obra pronta, objetivo cumprido, vitória, derrota, trompa de aviso. */
 export const CUES = {
