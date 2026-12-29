@@ -5,15 +5,22 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "build": "tsc --noEmit && tsc --noEmit -p server && vite build",
+    "build:link": "tsc --noEmit && vite build --mode link",
+    "preview": "vite preview",
+    "servidor": "node server/servidor.ts",
+    "test": "vitest run --testTimeout=20000"
   },
   "dependencies": {
-    "@babylonjs/core": "^9.40.0"
+    "@babylonjs/core": "^9.40.0",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/ws": "^8.18.2",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
-    "vite-plugin-pwa": "^2.0.0"
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
   }
 }

@@ -1,11 +1,24 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { pacotes } from './tools/pacotes.ts';
 
-export default defineConfig({
+/** Ao desenvolver, a sala é a do servidor (`npm run servidor`), se estiver ligado. */
+const proxy = { '/sala': { target: 'ws://localhost:8080', ws: true } };
+
+// `npm run build:link`: versão para jogar num link (página dentro de outra), sem instalação nem service worker.
+export default defineConfig(({ mode }) => ({
   base: './',
-  build: { target: 'es2022', chunkSizeWarningLimit: 4000 },
+  // Só as peças do Babylon que o jogo usa (src/babylon.ts): o ficheiro do jogo fica com menos de metade.
+  resolve: { alias: [{ find: /^@babylonjs\/core$/, replacement: fileURLToPath(new URL('src/babylon.ts', import.meta.url)) }] },
+  server: { proxy }, preview: { proxy },
+  build: { target: 'es2022', chunkSizeWarningLimit: 4000, outDir: mode === 'link' ? 'dist-link' : 'dist',
+    // no link, um só ficheiro de código com nome fixo: cada versão nova substitui a anterior
+    ...(mode === 'link' ? { rolldownOptions: { output: { codeSplitting: false, entryFileNames: 'jogo.js' } } } : {}) },
   plugins: [
+    pacotes(mode === 'link' ? 'dist-link' : 'dist', mode === 'link'),
     VitePWA({
+      disable: mode === 'link',
       registerType: 'autoUpdate',
       includeAssets: ['icons/*.png', 'data/*'],
       manifest: {
@@ -23,9 +36,9 @@ export default defineConfig({
         ]
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,png,svg,json,f32,woff2}'],
+        globPatterns: ['**/*.{js,css,html,png,jpg,webp,bin,svg,json,woff2}'],
         maximumFileSizeToCacheInBytes: 20 * 1024 * 1024
       }
     })
   ]
-});
+}));
