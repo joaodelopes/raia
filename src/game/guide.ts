@@ -60,7 +60,7 @@ export class Guide {
   constructor(private game: Game, private hud: Hud, private scene: Scene, private on: GuideHooks, start = 0, private calm = false) {
     this.line = new GuideLine(game, start);
     this.arrow.innerHTML = '<svg viewBox="0 0 40 52" width="40" height="52"><path d="M20 50 4 29h9V4h14v25h9Z" fill="#ffc145" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>';
-    hud.root.classList.add('guiding');
+    hud.root.classList.add('guiding'); hud.asks = () => this.asks;
     hud.addGuide(this.card, this.ring, this.soft, this.arrow);
     this.enter();
   }
@@ -85,7 +85,7 @@ export class Guide {
     this.over = true;
     keepGuide(null);
     this.hud.root.classList.remove('guiding', 'see-build', 'see-time', 'see-food', 'see-castile');
-    this.hud.addGuide(null); this.hud.fold();
+    this.hud.asks = null; this.hud.addGuide(null); this.hud.fold();
     this.on.over(skipped);
   }
 
@@ -93,14 +93,14 @@ export class Guide {
   update(dt: number) {
     if (this.over) return;
     if (this.bravo > 0) { if ((this.bravo -= dt) <= 0) { this.line.next(); this.enter(); } return; }
-    const step = this.line.step!;
+    const step = this.line.step!, hand = this.line.hand = this.on.hand();
     if (this.line.look(this.on.watch())) {
       this.bravo = step.id === 'ataque' ? VICTORY : BRAVO; this.target = this.second = this.lot = null; this.key = '';
       this.on.cheer(); this.render('bravo', '');
       return;
     }
     if (this.game.s.raids.length) this.reveal();
-    const hand = this.on.hand(), wants = this.line.wants, lacks = this.line.lacks;
+    const wants = this.line.wants, lacks = this.line.lacks;
     this.target = this.second = null;
     let act = '', show = false;
     if (wants && hand === wants.type) {
@@ -147,7 +147,9 @@ export class Guide {
   }
 
   /** Se for este o edifício que o guia está a pedir, o sítio que ele escolhe. */
-  spotFor(type: BuildingType): Lot | null { const w = !this.over && !this.bravo ? this.line.wants : null; return w?.type === type ? this.spot(type, w.have) : null; }
+  spotFor(type: BuildingType): Lot | null { this.line.hand = type; const w = !this.over && !this.bravo ? this.line.wants : null; return w?.type === type ? this.spot(type, w.have) : null; }
+  /** O edifício que este passo ainda pede (o painel de construir abre nele). */
+  get asks(): BuildingType | null { return this.over || this.bravo ? null : this.line.wants?.type ?? null; }
   private spot(type: BuildingType, n: number): Lot | null {
     const { x, z } = this.game.hall, foe = this.game.s.raidSpawn, d = Math.hypot(foe.x - x, foe.z - z) || 1, at = PLACES[type]?.[n];
     // A torre vai para o lado de onde eles vêm.

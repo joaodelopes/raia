@@ -29,7 +29,9 @@ export class Border {
   lanes(live: (() => void)[]): HTMLElement[] {
     const { C, game: g } = this, box = el('section', 'lanes'), aim = el('div', 'aim'), got = el('b', 'n'), why = el('small');
     aim.append(icon(UI.flag), el('b', '', t('aimTitle')), got, why);
-    live.push(() => { got.textContent = `${C.conquered.length}/${C.sites.villages.length}`; why.textContent = t(g.war.over ? 'aimDone' : g.era < 2 && !C.s.posts.some(p => p.town) ? 'aimLater' : 'aimNow'); });
+    // Na partida rápida basta tomar uma: conta-se o que o objetivo pede.
+    const of = g.goals.flatMap(q => (q.paths ?? []).flatMap(p => p.tasks)).find(k => k.kind === 'villages')?.n ?? C.sites.villages.length;
+    live.push(() => { got.textContent = `${C.conquered.length}/${Math.max(of, C.conquered.length)}`; why.textContent = t(g.war.over ? 'aimDone' : g.era < 2 && !C.s.posts.some(p => p.town) ? 'aimLater' : 'aimNow'); });
     box.append(el('h3', '', t('dfTowers')), ...C.sites.villages.map(v => this.lane(v.lane, live)));
     return [box, aim];
   }
