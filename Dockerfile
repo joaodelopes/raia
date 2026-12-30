@@ -1,5 +1,6 @@
 # Servidor do Raia: constrói o jogo e entrega-o, com a sala, na porta 8080 (ou na de PORT).
-FROM node:24-alpine AS jogo
+# slim e não alpine: as ferramentas do Cloudflare (wrangler) não correm em alpine.
+FROM node:24-slim AS jogo
 WORKDIR /raia
 COPY package.json package-lock.json ./
 RUN npm ci

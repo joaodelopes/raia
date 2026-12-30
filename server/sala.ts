@@ -33,6 +33,9 @@ export class Sala {
   /** Pessoas com ligação aberta. */
   get online() { return [...this.members.values()].filter(m => m.line).length; }
 
+  /** Pessoas com lugar, contando quem perdeu a rede há pouco. */
+  get people() { return this.members.size; }
+
   /** Nova ligação. A primeira mensagem tem de ser o "olá"; devolve por onde entram as mensagens e o aviso de fecho. */
   connect(line: Line): { receive(text: string): void; closed(clean: boolean): void } {
     let me: Member | null = null;
