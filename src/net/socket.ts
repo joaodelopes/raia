@@ -43,6 +43,7 @@ export function socketRoom(url: string, code: string | null, wait: number, now: 
         for (const k of Object.keys(m.s)) if (d[k] === null) delete d[k];
         others.set(m.p, d);
       } else if (typeof m.f === 'string') others.delete(m.f);
+      else ws?.send('{}'); // sinal de vida: responde-se, para o servidor saber que ainda cá estou
     };
 
     const open = () => {

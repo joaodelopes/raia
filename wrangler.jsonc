@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // O nome é o do endereço: raia.<conta>.workers.dev
+  "name": "raia",
+  "main": "cloudflare/worker.ts",
+  "compatibility_date": "2026-12-01",
+  // O jogo é entregue como está; só /sala passa pelo programa (assim o resto não conta como pedidos).
+  "assets": { "directory": "./dist", "run_worker_first": ["/sala"] },
+  // A sala tem de ser uma só para todos: é isso que um Durable Object garante. "sqlite" é o tipo que o plano gratuito aceita.
+  "durable_objects": { "bindings": [{ "name": "SALA", "class_name": "SalaRaia" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SalaRaia"] }]
+}

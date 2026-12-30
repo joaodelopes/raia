@@ -147,6 +147,7 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade; `?cap=vide` (ou `m
 | `src/sim/rivals.ts`, `src/sim/score.ts`, `src/sim/seats.ts` | Sala de rivais: ataques, tréguas e trocas entre jogadores, pontos (100 para ganhar) e os oito sítios |
 | `src/net/` | A sala: canal de presença (`channel.ts`), a ligação a um servidor próprio (`socket.ts`), partida partilhada e recados com confirmação (`session.ts`), a vila escrita em poucas letras (`snapshot.ts`) e a ligação ao jogo (`room.ts`) |
 | `server/` | Servidor próprio: entrega `dist/` e junta os jogadores (`servidor.ts`); a sala em memória, sem regras do jogo (`sala.ts`) |
+| `cloudflare/worker.ts`, `wrangler.jsonc` | A mesma sala dentro do Cloudflare, e como se publica lá |
 | `src/game/lobby.ts`, `src/game/going.ts` | Ecrã de entrada, com um botão «Jogar» que continua a última partida ou começa uma, e o resto atrás de «Mais»; mapa da campanha e sala de espera |
 | `src/game/towns.ts`, `src/game/rivaltowns.ts`, `src/game/frontier.ts` | Vilas que não são a nossa, desenhadas no mapa com nome: as dos rivais, e as de Castela com as atalaias e o acampamento do cerco |
 | `src/pace.ts` | Mede os quadros por segundo e baixa ou sobe a qualidade quando é preciso |
@@ -179,7 +180,7 @@ Parâmetros de URL: `?q=low` ou `?q=high` força a qualidade; `?cap=vide` (ou `m
 
 Até 8 jogadores, cada um com a sua vila no mesmo mapa e com o nome que lhe quiser dar (sem nome, fica a letra do sítio: "Vila A" a "Vila H"; os nomes verdadeiros dos sítios não aparecem). Cada aparelho corre a sua própria vila e só publica um resumo (menos de 1 KB, uma vez por segundo) e os recados para os outros; nada do jogo fica guardado fora dos aparelhos. O relógio é comum, por isso não há pausa nem velocidades. Os troféus e os 120 pontos aguentados 2 minutos valem aqui também. Quem chega a meio recebe materiais e proteção; quem recarrega a página volta à sua vila.
 
-A sala existe em dois sítios: no link do Claude (capacidade `room`, só para quem foi convidado e tem a sessão iniciada) e no servidor próprio, em baixo. O jogo escolhe sozinho. As partidas contra o computador usam as mesmas regras e as mesmas mensagens, mas dentro do aparelho (`src/net/table.ts`). Para experimentar no computador, abrir duas janelas com `?sala=local&eu=jogadora1` e `?sala=local&eu=jogadorb2` (ligam-se por BroadcastChannel). `?lugar=escusa` (ou outro `id` de `src/sim/seats.ts`) abre um dos sítios a sós.
+A sala existe em dois sítios: no link do Claude (capacidade `room`, só para quem foi convidado e tem a sessão iniciada) e no servidor próprio, em Node ou no Cloudflare, em baixo. O jogo escolhe sozinho. As partidas contra o computador usam as mesmas regras e as mesmas mensagens, mas dentro do aparelho (`src/net/table.ts`). Para experimentar no computador, abrir duas janelas com `?sala=local&eu=jogadora1` e `?sala=local&eu=jogadorb2` (ligam-se por BroadcastChannel). `?lugar=escusa` (ou outro `id` de `src/sim/seats.ts`) abre um dos sítios a sós.
 
 ## Servidor próprio
 
@@ -198,7 +199,9 @@ Um só programa em Node (22.18 ou mais recente) que entrega o jogo e junta os jo
 docker build -t raia . && docker run -d --restart unless-stopped -p 8080:8080 -e RAIA_CODIGO=escolhe-um raia
 ```
 
-À frente tem de haver HTTPS (o alojamento costuma tratar disso; num servidor teu, o Caddy faz `reverse_proxy localhost:8080`). Por HTTP também se joga, mas sem instalação nem modo sem internet.
+**No Cloudflare.** `npm run publicar` constrói o jogo e põe-no em `raia.<conta>.workers.dev`, já com a sala (`cloudflare/worker.ts` e `wrangler.jsonc`). Não basta enviar a pasta `dist/`: assim só vão os ficheiros, e o modo online não tem a que se ligar. Se o repositório estiver ligado no painel do Cloudflare, o comando de construção é `npm run build` e o de publicação `npx wrangler deploy`. O código da sala, se o quiseres, põe-se com `npx wrangler secret put RAIA_CODIGO`. Para experimentar no computador: `npm run build && npm run cloudflare`. Abrir `/sala` no browser diz se a sala está ligada.
+
+À frente do Docker tem de haver HTTPS (o alojamento costuma tratar disso; num servidor teu, o Caddy faz `reverse_proxy localhost:8080`). Por HTTP também se joga, mas sem instalação nem modo sem internet.
 
 Medido com 8 vilas completas a jogar: menos de 1% de um processador, cerca de 150 MB de memória e menos de 1 KB por segundo para cada jogador. O que pesa é a primeira descarga: 5 MB em qualidade baixa e 8 MB em alta até o jogo abrir, e o resto das imagens enquanto se joga; depois fica no browser. No aparelho de cada um, sete vilas rivais acrescentam cerca de 10% de triângulos à cena.
 
